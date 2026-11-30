@@ -1,0 +1,98 @@
+{
+  "23rfRi2nNv17M38mmfHVsJobA66G5E9jkHNynLp7jLM8": {
+    "walletKey": "23rfRi2nNv17M38mmfHVsJobA66G5E9jkHNynLp7jLM8",
+    "followedWhales": [],
+    "copyTradeStrategies": [
+      {
+        "id": "ct-1795050838464",
+        "walletAddress": "5rCWTAm4c5KTR7g5tJ27QUv7JKGWXtz4cvYHbjAqrZVZ",
+        "whaleLabel": "Whale Aktif",
+        "trackRecordScore": 62,
+        "winRatePct": 67,
+        "allocationSol": 0.5,
+        "takeProfitPct": 25,
+        "stopLossPct": 10,
+        "maxSlippageBps": 150,
+        "autoTelegramNotify": true,
+        "active": true,
+        "focusTokens": [
+          {
+            "mint": "A4jXnWk1rDRDth6HmDASi45c89n1AguTHivAQPTVpump",
+            "pairAddress": "C3ai5bk7q9jTtVcbWQeEXSta99BMmLCNVyasDD7mnQBt",
+            "symbol": "GTASZN",
+            "name": "GTA Season",
+            "priceUsd": 0.001989,
+            "buyCount": 4,
+            "netBuyUsd": 1349.92,
+            "priceChange1h": -2.65,
+            "priceChange24h": 1856,
+            "rugSafe": true,
+            "dexUrl": "https://dexscreener.com/solana/c3ai5bk7q9jttvcbwqeexsta99bmmlcnvyasdd7mnqbt"
+          }
+        ],
+        "lastSeenSignature": "5jfXRDMukqCmYBJRjXaZRAZdRYEwB7CsPp2fNuRGDxM82LMsgtqTBm4LitXJvoqcHek6dd1XeD8qxpfUfESqXw4v",
+        "createdAt": "2026-11-19T01:13:58.464Z",
+        "updatedAt": "2026-11-19T04:23:20.970Z"
+      }
+    ],
+    "watchlistMints": [
+      "A4jXnWk1rDRDth6HmDASi45c89n1AguTHivAQPTVpump",
+      "EadD2LMp6EbH9PrbXUFWcrZKMhoKVrZN1gpwRhH5pump",
+      "2PSmTxUyiuZLx96UvjpHP7ka9Xt1XzP1TkyYjWrrpump",
+      "6dy9DhP5wCSb5uf1m9WPaTA1xjzVNR6uskCUVQnEpump",
+      "4rwrm53U2nF6qfw8DwUorsqjMmGyHqdFZUnFKVAbrZm4",
+      "F7eL5pudRQBgF9RtCbv6sWBf2qmSVw2H517wmL6sSwki",
+      "DtcicPCKTKeAh7TDEzTym3hXeoHAoMiBdYJhMYxZpump",
+      "HsprHxBRgiVaQdRf3TnKNuZZtaX9JUSPgMFdAkk6pump"
+    ],
+    "customMints": [],
+    "dismissedEntryCoins": [],
+    "customPriceAlerts": {},
+    "earlyPushEnabled": true,
+    "updatedAt": "2026-11-23T05:01:27.389Z"
+  },
+  "guest": {
+    "walletKey": "guest",
+    "followedWhales": [],
+    "copyTradeStrategies": [],
+    "watchlistMints": [],
+    "customMints": [],
+    "dismissedEntryCoins": [],
+    "customPriceAlerts": {},
+    "earlyPushEnabled": true,
+    "updatedAt": "2026-11-27T08:43:00.742Z"
+  },
+  "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg": {
+    "walletKey": "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg",
+    "followedWhales": [],
+    "copyTradeStrategies": [],
+    "watchlistMints": [],
+    "customMints": [],
+    "dismissedEntryCoins": [],
+    "customPriceAlerts": {},
+    "earlyPushEnabled": true,
+    "updatedAt": "2026-11-23T09:06:06.977Z"
+  },
+  "EYn1YeKfrRfK9SavX6mBwXCDjqSRmiLXjDFhuFn39nLm": {
+    "walletKey": "EYn1YeKfrRfK9SavX6mBwXCDjqSRmiLXjDFhuFn39nLm",
+    "followedWhales": [],
+    "copyTradeStrategies": [],
+    "watchlistMints": [],
+    "customMints": [],
+    "dismissedEntryCoins": [],
+    "customPriceAlerts": {},
+    "earlyPushEnabled": true,
+    "updatedAt": "2026-11-24T10:19:02.851Z"
+  },
+  "Ex9JHdJ9dyCcFdpbJiZZpCsvcggs8wyG76iReriWukUG": {
+    "walletKey": "Ex9JHdJ9dyCcFdpbJiZZpCsvcggs8wyG76iReriWukUG",
+    "followedWhales": [],
+    "copyTradeStrategies": [],
+    "watchlistMints": [],
+    "customMints": [],
+    "dismissedEntryCoins": [],
+    "customPriceAlerts": {},
+    "earlyPushEnabled": true,
+    "updatedAt": "2026-11-24T10:19:04.719Z"
+  }
+}

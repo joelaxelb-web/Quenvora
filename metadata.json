@@ -1,0 +1,6 @@
+{
+  "name": "SolScope",
+  "description": "Analisa altcoin Solana real-time, sentimen pasar AI, deteksi lonjakan volume otomatis, serta integrasi autentikasi Phantom dan Solflare.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

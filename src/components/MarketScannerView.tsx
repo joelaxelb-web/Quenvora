@@ -1,0 +1,3148 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Activity,
+  AlertTriangle,
+  ArrowDownRight,
+  ArrowUpRight,
+  BarChart2,
+  Bookmark,
+  Clock,
+  Download,
+  ExternalLink,
+  EyeOff,
+  Flame,
+  Plus,
+  RefreshCw,
+  Rows3,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Target,
+  TrendingDown,
+  TrendingUp,
+  Users,
+  X,
+} from 'lucide-react';
+import type {
+  AntiRugAuditCandidate,
+  CoinRecentActivityItem,
+  DismissedEntryCoin,
+  MarketTokenAiTrend,
+  NewListingsResponse,
+  NewListingTokenItem,
+  PumpFunChainId,
+  SolanaTokenMarket,
+  TokenTopWhaleHolder,
+  TokenTopWhalesResponse,
+} from '../types/solana';
+import {
+  PUMPFUN_CHAIN_LIST,
+  buildChainDexTradeUrl,
+  buildChainExplorerAccountUrl,
+  buildPumpFunTradeUrl,
+  formatCompactUsd,
+  formatPrice,
+  formatSignedPct,
+  getChainDexLabel,
+  getPumpFunChainMeta,
+  shortenAddress,
+} from '../utils/solanaWallet';
+import { evaluateCoinExpectancyProfile } from '../utils/expectancy';
+import { downloadCsvFile } from '../utils/csvExport';
+import { MarketHeatmap } from './MarketHeatmap';
+import { MarketHeatAndVolumePanel } from './MarketHeatAndVolumePanel';
+import { WatchlistAiSentimentPanel } from './WatchlistAiSentimentPanel';
+import { PriceSparkline } from './PriceSparkline';
+import { DismissedCoinsManager } from './DismissedCoinsManager';
+
+interface MarketScannerViewProps {
+  tokens: SolanaTokenMarket[];
+  loading: boolean;
+  lastUpdated: string | null;
+  selectedMint: string | null;
+  selectedChain?: PumpFunChainId;
+  onSelectChain?: (chain: PumpFunChainId) => void;
+  watchlistMints: string[];
+  spikeMultiplierThreshold: number;
+  coinActivities: CoinRecentActivityItem[];
+  activitiesLoading: boolean;
+  antiRugRiskByMint?: Record<
+    string,
+    {
+      score: number;
+      riskLevel: AntiRugAuditCandidate['rugRiskLevel'];
+      reasons: string[];
+    }
+  >;
+  dismissedCoins?: DismissedEntryCoin[];
+  onDismissCoin?: (coin: {
+    mint: string;
+    symbol?: string;
+    name?: string;
+    reason?: string;
+  }) => void;
+  onRestoreCoin?: (mint: string) => void;
+  onClearDismissedCoins?: () => void;
+  onRefreshActivities: () => void;
+  onSelectToken: (token: SolanaTokenMarket) => void;
+  onToggleWatchlist: (mint: string) => void;
+  onAddCustomMint: (token: SolanaTokenMarket) => void;
+  onAnalyzeSentiment: (token: SolanaTokenMarket) => void;
+  onOpenChart: (token: SolanaTokenMarket) => void;
+  onRefresh: () => void;
+  refreshRateSec?: 3 | 5 | 10 | 20;
+  onChangeRefreshRateSec?: (sec: 3 | 5 | 10 | 20) => void;
+  isAutoRefreshPaused?: boolean;
+  onToggleAutoRefreshPause?: () => void;
+}
+
+type FilterTab =
+  | 'all'
+  | 'new_listings'
+  | 'smart_entry'
+  | 'oversold'
+  | 'support_demand'
+  | 'trending'
+  | 'overbought'
+  | 'spikes'
+  | 'bullish'
+  | 'watchlist';
+
+const STORAGE_COMPACT_VIEW_KEY = 'solscope_market_compact_v1';
+const STORAGE_HIDE_HIGH_RISK_KEY = 'solscope_hide_high_risk_v1';
+const STORAGE_NEW_LISTINGS_MAX_AGE_KEY = 'solscope_new_listings_max_age_min_v1';
+const STORAGE_NEW_LISTINGS_MIN_WHALES_KEY = 'solscope_new_listings_min_whales_v1';
+const STORAGE_NEW_LISTINGS_STRICT_KEY = 'solscope_new_listings_strict_only_v1';
+
+const NEW_LISTING_AGE_PRESETS = [
+  { minutes: 15, label: '15m' },
+  { minutes: 30, label: '30m' },
+  { minutes: 60, label: '1 Jam' },
+  { minutes: 120, label: '2 Jam' },
+  { minutes: 360, label: '6 Jam' },
+  { minutes: 720, label: '12 Jam' },
+  { minutes: 1440, label: '24 Jam' },
+] as const;
+
+function formatRadarAgeWindowLabel(minutes: number): string {
+  if (minutes < 60) return `${minutes} menit`;
+  if (minutes % 60 === 0) return `${minutes / 60} jam`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return `${h}j ${m}m`;
+}
+
+function computeWhaleUnrealizedPnlPct(
+  avgBuyPriceUsd: number | null | undefined,
+  currentPriceUsd: number
+): number | null {
+  if (
+    typeof avgBuyPriceUsd !== 'number' ||
+    !Number.isFinite(avgBuyPriceUsd) ||
+    avgBuyPriceUsd <= 0 ||
+    !Number.isFinite(currentPriceUsd) ||
+    currentPriceUsd <= 0
+  ) {
+    return null;
+  }
+  const pct = ((currentPriceUsd - avgBuyPriceUsd) / avgBuyPriceUsd) * 100;
+  return Number.isFinite(pct) ? pct : null;
+}
+
+function formatCompactSignedPct(val: number): string {
+  if (!Number.isFinite(val)) return '0.0%';
+  const prefix = val >= 0 ? '+' : '';
+  const abs = Math.abs(val);
+  if (abs >= 1000) return `${prefix}${Math.round(val)}%`;
+  if (abs >= 100) return `${prefix}${val.toFixed(0)}%`;
+  return `${prefix}${val.toFixed(1)}%`;
+}
+
+export const MarketScannerView: React.FC<MarketScannerViewProps> = ({
+  tokens,
+  loading,
+  lastUpdated,
+  selectedMint,
+  selectedChain,
+  onSelectChain,
+  watchlistMints,
+  spikeMultiplierThreshold,
+  coinActivities,
+  activitiesLoading,
+  antiRugRiskByMint,
+  dismissedCoins = [],
+  onDismissCoin,
+  onRestoreCoin,
+  onClearDismissedCoins,
+  onRefreshActivities,
+  onSelectToken,
+  onToggleWatchlist,
+  onAddCustomMint,
+  onAnalyzeSentiment,
+  onOpenChart,
+  onRefresh,
+  refreshRateSec = 5,
+  onChangeRefreshRateSec,
+  isAutoRefreshPaused = false,
+  onToggleAutoRefreshPause,
+}) => {
+  const [localChain, setLocalChain] = useState<PumpFunChainId>('all');
+  const activeChain: PumpFunChainId = selectedChain ?? localChain;
+  const handleSelectChain = useCallback(
+    (chain: PumpFunChainId) => {
+      setLocalChain(chain);
+      onSelectChain?.(chain);
+    },
+    [onSelectChain]
+  );
+  const activeChainMeta = useMemo(() => getPumpFunChainMeta(activeChain), [activeChain]);
+
+  const [filter, setFilter] = useState<FilterTab>('all');
+  const [showDismissedManager, setShowDismissedManager] = useState(false);
+  const [compactView, setCompactView] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_COMPACT_VIEW_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const toggleCompactView = useCallback(() => {
+    setCompactView((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(STORAGE_COMPACT_VIEW_KEY, String(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
+  const [hideHighRisk, setHideHighRisk] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_HIDE_HIGH_RISK_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const toggleHideHighRisk = useCallback(() => {
+    setHideHighRisk((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(STORAGE_HIDE_HIGH_RISK_KEY, String(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [remoteResults, setRemoteResults] = useState<SolanaTokenMarket[]>([]);
+  const [searchingRemote, setSearchingRemote] = useState(false);
+  const [remoteError, setRemoteError] = useState<string | null>(null);
+
+  // Real-time 24h On-Chain New Listings Radar + Strict Call Filter State
+  const [newListingsMaxAgeMin, setNewListingsMaxAgeMin] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem(STORAGE_NEW_LISTINGS_MAX_AGE_KEY) ?? '60');
+      if (Number.isFinite(saved) && saved >= 5 && saved <= 1440) return Math.round(saved);
+    } catch {
+      // Ignore storage error
+    }
+    return 60;
+  });
+  const [customAgeMinutesInput, setCustomAgeMinutesInput] = useState<string>(() =>
+    String(newListingsMaxAgeMin)
+  );
+  const [newListingsMinWhales, setNewListingsMinWhales] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem(STORAGE_NEW_LISTINGS_MIN_WHALES_KEY) ?? '1');
+      if (Number.isFinite(saved) && saved >= 0 && saved <= 5) return Math.round(saved);
+    } catch {
+      // Ignore storage error
+    }
+    return 1;
+  });
+  const [newListingsStrictOnly, setNewListingsStrictOnly] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_NEW_LISTINGS_STRICT_KEY);
+      return raw === null ? true : raw === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const newListingsIntervalSec = Math.max(4, refreshRateSec);
+  const [newListingsData, setNewListingsData] = useState<NewListingsResponse | null>(null);
+  const [newListingsLoading, setNewListingsLoading] = useState(false);
+  const [newListingsError, setNewListingsError] = useState<string | null>(null);
+  const [newListingsCountdown, setNewListingsCountdown] = useState(newListingsIntervalSec);
+  const newListingsInFlightRef = useRef(false);
+
+  const updateNewListingsMaxAge = useCallback((minutes: number) => {
+    const clamped = Math.min(1440, Math.max(5, Math.round(minutes)));
+    setNewListingsMaxAgeMin(clamped);
+    setCustomAgeMinutesInput(String(clamped));
+    try {
+      localStorage.setItem(STORAGE_NEW_LISTINGS_MAX_AGE_KEY, String(clamped));
+    } catch {
+      // Ignore storage error
+    }
+  }, []);
+
+  const updateNewListingsMinWhales = useCallback((minW: number) => {
+    const clamped = Math.min(5, Math.max(0, Math.round(minW)));
+    setNewListingsMinWhales(clamped);
+    try {
+      localStorage.setItem(STORAGE_NEW_LISTINGS_MIN_WHALES_KEY, String(clamped));
+    } catch {
+      // Ignore storage error
+    }
+  }, []);
+
+  const toggleNewListingsStrictOnly = useCallback(() => {
+    setNewListingsStrictOnly((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(STORAGE_NEW_LISTINGS_STRICT_KEY, String(next));
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+  }, []);
+
+  const fetchNewListings = useCallback(
+    async (forceRefresh = false) => {
+      if (newListingsInFlightRef.current) return;
+      newListingsInFlightRef.current = true;
+      setNewListingsLoading(true);
+      setNewListingsError(null);
+      try {
+        const params = new URLSearchParams({
+          maxAgeMinutes: String(newListingsMaxAgeMin),
+          minWhales: String(newListingsMinWhales),
+          chain: activeChain,
+        });
+        if (forceRefresh) params.set('refresh', '1');
+        const res = await fetch(`/api/solana/new-listings?${params.toString()}`, {
+          headers: { Accept: 'application/json' },
+        });
+        if (!res.ok) {
+          const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(errBody.error || `Gagal memuat New Listings (HTTP ${res.status})`);
+        }
+        const data = (await res.json()) as NewListingsResponse;
+        setNewListingsData(data);
+        setNewListingsCountdown(newListingsIntervalSec);
+      } catch (err) {
+        setNewListingsError(
+          err instanceof Error ? err.message : 'Gagal mengambil koin baru rilis on-chain.'
+        );
+      } finally {
+        newListingsInFlightRef.current = false;
+        setNewListingsLoading(false);
+      }
+    },
+    [newListingsMaxAgeMin, newListingsMinWhales, activeChain, newListingsIntervalSec]
+  );
+
+  useEffect(() => {
+    void fetchNewListings(false);
+  }, [fetchNewListings]);
+
+  useEffect(() => {
+    if (filter !== 'new_listings' || isAutoRefreshPaused) return;
+    setNewListingsCountdown(newListingsIntervalSec);
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      setNewListingsCountdown((prev) => {
+        if (prev <= 1) {
+          void fetchNewListings(true);
+          return newListingsIntervalSec;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    const handleVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        void fetchNewListings(true);
+        setNewListingsCountdown(newListingsIntervalSec);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [filter, fetchNewListings, newListingsIntervalSec, isAutoRefreshPaused]);
+
+  const [aiTrendMap, setAiTrendMap] = useState<Record<string, MarketTokenAiTrend>>({});
+  const [aiTrendLoading, setAiTrendLoading] = useState(false);
+  const aiTrendInFlightRef = useRef(false);
+  const [topWhalesByMint, setTopWhalesByMint] = useState<Record<string, TokenTopWhaleHolder[]>>({});
+  const [inspectorWhalesLoading, setInspectorWhalesLoading] = useState(false);
+  const batchWhaleInFlightRef = useRef(false);
+  const lastBatchPairsKeyRef = useRef<string>('');
+  const tokensRef = useRef(tokens);
+  tokensRef.current = tokens;
+
+  const refreshBatchTopWhales = useCallback(async (force = false) => {
+    const snapshot = tokensRef.current;
+    if (snapshot.length === 0 || batchWhaleInFlightRef.current) return;
+    const pairsList = snapshot
+      .slice(0, 16)
+      .map((t) => `${t.mint}:${t.pairAddress}`)
+      .join(',');
+    if (!pairsList) return;
+    if (!force && pairsList === lastBatchPairsKeyRef.current) return;
+
+    batchWhaleInFlightRef.current = true;
+    try {
+      const res = await fetch(
+        `/api/solana/market/top-whales?pairs=${encodeURIComponent(pairsList)}${
+          force ? '&refresh=1' : ''
+        }`,
+        { headers: { Accept: 'application/json' } }
+      );
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        byMint?: Record<string, TokenTopWhaleHolder[]>;
+      };
+      if (data.byMint) {
+        lastBatchPairsKeyRef.current = pairsList;
+        setTopWhalesByMint((prev) => ({ ...prev, ...data.byMint }));
+      }
+    } catch {
+      // Non-blocking top whale batch lookup
+    } finally {
+      batchWhaleInFlightRef.current = false;
+    }
+  }, []);
+
+  const refreshActiveTokenWhales = useCallback(
+    async (mint: string, pairAddress?: string, priceUsd?: number, chainId?: string) => {
+      if (!mint) return;
+      setInspectorWhalesLoading(true);
+      try {
+        const params = new URLSearchParams();
+        if (pairAddress) params.set('pairAddress', pairAddress);
+        if (typeof priceUsd === 'number' && priceUsd > 0) {
+          params.set('priceUsd', String(priceUsd));
+        }
+        if (chainId) params.set('chain', chainId);
+        const res = await fetch(
+          `/api/solana/token/${encodeURIComponent(mint)}/top-whales?${params.toString()}`,
+          { headers: { Accept: 'application/json' } }
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as TokenTopWhalesResponse;
+        if (Array.isArray(data.whales)) {
+          setTopWhalesByMint((prev) => ({ ...prev, [mint]: data.whales }));
+        }
+      } catch {
+        // Non-blocking inspector whale lookup
+      } finally {
+        setInspectorWhalesLoading(false);
+      }
+    },
+    []
+  );
+
+  const refreshAiTrends = useCallback(async (forceRefresh = false) => {
+    const snapshot = tokensRef.current;
+    if (snapshot.length === 0 || aiTrendInFlightRef.current) return;
+    aiTrendInFlightRef.current = true;
+    setAiTrendLoading(true);
+    try {
+      const res = await fetch(`/api/solana/market/ai-trends${forceRefresh ? '?refresh=1' : ''}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tokens: snapshot.slice(0, 18) }),
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        trends?: Record<string, MarketTokenAiTrend>;
+      };
+      if (data.trends) {
+        setAiTrendMap((prev) => ({ ...prev, ...data.trends }));
+      }
+    } catch {
+      // Non-blocking: baseline per-token aiTrend from /api/solana/market remains active
+    } finally {
+      aiTrendInFlightRef.current = false;
+      setAiTrendLoading(false);
+    }
+  }, []);
+
+  const aiTrendInitRef = useRef(false);
+  useEffect(() => {
+    if (tokens.length === 0) return;
+    if (!aiTrendInitRef.current) {
+      aiTrendInitRef.current = true;
+      void refreshAiTrends(false);
+    }
+    void refreshBatchTopWhales(false);
+  }, [tokens.length, refreshAiTrends, refreshBatchTopWhales]);
+
+  useEffect(() => {
+    if (isAutoRefreshPaused) return;
+    const intervalMs = Math.max(20, refreshRateSec * 4) * 1000;
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void refreshAiTrends(false);
+      void refreshBatchTopWhales(true);
+    }, intervalMs);
+    const handleVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        void refreshAiTrends(false);
+        void refreshBatchTopWhales(true);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [refreshAiTrends, refreshBatchTopWhales, refreshRateSec, isAutoRefreshPaused]);
+
+  const getTokenTrend = useCallback(
+    (token: SolanaTokenMarket): MarketTokenAiTrend | null => {
+      return aiTrendMap[token.mint] ?? token.aiTrend ?? null;
+    },
+    [aiTrendMap]
+  );
+
+  const getTokenSecurity = useCallback(
+    (
+      token: SolanaTokenMarket
+    ): {
+      score: number;
+      level: 'Rendah' | 'Sedang' | 'Tinggi';
+      reasons: string[];
+      isHighRisk: boolean;
+    } => {
+      const antiRug = antiRugRiskByMint?.[token.mint];
+      if (antiRug) {
+        const level: 'Rendah' | 'Sedang' | 'Tinggi' =
+          antiRug.riskLevel === 'Aman / Rendah'
+            ? 'Rendah'
+            : antiRug.riskLevel === 'Waspada'
+            ? 'Sedang'
+            : 'Tinggi';
+        const isHighRisk =
+          antiRug.score < 55 || antiRug.riskLevel === 'Risiko Tinggi / Dump';
+        return {
+          score: antiRug.score,
+          level,
+          reasons: antiRug.reasons,
+          isHighRisk,
+        };
+      }
+      const score = typeof token.safetyScore === 'number' ? token.safetyScore : 72;
+      const level: 'Rendah' | 'Sedang' | 'Tinggi' =
+        token.riskLevel ?? (score >= 72 ? 'Rendah' : score >= 55 ? 'Sedang' : 'Tinggi');
+      const isHighRisk = score < 55 || level === 'Tinggi';
+      return {
+        score,
+        level,
+        reasons: token.riskReasons ?? [],
+        isHighRisk,
+      };
+    },
+    [antiRugRiskByMint]
+  );
+
+  const dismissedMintSet = useMemo(
+    () => new Set(dismissedCoins.map((c) => c.mint)),
+    [dismissedCoins]
+  );
+
+  const visibleMarketTokens = useMemo(() => {
+    if (dismissedMintSet.size === 0) return tokens;
+    return tokens.filter((t) => !dismissedMintSet.has(t.mint));
+  }, [tokens, dismissedMintSet]);
+
+  const newListingsItems = useMemo(() => {
+    const items = newListingsData?.items ?? [];
+    if (dismissedMintSet.size === 0) return items;
+    return items.filter((item) => !dismissedMintSet.has(item.mint));
+  }, [newListingsData, dismissedMintSet]);
+
+  const newListingByMint = useMemo(() => {
+    const map = new Map<string, NewListingTokenItem>();
+    for (const item of newListingsItems) {
+      map.set(item.mint, item);
+    }
+    return map;
+  }, [newListingsItems]);
+
+  const newListingsCallCount = useMemo(
+    () => newListingsItems.filter((item) => item.callQualified).length,
+    [newListingsItems]
+  );
+
+  const baseMatchedTokens = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (filter === 'new_listings') {
+      return newListingsItems.filter((item) => {
+        if (newListingsStrictOnly && !item.callQualified) return false;
+        if (!q) return true;
+        return (
+          item.symbol.toLowerCase().includes(q) ||
+          item.name.toLowerCase().includes(q) ||
+          item.mint.toLowerCase().includes(q)
+        );
+      });
+    }
+
+    return visibleMarketTokens.filter((t) => {
+      const trend = getTokenTrend(t);
+      const sig = t.smartEntrySignal;
+      const effectiveIsOversold = sig ? sig.rsi14 < 30 : trend?.label === 'Oversold';
+      const effectiveIsOverbought =
+        !effectiveIsOversold && (sig ? sig.rsi14 > 70 : trend?.label === 'Overbought');
+      const effectiveIsAtSupport = Boolean(
+        !effectiveIsOverbought && (sig?.atSupportDemand || sig?.touchedSupport)
+      );
+
+      if (filter === 'smart_entry' && !sig?.meetsSmartEntry) return false;
+      if (filter === 'oversold' && !effectiveIsOversold) return false;
+      if (filter === 'support_demand' && !effectiveIsAtSupport) return false;
+      if (filter === 'trending' && (effectiveIsOverbought || effectiveIsOversold || trend?.label !== 'Trending')) return false;
+      if (filter === 'overbought' && !effectiveIsOverbought) return false;
+      if (filter === 'spikes' && t.volumeSpikeRatio < spikeMultiplierThreshold) return false;
+      if (filter === 'bullish' && !(t.priceChange1h > 0 && t.buyRatio1h >= 52)) return false;
+      if (filter === 'watchlist' && !watchlistMints.includes(t.mint)) return false;
+      if (!q) return true;
+      return (
+        t.symbol.toLowerCase().includes(q) ||
+        t.name.toLowerCase().includes(q) ||
+        t.mint.toLowerCase().includes(q)
+      );
+    });
+  }, [
+    visibleMarketTokens,
+    newListingsItems,
+    newListingsStrictOnly,
+    filter,
+    searchQuery,
+    watchlistMints,
+    spikeMultiplierThreshold,
+    getTokenTrend,
+  ]);
+
+  const filteredTokens = useMemo(() => {
+    if (!hideHighRisk) return baseMatchedTokens;
+    return baseMatchedTokens.filter((t) => !getTokenSecurity(t).isHighRisk);
+  }, [baseMatchedTokens, hideHighRisk, getTokenSecurity]);
+
+  const hiddenByRiskCount = useMemo(() => {
+    if (!hideHighRisk) return 0;
+    return Math.max(0, baseMatchedTokens.length - filteredTokens.length);
+  }, [hideHighRisk, baseMatchedTokens.length, filteredTokens.length]);
+
+  const totalHighRiskCount = useMemo(
+    () => visibleMarketTokens.filter((t) => getTokenSecurity(t).isHighRisk).length,
+    [visibleMarketTokens, getTokenSecurity]
+  );
+
+  const smartEntryCandidates = useMemo(() => {
+    return visibleMarketTokens
+      .filter((t) => t.smartEntrySignal?.meetsSmartEntry)
+      .sort(
+        (a, b) =>
+          (b.smartEntrySignal?.smartEntryScore ?? 0) -
+          (a.smartEntrySignal?.smartEntryScore ?? 0)
+      );
+  }, [visibleMarketTokens]);
+
+  const activeToken = useMemo(() => {
+    const fromVisible = filteredTokens.find((t) => t.mint === selectedMint);
+    if (fromVisible) return fromVisible;
+    if (filter === 'new_listings') {
+      return (
+        newListingsItems.find((t) => t.mint === selectedMint) ??
+        filteredTokens[0] ??
+        newListingsItems[0] ??
+        null
+      );
+    }
+    if (hideHighRisk || dismissedMintSet.size > 0) {
+      return filteredTokens[0] ?? null;
+    }
+    return (
+      visibleMarketTokens.find((t) => t.mint === selectedMint) ??
+      filteredTokens[0] ??
+      visibleMarketTokens[0] ??
+      null
+    );
+  }, [
+    visibleMarketTokens,
+    newListingsItems,
+    filter,
+    filteredTokens,
+    selectedMint,
+    hideHighRisk,
+    dismissedMintSet.size,
+  ]);
+
+  const activeNewListingMeta = activeToken ? newListingByMint.get(activeToken.mint) ?? null : null;
+
+  const activeTokenTrend = activeToken ? getTokenTrend(activeToken) : null;
+  const activeSmartSignal = activeToken?.smartEntrySignal ?? null;
+  const activeTokenSecurity = activeToken ? getTokenSecurity(activeToken) : null;
+  const activeTokenWhales = useMemo(
+    () => (activeToken ? topWhalesByMint[activeToken.mint] ?? [] : []),
+    [activeToken, topWhalesByMint]
+  );
+
+  const activeTokenMint = activeToken?.mint;
+  const activeTokenPair = activeToken?.pairAddress;
+  const activeTokenPriceHint = activeToken?.priceUsd;
+  const activeTokenChain = activeToken?.chainId;
+  useEffect(() => {
+    if (!activeTokenMint) return;
+    void refreshActiveTokenWhales(
+      activeTokenMint,
+      activeTokenPair,
+      activeTokenPriceHint,
+      activeTokenChain
+    );
+  }, [activeTokenMint, activeTokenPair, activeTokenChain, refreshActiveTokenWhales]);
+
+  const summary = useMemo(() => {
+    const spikeCount = tokens.filter(
+      (t) => t.volumeSpikeRatio >= spikeMultiplierThreshold && t.liquidityUsd >= 25000
+    ).length;
+    const avgBuyRatio =
+      tokens.length > 0
+        ? tokens.reduce((sum, t) => sum + t.buyRatio1h, 0) / tokens.length
+        : 50;
+    const totalVolume24h = tokens.reduce((sum, t) => sum + t.volume24h, 0);
+    return {
+      totalTracked: tokens.length,
+      spikeCount,
+      avgBuyRatio,
+      totalVolume24h,
+    };
+  }, [tokens, spikeMultiplierThreshold]);
+
+  const handleRemoteSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = searchQuery.trim();
+    if (q.length < 2) return;
+    setSearchingRemote(true);
+    setRemoteError(null);
+    try {
+      const res = await fetch(
+        `/api/solana/search?q=${encodeURIComponent(q)}&chain=${encodeURIComponent(activeChain)}`
+      );
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(err.error || 'Gagal mencari token di DEX multi-chain.');
+      }
+      const data = (await res.json()) as { results: SolanaTokenMarket[] };
+      setRemoteResults(data.results ?? []);
+    } catch (err) {
+      setRemoteError(err instanceof Error ? err.message : 'Gagal mencari pair.');
+    } finally {
+      setSearchingRemote(false);
+    }
+  };
+
+  const handleExportWatchlistCsv = useCallback(() => {
+    const tokenByMint = new Map<string, SolanaTokenMarket>();
+    for (const tok of tokens) {
+      tokenByMint.set(tok.mint.toLowerCase(), tok);
+    }
+    for (const nl of newListingsData?.items ?? []) {
+      if (!tokenByMint.has(nl.mint.toLowerCase())) {
+        tokenByMint.set(nl.mint.toLowerCase(), nl);
+      }
+    }
+    const activityByMint = new Map<string, CoinRecentActivityItem>();
+    for (const act of coinActivities) {
+      activityByMint.set(act.mint.toLowerCase(), act);
+    }
+
+    const exportedMints = new Set<string>();
+    const rows: (string | number)[][] = [];
+
+    for (const mint of watchlistMints) {
+      const key = mint.toLowerCase();
+      if (exportedMints.has(key)) continue;
+      exportedMints.add(key);
+
+      const tok = tokenByMint.get(key);
+      const act = activityByMint.get(key);
+      const chainId = tok?.chainId ?? act?.chainId;
+      const chainLabel = getPumpFunChainMeta(chainId, mint).shortLabel;
+      const riskInfo = antiRugRiskByMint?.[mint];
+
+      rows.push([
+        'WATCHLIST',
+        chainLabel,
+        tok?.symbol ?? act?.symbol ?? mint.slice(0, 6),
+        tok?.name ?? act?.name ?? 'Watchlist Token',
+        mint,
+        tok?.dexId ?? 'pumpfun',
+        tok?.priceUsd ?? act?.priceUsd ?? 0,
+        (tok?.priceChange5m ?? act?.priceChange5m ?? 0).toFixed(2),
+        (tok?.priceChange1h ?? act?.priceChange1h ?? 0).toFixed(2),
+        (tok?.priceChange24h ?? 0).toFixed(2),
+        (tok?.volume5m ?? act?.volume5m ?? 0).toFixed(2),
+        (tok?.volume24h ?? 0).toFixed(2),
+        (tok?.liquidityUsd ?? 0).toFixed(2),
+        (tok?.marketCap ?? 0).toFixed(2),
+        (tok?.buyRatio1h ?? act?.buyRatio1h ?? 50).toFixed(1),
+        riskInfo?.score ?? tok?.safetyScore ?? '',
+        act?.activitySummary ?? '',
+        buildChainExplorerAccountUrl(mint, chainId),
+        buildPumpFunTradeUrl(mint, chainId),
+      ]);
+    }
+
+    if (rows.length === 0 && coinActivities.length > 0) {
+      for (const act of coinActivities) {
+        const key = act.mint.toLowerCase();
+        if (exportedMints.has(key)) continue;
+        exportedMints.add(key);
+        const chainLabel = getPumpFunChainMeta(act.chainId, act.mint).shortLabel;
+        rows.push([
+          act.source.toUpperCase(),
+          chainLabel,
+          act.symbol,
+          act.name,
+          act.mint,
+          'dex',
+          act.priceUsd,
+          act.priceChange5m.toFixed(2),
+          act.priceChange1h.toFixed(2),
+          '0.00',
+          act.volume5m.toFixed(2),
+          '0.00',
+          '0.00',
+          '0.00',
+          act.buyRatio1h.toFixed(1),
+          antiRugRiskByMint?.[act.mint]?.score ?? '',
+          act.activitySummary,
+          buildChainExplorerAccountUrl(act.mint, act.chainId),
+          buildPumpFunTradeUrl(act.mint, act.chainId),
+        ]);
+      }
+    }
+
+    if (rows.length === 0) return;
+
+    const header = [
+      'Sumber',
+      'Chain',
+      'Simbol',
+      'Nama',
+      'Mint_Address',
+      'DEX',
+      'Harga_USD',
+      'Perubahan_5m_Pct',
+      'Perubahan_1j_Pct',
+      'Perubahan_24j_Pct',
+      'Volume_5m_USD',
+      'Volume_24j_USD',
+      'Likuiditas_USD',
+      'Market_Cap_USD',
+      'Rasio_Beli_1j_Pct',
+      'Skor_Keamanan',
+      'Ringkasan_Aktivitas',
+      'Explorer_URL',
+      'PumpFun_URL',
+    ];
+
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    downloadCsvFile(`solscope-watchlist-${dateStamp}.csv`, header, rows);
+  }, [watchlistMints, tokens, newListingsData, coinActivities, antiRugRiskByMint]);
+
+  return (
+    <div className="space-y-6">
+      {/* Contextual Mode Banner: Trade Harian DEX (+25%–50%) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/25 bg-[#0F1623] px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <span className="inline-flex items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-300">
+            <TrendingUp className="h-3.5 w-3.5" />
+            <span>MODE TRADE HARIAN DEX</span>
+          </span>
+          <span className="text-slate-200 font-medium">
+            Target Profit +25% s/d +50% · Multi-Chain Pump.fun, Raydium &amp; New Listings Real-Time
+          </span>
+        </div>
+        <span className="font-mono text-[11px] text-slate-400">
+          Otomatisasi &amp; radar terpisah dari mode Swing Trade (Fibonacci &amp; Stochastic)
+        </span>
+      </div>
+
+      {/* AI Market Heat (1H Volume Sentiment) & Cross-Chain / DEX Volume Comparison */}
+      <MarketHeatAndVolumePanel
+        tokens={visibleMarketTokens}
+        allTokens={tokens}
+        activeChain={activeChain}
+        loading={loading}
+        onSelectToken={(token) => onSelectToken(token)}
+      />
+
+      {/* AI Sentiment Insights for User Watchlist (X & Crypto Media) */}
+      <WatchlistAiSentimentPanel
+        tokens={tokens}
+        watchlistMints={watchlistMints}
+        coinActivities={coinActivities}
+        onToggleWatchlist={onToggleWatchlist}
+        onSelectToken={onSelectToken}
+        onOpenChart={onOpenChart}
+      />
+
+      {/* Visual Volume-Spike Heatmap (Green Bullish / Red Bearish Intensity) */}
+      <MarketHeatmap
+        tokens={visibleMarketTokens}
+        loading={loading}
+        selectedMint={activeToken?.mint ?? null}
+        spikeMultiplierThreshold={spikeMultiplierThreshold}
+        onSelectToken={onSelectToken}
+        onOpenChart={onOpenChart}
+      />
+
+      {/* 4-Column Market KPI Summary Strip */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
+          <p className="text-xs text-slate-400">
+            {activeChain === 'all'
+              ? 'Pair Multi-Chain Pump.fun'
+              : `Altcoin ${activeChainMeta.label} Dipantau`}
+          </p>
+          <p className="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
+            {summary.totalTracked}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            {activeChain === 'all'
+              ? 'Solana, Elysium, Base, ETH, BSC, Arc & Ink'
+              : `Pair likuiditas utama · ${activeChainMeta.label}`}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
+          <p className="text-xs text-slate-400">Lonjakan Volume (&ge;{spikeMultiplierThreshold}x)</p>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span
+              className={`font-mono text-2xl font-semibold tabular-nums ${
+                summary.spikeCount > 0 ? 'text-amber-400' : 'text-slate-50'
+              }`}
+            >
+              {summary.spikeCount}
+            </span>
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-400">
+              <Flame className="h-3.5 w-3.5" />
+              {summary.spikeCount > 0 ? 'Aktif' : 'Normal'}
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            Volume 5m dibanding rata-rata 1 jam
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
+          <p className="text-xs text-slate-400">Rasio Beli Pasar (1 Jam)</p>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span
+              className={`font-mono text-2xl font-semibold tabular-nums ${
+                summary.avgBuyRatio >= 50 ? 'text-emerald-400' : 'text-red-400'
+              }`}
+            >
+              {summary.avgBuyRatio.toFixed(1)}%
+            </span>
+            <span className="text-xs text-slate-400">
+              {summary.avgBuyRatio >= 52 ? 'Dominan Beli' : summary.avgBuyRatio <= 48 ? 'Tekanan Jual' : 'Seimbang'}
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            Agregat transaksi on-chain DEX
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
+          <p className="text-xs text-slate-400">Total Volume 24 Jam</p>
+          <p className="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
+            {formatCompactUsd(summary.totalVolume24h)}
+          </p>
+          <p className="mt-1 font-mono text-xs text-slate-500 tabular-nums">
+            {lastUpdated
+              ? `Auto-refresh 1d · ${new Date(lastUpdated).toLocaleTimeString('id-ID')}`
+              : 'Menunggu sinkronisasi...'}
+          </p>
+        </div>
+      </div>
+
+      {/* Smart Entry Technical Scanner Strip (Oversold / Sentuh Support & Demand · Non-Whale) */}
+      <section
+        aria-label="Scanner Syarat Entry Cerdas Oversold dan Support Demand"
+        className="rounded-xl border border-slate-800 bg-[#0F1623] p-4 space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-800/80 pb-2.5">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-cyan-300">
+              <Target className="h-4 w-4 shrink-0" />
+              <span>
+                Syarat Entry Cerdas · Koin Oversold (RSI &lt; 30) &amp; At Support/Demand (&le;2%)
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-400">
+              Pemindai otomatis menandai token <strong className="text-emerald-300">Oversold (RSI &lt; 30)</strong> atau <strong className="text-cyan-300">At Support/Demand (&le;2% dari support)</strong> lengkap dengan harga Entry ideal, Stop-Loss &amp; Take Profit.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+            <button
+              type="button"
+              onClick={() => setFilter(filter === 'smart_entry' ? 'all' : 'smart_entry')}
+              className={`rounded-md border px-2.5 py-1 font-medium transition-colors ${
+                filter === 'smart_entry'
+                  ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200'
+                  : 'border-slate-700 bg-[#090D16] text-slate-300 hover:border-cyan-500/40'
+              }`}
+            >
+              Semua Layak Entry ({smartEntryCandidates.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilter(filter === 'oversold' ? 'all' : 'oversold')}
+              className={`rounded-md border px-2.5 py-1 font-medium transition-colors ${
+                filter === 'oversold'
+                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
+                  : 'border-slate-700 bg-[#090D16] text-slate-300 hover:border-emerald-500/40'
+              }`}
+            >
+              Oversold &lt;30 ({tokens.filter((t) => t.smartEntrySignal?.isOversold).length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilter(filter === 'support_demand' ? 'all' : 'support_demand')}
+              className={`rounded-md border px-2.5 py-1 font-medium transition-colors whitespace-nowrap shrink-0 ${
+                filter === 'support_demand'
+                  ? 'border-sky-500/50 bg-sky-500/15 text-sky-200'
+                  : 'border-slate-700 bg-[#090D16] text-slate-300 hover:border-sky-500/40'
+              }`}
+            >
+              At Support/Demand &le;2% (
+              {
+                visibleMarketTokens.filter(
+                  (t) => t.smartEntrySignal?.atSupportDemand || t.smartEntrySignal?.touchedSupport
+                ).length
+              }
+              )
+            </button>
+            {onDismissCoin && onRestoreCoin && onClearDismissedCoins && (
+              <button
+                type="button"
+                aria-expanded={showDismissedManager}
+                onClick={() => setShowDismissedManager((prev) => !prev)}
+                className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-sans font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  showDismissedManager || dismissedCoins.length > 0
+                    ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
+                    : 'border-slate-700 bg-[#090D16] text-slate-300 hover:border-amber-500/40'
+                }`}
+              >
+                <EyeOff className="h-3 w-3 shrink-0" />
+                <span>Disembunyikan ({dismissedCoins.length})</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {showDismissedManager && onDismissCoin && onRestoreCoin && onClearDismissedCoins && (
+          <DismissedCoinsManager
+            dismissedCoins={dismissedCoins}
+            onDismissCoin={onDismissCoin}
+            onRestoreCoin={onRestoreCoin}
+            onClearDismissedCoins={onClearDismissedCoins}
+            onClose={() => setShowDismissedManager(false)}
+            knownCoins={tokens.map((t) => ({
+              mint: t.mint,
+              symbol: t.symbol,
+              name: t.name,
+            }))}
+          />
+        )}
+
+        {smartEntryCandidates.length === 0 ? (
+          <p className="text-xs text-slate-400">
+            Saat ini belum ada koin aktif yang lolos syarat RSI Oversold (&lt;30) atau At Support/Demand (&le;2%). Gunakan tombol <strong className="text-cyan-300">Re-test Alert</strong> di dalam Chart atau atur ulang daftar koin yang disembunyikan.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3">
+            {smartEntryCandidates.slice(0, 6).map((tok) => {
+              const sig = tok.smartEntrySignal!;
+              const sigEv =
+                sig.expectancy ??
+                evaluateCoinExpectancyProfile({
+                  priceUsd: tok.priceUsd,
+                  liquidityUsd: tok.liquidityUsd,
+                  marketCap: tok.marketCap,
+                  buyPressurePct: tok.buyRatio1h,
+                  rugSafetyScore: tok.safetyScore,
+                  priceChange1h: tok.priceChange1h,
+                  priceChange24h: tok.priceChange24h,
+                  tp1PctOverride: sig.recommendedTp1Pct,
+                  tp2PctOverride: sig.recommendedTp2Pct,
+                });
+              return (
+                <div
+                  key={tok.mint}
+                  className="rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-display text-xs font-bold text-slate-100">
+                          {tok.symbol}
+                        </span>
+                        {(() => {
+                          const cm = getPumpFunChainMeta(tok.chainId, tok.mint);
+                          return (
+                            <span
+                              className={`rounded border px-1 py-0.5 font-mono text-[9px] font-semibold leading-none ${cm.badgeClass}`}
+                            >
+                              {cm.shortLabel}
+                            </span>
+                          );
+                        })()}
+                        <span className="font-mono text-[10px] font-semibold text-cyan-300">
+                          · {sig.confluenceLabel}
+                        </span>
+                      </div>
+                      <p className="font-mono text-[11px] text-slate-400 tabular-nums">
+                        {formatPrice(tok.priceUsd)} · RSI {sig.rsi14.toFixed(1)} · Support{' '}
+                        {formatPrice(sig.supportPrice)} ({sig.distanceToSupportPct >= 0 ? '+' : ''}
+                        {sig.distanceToSupportPct.toFixed(1)}%)
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        className={`font-mono text-[11px] font-semibold tabular-nums ${
+                          sigEv.expectedPct >= 10 ? 'text-emerald-300' : 'text-cyan-300'
+                        }`}
+                      >
+                        E={sigEv.expectedPct >= 0 ? '+' : ''}
+                        {sigEv.expectedPct.toFixed(1)}%
+                      </span>
+                      {onDismissCoin && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onDismissCoin({
+                              mint: tok.mint,
+                              symbol: tok.symbol,
+                              name: tok.name,
+                              reason: 'Disembunyikan dari Syarat Entry Cerdas',
+                            })
+                          }
+                          aria-label={`Dismiss ${tok.symbol}`}
+                          title={`Dismiss ${tok.symbol}`}
+                          className="inline-flex items-center justify-center rounded border border-slate-700/80 bg-slate-800/70 p-1 text-slate-400 hover:border-amber-500/45 hover:text-amber-200 transition-colors shrink-0"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <p className="font-mono text-[11px] text-slate-200 tabular-nums">
+                    Entry <strong className="text-sky-300">{formatPrice(sig.recommendedEntryPrice)}</strong>
+                    {' · '}
+                    TP1 <strong className="text-emerald-300">{formatPrice(sig.recommendedTp1Price)}</strong> (+
+                    {sig.recommendedTp1Pct.toFixed(0)}%)
+                    {' · '}
+                    TP2 <strong className="text-emerald-200">{formatPrice(sig.recommendedTp2Price)}</strong> (+
+                    {sig.recommendedTp2Pct.toFixed(0)}%)
+                  </p>
+
+                  <p className="text-[11px] text-slate-400 leading-relaxed line-clamp-2">
+                    {sig.entrySyaratAlasan}
+                  </p>
+
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectToken(tok);
+                        onOpenChart(tok);
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <BarChart2 className="h-3 w-3 shrink-0" />
+                      <span>Chart &amp; Entry</span>
+                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <a
+                        href={buildPumpFunTradeUrl(tok.mint, tok.chainId)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-slate-800 px-2 py-1 text-[11px] font-medium text-emerald-300 hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <span>Pump.fun</span>
+                        <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+                      </a>
+                      <a
+                        href={buildChainDexTradeUrl({
+                          action: 'buy',
+                          mint: tok.mint,
+                          pairAddress: tok.pairAddress,
+                          chainId: tok.chainId,
+                          dexUrl: tok.url,
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/30 transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <span>
+                          {!tok.chainId || tok.chainId === 'solana'
+                            ? 'Beli 0.01 SOL'
+                            : `Beli ${getChainDexLabel(tok.chainId, tok.mint)}`}
+                        </span>
+                        <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Main Split Workspace: Left Data Grid (8 cols) + Right Token Inspector (4 cols) */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+        {/* Left: Search, Filter Tabs, and High-Density Table */}
+        <div className="lg:col-span-8 rounded-xl border border-slate-800 bg-[#0F1623]">
+          <div className="space-y-3 border-b border-slate-800 p-4">
+            {/* Row 1: Search + Safety & View Controls */}
+            <form onSubmit={handleRemoteSearch} className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-1 min-w-[240px] items-center gap-2">
+                <div className="relative flex-1 max-w-xs">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      if (!e.target.value.trim()) {
+                        setRemoteResults([]);
+                        setRemoteError(null);
+                      }
+                    }}
+                    placeholder="Cari simbol, mint Solana, atau 0x EVM..."
+                    className="w-full rounded-lg border border-slate-700/90 bg-[#090D16] py-1.5 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={searchingRemote || searchQuery.trim().length < 2}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
+                >
+                  {searchingRemote ? 'Mencari...' : 'Cari DEX'}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  aria-pressed={hideHighRisk}
+                  onClick={toggleHideHighRisk}
+                  title={
+                    hideHighRisk
+                      ? 'Menyembunyikan token dengan skor keamanan rendah (<55). Klik untuk menampilkan semua.'
+                      : 'Sembunyikan otomatis token dengan skor keamanan rendah agar fokus pada aset lebih stabil'
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    hideHighRisk
+                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                      : 'border-slate-700 bg-slate-800/60 text-slate-300 hover:bg-slate-800 hover:text-white'
+                  }`}
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <span>Sembunyikan High-Risk</span>
+                  {totalHighRiskCount > 0 && (
+                    <span className="font-mono text-[10px] opacity-80 tabular-nums">
+                      ({totalHighRiskCount})
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={compactView}
+                  onClick={toggleCompactView}
+                  title={
+                    compactView
+                      ? 'Kembali ke tampilan baris normal'
+                      : 'Aktifkan Compact View untuk melihat lebih banyak koin tanpa banyak scroll'
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    compactView
+                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                      : 'border-slate-700 bg-slate-800/60 text-slate-300 hover:bg-slate-800 hover:text-white'
+                  }`}
+                >
+                  <Rows3 className="h-3.5 w-3.5" />
+                  <span>Compact View</span>
+                </button>
+                {watchlistMints.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleExportWatchlistCsv}
+                    title="Ekspor daftar koin Watchlist saat ini ke file CSV"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-2.5 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Ekspor Watchlist CSV ({watchlistMints.length})</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onRefresh}
+                  aria-label="Muat ulang data pasar"
+                  className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800/60 p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white transition-colors shrink-0"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+            </form>
+
+            {/* Row 1.25: Adaptive Refresh Rate Presets + Pause/Live Control */}
+            {onChangeRefreshRateSec && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-[#090D16] px-2.5 py-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 mr-0.5">
+                    <Clock className="h-3 w-3 text-emerald-400 shrink-0" />
+                    <span>Refresh Rate:</span>
+                  </span>
+                  {(
+                    [
+                      { sec: 3, label: 'Turbo 3d' },
+                      { sec: 5, label: 'Cepat 5d' },
+                      { sec: 10, label: 'Standar 10d' },
+                      { sec: 20, label: 'Hemat 20d' },
+                    ] as const
+                  ).map((preset) => {
+                    const activePreset = refreshRateSec === preset.sec;
+                    return (
+                      <button
+                        key={preset.sec}
+                        type="button"
+                        aria-pressed={activePreset}
+                        onClick={() => onChangeRefreshRateSec(preset.sec)}
+                        className={`rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+                          activePreset
+                            ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                            : 'border-slate-800 bg-[#0F1623] text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {onToggleAutoRefreshPause && (
+                  <button
+                    type="button"
+                    aria-pressed={!isAutoRefreshPaused}
+                    onClick={onToggleAutoRefreshPause}
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 font-mono text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      !isAutoRefreshPaused
+                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                        : 'border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        !isAutoRefreshPaused ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                      }`}
+                    />
+                    <span>{!isAutoRefreshPaused ? 'Live Auto-Scan' : 'Jeda (Klik Lanjut)'}</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Row 1.5: Pump.fun Multi-Chain Network Switcher (Solana, Elysium, Base, ETH, BSC, Arc, Ink) */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              <span className="text-[11px] font-medium text-slate-400 shrink-0 mr-0.5">
+                Jaringan Pump.fun:
+              </span>
+              {PUMPFUN_CHAIN_LIST.map((chain) => {
+                const isChainSelected = activeChain === chain.id;
+                const nlCount =
+                  filter === 'new_listings' ? newListingsData?.chainCounts?.[chain.id] : undefined;
+                return (
+                  <button
+                    key={chain.id}
+                    type="button"
+                    onClick={() => handleSelectChain(chain.id)}
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      isChainSelected
+                        ? chain.badgeClass
+                        : 'border-slate-800 bg-[#090D16] text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                    }`}
+                  >
+                    <span>
+                      {chain.id === 'all' ? 'Semua Chain' : `${chain.shortLabel} · ${chain.label}`}
+                    </span>
+                    {typeof nlCount === 'number' && (
+                      <span className="opacity-80 tabular-nums">({nlCount})</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Row 2: Full-width Segmented Filter Tabs */}
+            <div className="flex items-center gap-1 rounded-lg bg-[#090D16] p-1 border border-slate-800/80 overflow-x-auto">
+              {(
+                [
+                  { id: 'all', label: 'Semua Pair' },
+                  {
+                    id: 'new_listings',
+                    label: `New Listings 24j (${newListingsCallCount})`,
+                  },
+                  { id: 'smart_entry', label: `Siap Entry (${smartEntryCandidates.length})` },
+                  { id: 'oversold', label: 'Oversold <30' },
+                  { id: 'support_demand', label: 'At Support/Demand' },
+                  { id: 'trending', label: 'Trending AI' },
+                  { id: 'overbought', label: 'Overbought' },
+                  { id: 'spikes', label: 'Lonjakan Volume' },
+                  { id: 'bullish', label: 'Momentum Beli' },
+                  { id: 'watchlist', label: `Watchlist (${watchlistMints.length})` },
+                ] as const
+              ).map((tab) => {
+                const isNewTab = tab.id === 'new_listings';
+                const isActive = filter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setFilter(tab.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      isActive
+                        ? isNewTab
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                          : 'bg-slate-800 text-slate-50'
+                        : isNewTab
+                        ? 'text-emerald-400/90 hover:bg-emerald-500/10 hover:text-emerald-300'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {isNewTab && (
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          newListingsCallCount > 0 ? 'bg-emerald-400 animate-pulse' : 'bg-emerald-500/60'
+                        }`}
+                      />
+                    )}
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Dedicated Real-Time 24h On-Chain New Listings Radar & Strict Call Filter Strip */}
+          {filter === 'new_listings' && (
+            <div className="border-b border-slate-800 bg-[#0A111D] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
+                    <Sparkles className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                    Radar New Listings On-Chain (24 Jam Terakhir)
+                  </span>
+                  <span
+                    className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                      isAutoRefreshPaused
+                        ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                        : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                    }`}
+                  >
+                    {isAutoRefreshPaused ? 'Jeda' : `Live ${newListingsCountdown}d`}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums">
+                  <span className="text-slate-400">
+                    24j: <strong className="text-slate-200">{newListingsData?.radar24hCount ?? 0}</strong>
+                  </span>
+                  <span className="text-slate-600" aria-hidden="true">·</span>
+                  <span className="text-slate-400">
+                    Radar (&le;{formatRadarAgeWindowLabel(newListingsMaxAgeMin)}):{' '}
+                    <strong className="text-cyan-300">
+                      {newListingsData?.radarAgeMatchedCount ?? 0}
+                    </strong>
+                  </span>
+                  <span className="text-slate-600" aria-hidden="true">·</span>
+                  <span className="text-slate-400">
+                    Lolos Call (&ge;25%):{' '}
+                    <strong className="text-emerald-400">{newListingsCallCount}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={newListingsLoading}
+                    onClick={() => void fetchNewListings(true)}
+                    className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800/80 px-2 py-1 text-[11px] font-sans font-medium text-slate-200 hover:text-white disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${newListingsLoading ? 'animate-spin' : ''}`} />
+                    Scan Sekarang
+                  </button>
+                </div>
+              </div>
+
+              {/* Controls: Adjustable Max Release Age + Whale & Strict >=25% Profit Filter */}
+              <div className="grid grid-cols-1 gap-2.5 xl:grid-cols-12">
+                {/* Maksimal Usia Rilis Masuk Radar */}
+                <div className="xl:col-span-7 rounded-lg border border-slate-800/90 bg-[#090D16] p-2.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-300">
+                      <Clock className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+                      Maks. Waktu Rilis Masuk Radar (Default 1 Jam)
+                    </span>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const parsed = Number(customAgeMinutesInput);
+                        if (Number.isFinite(parsed) && parsed >= 5) {
+                          updateNewListingsMaxAge(parsed);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1"
+                    >
+                      <input
+                        type="number"
+                        min={5}
+                        max={1440}
+                        step={5}
+                        value={customAgeMinutesInput}
+                        onChange={(e) => setCustomAgeMinutesInput(e.target.value)}
+                        aria-label="Custom maksimal usia rilis dalam menit"
+                        className="w-16 rounded border border-slate-700 bg-[#0F1623] px-2 py-0.5 font-mono text-[11px] text-slate-100 tabular-nums focus:border-cyan-500 focus:outline-none"
+                      />
+                      <span className="text-[10px] text-slate-400">menit</span>
+                      <button
+                        type="submit"
+                        className="rounded border border-cyan-500/40 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-semibold text-cyan-200 hover:bg-cyan-500/25"
+                      >
+                        Terapkan
+                      </button>
+                    </form>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {NEW_LISTING_AGE_PRESETS.map((preset) => {
+                      const active = newListingsMaxAgeMin === preset.minutes;
+                      return (
+                        <button
+                          key={preset.minutes}
+                          type="button"
+                          onClick={() => updateNewListingsMaxAge(preset.minutes)}
+                          className={`rounded px-2 py-1 font-mono text-[11px] font-medium transition-colors whitespace-nowrap ${
+                            active
+                              ? 'border border-cyan-500/50 bg-cyan-500/20 text-cyan-200'
+                              : 'border border-slate-800 bg-[#0F1623] text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          &le; {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Strict Call & Whale Entry Controls */}
+                <div className="xl:col-span-5 rounded-lg border border-slate-800/90 bg-[#090D16] p-2.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-300">
+                      <SlidersHorizontal className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                      Filter Call Prob. Tinggi &amp; &ge;25% Opp
+                    </span>
+                    <button
+                      type="button"
+                      aria-pressed={newListingsStrictOnly}
+                      onClick={toggleNewListingsStrictOnly}
+                      className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                        newListingsStrictOnly
+                          ? 'border border-emerald-500/50 bg-emerald-500/20 text-emerald-300'
+                          : 'border border-amber-500/40 bg-amber-500/15 text-amber-200'
+                      }`}
+                    >
+                      {newListingsStrictOnly ? 'Hanya Lolos Call Ketat' : 'Semua di Radar'}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="inline-flex items-center gap-1 text-[10px] text-slate-400 mr-1">
+                      <Users className="h-3 w-3 text-slate-400" />
+                      Whale:
+                    </span>
+                    {[
+                      { value: 0, label: 'Bebas (≥25% Opp)' },
+                      { value: 1, label: '≥1 Whale' },
+                      { value: 2, label: '≥2 Whale' },
+                      { value: 3, label: '≥3 Whale' },
+                    ].map((opt) => {
+                      const active = newListingsMinWhales === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => updateNewListingsMinWhales(opt.value)}
+                          className={`rounded px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                            active
+                              ? 'border border-emerald-500/50 bg-emerald-500/20 text-emerald-300'
+                              : 'border border-slate-800 bg-[#0F1623] text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {newListingsError && (
+                <div className="rounded-lg border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+                  {newListingsError}
+                </div>
+              )}
+            </div>
+          )}
+
+          {hideHighRisk && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 bg-emerald-500/5 px-4 py-2 text-xs">
+              <div className="flex items-center gap-2 text-emerald-300">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Filter Keamanan Aktif:{' '}
+                  <strong className="font-mono tabular-nums">{hiddenByRiskCount}</strong> koin High-Risk (skor keamanan &lt; 55) disembunyikan.
+                </span>
+              </div>
+              {hiddenByRiskCount > 0 && (
+                <button
+                  type="button"
+                  onClick={toggleHideHighRisk}
+                  className="font-medium text-slate-300 hover:text-white underline underline-offset-4 whitespace-nowrap"
+                >
+                  Tampilkan Semua
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Remote Search Results Drawer (when user searches DexScreener for new altcoins) */}
+          {remoteError && (
+            <div className="border-b border-slate-800 bg-red-500/10 px-4 py-2.5 text-xs text-red-300">
+              {remoteError}
+            </div>
+          )}
+
+          {remoteResults.length > 0 && (
+            <div className="border-b border-slate-800 bg-[#0B111D] p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium text-slate-300">
+                  Hasil Pencarian DEX Multi-Chain ({remoteResults.length})
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setRemoteResults([])}
+                  className="text-xs text-slate-400 hover:text-slate-200"
+                >
+                  Tutup hasil
+                </button>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {remoteResults.slice(0, 6).map((item) => {
+                  const cm = getPumpFunChainMeta(item.chainId, item.mint);
+                  return (
+                  <div
+                    key={item.pairAddress}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0F1623] px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-slate-100 flex items-center gap-1.5">
+                        <span>{item.symbol}</span>
+                        <span className={`rounded border px-1 py-0.5 font-mono text-[9px] font-semibold ${cm.badgeClass}`}>
+                          {cm.shortLabel}
+                        </span>
+                        <span className="font-normal text-slate-400 truncate">· {item.name}</span>
+                      </p>
+                      <p className="font-mono text-[11px] text-slate-400 tabular-nums">
+                        {formatPrice(item.priceUsd)} · Liq {formatCompactUsd(item.liquidityUsd)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onAddCustomMint(item);
+                        setRemoteResults([]);
+                        setSearchQuery('');
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-400 hover:bg-emerald-500/25 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Plus className="h-3 w-3" />
+                      Pantau
+                    </button>
+                  </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* High-Density Altcoin Market Table */}
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="border-b border-slate-800 text-[11px] font-medium text-slate-400">
+                  <th className={`${compactView ? 'py-1.5 pl-3 pr-2' : 'py-2.5 pl-4 pr-2'}`}>
+                    Token / DEX
+                  </th>
+                  <th className={`px-2 ${compactView ? 'py-1.5' : 'py-2.5'} text-right`}>Harga USD</th>
+                  <th className={`px-2 ${compactView ? 'py-1.5' : 'py-2.5'} text-right`}>5m / 1j</th>
+                  <th className={`px-2 ${compactView ? 'py-1.5' : 'py-2.5'} text-right`}>24j</th>
+                  <th className={`px-2 ${compactView ? 'py-1.5' : 'py-2.5'} text-right`}>
+                    Vol 5m / Lonjakan
+                  </th>
+                  <th className={`px-2 ${compactView ? 'py-1.5' : 'py-2.5'} text-right`}>Likuiditas</th>
+                  <th className={`px-2 ${compactView ? 'py-1.5' : 'py-2.5'} text-left`}>
+                    Top Whale (PnL)
+                  </th>
+                  <th className={`px-2 ${compactView ? 'py-1.5' : 'py-2.5'} text-left`}>AI Tren (1j)</th>
+                  <th className={`px-2 ${compactView ? 'py-1.5' : 'py-2.5'} text-center`}>Grafik</th>
+                  <th className={`${compactView ? 'py-1.5 pl-2 pr-3' : 'py-2.5 pl-2 pr-4'} text-right`}>
+                    Aksi
+                  </th>
+                </tr>
+              </thead>
+              <tbody className={`divide-y divide-slate-800/70 ${compactView ? 'text-[11px]' : 'text-xs'}`}>
+                {(filter === 'new_listings' ? newListingsLoading && newListingsItems.length === 0 : loading && tokens.length === 0) ? (
+                  Array.from({ length: compactView ? 12 : 8 }).map((_, idx) => (
+                    <tr key={idx} className={compactView ? 'h-8' : 'h-11'}>
+                      <td colSpan={10} className={compactView ? 'px-3 py-1' : 'px-4 py-2'}>
+                        <div className={`${compactView ? 'h-3.5' : 'h-5'} w-full rounded bg-slate-800/50`} />
+                      </td>
+                    </tr>
+                  ))
+                ) : filteredTokens.length === 0 ? (
+                  <tr>
+                    <td colSpan={10} className="px-4 py-10 text-center text-sm text-slate-400 space-y-2.5">
+                      {filter === 'new_listings' ? (
+                        <>
+                          <p>
+                            {newListingsStrictOnly && newListingsItems.length > 0
+                              ? `${newListingsItems.length} koin baru terdeteksi di radar (≤ ${formatRadarAgeWindowLabel(
+                                  newListingsMaxAgeMin
+                                )}), namun belum ada yang lolos filter call ketat (Whale + Prob. Tinggi + EV ≥25%).`
+                              : `Belum ada koin rilis ≤ ${formatRadarAgeWindowLabel(
+                                  newListingsMaxAgeMin
+                                )} yang lolos kriteria saat ini. Coba perluas jendela waktu rilis (mis. 2–6 jam) atau tampilkan semua di radar.`}
+                          </p>
+                          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                            {newListingsStrictOnly && newListingsItems.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={toggleNewListingsStrictOnly}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/25"
+                              >
+                                Lihat Semua di Radar ({newListingsItems.length})
+                              </button>
+                            )}
+                            {newListingsMaxAgeMin < 360 && (
+                              <button
+                                type="button"
+                                onClick={() => updateNewListingsMaxAge(360)}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/25"
+                              >
+                                Perluas Radar ke &le; 6 Jam
+                              </button>
+                            )}
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <p>
+                            {hideHighRisk && hiddenByRiskCount > 0
+                              ? `Seluruh ${hiddenByRiskCount} token yang cocok tergolong High-Risk sehingga disembunyikan oleh filter keamanan.`
+                              : `Tidak ada pair ${activeChainMeta.label} yang sesuai filter saat ini. Coba cari token di kolom DEX atau pindah jaringan.`}
+                          </p>
+                          {hideHighRisk && hiddenByRiskCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={toggleHideHighRisk}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white"
+                            >
+                              Tampilkan Koin High-Risk
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ) : (
+                  filteredTokens.map((token) => {
+                    const isSelected = activeToken?.mint === token.mint;
+                    const isWatched = watchlistMints.includes(token.mint);
+                    const hasSpike =
+                      token.volumeSpikeRatio >= spikeMultiplierThreshold &&
+                      token.liquidityUsd >= 25000;
+                    const trend = getTokenTrend(token);
+                    const smartSig = token.smartEntrySignal;
+                    const sec = getTokenSecurity(token);
+                    const nlMeta = newListingByMint.get(token.mint);
+
+                    return (
+                      <tr
+                        key={token.mint}
+                        onClick={() => onSelectToken(token)}
+                        className={`${compactView ? 'h-8' : 'h-11'} cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-slate-800/70'
+                            : 'hover:bg-slate-800/40'
+                        }`}
+                      >
+                        <td
+                          className={compactView ? 'py-1 pl-3 pr-2' : 'py-2 pl-4 pr-2'}
+                          title={`${token.symbol} (${token.name}) · ${token.dexId} · ${token.mint}`}
+                        >
+                          <div className={`flex items-center ${compactView ? 'gap-1.5' : 'gap-2.5'}`}>
+                            {token.logoUri ? (
+                              <img
+                                src={token.logoUri}
+                                alt={token.symbol}
+                                referrerPolicy="no-referrer"
+                                className={`${
+                                  compactView ? 'h-4 w-4' : 'h-6 w-6'
+                                } shrink-0 rounded-full bg-slate-800 object-cover`}
+                              />
+                            ) : (
+                              <div
+                                className={`flex ${
+                                  compactView ? 'h-4 w-4 text-[9px]' : 'h-6 w-6 text-[10px]'
+                                } shrink-0 items-center justify-center rounded-full bg-slate-800 font-mono font-semibold text-slate-300`}
+                              >
+                                {token.symbol.slice(0, 2)}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1">
+                                <span className="font-semibold text-slate-100 truncate max-w-[80px]">
+                                  {token.symbol}
+                                </span>
+                                {(() => {
+                                  const cm = getPumpFunChainMeta(token.chainId, token.mint);
+                                  return (
+                                    <span
+                                      className={`rounded border px-1 py-0.5 font-mono text-[9px] font-semibold leading-none ${cm.badgeClass}`}
+                                    >
+                                      {cm.shortLabel}
+                                    </span>
+                                  );
+                                })()}
+                                {hasSpike && (
+                                  <Flame
+                                    className={`${
+                                      compactView ? 'h-3 w-3' : 'h-3.5 w-3.5'
+                                    } shrink-0 text-amber-400`}
+                                    aria-label="Lonjakan Volume"
+                                  />
+                                )}
+                                {sec.isHighRisk && (
+                                  <span
+                                    title={`High-Risk · Skor Keamanan ${sec.score}/100${
+                                      sec.reasons[0] ? ` · ${sec.reasons[0]}` : ''
+                                    }`}
+                                    className="inline-flex items-center"
+                                  >
+                                    <ShieldAlert
+                                      className={`${
+                                        compactView ? 'h-3 w-3' : 'h-3.5 w-3.5'
+                                      } shrink-0 text-red-400`}
+                                      aria-label={`High-Risk (${sec.score}/100)`}
+                                    />
+                                  </span>
+                                )}
+                              {nlMeta && (
+                                <span
+                                  className={`rounded px-1 py-0.5 font-mono text-[9px] font-semibold tabular-nums ${
+                                    nlMeta.callQualified
+                                      ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                                      : 'border border-cyan-500/35 bg-cyan-500/10 text-cyan-200'
+                                  }`}
+                                >
+                                  {nlMeta.ageLabel}
+                                </span>
+                              )}
+                              </div>
+                              {!compactView && (
+                                <p className="text-[11px] text-slate-500 truncate max-w-[165px]">
+                                  {token.dexId} · {shortenAddress(token.mint, 3)}
+                                  {nlMeta ? ` · ${nlMeta.callQualified ? 'CALL ≥25%' : 'Radar'}` : ''}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+
+                        <td
+                          className={`px-2 ${
+                            compactView ? 'py-1' : 'py-2'
+                          } text-right font-mono font-medium text-slate-100 tabular-nums whitespace-nowrap`}
+                        >
+                          {formatPrice(token.priceUsd)}
+                        </td>
+
+                        <td
+                          className={`px-2 ${
+                            compactView ? 'py-1' : 'py-2'
+                          } text-right font-mono tabular-nums whitespace-nowrap`}
+                        >
+                          {compactView ? (
+                            <span className="inline-flex items-center gap-1">
+                              <span
+                                className={
+                                  token.priceChange5m >= 0 ? 'text-emerald-400' : 'text-red-400'
+                                }
+                              >
+                                {formatSignedPct(token.priceChange5m)}
+                              </span>
+                              <span className="text-slate-600">/</span>
+                              <span
+                                className={
+                                  token.priceChange1h >= 0 ? 'text-emerald-400' : 'text-red-400'
+                                }
+                              >
+                                {formatSignedPct(token.priceChange1h)}
+                              </span>
+                            </span>
+                          ) : (
+                            <>
+                              <div
+                                className={
+                                  token.priceChange5m >= 0 ? 'text-emerald-400' : 'text-red-400'
+                                }
+                              >
+                                {formatSignedPct(token.priceChange5m)}
+                              </div>
+                              <div
+                                className={`text-[11px] ${
+                                  token.priceChange1h >= 0 ? 'text-emerald-400/90' : 'text-red-400/90'
+                                }`}
+                              >
+                                {formatSignedPct(token.priceChange1h)} 1j
+                              </div>
+                            </>
+                          )}
+                        </td>
+
+                        <td
+                          className={`px-2 ${
+                            compactView ? 'py-1' : 'py-2'
+                          } text-right font-mono tabular-nums whitespace-nowrap ${
+                            token.priceChange24h >= 0 ? 'text-emerald-400' : 'text-red-400'
+                          }`}
+                        >
+                          <span className="inline-flex items-center justify-end gap-0.5">
+                            {token.priceChange24h >= 0 ? (
+                              <ArrowUpRight className="h-3 w-3" />
+                            ) : (
+                              <ArrowDownRight className="h-3 w-3" />
+                            )}
+                            {formatSignedPct(token.priceChange24h)}
+                          </span>
+                        </td>
+
+                        <td
+                          className={`px-2 ${
+                            compactView ? 'py-1' : 'py-2'
+                          } text-right font-mono tabular-nums whitespace-nowrap`}
+                        >
+                          {compactView ? (
+                            <span className="text-slate-200">
+                              {formatCompactUsd(token.volume5m)}{' '}
+                              <span
+                                className={
+                                  hasSpike ? 'font-semibold text-amber-400' : 'text-slate-500'
+                                }
+                              >
+                                ({token.volumeSpikeRatio.toFixed(1)}x)
+                              </span>
+                            </span>
+                          ) : (
+                            <>
+                              <div className="text-slate-200">{formatCompactUsd(token.volume5m)}</div>
+                              <div
+                                className={`text-[11px] ${
+                                  hasSpike ? 'font-semibold text-amber-400' : 'text-slate-500'
+                                }`}
+                              >
+                                {token.volumeSpikeRatio.toFixed(1)}x rasio
+                              </div>
+                            </>
+                          )}
+                        </td>
+
+                        <td
+                          className={`px-2 ${
+                            compactView ? 'py-1' : 'py-2'
+                          } text-right font-mono text-slate-300 tabular-nums whitespace-nowrap`}
+                        >
+                          {formatCompactUsd(token.liquidityUsd)}
+                        </td>
+
+                        <td
+                          className={`px-2 ${compactView ? 'py-1' : 'py-2'} whitespace-nowrap`}
+                        >
+                          {(() => {
+                            const whaleList = topWhalesByMint[token.mint] ?? [];
+                            const primaryWhale =
+                              whaleList.find(
+                                (w) =>
+                                  typeof w.avgBuyPriceUsd === 'number' && w.avgBuyPriceUsd > 0
+                              ) ?? whaleList[0];
+
+                            if (!primaryWhale) {
+                              if (nlMeta) {
+                                return (
+                                  <div className="space-y-0.5 font-mono tabular-nums">
+                                    <span
+                                      className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                                        nlMeta.whaleCount >= 2
+                                          ? 'text-emerald-300'
+                                          : nlMeta.whaleCount === 1
+                                          ? 'text-cyan-300'
+                                          : 'text-slate-400'
+                                      }`}
+                                    >
+                                      {nlMeta.whaleCount} Whale
+                                    </span>
+                                    {!compactView && (
+                                      <p className="text-[10px] text-slate-400">
+                                        Net {nlMeta.whaleNetBuyUsd >= 0 ? '+' : ''}
+                                        {formatCompactUsd(nlMeta.whaleNetBuyUsd)}
+                                      </p>
+                                    )}
+                                  </div>
+                                );
+                              }
+                              return (
+                                <span className="font-mono text-[10px] text-slate-500">
+                                  Memindai...
+                                </span>
+                              );
+                            }
+
+                            const pnlPct = computeWhaleUnrealizedPnlPct(
+                              primaryWhale.avgBuyPriceUsd,
+                              token.priceUsd
+                            );
+                            const isProfit = pnlPct !== null && pnlPct >= 0;
+
+                            return (
+                              <div
+                                className={compactView ? 'flex items-center gap-1.5' : 'space-y-0.5'}
+                                title={
+                                  primaryWhale.avgBuyPriceUsd
+                                    ? `Whale ${primaryWhale.walletAddress} · Avg Beli ${formatPrice(
+                                        primaryWhale.avgBuyPriceUsd
+                                      )} vs Spot ${formatPrice(token.priceUsd)}`
+                                    : `Top Holder ${primaryWhale.walletAddress}`
+                                }
+                              >
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono text-[11px] text-slate-300">
+                                    {shortenAddress(primaryWhale.walletAddress, 3)}
+                                  </span>
+                                  {pnlPct !== null ? (
+                                    <span
+                                      className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums border ${
+                                        isProfit
+                                          ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+                                          : 'border-red-500/35 bg-red-500/15 text-red-300'
+                                      }`}
+                                    >
+                                      {isProfit ? (
+                                        <TrendingUp className="h-2.5 w-2.5 shrink-0" />
+                                      ) : (
+                                        <TrendingDown className="h-2.5 w-2.5 shrink-0" />
+                                      )}
+                                      ({formatCompactSignedPct(pnlPct)})
+                                    </span>
+                                  ) : (
+                                    <span className="rounded border border-slate-700 bg-slate-800/70 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                                      Hold
+                                    </span>
+                                  )}
+                                </div>
+                                {!compactView && (
+                                  <p className="font-mono text-[10px] text-slate-500 tabular-nums">
+                                    {primaryWhale.avgBuyPriceUsd
+                                      ? `Avg ${formatPrice(primaryWhale.avgBuyPriceUsd)}`
+                                      : primaryWhale.holdingUsd > 0
+                                      ? `${formatCompactUsd(primaryWhale.holdingUsd)} hold`
+                                      : `${whaleList.length} whale`}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })()}
+                        </td>
+
+                        <td
+                          className={`px-2 ${compactView ? 'py-1' : 'py-2'} whitespace-nowrap`}
+                          title={
+                            smartSig?.entrySyaratAlasan ||
+                            trend?.volumeVsSocialReason ||
+                            'Membandingkan lonjakan volume, sentimen sosial & syarat entry teknikal'
+                          }
+                        >
+                          {(() => {
+                            if (filter === 'new_listings' && nlMeta) {
+                              if (compactView) {
+                                return (
+                                  <span
+                                    className={`inline-flex items-center gap-1 font-mono text-[11px] font-semibold tabular-nums ${
+                                      nlMeta.callQualified ? 'text-emerald-300' : 'text-amber-300'
+                                    }`}
+                                  >
+                                    Prob {nlMeta.upsideProbabilityPct}% · +{nlMeta.minProfitOpportunityPct.toFixed(0)}%
+                                  </span>
+                                );
+                              }
+                              return (
+                                <div className="leading-tight space-y-0.5 font-mono tabular-nums">
+                                  <div
+                                    className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                                      nlMeta.callQualified ? 'text-emerald-300' : 'text-amber-300'
+                                    }`}
+                                  >
+                                    <Target className="h-3 w-3 shrink-0" />
+                                    <span>
+                                      Prob {nlMeta.upsideProbabilityPct}% · +25%–+{nlMeta.minProfitOpportunityPct.toFixed(0)}%
+                                    </span>
+                                  </div>
+                                  <p className="text-[10px] text-slate-400">
+                                    EV {nlMeta.expectancy.expectedPct >= 0 ? '+' : ''}
+                                    {nlMeta.expectancy.expectedPct.toFixed(1)}% · PF{' '}
+                                    {nlMeta.expectancy.profitFactor.toFixed(2)}x
+                                  </p>
+                                </div>
+                              );
+                            }
+
+                            // Strict mutual exclusion: Oversold (RSI < 30), Overbought (RSI > 70)
+                            const isOversold = smartSig
+                              ? smartSig.rsi14 < 30
+                              : trend?.label === 'Oversold';
+                            const isOverbought =
+                              !isOversold &&
+                              (smartSig ? smartSig.rsi14 > 70 : trend?.label === 'Overbought');
+                            const isAtSupport = Boolean(
+                              !isOversold &&
+                                !isOverbought &&
+                                (smartSig?.atSupportDemand || smartSig?.touchedSupport)
+                            );
+
+                            const safeTrendLabel =
+                              trend?.label === 'Overbought' || trend?.label === 'Oversold'
+                                ? token.priceChange1h <= -3
+                                  ? 'Netral'
+                                  : 'Trending'
+                                : trend?.label;
+                            let displayLabel: string =
+                              safeTrendLabel ?? smartSig?.confluenceLabel ?? 'Netral';
+                            let labelClass = 'text-emerald-400';
+                            let iconEl = <TrendingUp className="h-3 w-3 shrink-0" />;
+
+                            if (isOversold && (smartSig?.atSupportDemand || smartSig?.touchedSupport)) {
+                              displayLabel = compactView
+                                ? 'Oversold + Support'
+                                : 'Oversold + At Support/Demand';
+                              labelClass = 'text-cyan-300';
+                              iconEl = <Target className="h-3 w-3 shrink-0" />;
+                            } else if (isOversold) {
+                              displayLabel = 'Oversold';
+                              labelClass = 'text-emerald-300';
+                              iconEl = <TrendingDown className="h-3 w-3 shrink-0" />;
+                            } else if (isAtSupport) {
+                              displayLabel = compactView ? 'At Support' : 'At Support/Demand';
+                              labelClass = 'text-cyan-300';
+                              iconEl = <Target className="h-3 w-3 shrink-0" />;
+                            } else if (isOverbought) {
+                              displayLabel = 'Overbought';
+                              labelClass = 'text-amber-400';
+                              iconEl = <AlertTriangle className="h-3 w-3 shrink-0" />;
+                            } else if (safeTrendLabel === 'Netral') {
+                              displayLabel = 'Netral';
+                              labelClass = 'text-slate-300';
+                              iconEl = <Activity className="h-3 w-3 shrink-0" />;
+                            }
+
+                            if (compactView) {
+                              return (
+                                <span
+                                  className={`inline-flex items-center gap-1 text-[11px] font-semibold ${labelClass}`}
+                                >
+                                  {iconEl}
+                                  <span>{displayLabel}</span>
+                                  {smartSig && (
+                                    <span className="font-mono text-[10px] font-normal text-slate-400 tabular-nums">
+                                      · {smartSig.rsi14.toFixed(0)}
+                                    </span>
+                                  )}
+                                </span>
+                              );
+                            }
+
+                            return (
+                              <div className="leading-tight space-y-0.5">
+                                <div
+                                  className={`inline-flex items-center gap-1 text-[11px] font-semibold ${labelClass}`}
+                                >
+                                  {iconEl}
+                                  <span>{displayLabel}</span>
+                                </div>
+                                {smartSig && smartSig.meetsSmartEntry ? (
+                                  <p className="font-mono text-[10px] text-slate-300 tabular-nums">
+                                    RSI {smartSig.rsi14.toFixed(0)} · Entry {formatPrice(smartSig.recommendedEntryPrice)}
+                                  </p>
+                                ) : (
+                                  <p className="font-mono text-[10px] text-slate-500 tabular-nums">
+                                    {smartSig ? `RSI ${smartSig.rsi14.toFixed(0)}` : 'Memindai'}
+                                    {trend ? ` · Buzz ${trend.socialBuzzScore1h}` : ''}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })()}
+                        </td>
+
+                        <td className={`px-2 ${compactView ? 'py-1' : 'py-2'}`}>
+                          <div className="flex justify-center">
+                            <PriceSparkline
+                              data={token.priceHistory}
+                              positive={token.priceChange1h >= 0}
+                              width={compactView ? 48 : 64}
+                              height={compactView ? 16 : 22}
+                            />
+                          </div>
+                        </td>
+
+                        <td
+                          className={`${
+                            compactView ? 'py-1 pl-2 pr-3' : 'py-2 pl-2 pr-4'
+                          } text-right`}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => onToggleWatchlist(token.mint)}
+                              title={isWatched ? 'Hapus dari Watchlist' : 'Tambah ke Watchlist'}
+                              className={`rounded ${compactView ? 'p-1' : 'p-1.5'} transition-colors ${
+                                isWatched
+                                  ? 'text-amber-400 hover:bg-slate-800'
+                                  : 'text-slate-500 hover:bg-slate-800 hover:text-slate-200'
+                              }`}
+                            >
+                              <Bookmark
+                                className={compactView ? 'h-3 w-3' : 'h-3.5 w-3.5'}
+                                fill={isWatched ? 'currentColor' : 'none'}
+                              />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onOpenChart(token)}
+                              title={`Buka chart spesifik ${token.symbol}`}
+                              className={`inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800/80 ${
+                                compactView ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
+                              } font-medium text-slate-200 hover:border-sky-500/60 hover:text-sky-300 transition-colors whitespace-nowrap`}
+                            >
+                              <BarChart2 className="h-3 w-3" />
+                              Chart
+                            </button>
+                            <a
+                              href={buildChainDexTradeUrl({
+                                action: 'buy',
+                                mint: token.mint,
+                                pairAddress: token.pairAddress,
+                                chainId: token.chainId,
+                                dexUrl: token.url,
+                              })}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={`Beli ${token.symbol} di ${getChainDexLabel(token.chainId, token.mint)} (eksekusi manual)`}
+                              className={`inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 ${
+                                compactView ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
+                              } font-medium text-emerald-300 hover:bg-emerald-500/20 transition-colors whitespace-nowrap`}
+                            >
+                              <span>Beli</span>
+                              {!compactView && <ExternalLink className="h-2.5 w-2.5" />}
+                            </a>
+                            <a
+                              href={buildPumpFunTradeUrl(token.mint, token.chainId)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={`Trade ${token.symbol} di Pump.fun`}
+                              className={`inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800/80 ${
+                                compactView ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
+                              } font-medium text-emerald-300 hover:border-emerald-500/50 transition-colors whitespace-nowrap`}
+                            >
+                              <span>Pump</span>
+                              {!compactView && <ExternalLink className="h-2.5 w-2.5" />}
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => onAnalyzeSentiment(token)}
+                              className={`rounded border border-slate-700 bg-slate-800/80 ${
+                                compactView ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
+                              } font-medium text-slate-200 hover:border-emerald-500/60 hover:text-emerald-300 transition-colors whitespace-nowrap`}
+                            >
+                              Sentimen
+                            </button>
+                            {onDismissCoin && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onDismissCoin({
+                                    mint: token.mint,
+                                    symbol: token.symbol,
+                                    name: token.name,
+                                    reason: 'Disembunyikan dari Scanner Pasar',
+                                  })
+                                }
+                                title={`Jangan munculkan lagi ${token.symbol}`}
+                                aria-label={`Jangan munculkan lagi ${token.symbol}`}
+                                className={`rounded ${
+                                  compactView ? 'p-1' : 'p-1.5'
+                                } text-slate-500 hover:bg-slate-800 hover:text-amber-300 transition-colors`}
+                              >
+                                <EyeOff className={compactView ? 'h-3 w-3' : 'h-3.5 w-3.5'} />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Right: Active Token Live Telemetry & Sentiment Trigger */}
+        <div className="lg:col-span-4 rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-5">
+          {activeToken ? (
+            <>
+              <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  {activeToken.logoUri ? (
+                    <img
+                      src={activeToken.logoUri}
+                      alt={activeToken.symbol}
+                      referrerPolicy="no-referrer"
+                      className="h-9 w-9 shrink-0 rounded-full bg-slate-800 object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-800 font-mono text-xs font-bold text-slate-200">
+                      {activeToken.symbol.slice(0, 3)}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h3 className="font-display text-base font-bold text-slate-50 truncate">
+                        {activeToken.symbol} / USD
+                      </h3>
+                      {(() => {
+                        const cm = getPumpFunChainMeta(activeToken.chainId, activeToken.mint);
+                        return (
+                          <span
+                            className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${cm.badgeClass}`}
+                          >
+                            {cm.shortLabel}
+                          </span>
+                        );
+                      })()}
+                    </div>
+                    <p className="text-xs text-slate-400 truncate">
+                      {activeToken.name} · {activeToken.dexId}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {onDismissCoin && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onDismissCoin({
+                          mint: activeToken.mint,
+                          symbol: activeToken.symbol,
+                          name: activeToken.name,
+                          reason: 'Disembunyikan dari Inspector Pasar',
+                        })
+                      }
+                      title={`Jangan munculkan lagi ${activeToken.symbol}`}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-amber-500/45 hover:text-amber-200 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <EyeOff className="h-3 w-3 shrink-0" />
+                      <span>Jangan Munculkan</span>
+                    </button>
+                  )}
+                  <a
+                    href={activeToken.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-700 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <span>DEX</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              </div>
+
+              {/* Price + Live Change */}
+              <div className="space-y-1">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="font-mono text-2xl font-bold text-slate-50 tabular-nums">
+                    {formatPrice(activeToken.priceUsd)}
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 font-mono text-xs font-semibold tabular-nums ${
+                      activeToken.priceChange1h >= 0 ? 'text-emerald-400' : 'text-red-400'
+                    }`}
+                  >
+                    {activeToken.priceChange1h >= 0 ? (
+                      <TrendingUp className="h-3.5 w-3.5" />
+                    ) : (
+                      <TrendingDown className="h-3.5 w-3.5" />
+                    )}
+                    {formatSignedPct(activeToken.priceChange1h)} (1j)
+                  </span>
+                </div>
+                <p className="font-mono text-[11px] text-slate-500 truncate">
+                  Mint: {activeToken.mint}
+                </p>
+                {activeTokenSecurity && (
+                  <div className="mt-2 rounded-lg border border-slate-800/90 bg-[#090D16] px-3 py-2 space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span
+                        className={`inline-flex items-center gap-1.5 font-semibold ${
+                          activeTokenSecurity.level === 'Rendah'
+                            ? 'text-emerald-400'
+                            : activeTokenSecurity.level === 'Sedang'
+                            ? 'text-amber-400'
+                            : 'text-red-400'
+                        }`}
+                      >
+                        {activeTokenSecurity.level === 'Rendah' ? (
+                          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                        ) : activeTokenSecurity.level === 'Sedang' ? (
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                        ) : (
+                          <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                        )}
+                        <span>Keamanan: Risiko {activeTokenSecurity.level}</span>
+                      </span>
+                      <span className="font-mono text-[11px] font-semibold text-slate-200 tabular-nums">
+                        Skor {activeTokenSecurity.score}/100
+                      </span>
+                    </div>
+                    {activeTokenSecurity.reasons.length > 0 && (
+                      <p className="text-[11px] text-slate-400 leading-snug">
+                        {activeTokenSecurity.reasons.slice(0, 2).join(' · ')}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {activeNewListingMeta && (
+                  <div className="mt-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
+                        <Clock className="h-3.5 w-3.5 shrink-0" />
+                        <span>New Listing ({activeNewListingMeta.ageLabel})</span>
+                      </span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                          activeNewListingMeta.callQualified
+                            ? 'bg-emerald-500/20 text-emerald-200'
+                            : 'bg-amber-500/20 text-amber-200'
+                        }`}
+                      >
+                        {activeNewListingMeta.callQualified ? 'CALL ≥25% LOLOS' : 'PANTAU RADAR'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 font-mono text-[11px] tabular-nums">
+                      <div>
+                        <span className="block text-[10px] text-slate-400">Prob. Naik</span>
+                        <strong className="text-emerald-300">
+                          {activeNewListingMeta.upsideProbabilityPct}%
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400">Whale Masuk</span>
+                        <strong className="text-cyan-300">
+                          {activeNewListingMeta.whaleCount} ({activeNewListingMeta.whaleNetBuyUsd >= 0 ? '+' : ''}
+                          {formatCompactUsd(activeNewListingMeta.whaleNetBuyUsd)})
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400">Opp. Profit</span>
+                        <strong className="text-emerald-200">
+                          +25%–+{activeNewListingMeta.minProfitOpportunityPct.toFixed(0)}%
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1.5 rounded border border-slate-800/80 bg-[#090D16] p-2 font-mono text-[10px] tabular-nums">
+                      <div>
+                        <span className="text-slate-500">TP1 (+25%): </span>
+                        <strong className="text-emerald-300">
+                          {formatPrice(activeNewListingMeta.target25PriceUsd)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">
+                          TP2 (+{activeNewListingMeta.minProfitOpportunityPct.toFixed(0)}%):{' '}
+                        </span>
+                        <strong className="text-emerald-200">
+                          {formatPrice(activeNewListingMeta.target50PriceUsd)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">SL: </span>
+                        <strong className="text-red-300">
+                          {formatPrice(activeNewListingMeta.stopLossPriceUsd)}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <p className="font-mono text-[10px] text-slate-300 tabular-nums">
+                      E = ({(activeNewListingMeta.expectancy.pw * 100).toFixed(0)}% × +
+                      {activeNewListingMeta.expectancy.wPct}%) − (
+                      {(activeNewListingMeta.expectancy.pl * 100).toFixed(0)}% ×{' '}
+                      {activeNewListingMeta.expectancy.lPct}%) −{' '}
+                      {activeNewListingMeta.expectancy.cPct}% ={' '}
+                      <strong className="text-emerald-300">
+                        {activeNewListingMeta.expectancy.expectedPct >= 0 ? '+' : ''}
+                        {activeNewListingMeta.expectancy.expectedPct.toFixed(2)}%
+                      </strong>{' '}
+                      · PF {activeNewListingMeta.expectancy.profitFactor.toFixed(2)}x
+                    </p>
+
+                    <p className="text-[11px] text-slate-300 leading-snug">
+                      {activeNewListingMeta.callQualified
+                        ? activeNewListingMeta.callReasons.join(' · ')
+                        : `Alasan belum Call: ${activeNewListingMeta.filterBlockReasons.join(' · ')}`}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Live Price Trajectory Curve */}
+              <div className="rounded-lg border border-slate-800/90 bg-[#090D16] p-3">
+                <div className="mb-2 flex items-center justify-between text-[11px] text-slate-400">
+                  <span className="inline-flex items-center gap-1">
+                    <Activity className="h-3 w-3 text-emerald-400" />
+                    Pergerakan Harga Real-Time
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onOpenChart(activeToken)}
+                    className="inline-flex items-center gap-1 font-medium text-emerald-400 hover:text-emerald-300"
+                  >
+                    <BarChart2 className="h-3 w-3" />
+                    Buka Chart Candlestick
+                  </button>
+                </div>
+                <PriceSparkline
+                  data={activeToken.priceHistory}
+                  positive={activeToken.priceChange1h >= 0}
+                  width={320}
+                  height={92}
+                  detailed
+                />
+              </div>
+
+              {/* Timeframe Delta Grid */}
+              <div className="grid grid-cols-4 gap-2 text-center">
+                {[
+                  { label: '5m', value: activeToken.priceChange5m },
+                  { label: '1j', value: activeToken.priceChange1h },
+                  { label: '6j', value: activeToken.priceChange6h },
+                  { label: '24j', value: activeToken.priceChange24h },
+                ].map((tf) => (
+                  <div
+                    key={tf.label}
+                    className="rounded-lg border border-slate-800/80 bg-[#090D16] py-2 px-1"
+                  >
+                    <p className="text-[11px] text-slate-500">{tf.label}</p>
+                    <p
+                      className={`mt-0.5 font-mono text-xs font-semibold tabular-nums ${
+                        tf.value >= 0 ? 'text-emerald-400' : 'text-red-400'
+                      }`}
+                    >
+                      {formatSignedPct(tf.value)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Order Flow Buy vs Sell Pressure */}
+              <div className="space-y-2 border-t border-slate-800/80 pt-4">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-400">Order Flow Transaksi (1 Jam)</span>
+                  <span className="font-mono font-medium text-slate-200 tabular-nums">
+                    {activeToken.buyRatio1h.toFixed(1)}% Beli
+                  </span>
+                </div>
+                <div className="flex h-2 w-full overflow-hidden rounded-full bg-red-500/30">
+                  <div
+                    className="bg-emerald-500 transition-all"
+                    style={{ width: `${Math.min(100, Math.max(0, activeToken.buyRatio1h))}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between font-mono text-[11px] text-slate-400 tabular-nums">
+                  <span className="text-emerald-400">
+                    {activeToken.txns1hBuys.toLocaleString('id-ID')} Beli
+                  </span>
+                  <span className="text-red-400">
+                    {activeToken.txns1hSells.toLocaleString('id-ID')} Jual
+                  </span>
+                </div>
+              </div>
+
+              {/* Key Volume & Liquidity Figures */}
+              <div className="grid grid-cols-2 gap-3 border-t border-slate-800/80 pt-4 text-xs">
+                <div>
+                  <p className="text-slate-500">Volume 5 Menit</p>
+                  <p className="mt-0.5 font-mono font-semibold text-slate-100 tabular-nums">
+                    {formatCompactUsd(activeToken.volume5m)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-slate-500">Rasio Lonjakan Vol</p>
+                  <p
+                    className={`mt-0.5 font-mono font-semibold tabular-nums ${
+                      activeToken.volumeSpikeRatio >= spikeMultiplierThreshold
+                        ? 'text-amber-400'
+                        : 'text-slate-100'
+                    }`}
+                  >
+                    {activeToken.volumeSpikeRatio.toFixed(2)}x
+                  </p>
+                </div>
+                <div>
+                  <p className="text-slate-500">Volume 24 Jam</p>
+                  <p className="mt-0.5 font-mono font-semibold text-slate-100 tabular-nums">
+                    {formatCompactUsd(activeToken.volume24h)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-slate-500">Market Cap / FDV</p>
+                  <p className="mt-0.5 font-mono font-semibold text-slate-100 tabular-nums">
+                    {formatCompactUsd(activeToken.marketCap)}
+                  </p>
+                </div>
+              </div>
+
+              {/* AI 1h Trend: Volume Spike vs Social Sentiment */}
+              {activeTokenTrend && (() => {
+                const coherentLabel = activeSmartSignal
+                  ? activeSmartSignal.rsi14 < 30
+                    ? 'Oversold'
+                    : activeSmartSignal.rsi14 > 70
+                    ? 'Overbought'
+                    : activeTokenTrend.label === 'Overbought' || activeTokenTrend.label === 'Oversold'
+                    ? activeToken.priceChange1h <= -3
+                      ? 'Netral'
+                      : 'Trending'
+                    : activeTokenTrend.label
+                  : activeTokenTrend.label;
+                return (
+                  <div className="rounded-lg border border-slate-800/90 bg-[#090D16] p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-300">
+                        <Sparkles className="h-3.5 w-3.5 text-sky-400" />
+                        AI Tren (1j: Vol vs Sosial)
+                      </span>
+                      <button
+                        type="button"
+                        disabled={aiTrendLoading}
+                        onClick={() => void refreshAiTrends(true)}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 hover:text-slate-200 disabled:opacity-50"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${aiTrendLoading ? 'animate-spin' : ''}`} />
+                        Perbarui AI
+                      </button>
+                    </div>
+
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-sm font-bold ${
+                          coherentLabel === 'Overbought'
+                            ? 'text-amber-400'
+                            : coherentLabel === 'Netral'
+                            ? 'text-slate-300'
+                            : 'text-emerald-400'
+                        }`}
+                      >
+                        {coherentLabel === 'Overbought' ? (
+                          <AlertTriangle className="h-4 w-4 shrink-0" />
+                        ) : coherentLabel === 'Oversold' ? (
+                          <TrendingDown className="h-4 w-4 shrink-0" />
+                        ) : (
+                          <TrendingUp className="h-4 w-4 shrink-0" />
+                        )}
+                        {coherentLabel}
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                        Keyakinan {activeTokenTrend.confidencePct}% · Buzz {activeTokenTrend.socialBuzzScore1h}/100
+                      </span>
+                    </div>
+
+                    <p className="text-[11px] leading-relaxed text-slate-300">
+                      {activeTokenTrend.volumeVsSocialReason}
+                    </p>
+                  </div>
+                );
+              })()}
+
+              {/* Syarat Entry Cerdas (Oversold <30 / At Support/Demand <=2% + Entry & TP) */}
+              {activeSmartSignal && (
+                <div className="rounded-lg border border-cyan-500/25 bg-[#090D16] p-3.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cyan-300">
+                      <Target className="h-3.5 w-3.5 shrink-0" />
+                      Syarat Entry Cerdas (Teknis + Demand)
+                    </span>
+                    <span className="font-mono text-[11px] text-slate-300 tabular-nums">
+                      RSI {activeSmartSignal.rsi14.toFixed(1)} · Skor {activeSmartSignal.smartEntryScore}/100
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums">
+                    <span
+                      className={
+                        activeSmartSignal.rsi14 < 30
+                          ? 'text-emerald-400 font-semibold'
+                          : activeSmartSignal.rsi14 > 70
+                          ? 'text-amber-300 font-semibold'
+                          : 'text-slate-400'
+                      }
+                    >
+                      {activeSmartSignal.rsi14 < 30
+                        ? '✓ Oversold (<30)'
+                        : activeSmartSignal.rsi14 > 70
+                        ? '• Overbought (>70)'
+                        : '• Belum Oversold'}
+                    </span>
+                    <span className="text-slate-600" aria-hidden="true">·</span>
+                    <span
+                      className={
+                        activeSmartSignal.atSupportDemand || activeSmartSignal.touchedSupport
+                          ? 'text-cyan-300 font-semibold'
+                          : 'text-slate-400'
+                      }
+                    >
+                      {activeSmartSignal.atSupportDemand || activeSmartSignal.touchedSupport
+                        ? '✓ At Support/Demand (<=2%)'
+                        : `Jarak Support +${activeSmartSignal.distanceToSupportPct.toFixed(1)}%`}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 rounded border border-slate-800/80 bg-[#0F1623] p-2 font-mono text-[11px] tabular-nums">
+                    <div>
+                      <span className="text-slate-500">Entry: </span>
+                      <strong className="text-sky-300">{formatPrice(activeSmartSignal.recommendedEntryPrice)}</strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-500">SL: </span>
+                      <strong className="text-red-300">{formatPrice(activeSmartSignal.recommendedSlPrice)}</strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-500">TP1 (+{activeSmartSignal.recommendedTp1Pct.toFixed(0)}%): </span>
+                      <strong className="text-emerald-300">{formatPrice(activeSmartSignal.recommendedTp1Price)}</strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-500">TP2 (+{activeSmartSignal.recommendedTp2Pct.toFixed(0)}%): </span>
+                      <strong className="text-emerald-200">{formatPrice(activeSmartSignal.recommendedTp2Price)}</strong>
+                    </div>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-slate-300">
+                    {activeSmartSignal.entrySyaratAlasan}
+                  </p>
+                  <p className="font-mono text-[10px] text-slate-400 tabular-nums">
+                    Zona Demand: {formatPrice(activeSmartSignal.demandZoneLow)} –{' '}
+                    {formatPrice(activeSmartSignal.demandZoneHigh)}
+                  </p>
+                  {(() => {
+                    const inspEv =
+                      activeSmartSignal.expectancy ??
+                      evaluateCoinExpectancyProfile({
+                        priceUsd: activeToken.priceUsd,
+                        liquidityUsd: activeToken.liquidityUsd,
+                        marketCap: activeToken.marketCap,
+                        buyPressurePct: activeToken.buyRatio1h,
+                        rugSafetyScore: activeToken.safetyScore,
+                        priceChange1h: activeToken.priceChange1h,
+                        priceChange24h: activeToken.priceChange24h,
+                        tp1PctOverride: activeSmartSignal.recommendedTp1Pct,
+                        tp2PctOverride: activeSmartSignal.recommendedTp2Pct,
+                      });
+                    return (
+                      <div className="rounded border border-cyan-500/25 bg-[#0F1623] px-2.5 py-2 font-mono text-[10px] tabular-nums space-y-0.5">
+                        <div className="flex flex-wrap items-center justify-between gap-1">
+                          <span className="text-slate-300">
+                            E = ({(inspEv.pw * 100).toFixed(0)}% × +{inspEv.wPct}%) − ({(inspEv.pl * 100).toFixed(0)}% × {inspEv.lPct}%) − {inspEv.cPct}%
+                          </span>
+                          <strong className={inspEv.expectedPct >= 10 ? 'text-emerald-400' : 'text-amber-300'}>
+                            E = {inspEv.expectedPct >= 0 ? '+' : ''}{inspEv.expectedPct.toFixed(2)}%
+                          </strong>
+                        </div>
+                        <p className="text-cyan-300">
+                          {inspEv.tradesForDaily25
+                            ? `Target Harian ≥+25%: ~${inspEv.tradesForDaily25} setup EV+ (${inspEv.evGrade})`
+                            : inspEv.evGrade}
+                        </p>
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+
+              {/* Top Whales & Real-Time Unrealized PnL % (Avg Buy vs Live Market Price) */}
+              <div className="rounded-lg border border-slate-800/90 bg-[#090D16] p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
+                    <TrendingUp className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                    Top Whale &amp; Unrealized PnL Real-Time
+                  </span>
+                  <button
+                    type="button"
+                    disabled={inspectorWhalesLoading}
+                    onClick={() =>
+                      void refreshActiveTokenWhales(
+                        activeToken.mint,
+                        activeToken.pairAddress,
+                        activeToken.priceUsd,
+                        activeToken.chainId
+                      )
+                    }
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 hover:text-slate-200 disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${inspectorWhalesLoading ? 'animate-spin' : ''}`}
+                    />
+                    Segarkan
+                  </button>
+                </div>
+
+                {inspectorWhalesLoading && activeTokenWhales.length === 0 ? (
+                  <p className="text-[11px] text-slate-500">
+                    Menghitung rata-rata harga beli top whale on-chain...
+                  </p>
+                ) : activeTokenWhales.length === 0 ? (
+                  <p className="text-[11px] text-slate-500">
+                    Belum ada riwayat akumulasi whale terukur pada pair ini.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {activeTokenWhales.slice(0, 5).map((whale) => {
+                      const pnlPct = computeWhaleUnrealizedPnlPct(
+                        whale.avgBuyPriceUsd,
+                        activeToken.priceUsd
+                      );
+                      const isProfit = pnlPct !== null && pnlPct >= 0;
+
+                      return (
+                        <div
+                          key={whale.walletAddress}
+                          className="flex items-center justify-between gap-2 rounded-md border border-slate-800/80 bg-[#0F1623] px-2.5 py-1.5"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <a
+                                href={buildChainExplorerAccountUrl(
+                                  whale.walletAddress,
+                                  activeToken.chainId,
+                                  activeToken.url
+                                )}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-slate-200 hover:text-sky-300"
+                              >
+                                <span>{shortenAddress(whale.walletAddress, 4)}</span>
+                                <ExternalLink className="h-2.5 w-2.5 text-slate-500" />
+                              </a>
+                              {pnlPct !== null ? (
+                                <span
+                                  className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums border ${
+                                    isProfit
+                                      ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+                                      : 'border-red-500/35 bg-red-500/15 text-red-300'
+                                  }`}
+                                >
+                                  {isProfit ? (
+                                    <TrendingUp className="h-2.5 w-2.5 shrink-0" />
+                                  ) : (
+                                    <TrendingDown className="h-2.5 w-2.5 shrink-0" />
+                                  )}
+                                  ({formatCompactSignedPct(pnlPct)})
+                                </span>
+                              ) : (
+                                <span className="rounded border border-slate-700 bg-slate-800/70 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                                  No Cost Basis
+                                </span>
+                              )}
+                            </div>
+                            <p className="font-mono text-[10px] text-slate-400 tabular-nums">
+                              {whale.avgBuyPriceUsd
+                                ? `Avg Beli ${formatPrice(whale.avgBuyPriceUsd)} -> Spot ${formatPrice(
+                                    activeToken.priceUsd
+                                  )}`
+                                : 'Holder on-chain teratas'}
+                            </p>
+                          </div>
+
+                          <div className="text-right shrink-0 font-mono tabular-nums">
+                            <p className="text-[11px] font-semibold text-slate-200">
+                              {whale.holdingUsd > 0
+                                ? formatCompactUsd(whale.holdingUsd)
+                                : whale.totalBoughtUsd > 0
+                                ? formatCompactUsd(whale.totalBoughtUsd)
+                                : '-'}
+                            </p>
+                            <p className="text-[10px] text-slate-500">
+                              {whale.source === 'onchain_tx'
+                                ? 'On-Chain'
+                                : whale.source === 'pool_trades'
+                                ? 'DEX Flow'
+                                : 'Holder'}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Direct Multi-Chain DEX & Pump.fun Trade Redirect (Pre-selected Coin, Strictly Manual Execution) */}
+              {(() => {
+                const dexLabel = getChainDexLabel(activeToken.chainId, activeToken.mint);
+                const chainMeta = getPumpFunChainMeta(activeToken.chainId, activeToken.mint);
+                return (
+                  <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
+                        <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                        Trade {chainMeta.shortLabel} via {dexLabel} &amp; Pump.fun ({activeToken.symbol})
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-400">Eksekusi Manual</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <a
+                        href={buildChainDexTradeUrl({
+                          action: 'buy',
+                          mint: activeToken.mint,
+                          pairAddress: activeToken.pairAddress,
+                          chainId: activeToken.chainId,
+                          dexUrl: activeToken.url,
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 transition-colors whitespace-nowrap"
+                      >
+                        <span>Beli {chainMeta.id === 'solana' ? 'Jupiter' : dexLabel.split(' ')[0]}</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                      <a
+                        href={buildChainDexTradeUrl({
+                          action: 'sell',
+                          mint: activeToken.mint,
+                          pairAddress: activeToken.pairAddress,
+                          chainId: activeToken.chainId,
+                          dexUrl: activeToken.url,
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1 rounded-lg border border-red-500/40 bg-red-500/15 px-2.5 py-2 text-xs font-semibold text-red-300 hover:bg-red-500/25 transition-colors whitespace-nowrap"
+                      >
+                        <span>Jual {chainMeta.id === 'solana' ? 'Jupiter' : dexLabel.split(' ')[0]}</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                      <a
+                        href={buildPumpFunTradeUrl(activeToken.mint, activeToken.chainId)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 transition-colors whitespace-nowrap"
+                      >
+                        <span>Pump.fun</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-slate-400">
+                      Mengarahkan langsung ke koin <span className="font-mono text-slate-200">{activeToken.symbol}</span> ({chainMeta.label}) di {dexLabel} atau Pump.fun. Konfirmasi &amp; tanda tangan transaksi tetap dilakukan manual di wallet Anda.
+                    </p>
+                  </div>
+                );
+              })()}
+
+              <button
+                type="button"
+                onClick={() => onAnalyzeSentiment(activeToken)}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors whitespace-nowrap"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Analisa Sentimen Pasar AI
+              </button>
+            </>
+          ) : (
+            <div className="py-12 text-center text-xs text-slate-400">
+              Pilih salah satu altcoin pada tabel untuk melihat detail pergerakan real-time.
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Watchlist Favorit & Portfolio Coins Recent Activity (Even During Drops / Consolidation) */}
+      <section className="rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3.5">
+          <div className="min-w-0 flex-1">
+            <h3 className="font-display text-sm font-semibold text-slate-100">
+              Aktivitas Terbaru Koin Watchlist Favorit &amp; Portofolio ({coinActivities.length})
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Memantau pergerakan terbaru (naik, koreksi/turun, maupun konsolidasi) untuk seluruh koin pilihan Anda, bukan hanya saat lonjakan volume
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportWatchlistCsv}
+              disabled={watchlistMints.length === 0 && coinActivities.length === 0}
+              title="Ekspor data koin Watchlist & Portofolio ke file CSV"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Ekspor Watchlist CSV
+            </button>
+            <button
+              type="button"
+              onClick={onRefreshActivities}
+              disabled={activitiesLoading}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${activitiesLoading ? 'animate-spin' : ''}`} />
+              Segarkan Aktivitas
+            </button>
+          </div>
+        </div>
+
+        {coinActivities.length === 0 ? (
+          <p className="text-xs text-slate-400">
+            Tandai ikon bookmark pada tabel di atas untuk menambahkan koin ke Watchlist Favorit atau hubungkan wallet Anda. Aktivitas terbaru tiap koin akan muncul di sini dan dikirim ke Telegram dengan format khusus.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+            {coinActivities.map((act) => {
+              const sourceLabel =
+                act.source === 'both'
+                  ? 'WATCHLIST + PORTOFOLIO'
+                  : act.source === 'portfolio'
+                  ? 'PORTOFOLIO'
+                  : 'WATCHLIST FAVORIT';
+
+              return (
+                <div
+                  key={act.mint}
+                  className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="font-semibold text-slate-100">{act.symbol}</span>
+                        <span className="text-slate-600" aria-hidden="true">·</span>
+                        <span
+                          className={`font-mono text-[10px] font-semibold ${
+                            act.source === 'portfolio'
+                              ? 'text-sky-400'
+                              : act.source === 'both'
+                              ? 'text-purple-300'
+                              : 'text-amber-300'
+                          }`}
+                        >
+                          {sourceLabel}
+                        </span>
+                      </div>
+                      <p className="font-mono text-xs text-slate-200 tabular-nums mt-0.5">
+                        {formatPrice(act.priceUsd)}{' '}
+                        <span className={act.priceChange5m >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+                          ({formatSignedPct(act.priceChange5m)} 5m)
+                        </span>
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const existingTok = tokens.find((t) => t.mint === act.mint);
+                        if (existingTok) {
+                          onOpenChart(existingTok);
+                        } else {
+                          onOpenChart({
+                            mint: act.mint,
+                            pairAddress: act.pairAddress,
+                            dexId: 'solana',
+                            symbol: act.symbol,
+                            name: act.name,
+                            priceUsd: act.priceUsd,
+                            priceChange5m: act.priceChange5m,
+                            priceChange1h: act.priceChange1h,
+                            priceChange6h: 0,
+                            priceChange24h: 0,
+                            volume5m: act.volume5m,
+                            volume1h: act.volume5m * 6,
+                            volume6h: 0,
+                            volume24h: 0,
+                            liquidityUsd: 0,
+                            fdv: 0,
+                            marketCap: 0,
+                            txns5mBuys: 0,
+                            txns5mSells: 0,
+                            txns1hBuys: 0,
+                            txns1hSells: 0,
+                            buyRatio1h: act.buyRatio1h,
+                            volumeSpikeRatio: 1,
+                            isVolumeSpike: false,
+                            url: act.dexUrl,
+                            priceHistory: [act.priceUsd],
+                          });
+                        }
+                      }}
+                      className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:border-sky-500/50 hover:text-sky-300 shrink-0"
+                    >
+                      Chart
+                    </button>
+                  </div>
+
+                  <p className="font-mono text-[11px] leading-relaxed text-slate-400 tabular-nums">
+                    {act.activitySummary}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+};

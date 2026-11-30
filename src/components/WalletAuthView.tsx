@@ -1,0 +1,1035 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Clock,
+  Edit3,
+  ExternalLink,
+  Eye,
+  KeyRound,
+  Link2,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  Wallet,
+  X,
+} from 'lucide-react';
+import {
+  buildChainExplorerTxUrl,
+  connectAndAuthenticateWallet,
+  connectAndAuthenticateWalletOnChain,
+  deleteSavedWalletRecord,
+  detectInstalledWallets,
+  fetchSavedWalletsRegistry,
+  getWalletEnvironmentDiagnostics,
+  isValidSolanaAddress,
+  prefetchAuthNonce,
+  refreshWalletDiscovery,
+  shortenAddress,
+  subscribeWalletDetection,
+  updateSavedWalletLabel,
+  WalletPartialConnectError,
+  type ExtensionWalletType,
+} from '../utils/solanaWallet';
+import type {
+  FollowedWhaleProfile,
+  SavedWalletLoginRecord,
+  WalletProfileState,
+  WalletProviderType,
+} from '../types/solana';
+
+interface WalletAuthViewProps {
+  onAuthenticated: (payload: {
+    address: string;
+    provider: WalletProviderType;
+    verified: boolean;
+    authMethod?: 'onchain_tx' | 'ed25519_sig' | 'manual';
+    onChainVerified?: boolean;
+    onChainTxSignature?: string;
+    signature?: string;
+    verifiedAt?: string;
+    sessionToken?: string;
+    profile?: WalletProfileState;
+  }) => Promise<void>;
+  preLoginWhales?: FollowedWhaleProfile[];
+  initialError?: string | null;
+}
+
+export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
+  onAuthenticated,
+  preLoginWhales,
+  initialError,
+}) => {
+  const [installed, setInstalled] = useState<{
+    phantom: boolean;
+    solflare: boolean;
+    bitget: boolean;
+  }>({
+    phantom: false,
+    solflare: false,
+    bitget: false,
+  });
+  const [authMode, setAuthMode] = useState<'onchain_tx' | 'ed25519_sig'>('onchain_tx');
+  const [manualAddress, setManualAddress] = useState('');
+  const [selectedProvider, setSelectedProvider] = useState<ExtensionWalletType | null>(null);
+  const [loadingProvider, setLoadingProvider] = useState<WalletProviderType | null>(null);
+  const [authStepText, setAuthStepText] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError ?? null);
+  const [partialConnect, setPartialConnect] = useState<{
+    address: string;
+    provider: ExtensionWalletType;
+  } | null>(null);
+
+  // Saved Wallets Registry (all wallet addresses that have logged in before, never auto-connected)
+  const [savedWallets, setSavedWallets] = useState<SavedWalletLoginRecord[]>([]);
+  const [savedWalletsLoading, setSavedWalletsLoading] = useState(true);
+  const [editingAddress, setEditingAddress] = useState<string | null>(null);
+  const [editingLabel, setEditingLabel] = useState('');
+  const [busySavedAddress, setBusySavedAddress] = useState<string | null>(null);
+
+  const envDiagnostics = getWalletEnvironmentDiagnostics();
+  const anyExtensionMissing = !installed.phantom || !installed.solflare || !installed.bitget;
+
+  const loadSavedRegistry = useCallback(async () => {
+    setSavedWalletsLoading(true);
+    try {
+      const list = await fetchSavedWalletsRegistry();
+      setSavedWallets(list);
+    } catch {
+      // Non-blocking registry load
+    } finally {
+      setSavedWalletsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadSavedRegistry();
+  }, [loadSavedRegistry]);
+
+  useEffect(() => {
+    if (initialError !== undefined) {
+      setError(initialError);
+    }
+  }, [initialError]);
+
+  useEffect(() => {
+    void prefetchAuthNonce();
+    const check = () => setInstalled(detectInstalledWallets());
+    check();
+    const t1 = window.setTimeout(check, 500);
+    const t2 = window.setTimeout(check, 1500);
+    const unsubscribe = subscribeWalletDetection(check);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      unsubscribe();
+    };
+  }, []);
+
+  const handleRefreshDetection = () => {
+    setError(null);
+    setPartialConnect(null);
+    setLoadingProvider(null);
+    setAuthStepText(null);
+    setInstalled(refreshWalletDiscovery());
+    void loadSavedRegistry();
+  };
+
+  const handleExtensionAuth = async (
+    provider: ExtensionWalletType,
+    overrideMode?: 'onchain_tx' | 'ed25519_sig'
+  ) => {
+    const modeToUse = overrideMode ?? authMode;
+    setError(null);
+    setPartialConnect(null);
+    setSelectedProvider(provider);
+    setLoadingProvider(provider);
+
+    const displayLabel =
+      provider === 'phantom'
+        ? 'Phantom'
+        : provider === 'bitget'
+        ? 'Bitget Wallet'
+        : 'Solflare';
+
+    setAuthStepText(
+      modeToUse === 'onchain_tx'
+        ? `Menghubungkan ${displayLabel} & menyiapkan tanda tangan transaksi on-chain...`
+        : `Menghubungkan ${displayLabel} & menyiapkan tanda tangan Ed25519 off-chain...`
+    );
+
+    try {
+      if (modeToUse === 'onchain_tx') {
+        const auth = await connectAndAuthenticateWalletOnChain(provider, {
+          preLoginWhales,
+          onStep: (step) => setAuthStepText(step),
+        });
+        setAuthStepText('Membuka dashboard portofolio terverifikasi on-chain...');
+        await onAuthenticated({
+          address: auth.address,
+          provider,
+          verified: auth.verified,
+          authMethod: 'onchain_tx',
+          onChainVerified: auth.onChainVerified,
+          onChainTxSignature: auth.onChainTxSignature,
+          signature: auth.onChainTxSignature,
+          verifiedAt: auth.verifiedAt,
+          sessionToken: auth.sessionToken,
+          profile: auth.profile,
+        });
+      } else {
+        const auth = await connectAndAuthenticateWallet(provider, {
+          preLoginWhales,
+          onStep: (step) => setAuthStepText(step),
+        });
+        setAuthStepText('Membuka dashboard portofolio...');
+        await onAuthenticated({
+          address: auth.address,
+          provider,
+          verified: auth.verified,
+          authMethod: 'ed25519_sig',
+          onChainVerified: false,
+          signature: auth.signature,
+          verifiedAt: auth.verifiedAt,
+          sessionToken: auth.sessionToken,
+          profile: auth.profile,
+        });
+      }
+      void loadSavedRegistry();
+    } catch (err) {
+      if (err instanceof WalletPartialConnectError && err.connectedAddress) {
+        setPartialConnect({
+          address: err.connectedAddress,
+          provider: err.providerType,
+        });
+        setManualAddress(err.connectedAddress);
+      }
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal melakukan autentikasi wallet Solana.'
+      );
+    } finally {
+      setLoadingProvider(null);
+      setAuthStepText(null);
+    }
+  };
+
+  const handleContinueDetectedAddress = async () => {
+    if (!partialConnect) return;
+    setError(null);
+    setLoadingProvider(partialConnect.provider);
+    setAuthStepText('Memuat portofolio alamat terdeteksi dari Solana Mainnet...');
+    try {
+      await onAuthenticated({
+        address: partialConnect.address,
+        provider: partialConnect.provider,
+        verified: false,
+        authMethod: 'manual',
+        onChainVerified: false,
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memuat data wallet dari Solana Mainnet.'
+      );
+    } finally {
+      setLoadingProvider(null);
+      setAuthStepText(null);
+    }
+  };
+
+  const handleManualSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setPartialConnect(null);
+    const trimmed = manualAddress.trim();
+    if (!isValidSolanaAddress(trimmed)) {
+      setError('Format alamat Solana tidak valid. Pastikan menggunakan Base58 public key 32-byte.');
+      return;
+    }
+
+    setLoadingProvider('manual');
+    setAuthStepText('Memverifikasi alamat & mengambil portofolio on-chain...');
+    try {
+      await onAuthenticated({
+        address: trimmed,
+        provider: 'manual',
+        verified: false,
+        authMethod: 'manual',
+        onChainVerified: false,
+      });
+      void loadSavedRegistry();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memuat data wallet dari Solana Mainnet.'
+      );
+    } finally {
+      setLoadingProvider(null);
+      setAuthStepText(null);
+    }
+  };
+
+  const handleReconnectSavedWallet = async (rec: SavedWalletLoginRecord) => {
+    if (rec.provider === 'manual') {
+      setManualAddress(rec.address);
+      setLoadingProvider('manual');
+      setAuthStepText(`Memuat ulang alamat tersimpan ${shortenAddress(rec.address, 5)}...`);
+      try {
+        await onAuthenticated({
+          address: rec.address,
+          provider: 'manual',
+          verified: false,
+          authMethod: 'manual',
+          onChainVerified: false,
+        });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Gagal membuka alamat wallet tersimpan.');
+      } finally {
+        setLoadingProvider(null);
+        setAuthStepText(null);
+      }
+      return;
+    }
+
+    const preferredMode =
+      rec.authMethod === 'onchain_tx' || authMode === 'onchain_tx'
+        ? 'onchain_tx'
+        : 'ed25519_sig';
+    await handleExtensionAuth(rec.provider, preferredMode);
+  };
+
+  const handleSaveLabel = async (address: string) => {
+    setBusySavedAddress(address);
+    try {
+      const updated = await updateSavedWalletLabel(address, editingLabel.trim());
+      setSavedWallets(updated);
+      setEditingAddress(null);
+      setEditingLabel('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memperbarui label wallet.');
+    } finally {
+      setBusySavedAddress(null);
+    }
+  };
+
+  const handleDeleteSaved = async (address: string) => {
+    setBusySavedAddress(address);
+    try {
+      const updated = await deleteSavedWalletRecord(address);
+      setSavedWallets(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menghapus catatan wallet.');
+    } finally {
+      setBusySavedAddress(null);
+    }
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-[1160px] px-4 sm:px-6 py-8 lg:py-12 space-y-6">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+        {/* Left Column: Value Proposition & On-Chain / Auto-Disconnect Security */}
+        <div className="lg:col-span-4 space-y-6">
+          <div className="space-y-3">
+            <p className="text-xs font-medium tracking-wide text-emerald-400">
+              Solana Mainnet · Verifikasi On-Chain &amp; Ed25519
+            </p>
+            <h1 className="font-display text-3xl font-bold tracking-tight text-slate-50 [text-wrap:balance]">
+              Hubungkan Wallet Secara Sadar &amp; Terverifikasi On-Chain
+            </h1>
+            <p className="text-sm leading-relaxed text-slate-400">
+              Tidak ada wallet dummy atau koneksi otomatis saat masuk ke web. Pilih Phantom, Bitget Wallet, atau Solflare, lalu konfirmasi tanda tangan on-chain (Memo Tx) maupun off-chain Ed25519.
+            </p>
+          </div>
+
+          <div className="border-t border-slate-800/90 pt-5 space-y-4">
+            <h2 className="text-xs font-semibold tracking-wide text-slate-300">
+              Keamanan &amp; Penyimpanan Wallet
+            </h2>
+            <div className="space-y-3.5 text-sm">
+              <div className="flex items-start gap-3">
+                <Link2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                <div>
+                  <p className="font-medium text-slate-200">1. Tanda Tangan On-Chain (Solana Memo)</p>
+                  <p className="text-xs leading-relaxed text-slate-400">
+                    Menulis nonce terenkripsi ke jaringan Solana Mainnet melalui program Memo resmi dan diverifikasi via <span className="font-mono text-slate-300">getTransaction</span> RPC.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" />
+                <div>
+                  <p className="font-medium text-slate-200">2. Auto-Disconnect Inaktif 30 Menit</p>
+                  <p className="text-xs leading-relaxed text-slate-400">
+                    Sesi wallet akan diputus otomatis oleh server dan browser apabila tidak ada aktivitas selama 30 menit demi keamanan aset Anda.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                <div>
+                  <p className="font-medium text-slate-200">3. Sistem Penyimpanan Alamat Login</p>
+                  <p className="text-xs leading-relaxed text-slate-400">
+                    Setiap wallet yang pernah login tercatat pada registry aman dengan label khusus untuk koneksi ulang cepat tanpa menghubungkan wallet otomatis.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column: Wallet Connect Cards (Phantom / Bitget / Solflare + Manual Address) */}
+        <div className="lg:col-span-8 space-y-6">
+          <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-5 sm:p-7 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/90 pb-4">
+              <div>
+                <h2 className="font-display text-lg font-semibold text-slate-100">
+                  Pilih Metode Koneksi &amp; Tanda Tangan Wallet
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Mendukung Phantom, Bitget Wallet, Solflare, atau pantau alamat publik Solana
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleRefreshDetection}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/60 px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Refresh &amp; Deteksi Ulang</span>
+              </button>
+            </div>
+
+            {/* Signing Mode Selector: On-Chain Transaction vs Off-Chain Ed25519 */}
+            <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5">
+                  <KeyRound className="h-3.5 w-3.5 text-emerald-400" />
+                  Mode Tanda Tangan Autentikasi:
+                </span>
+                <span className="font-mono text-[11px] text-slate-400">
+                  {authMode === 'onchain_tx'
+                    ? 'On-Chain Solana Memo (~0.000005 SOL)'
+                    : 'Off-Chain Ed25519 (Gratis)'}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => setAuthMode('onchain_tx')}
+                  className={`flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors ${
+                    authMode === 'onchain_tx'
+                      ? 'border-emerald-500/60 bg-emerald-500/10 text-emerald-100'
+                      : 'border-slate-800 bg-[#0F1623] text-slate-400 hover:border-slate-700'
+                  }`}
+                >
+                  <ShieldCheck
+                    className={`mt-0.5 h-4 w-4 shrink-0 ${
+                      authMode === 'onchain_tx' ? 'text-emerald-400' : 'text-slate-500'
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold">Tanda Tangan On-Chain (Solana Memo)</p>
+                    <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
+                      Bukti tanda tangan sah tercatat di Solana Mainnet &amp; diverifikasi RPC.
+                    </p>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuthMode('ed25519_sig')}
+                  className={`flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors ${
+                    authMode === 'ed25519_sig'
+                      ? 'border-cyan-500/60 bg-cyan-500/10 text-cyan-100'
+                      : 'border-slate-800 bg-[#0F1623] text-slate-400 hover:border-slate-700'
+                  }`}
+                >
+                  <KeyRound
+                    className={`mt-0.5 h-4 w-4 shrink-0 ${
+                      authMode === 'ed25519_sig' ? 'text-cyan-400' : 'text-slate-500'
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold">Tanda Tangan Off-Chain (Ed25519 Gratis)</p>
+                    <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
+                      Verifikasi pesan kriptografis tanpa transaksi jaringan atau biaya gas SOL.
+                    </p>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="flex flex-col gap-3 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-200"
+              >
+                <div className="flex items-start gap-3">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+                  <div className="space-y-1">
+                    <p className="font-medium text-red-300">Informasi Koneksi Wallet</p>
+                    <p className="leading-relaxed text-red-200/90">{error}</p>
+                  </div>
+                </div>
+                {partialConnect && (
+                  <div className="flex flex-wrap items-center gap-2 pl-7">
+                    <button
+                      type="button"
+                      disabled={loadingProvider !== null}
+                      onClick={() => void handleContinueDetectedAddress()}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors"
+                    >
+                      <span>
+                        Masuk dengan Alamat Terdeteksi ({shortenAddress(partialConnect.address, 5)})
+                      </span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={loadingProvider !== null}
+                      onClick={() => void handleExtensionAuth(partialConnect.provider)}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white transition-colors"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      <span>Coba Tanda Tangan Ulang</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {authStepText && (
+              <div className="flex items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
+                <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-emerald-400" />
+                <span>{authStepText}</span>
+              </div>
+            )}
+
+            {envDiagnostics.inIframe && anyExtensionMissing && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
+                <div className="space-y-0.5 min-w-0 flex-1">
+                  <p className="font-semibold text-amber-200">
+                    Mode Preview Iframe Terdeteksi — Ekstensi Wallet Dibatasi Browser
+                  </p>
+                  <p className="leading-relaxed text-amber-100/90">
+                    Phantom &amp; ekstensi browser lain tidak bisa menyuntikkan provider ke dalam frame preview tertanam. Buka aplikasi di tab browser penuh agar ekstensi langsung terdeteksi.
+                  </p>
+                </div>
+                <a
+                  href={envDiagnostics.currentUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-300 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <span>Buka di Tab Baru</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+            )}
+
+            {!envDiagnostics.inIframe && envDiagnostics.isMobile && !installed.phantom && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-violet-500/35 bg-violet-500/10 px-4 py-3 text-xs text-violet-100">
+                <div className="space-y-0.5 min-w-0 flex-1">
+                  <p className="font-semibold text-violet-200">
+                    Gunakan Browser Aplikasi Phantom di Mobile
+                  </p>
+                  <p className="leading-relaxed text-violet-100/90">
+                    Di HP/tablet, buka halaman ini langsung dari dApp browser aplikasi Phantom agar koneksi &amp; tanda tangan berjalan instan.
+                  </p>
+                </div>
+                <a
+                  href={envDiagnostics.phantomBrowseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#AB9FF2] px-3.5 py-2 text-xs font-semibold text-slate-950 hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+                >
+                  <span>Buka di Phantom</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+            )}
+
+            {/* Primary Wallet Provider Buttons: Phantom, Bitget Wallet, Solflare */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              {/* Phantom Wallet */}
+              <div
+                onClick={() => setSelectedProvider('phantom')}
+                className={`flex flex-col justify-between rounded-lg border bg-[#090D16] p-4 space-y-4 transition-colors ${
+                  selectedProvider === 'phantom'
+                    ? 'border-emerald-500/60'
+                    : 'border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#AB9FF2]/15 border border-[#AB9FF2]/30">
+                      <svg viewBox="0 0 32 32" className="h-5 w-5" aria-hidden="true">
+                        <path
+                          fill="#AB9FF2"
+                          d="M16 3C8.82 3 3 8.82 3 16c0 5.09 2.93 9.5 7.21 11.63.65.32 1.44.04 1.72-.63.16-.38.48-.89.94-.89.49 0 .79.51.96.89.29.66 1.09.94 1.74.61 1.44-.74 2.75-1.76 3.84-2.99.45-.5 1.18-.5 1.63 0 .45.5 1.18.5 1.63 0C26.47 21.6 29 18.96 29 16c0-7.18-5.82-13-13-13zm-3.5 13a1.75 1.75 0 110-3.5 1.75 1.75 0 010 3.5zm7 0a1.75 1.75 0 110-3.5 1.75 1.75 0 010 3.5z"
+                        />
+                      </svg>
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-display text-sm font-semibold text-slate-100 truncate">
+                        Phantom
+                      </h3>
+                      <p className="text-[11px] text-slate-400 truncate">
+                        {installed.phantom ? 'Terdeteksi' : 'Belum terdeteksi'}
+                      </p>
+                    </div>
+                  </div>
+                  {installed.phantom && (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-label="Terdeteksi" />
+                  )}
+                </div>
+
+                {installed.phantom ? (
+                  <button
+                    type="button"
+                    disabled={loadingProvider !== null}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleExtensionAuth('phantom');
+                    }}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors whitespace-nowrap"
+                  >
+                    <span>
+                      {loadingProvider === 'phantom'
+                        ? 'Memverifikasi...'
+                        : authMode === 'onchain_tx'
+                        ? 'Sign On-Chain · Phantom'
+                        : 'Hubungkan Phantom'}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={loadingProvider !== null}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleExtensionAuth('phantom');
+                      }}
+                      className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap"
+                    >
+                      Coba Konek
+                    </button>
+                    {envDiagnostics.inIframe ? (
+                      <a
+                        href={envDiagnostics.currentUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs font-medium text-amber-200 hover:bg-amber-500/20 transition-colors whitespace-nowrap"
+                      >
+                        <span>Tab Baru</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    ) : envDiagnostics.isMobile ? (
+                      <a
+                        href={envDiagnostics.phantomBrowseUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#AB9FF2]/40 bg-[#AB9FF2]/10 px-2.5 py-2 text-xs font-medium text-[#AB9FF2] hover:bg-[#AB9FF2]/20 transition-colors whitespace-nowrap"
+                      >
+                        <span>App Phantom</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    ) : (
+                      <a
+                        href="https://phantom.app/download"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 px-2.5 py-2 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors whitespace-nowrap"
+                      >
+                        <span>Pasang</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Bitget Wallet */}
+              <div
+                onClick={() => setSelectedProvider('bitget')}
+                className={`flex flex-col justify-between rounded-lg border bg-[#090D16] p-4 space-y-4 transition-colors ${
+                  selectedProvider === 'bitget'
+                    ? 'border-cyan-400/70'
+                    : 'border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#00F0FF]/15 border border-[#00F0FF]/30">
+                      <svg viewBox="0 0 32 32" className="h-5 w-5" aria-hidden="true">
+                        <path
+                          fill="#00F0FF"
+                          d="M13.6 5.5L6.5 12.6a1.5 1.5 0 000 2.12l5.8 5.8h4.2l-5.8-5.8 7.1-7.1-4.2-2.12zm4.8 21l7.1-7.1a1.5 1.5 0 000-2.12l-5.8-5.8h-4.2l5.8 5.8-7.1 7.1 4.2 2.12z"
+                        />
+                      </svg>
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-display text-sm font-semibold text-slate-100 truncate">
+                        Bitget Wallet
+                      </h3>
+                      <p className="text-[11px] text-slate-400 truncate">
+                        {installed.bitget ? 'Terdeteksi · Solana' : 'Belum terdeteksi'}
+                      </p>
+                    </div>
+                  </div>
+                  {installed.bitget && (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-label="Terdeteksi" />
+                  )}
+                </div>
+
+                {installed.bitget ? (
+                  <button
+                    type="button"
+                    disabled={loadingProvider !== null}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleExtensionAuth('bitget');
+                    }}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors whitespace-nowrap"
+                  >
+                    <span>
+                      {loadingProvider === 'bitget'
+                        ? 'Memverifikasi...'
+                        : authMode === 'onchain_tx'
+                        ? 'Sign On-Chain · Bitget'
+                        : 'Hubungkan Bitget'}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={loadingProvider !== null}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleExtensionAuth('bitget');
+                      }}
+                      className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap"
+                    >
+                      Coba Konek
+                    </button>
+                    <a
+                      href="https://web3.bitget.com/en/wallet-download"
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 px-2.5 py-2 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors whitespace-nowrap"
+                    >
+                      <span>Pasang</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                )}
+              </div>
+
+              {/* Solflare Wallet */}
+              <div
+                onClick={() => setSelectedProvider('solflare')}
+                className={`flex flex-col justify-between rounded-lg border bg-[#090D16] p-4 space-y-4 transition-colors ${
+                  selectedProvider === 'solflare'
+                    ? 'border-amber-400/70'
+                    : 'border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#FC822B]/15 border border-[#FC822B]/30">
+                      <svg viewBox="0 0 32 32" className="h-5 w-5" aria-hidden="true">
+                        <path
+                          fill="#FC822B"
+                          d="M16 4L6 10.5l10 5.5 10-5.5L16 4zm-10 12l10 5.5L26 16v5.5L16 27 6 21.5V16z"
+                        />
+                      </svg>
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-display text-sm font-semibold text-slate-100 truncate">
+                        Solflare
+                      </h3>
+                      <p className="text-[11px] text-slate-400 truncate">
+                        {installed.solflare ? 'Terdeteksi' : 'Belum terdeteksi'}
+                      </p>
+                    </div>
+                  </div>
+                  {installed.solflare && (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-label="Terdeteksi" />
+                  )}
+                </div>
+
+                {installed.solflare ? (
+                  <button
+                    type="button"
+                    disabled={loadingProvider !== null}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleExtensionAuth('solflare');
+                    }}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors whitespace-nowrap"
+                  >
+                    <span>
+                      {loadingProvider === 'solflare'
+                        ? 'Memverifikasi...'
+                        : authMode === 'onchain_tx'
+                        ? 'Sign On-Chain · Solflare'
+                        : 'Hubungkan Solflare'}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={loadingProvider !== null}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleExtensionAuth('solflare');
+                      }}
+                      className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap"
+                    >
+                      Coba Konek
+                    </button>
+                    <a
+                      href="https://solflare.com/download"
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 px-2.5 py-2 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors whitespace-nowrap"
+                    >
+                      <span>Pasang</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {selectedProvider === 'bitget' && (
+              <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/5 px-4 py-2.5 text-xs text-cyan-200/90">
+                <strong className="text-cyan-300">Mode Bitget Wallet:</strong> Pastikan ekstensi Bitget Wallet terbuka kuncinya dan jaringan aktif mendukung <span className="font-mono text-cyan-100">Solana Mainnet</span>.
+              </div>
+            )}
+
+            {/* Divider */}
+            <div className="relative flex items-center py-1">
+              <div className="grow border-t border-slate-800" />
+              <span className="mx-3 text-xs text-slate-500">
+                atau masukkan alamat wallet Solana secara manual
+              </span>
+              <div className="grow border-t border-slate-800" />
+            </div>
+
+            {/* Manual Solana Wallet Address Input (No Dummy Reference Quick-Fills) */}
+            <form onSubmit={handleManualSubmit} className="space-y-2.5">
+              <label
+                htmlFor="solana-wallet-input"
+                className="flex items-center justify-between text-xs font-medium text-slate-300"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Eye className="h-3.5 w-3.5 text-slate-400" />
+                  Alamat Wallet Solana (Mode Pantau / Read-Only)
+                </span>
+                <span className="font-mono text-slate-500">Base58 Public Key</span>
+              </label>
+              <div className="flex flex-col gap-2.5 sm:flex-row">
+                <input
+                  id="solana-wallet-input"
+                  type="text"
+                  value={manualAddress}
+                  onChange={(e) => setManualAddress(e.target.value)}
+                  placeholder="Tempel public key Solana Anda sendiri..."
+                  spellCheck={false}
+                  autoComplete="off"
+                  className="flex-1 rounded-lg border border-slate-700 bg-[#090D16] px-3.5 py-2.5 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                />
+                <button
+                  type="submit"
+                  disabled={loadingProvider !== null || manualAddress.trim().length < 32}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-5 py-2.5 text-xs font-semibold text-slate-100 hover:bg-slate-700 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <span>{loadingProvider === 'manual' ? 'Memuat...' : 'Masuk & Analisa'}</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* Dedicated Saved Wallets Registry Panel (All previously logged-in wallets, never auto-connected) */}
+          <section
+            aria-label="Daftar Wallet Tersimpan yang Pernah Login"
+            className="rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="font-display text-sm font-semibold text-slate-100">
+                  Wallet Tersimpan di Web ({savedWallets.length})
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Menyimpan alamat wallet yang pernah login agar mudah dihubungkan ulang secara manual (tidak pernah auto-connect saat masuk web)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadSavedRegistry()}
+                disabled={savedWalletsLoading}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs text-slate-300 hover:text-white disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <RefreshCw className={`h-3 w-3 ${savedWalletsLoading ? 'animate-spin' : ''}`} />
+                <span>Muat Ulang</span>
+              </button>
+            </div>
+
+            {savedWalletsLoading && savedWallets.length === 0 ? (
+              <div className="h-16 animate-pulse rounded-lg border border-slate-800 bg-[#090D16]" />
+            ) : savedWallets.length === 0 ? (
+              <p className="text-xs text-slate-400">
+                Belum ada riwayat alamat wallet tersimpan. Wallet yang login menggunakan tanda tangan on-chain, Ed25519, maupun mode pantau akan tercatat otomatis di sini.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {savedWallets.map((rec) => {
+                  const isEditing = editingAddress === rec.address;
+                  const isBusy = busySavedAddress === rec.address;
+                  return (
+                    <div
+                      key={rec.address}
+                      className="flex flex-col gap-3 rounded-lg border border-slate-800 bg-[#090D16] p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          {isEditing ? (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={editingLabel}
+                                onChange={(e) => setEditingLabel(e.target.value)}
+                                placeholder="Nama / label wallet..."
+                                className="rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleSaveLabel(rec.address)}
+                                className="rounded bg-emerald-500 p-1 text-slate-950 hover:bg-emerald-400"
+                                aria-label="Simpan label wallet"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingAddress(null);
+                                  setEditingLabel('');
+                                }}
+                                className="rounded border border-slate-700 p-1 text-slate-400 hover:text-white"
+                                aria-label="Batal ubah label"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              <span className="font-semibold text-slate-100">
+                                {rec.label || `Wallet ${rec.provider.toUpperCase()}`}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingAddress(rec.address);
+                                  setEditingLabel(rec.label ?? '');
+                                }}
+                                className="text-slate-500 hover:text-slate-200"
+                                title="Ubah label wallet"
+                                aria-label={`Ubah label ${rec.address}`}
+                              >
+                                <Edit3 className="h-3 w-3" />
+                              </button>
+                            </>
+                          )}
+
+                          {rec.onChainVerified ? (
+                            <span className="inline-flex items-center gap-1 rounded border border-emerald-500/45 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+                              <ShieldCheck className="h-3 w-3" />
+                              On-Chain Verified
+                            </span>
+                          ) : rec.authMethod === 'ed25519_sig' ? (
+                            <span className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-300">
+                              Ed25519
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800/70 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                              Read-Only
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="font-mono text-xs text-slate-300 break-all">
+                          {rec.address}
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-slate-500 tabular-nums">
+                          <span>Provider: {rec.provider.toUpperCase()}</span>
+                          <span>Login: {rec.loginCount}x</span>
+                          <span>
+                            Terakhir: {new Date(rec.lastLoginAt).toLocaleString('id-ID')}
+                          </span>
+                          {rec.onChainTxSignature && (
+                            <a
+                              href={buildChainExplorerTxUrl(rec.onChainTxSignature, 'solana')}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300"
+                            >
+                              <span>Bukti TX On-Chain</span>
+                              <ExternalLink className="h-2.5 w-2.5" />
+                            </a>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={loadingProvider !== null || isBusy}
+                          onClick={() => void handleReconnectSavedWallet(rec)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50 whitespace-nowrap"
+                        >
+                          <span>Hubungkan Ulang</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleDeleteSaved(rec.address)}
+                          aria-label={`Hapus wallet tersimpan ${rec.address}`}
+                          className="inline-flex items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 p-1.5 text-red-300 hover:bg-red-500/20 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+};
+

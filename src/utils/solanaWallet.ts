@@ -1,0 +1,1670 @@
+import bs58 from 'bs58';
+import { PublicKey, Transaction, TransactionInstruction } from '@solana/web3.js';
+import type {
+  SavedWalletLoginRecord,
+  WalletProfileState,
+  WalletProviderType,
+} from '../types/solana';
+
+export type ExtensionWalletType = 'phantom' | 'solflare' | 'bitget';
+
+export interface SolanaPublicKeyLike {
+  toString(): string;
+  toBase58?: () => string;
+  toBytes?: () => Uint8Array;
+}
+
+export interface SolanaWalletProvider {
+  isPhantom?: boolean;
+  isSolflare?: boolean;
+  isBitKeep?: boolean;
+  isBitget?: boolean;
+  isBitgetWallet?: boolean;
+  providers?: SolanaWalletProvider[];
+  publicKey?: SolanaPublicKeyLike;
+  isConnected?: boolean;
+  connect: (opts?: { onlyIfTrusted?: boolean }) => Promise<{ publicKey?: SolanaPublicKeyLike } | void>;
+  disconnect?: () => Promise<void>;
+  signMessage?: (
+    message: Uint8Array,
+    display?: 'utf8' | 'hex'
+  ) => Promise<{ signature: Uint8Array | ArrayBuffer | number[] | { data?: number[] } } | Uint8Array | ArrayBuffer | number[] | string>;
+  signTransaction?: (transaction: Transaction) => Promise<Transaction>;
+  signAndSendTransaction?: (
+    transaction: Transaction,
+    options?: { skipPreflight?: boolean }
+  ) => Promise<{ signature: string } | string>;
+}
+
+interface WalletStandardAccount {
+  address: string;
+  publicKey?: Uint8Array;
+  chains?: string[];
+  features?: string[];
+}
+
+interface WalletStandardWallet {
+  name?: string;
+  chains?: string[];
+  accounts?: WalletStandardAccount[];
+  features?: Record<
+    string,
+    {
+      connect?: (input?: { silent?: boolean }) => Promise<{ accounts: WalletStandardAccount[] }>;
+      disconnect?: () => Promise<void>;
+      signMessage?: (
+        ...inputs: Array<{ account: WalletStandardAccount; message: Uint8Array }>
+      ) => Promise<Array<{ signature: Uint8Array }>>;
+      signTransaction?: (
+        ...inputs: Array<{ account: WalletStandardAccount; transaction: Uint8Array }>
+      ) => Promise<Array<{ signedTransaction: Uint8Array }>>;
+      signAndSendTransaction?: (
+        ...inputs: Array<{ account: WalletStandardAccount; transaction: Uint8Array; chain?: string }>
+      ) => Promise<Array<{ signature: Uint8Array }>>;
+    }
+  >;
+}
+
+declare global {
+  interface Window {
+    phantom?: {
+      solana?: SolanaWalletProvider;
+    };
+    solflare?: SolanaWalletProvider;
+    bitkeep?: {
+      solana?: SolanaWalletProvider;
+    };
+    bitget?: {
+      solana?: SolanaWalletProvider;
+    };
+    bitgetWallet?: {
+      solana?: SolanaWalletProvider;
+    };
+    solana?: SolanaWalletProvider;
+  }
+  interface Navigator {
+    wallets?: Array<
+      | ((api: { register: (...wallets: WalletStandardWallet[]) => void }) => void)
+      | { get?: () => WalletStandardWallet[] }
+      | WalletStandardWallet
+    >;
+  }
+}
+
+export interface WalletEnvironmentDiagnostics {
+  inIframe: boolean;
+  isMobile: boolean;
+  currentUrl: string;
+  phantomBrowseUrl: string;
+}
+
+export function getWalletEnvironmentDiagnostics(): WalletEnvironmentDiagnostics {
+  if (typeof window === 'undefined') {
+    return {
+      inIframe: false,
+      isMobile: false,
+      currentUrl: '',
+      phantomBrowseUrl: 'https://phantom.app',
+    };
+  }
+  let inIframe = false;
+  try {
+    inIframe = window.self !== window.top;
+  } catch {
+    inIframe = true;
+  }
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua);
+  const currentUrl = window.location.href;
+  const phantomBrowseUrl = `https://phantom.app/ul/browse/${encodeURIComponent(
+    currentUrl
+  )}?ref=${encodeURIComponent(window.location.origin)}`;
+
+  return {
+    inIframe,
+    isMobile,
+    currentUrl,
+    phantomBrowseUrl,
+  };
+}
+
+const walletStandardRegistry = new Map<string, WalletStandardWallet>();
+let walletStandardListenerBound = false;
+
+const walletStandardRegisterApi = {
+  register: (...wallets: WalletStandardWallet[]) => {
+    for (const w of wallets) registerWalletStandardInstance(w);
+  },
+};
+
+function registerWalletStandardInstance(wallet: WalletStandardWallet | null | undefined) {
+  if (!wallet || typeof wallet !== 'object' || !wallet.name) return;
+  const chains = wallet.chains ?? [];
+  const isSolanaWallet =
+    chains.length === 0 || chains.some((c) => String(c).toLowerCase().includes('solana'));
+  if (!isSolanaWallet) return;
+  walletStandardRegistry.set(String(wallet.name).toLowerCase(), wallet);
+}
+
+function scanNavigatorWallets() {
+  try {
+    const navWallets = navigator.wallets;
+    if (Array.isArray(navWallets)) {
+      for (const entry of navWallets) {
+        if (typeof entry === 'function') {
+          try {
+            entry(walletStandardRegisterApi);
+          } catch {
+            // Ignore malformed registration callback
+          }
+        } else if (entry && typeof entry === 'object' && 'get' in entry && typeof entry.get === 'function') {
+          for (const w of entry.get()) registerWalletStandardInstance(w);
+        } else {
+          registerWalletStandardInstance(entry as WalletStandardWallet);
+        }
+      }
+    }
+  } catch {
+    // Ignore navigator.wallets access restrictions
+  }
+}
+
+function dispatchWalletStandardReady() {
+  try {
+    window.dispatchEvent(
+      new CustomEvent('wallet-standard:app-ready', { detail: walletStandardRegisterApi })
+    );
+  } catch {
+    // Ignore if environment restricts custom event dispatch
+  }
+}
+
+function ensureWalletStandardDiscovery() {
+  if (typeof window === 'undefined') return;
+  if (!walletStandardListenerBound) {
+    walletStandardListenerBound = true;
+    window.addEventListener('wallet-standard:register-wallet', ((event: Event) => {
+      const custom = event as CustomEvent<(api: typeof walletStandardRegisterApi) => void>;
+      if (typeof custom.detail === 'function') {
+        try {
+          custom.detail(walletStandardRegisterApi);
+        } catch {
+          // Ignore malformed wallet registration callback
+        }
+      }
+    }) as EventListener);
+
+    dispatchWalletStandardReady();
+  }
+
+  scanNavigatorWallets();
+}
+
+function getWalletStandardProvider(type: ExtensionWalletType): WalletStandardWallet | null {
+  ensureWalletStandardDiscovery();
+  for (const [name, wallet] of walletStandardRegistry.entries()) {
+    if (type === 'phantom' && name.includes('phantom')) return wallet;
+    if (type === 'solflare' && name.includes('solflare')) return wallet;
+    if (type === 'bitget' && (name.includes('bitget') || name.includes('bitkeep'))) return wallet;
+  }
+  return null;
+}
+
+function isBitgetFlagged(p: SolanaWalletProvider | undefined | null): boolean {
+  if (!p) return false;
+  return Boolean(p.isBitKeep || p.isBitget || p.isBitgetWallet);
+}
+
+export function getWalletProvider(type: ExtensionWalletType): SolanaWalletProvider | null {
+  if (typeof window === 'undefined') return null;
+  ensureWalletStandardDiscovery();
+
+  const providersArray = Array.isArray(window.solana?.providers)
+    ? window.solana.providers
+    : [];
+
+  if (type === 'phantom') {
+    if (window.phantom?.solana && typeof window.phantom.solana.connect === 'function') {
+      return window.phantom.solana;
+    }
+    const fromArray = providersArray.find(
+      (p) => p.isPhantom && !isBitgetFlagged(p) && !p.isSolflare && typeof p.connect === 'function'
+    );
+    if (fromArray) return fromArray;
+    if (
+      window.solana?.isPhantom &&
+      !isBitgetFlagged(window.solana) &&
+      !window.solana.isSolflare &&
+      typeof window.solana.connect === 'function'
+    ) {
+      return window.solana;
+    }
+    return null;
+  }
+
+  if (type === 'solflare') {
+    if (window.solflare && typeof window.solflare.connect === 'function') {
+      return window.solflare;
+    }
+    const fromArray = providersArray.find((p) => p.isSolflare && typeof p.connect === 'function');
+    if (fromArray) return fromArray;
+    if (window.solana?.isSolflare && typeof window.solana.connect === 'function') {
+      return window.solana;
+    }
+    return null;
+  }
+
+  if (type === 'bitget') {
+    if (window.bitget?.solana && typeof window.bitget.solana.connect === 'function') {
+      return window.bitget.solana;
+    }
+    if (window.bitkeep?.solana && typeof window.bitkeep.solana.connect === 'function') {
+      return window.bitkeep.solana;
+    }
+    if (window.bitgetWallet?.solana && typeof window.bitgetWallet.solana.connect === 'function') {
+      return window.bitgetWallet.solana;
+    }
+    const fromArray = providersArray.find((p) => isBitgetFlagged(p) && typeof p.connect === 'function');
+    if (fromArray) return fromArray;
+    if (isBitgetFlagged(window.solana) && typeof window.solana?.connect === 'function') {
+      return window.solana!;
+    }
+    return null;
+  }
+
+  return null;
+}
+
+export function detectInstalledWallets(): {
+  phantom: boolean;
+  solflare: boolean;
+  bitget: boolean;
+} {
+  return {
+    phantom: getWalletProvider('phantom') !== null || getWalletStandardProvider('phantom') !== null,
+    solflare: getWalletProvider('solflare') !== null || getWalletStandardProvider('solflare') !== null,
+    bitget: getWalletProvider('bitget') !== null || getWalletStandardProvider('bitget') !== null,
+  };
+}
+
+export function refreshWalletDiscovery(): {
+  phantom: boolean;
+  solflare: boolean;
+  bitget: boolean;
+} {
+  if (typeof window !== 'undefined') {
+    ensureWalletStandardDiscovery();
+    dispatchWalletStandardReady();
+    scanNavigatorWallets();
+  }
+  return detectInstalledWallets();
+}
+
+export function subscribeWalletDetection(onUpdate: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  ensureWalletStandardDiscovery();
+  const events = [
+    'solana#initialized',
+    'phantom#initialized',
+    'solflare#initialized',
+    'bitkeep#initialized',
+    'bitget#initialized',
+    'bitgetWallet#initialized',
+    'wallet-standard:register-wallet',
+    'focus',
+  ];
+  const handler = () => {
+    scanNavigatorWallets();
+    onUpdate();
+  };
+  for (const ev of events) {
+    window.addEventListener(ev, handler);
+  }
+  const visHandler = () => {
+    if (document.visibilityState === 'visible') {
+      scanNavigatorWallets();
+      onUpdate();
+    }
+  };
+  document.addEventListener('visibilitychange', visHandler);
+  return () => {
+    for (const ev of events) {
+      window.removeEventListener(ev, handler);
+    }
+    document.removeEventListener('visibilitychange', visHandler);
+  };
+}
+
+export function isValidSolanaAddress(address: string): boolean {
+  try {
+    const trimmed = address.trim();
+    if (!trimmed) return false;
+    const decoded = bs58.decode(trimmed);
+    return decoded.length === 32;
+  } catch {
+    return false;
+  }
+}
+
+export function isValidEvmAddress(address: string): boolean {
+  return /^0x[0-9a-fA-F]{40}$/.test(address.trim());
+}
+
+export function isValidSupportedAddress(address: string): boolean {
+  return isValidSolanaAddress(address) || isValidEvmAddress(address);
+}
+
+export function shortenAddress(address: string, chars = 4): string {
+  if (!address || address.length <= chars * 2 + 3) return address;
+  return `${address.slice(0, chars)}...${address.slice(-chars)}`;
+}
+
+const SOL_NATIVE_MINT = 'So11111111111111111111111111111111111111112';
+
+/**
+ * Generates a direct Jupiter DEX swap URL with the target coin mint pre-selected.
+ * Trade execution remains strictly manual inside Jupiter Wallet / Jupiter DEX for user safety.
+ */
+export const DEFAULT_JUPITER_ENTRY_SOL = 0.01;
+
+export function buildJupiterSwapUrl(params: {
+  action: 'buy' | 'sell';
+  mint: string;
+  pairAddress?: string;
+  amountSol?: number | null;
+}): string {
+  const targetMint = params.mint.trim();
+  if (!targetMint || targetMint === SOL_NATIVE_MINT) {
+    return `https://jup.ag/swap?sell=${SOL_NATIVE_MINT}&buy=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`;
+  }
+  const inputMint = params.action === 'buy' ? SOL_NATIVE_MINT : targetMint;
+  const outputMint = params.action === 'buy' ? targetMint : SOL_NATIVE_MINT;
+  const query = new URLSearchParams({
+    sell: inputMint,
+    buy: outputMint,
+    inputMint,
+    outputMint,
+  });
+  const effectiveSol =
+    params.action === 'buy'
+      ? params.amountSol === undefined
+        ? DEFAULT_JUPITER_ENTRY_SOL
+        : params.amountSol
+      : null;
+  if (
+    typeof effectiveSol === 'number' &&
+    Number.isFinite(effectiveSol) &&
+    effectiveSol > 0
+  ) {
+    const lamports = Math.round(effectiveSol * 1e9);
+    if (lamports > 0) {
+      query.set('inAmount', String(lamports));
+      query.set('amount', String(effectiveSol));
+    }
+  }
+  if (params.pairAddress && params.pairAddress.trim()) {
+    query.set('pool', params.pairAddress.trim());
+  }
+  return `https://jup.ag/swap?${query.toString()}`;
+}
+
+export interface PumpFunChainMeta {
+  id: 'all' | 'solana' | 'elysium' | 'base' | 'ethereum' | 'bsc' | 'arc' | 'ink';
+  label: string;
+  shortLabel: string;
+  nativeSymbol: string;
+  badgeClass: string;
+}
+
+export const PUMPFUN_CHAIN_LIST: PumpFunChainMeta[] = [
+  {
+    id: 'all',
+    label: 'Semua Chain Pump.fun',
+    shortLabel: 'ALL',
+    nativeSymbol: 'MULTI',
+    badgeClass: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+  },
+  {
+    id: 'solana',
+    label: 'Solana',
+    shortLabel: 'SOL',
+    nativeSymbol: 'SOL',
+    badgeClass: 'border-purple-500/40 bg-purple-500/15 text-purple-300',
+  },
+  {
+    id: 'elysium',
+    label: 'Elysium (HyperEVM)',
+    shortLabel: 'ELYS',
+    nativeSymbol: 'HYPE',
+    badgeClass: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200',
+  },
+  {
+    id: 'base',
+    label: 'Base',
+    shortLabel: 'BASE',
+    nativeSymbol: 'ETH',
+    badgeClass: 'border-sky-500/40 bg-sky-500/15 text-sky-300',
+  },
+  {
+    id: 'ethereum',
+    label: 'Ethereum',
+    shortLabel: 'ETH',
+    nativeSymbol: 'ETH',
+    badgeClass: 'border-indigo-500/40 bg-indigo-500/15 text-indigo-300',
+  },
+  {
+    id: 'bsc',
+    label: 'BNB Chain',
+    shortLabel: 'BSC',
+    nativeSymbol: 'BNB',
+    badgeClass: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
+  },
+  {
+    id: 'arc',
+    label: 'Arc',
+    shortLabel: 'ARC',
+    nativeSymbol: 'ARC',
+    badgeClass: 'border-teal-500/40 bg-teal-500/15 text-teal-300',
+  },
+  {
+    id: 'ink',
+    label: 'Ink',
+    shortLabel: 'INK',
+    nativeSymbol: 'ETH',
+    badgeClass: 'border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-300',
+  },
+];
+
+export function getPumpFunChainMeta(chainId?: string, address?: string): PumpFunChainMeta {
+  const normalized = (chainId ?? '').trim().toLowerCase();
+  const matched = PUMPFUN_CHAIN_LIST.find((c) => c.id === normalized);
+  if (matched) return matched;
+  if (address && /^0x[0-9a-fA-F]{40}$/.test(address.trim())) {
+    return PUMPFUN_CHAIN_LIST.find((c) => c.id === 'elysium')!;
+  }
+  return PUMPFUN_CHAIN_LIST.find((c) => c.id === 'solana')!;
+}
+
+export function buildPumpFunTradeUrl(mint: string, _chainId?: string): string {
+  const targetMint = mint.trim();
+  if (!targetMint || targetMint === SOL_NATIVE_MINT) {
+    return 'https://pump.fun/board';
+  }
+  return `https://pump.fun/coin/${encodeURIComponent(targetMint)}`;
+}
+
+export function buildChainDexTradeUrl(params: {
+  action: 'buy' | 'sell';
+  mint: string;
+  pairAddress?: string;
+  chainId?: string;
+  dexUrl?: string;
+  amountSol?: number | null;
+}): string {
+  const chain = (params.chainId ?? '').trim().toLowerCase();
+  const targetMint = params.mint.trim();
+  if (!chain || chain === 'solana') {
+    return buildJupiterSwapUrl({
+      action: params.action,
+      mint: targetMint,
+      pairAddress: params.pairAddress,
+      amountSol: params.amountSol,
+    });
+  }
+  if (chain === 'base' || chain === 'ethereum' || chain === 'bsc') {
+    const uniChain = chain === 'bsc' ? 'bnb' : chain === 'ethereum' ? 'mainnet' : 'base';
+    return params.action === 'buy'
+      ? `https://app.uniswap.org/swap?chain=${uniChain}&outputCurrency=${encodeURIComponent(targetMint)}`
+      : `https://app.uniswap.org/swap?chain=${uniChain}&inputCurrency=${encodeURIComponent(targetMint)}`;
+  }
+  if (params.dexUrl && params.dexUrl.startsWith('http')) {
+    return params.dexUrl;
+  }
+  return buildPumpFunTradeUrl(targetMint, chain);
+}
+
+export function isPumpFunToken(params: {
+  mint?: string;
+  dexId?: string;
+  url?: string;
+  chainId?: string;
+}): boolean {
+  const mintLower = (params.mint ?? '').trim().toLowerCase();
+  const dexLower = (params.dexId ?? '').trim().toLowerCase();
+  const urlLower = (params.url ?? '').trim().toLowerCase();
+  const chainLower = (params.chainId ?? '').trim().toLowerCase();
+  return (
+    mintLower.endsWith('pump') ||
+    dexLower.includes('pump') ||
+    urlLower.includes('pump.fun') ||
+    chainLower === 'elysium'
+  );
+}
+
+export function getChainDexLabel(chainId?: string, address?: string): string {
+  const chain = getPumpFunChainMeta(chainId, address).id;
+  if (chain === 'solana') return 'Jupiter';
+  if (chain === 'base' || chain === 'ethereum' || chain === 'bsc') return 'Uniswap';
+  if (chain === 'elysium') return 'Pump.fun / HyperEVM';
+  return 'DEX Pool';
+}
+
+export function getChainExplorerLabel(chainId?: string, address?: string): string {
+  const chain = getPumpFunChainMeta(chainId, address).id;
+  if (chain === 'solana') return 'Solscan';
+  if (chain === 'base') return 'BaseScan';
+  if (chain === 'ethereum') return 'Etherscan';
+  if (chain === 'bsc') return 'BscScan';
+  if (chain === 'elysium') return 'HyperEVM';
+  if (chain === 'ink') return 'InkScan';
+  return 'Explorer';
+}
+
+export function buildChainExplorerAccountUrl(
+  address: string,
+  chainId?: string,
+  fallbackUrl?: string
+): string {
+  const addr = address.trim();
+  const chain = getPumpFunChainMeta(chainId, addr).id;
+  if (chain === 'solana') return `https://solscan.io/account/${encodeURIComponent(addr)}`;
+  if (chain === 'base') return `https://basescan.org/address/${encodeURIComponent(addr)}`;
+  if (chain === 'ethereum') return `https://etherscan.io/address/${encodeURIComponent(addr)}`;
+  if (chain === 'bsc') return `https://bscscan.com/address/${encodeURIComponent(addr)}`;
+  if (chain === 'elysium') return `https://hyperevmscan.io/address/${encodeURIComponent(addr)}`;
+  if (chain === 'ink') return `https://explorer.inkonchain.com/address/${encodeURIComponent(addr)}`;
+  return fallbackUrl && fallbackUrl.startsWith('http')
+    ? fallbackUrl
+    : buildPumpFunTradeUrl(addr, chain);
+}
+
+export function buildChainExplorerTxUrl(
+  txHash: string,
+  chainId?: string,
+  fallbackUrl?: string
+): string {
+  const hash = txHash.trim();
+  const inferredChain =
+    chainId && chainId.trim()
+      ? getPumpFunChainMeta(chainId).id
+      : hash.startsWith('0x')
+      ? 'elysium'
+      : 'solana';
+  if (inferredChain === 'solana' && !hash.startsWith('0x')) {
+    return `https://solscan.io/tx/${encodeURIComponent(hash)}`;
+  }
+  if (inferredChain === 'base') return `https://basescan.org/tx/${encodeURIComponent(hash)}`;
+  if (inferredChain === 'ethereum') return `https://etherscan.io/tx/${encodeURIComponent(hash)}`;
+  if (inferredChain === 'bsc') return `https://bscscan.com/tx/${encodeURIComponent(hash)}`;
+  if (inferredChain === 'elysium') return `https://hyperevmscan.io/tx/${encodeURIComponent(hash)}`;
+  if (inferredChain === 'ink') return `https://explorer.inkonchain.com/tx/${encodeURIComponent(hash)}`;
+  return fallbackUrl && fallbackUrl.startsWith('http')
+    ? fallbackUrl
+    : `https://dexscreener.com/search?q=${encodeURIComponent(hash)}`;
+}
+
+export class WalletPartialConnectError extends Error {
+  connectedAddress?: string;
+  providerType: ExtensionWalletType;
+  constructor(message: string, providerType: ExtensionWalletType, connectedAddress?: string) {
+    super(message);
+    this.name = 'WalletPartialConnectError';
+    this.providerType = providerType;
+    this.connectedAddress = connectedAddress;
+  }
+}
+
+function getProviderDisplayName(type: ExtensionWalletType): string {
+  if (type === 'phantom') return 'Phantom Wallet';
+  if (type === 'bitget') return 'Bitget Wallet';
+  return 'Solflare Wallet';
+}
+
+function getProviderShortName(type: ExtensionWalletType): string {
+  if (type === 'phantom') return 'Phantom';
+  if (type === 'bitget') return 'Bitget Wallet';
+  return 'Solflare';
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, timeoutMsg: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error(timeoutMsg)), ms);
+    promise.then(
+      (val) => {
+        window.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+function normalizeSignatureToBase58(signResult: unknown): string | null {
+  if (!signResult) return null;
+  if (typeof signResult === 'string') {
+    const trimmed = signResult.trim();
+    if (!trimmed) return null;
+    if (/^[0-9a-fA-F]{128}$/.test(trimmed)) {
+      const bytes = new Uint8Array(64);
+      for (let i = 0; i < 64; i++) {
+        bytes[i] = parseInt(trimmed.slice(i * 2, i * 2 + 2), 16);
+      }
+      return bs58.encode(bytes);
+    }
+    if (/[+/=]/.test(trimmed)) {
+      try {
+        const binary = atob(trimmed);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        return bs58.encode(bytes);
+      } catch {
+        // Fall through to returning raw string
+      }
+    }
+    return trimmed;
+  }
+  if (signResult instanceof Uint8Array) {
+    return bs58.encode(signResult);
+  }
+  if (ArrayBuffer.isView(signResult)) {
+    return bs58.encode(
+      new Uint8Array(signResult.buffer, signResult.byteOffset, signResult.byteLength)
+    );
+  }
+  if (
+    signResult instanceof ArrayBuffer ||
+    Object.prototype.toString.call(signResult) === '[object ArrayBuffer]'
+  ) {
+    return bs58.encode(new Uint8Array(signResult as ArrayBuffer));
+  }
+  if (Array.isArray(signResult)) {
+    return bs58.encode(new Uint8Array(signResult));
+  }
+  if (typeof signResult === 'object') {
+    const obj = signResult as {
+      signature?: unknown;
+      data?: number[];
+      length?: unknown;
+      [idx: number]: unknown;
+    };
+    if (obj.signature !== undefined) {
+      return normalizeSignatureToBase58(obj.signature);
+    }
+    if (Array.isArray(obj.data)) {
+      return bs58.encode(new Uint8Array(obj.data));
+    }
+    if (typeof obj.length === 'number' && obj.length > 0 && obj.length <= 256) {
+      const bytes = new Uint8Array(obj.length);
+      for (let i = 0; i < obj.length; i++) {
+        bytes[i] = Number(obj[i]) & 0xff;
+      }
+      return bs58.encode(bytes);
+    }
+  }
+  return null;
+}
+
+function isUserRejectedError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err ?? '')).toLowerCase();
+  const errObj = err as { code?: number; error?: { code?: number } } | null;
+  const code = errObj?.code ?? errObj?.error?.code;
+  return (
+    code === 4001 ||
+    msg.includes('user rejected') ||
+    msg.includes('rejected the request') ||
+    msg.includes('declined') ||
+    msg.includes('denied') ||
+    msg.includes('cancelled') ||
+    msg.includes('canceled')
+  );
+}
+
+function extractAddressFromPublicKey(pk: SolanaPublicKeyLike | undefined | null): string | null {
+  if (!pk) return null;
+  const addr = typeof pk.toBase58 === 'function' ? pk.toBase58() : pk.toString();
+  return isValidSolanaAddress(addr) ? addr : null;
+}
+
+async function connectInjectedProviderSpecific(
+  provider: SolanaWalletProvider,
+  providerType: ExtensionWalletType,
+  label: string
+): Promise<string> {
+  // Fast-path if already connected with valid publicKey
+  if (provider.isConnected) {
+    const existingAddr = extractAddressFromPublicKey(provider.publicKey);
+    if (existingAddr) return existingAddr;
+  }
+
+  // Bitget Wallet (and legacy BitKeep) specific connection lifecycle
+  if (providerType === 'bitget') {
+    let connectResult: { publicKey?: SolanaPublicKeyLike } | void;
+    try {
+      connectResult = await withTimeout(
+        provider.connect(),
+        25_000,
+        `Koneksi ke ${label} melebihi batas waktu. Buka ekstensi ${label}, pastikan jaringan Solana aktif, lalu setujui koneksi.`
+      );
+    } catch (bitgetErr) {
+      if (isUserRejectedError(bitgetErr)) {
+        throw new Error(`Permintaan koneksi dibatalkan di ekstensi ${label}.`);
+      }
+      const existingAddr = extractAddressFromPublicKey(provider.publicKey);
+      if (existingAddr) return existingAddr;
+
+      try {
+        await new Promise((r) => window.setTimeout(r, 150));
+        connectResult = await withTimeout(
+          provider.connect({ onlyIfTrusted: false }),
+          25_000,
+          `Koneksi ke ${label} timeout. Pastikan ekstensi ${label} tidak terkunci dan akun Solana tersedia.`
+        );
+      } catch (retryErr) {
+        if (isUserRejectedError(retryErr)) {
+          throw new Error(`Permintaan koneksi dibatalkan di ekstensi ${label}.`);
+        }
+        const detail =
+          retryErr instanceof Error ? retryErr.message : 'Ekstensi Bitget Wallet tidak merespons.';
+        throw new Error(`Gagal menghubungkan ${label}: ${detail}`);
+      }
+    }
+
+    let pk =
+      (connectResult && typeof connectResult === 'object' && 'publicKey' in connectResult
+        ? connectResult.publicKey
+        : undefined) ?? provider.publicKey;
+
+    if (!pk) {
+      for (let i = 0; i < 6; i++) {
+        await new Promise((r) => window.setTimeout(r, 60));
+        if (provider.publicKey) {
+          pk = provider.publicKey;
+          break;
+        }
+      }
+    }
+
+    const resolvedAddr = extractAddressFromPublicKey(pk);
+    if (!resolvedAddr) {
+      throw new Error(
+        `Gagal membaca public key dari ${label}. Pastikan akun Solana aktif & ekstensi sudah dibuka kuncinya.`
+      );
+    }
+    return resolvedAddr;
+  }
+
+  // Phantom & Solflare injected connection flow (never call disconnect() before retrying connect())
+  let connectResult: { publicKey?: SolanaPublicKeyLike } | void;
+  try {
+    connectResult = await withTimeout(
+      provider.connect({ onlyIfTrusted: false }),
+      25_000,
+      `Koneksi ke ${label} melebihi batas waktu. Buka popup ekstensi ${label} untuk menyetujui koneksi, lalu coba lagi.`
+    );
+  } catch (firstErr) {
+    if (isUserRejectedError(firstErr)) {
+      throw new Error(`Permintaan koneksi dibatalkan di ekstensi ${label}.`);
+    }
+    if (provider.publicKey) {
+      connectResult = { publicKey: provider.publicKey };
+    } else {
+      try {
+        await new Promise((r) => window.setTimeout(r, 150));
+        connectResult = await withTimeout(
+          provider.connect(),
+          25_000,
+          `Koneksi ke ${label} timeout. Pastikan ekstensi ${label} sudah dibuka kuncinya.`
+        );
+      } catch (retryErr) {
+        if (isUserRejectedError(retryErr)) {
+          throw new Error(`Permintaan koneksi dibatalkan di ekstensi ${label}.`);
+        }
+        if (provider.publicKey) {
+          connectResult = { publicKey: provider.publicKey };
+        } else {
+          const detail =
+            retryErr instanceof Error ? retryErr.message : 'Gagal terhubung ke provider wallet.';
+          throw new Error(`Gagal menghubungkan ${label}: ${detail}`);
+        }
+      }
+    }
+  }
+
+  let publicKeyObj =
+    (connectResult && typeof connectResult === 'object' && 'publicKey' in connectResult
+      ? connectResult.publicKey
+      : undefined) ?? provider.publicKey;
+
+  if (!publicKeyObj) {
+    for (let i = 0; i < 5; i++) {
+      await new Promise((r) => window.setTimeout(r, 50));
+      if (provider.publicKey) {
+        publicKeyObj = provider.publicKey;
+        break;
+      }
+    }
+  }
+
+  const addr = extractAddressFromPublicKey(publicKeyObj);
+  if (!addr) {
+    throw new Error(`Gagal membaca public key dari ${label}. Pastikan akun Solana aktif di ekstensi.`);
+  }
+  return addr;
+}
+
+export async function safeParseJsonResponse<T>(
+  res: Response,
+  fallbackError: string
+): Promise<T> {
+  const raw = await res.text();
+  const trimmed = raw.trimStart();
+  const looksLikeHtml =
+    trimmed.startsWith('<') ||
+    trimmed.toLowerCase().startsWith('<!doctype');
+
+  if (looksLikeHtml) {
+    if (!res.ok) {
+      throw new Error(`${fallbackError} (HTTP ${res.status}).`);
+    }
+    throw new Error(
+      'Server mengembalikan halaman HTML bukan JSON (kemungkinan server sedang restart atau rute API belum siap).'
+    );
+  }
+
+  let parsed: unknown = null;
+  if (trimmed.length > 0) {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error(
+        res.ok
+          ? 'Format respons server bukan JSON yang valid.'
+          : `${fallbackError} (HTTP ${res.status}).`
+      );
+    }
+  }
+
+  if (!res.ok) {
+    const errObj =
+      parsed && typeof parsed === 'object' ? (parsed as { error?: string }) : {};
+    throw new Error(errObj.error || `${fallbackError} (HTTP ${res.status}).`);
+  }
+
+  return (parsed ?? {}) as T;
+}
+
+/**
+ * Attempts a non-intrusive silent reconnect for existing Phantom/Solflare/Bitget sessions
+ * during RPC portfolio refresh without prompting unwanted extension popups.
+ */
+export async function trySilentReconnectProvider(
+  providerType: WalletProviderType
+): Promise<{ reconnected: boolean; address?: string }> {
+  if (providerType === 'manual') return { reconnected: false };
+
+  const provider = getWalletProvider(providerType);
+  if (provider) {
+    const existing = extractAddressFromPublicKey(provider.publicKey);
+    if (provider.isConnected && existing) {
+      return { reconnected: true, address: existing };
+    }
+    try {
+      if (providerType === 'bitget') {
+        if (provider.isConnected) {
+          await withTimeout(provider.connect(), 1_800, 'Timeout reconnect Bitget');
+        }
+      } else {
+        await withTimeout(
+          provider.connect({ onlyIfTrusted: true }),
+          1_800,
+          `Timeout silent reconnect ${providerType}`
+        );
+      }
+      const resolved = extractAddressFromPublicKey(provider.publicKey);
+      if (resolved) return { reconnected: true, address: resolved };
+    } catch {
+      // Non-fatal: silent reconnect failed, caller falls back to existing address
+    }
+  }
+
+  const standardWallet = getWalletStandardProvider(providerType);
+  const connectFeature = standardWallet?.features?.['standard:connect']?.connect;
+  if (connectFeature) {
+    try {
+      const res = await withTimeout(
+        connectFeature({ silent: true }),
+        1_800,
+        'Timeout Wallet Standard silent reconnect'
+      );
+      const accAddr = res.accounts?.[0]?.address ?? standardWallet?.accounts?.[0]?.address;
+      if (accAddr && isValidSolanaAddress(accAddr)) {
+        return { reconnected: true, address: accAddr };
+      }
+    } catch {
+      // Non-fatal fallback
+    }
+  }
+
+  return { reconnected: false };
+}
+
+interface CachedAuthNonce {
+  nonce: string;
+  nonceToken?: string;
+  expiresAt: number;
+}
+
+let cachedAuthNonce: CachedAuthNonce | null = null;
+let noncePrefetchInFlight: Promise<CachedAuthNonce | null> | null = null;
+
+export async function prefetchAuthNonce(): Promise<CachedAuthNonce | null> {
+  const now = Date.now();
+  if (cachedAuthNonce && cachedAuthNonce.expiresAt - now > 20_000) {
+    return cachedAuthNonce;
+  }
+  if (noncePrefetchInFlight) {
+    return noncePrefetchInFlight;
+  }
+  noncePrefetchInFlight = (async () => {
+    try {
+      const res = await fetch('/api/auth/nonce');
+      const data = await safeParseJsonResponse<{
+        nonce?: string;
+        nonceToken?: string;
+        expiresAt?: number;
+      }>(res, 'Gagal mengambil nonce autentikasi');
+      if (data.nonce && data.expiresAt) {
+        cachedAuthNonce = {
+          nonce: data.nonce,
+          nonceToken: data.nonceToken,
+          expiresAt: data.expiresAt,
+        };
+        return cachedAuthNonce;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      noncePrefetchInFlight = null;
+    }
+  })();
+  return noncePrefetchInFlight;
+}
+
+function takeValidCachedNonce(): { nonce: string; nonceToken?: string } | null {
+  if (!cachedAuthNonce) return null;
+  if (cachedAuthNonce.expiresAt - Date.now() < 12_000) {
+    cachedAuthNonce = null;
+    return null;
+  }
+  const val = {
+    nonce: cachedAuthNonce.nonce,
+    nonceToken: cachedAuthNonce.nonceToken,
+  };
+  cachedAuthNonce = null;
+  return val;
+}
+
+async function signWithWalletStandard(
+  standardWallet: WalletStandardWallet,
+  account: WalletStandardAccount,
+  encodedMessage: Uint8Array,
+  label: string
+): Promise<string | null> {
+  const signFeature = standardWallet.features?.['solana:signMessage']?.signMessage;
+  if (!signFeature) {
+    throw new Error(`${label} tidak mendukung metode signMessage.`);
+  }
+  let accountToUse = account;
+  if (!accountToUse.publicKey && accountToUse.address && isValidSolanaAddress(accountToUse.address)) {
+    accountToUse = {
+      ...accountToUse,
+      publicKey: bs58.decode(accountToUse.address),
+    };
+  }
+  const outputs = await withTimeout(
+    signFeature({ account: accountToUse, message: encodedMessage }),
+    25_000,
+    `Tanda tangan di ${label} melebihi batas waktu.`
+  );
+  const firstOutput = Array.isArray(outputs) ? outputs[0] : outputs;
+  return normalizeSignatureToBase58(firstOutput);
+}
+
+export async function connectAndAuthenticateWallet(
+  providerType: ExtensionWalletType,
+  options?: {
+    preLoginWhales?: unknown[];
+    onStep?: (stepText: string) => void;
+  }
+): Promise<{
+  address: string;
+  signature: string;
+  verified: boolean;
+  verifiedAt: string;
+  sessionToken?: string;
+  profile?: WalletProfileState;
+}> {
+  const label = getProviderShortName(providerType);
+  refreshWalletDiscovery();
+
+  let provider = getWalletProvider(providerType);
+  let standardWallet = getWalletStandardProvider(providerType);
+
+  if (!provider && !standardWallet) {
+    // Brief re-check in case extension injected just after page interaction
+    for (let i = 0; i < 3; i++) {
+      await new Promise((r) => window.setTimeout(r, 100));
+      refreshWalletDiscovery();
+      provider = getWalletProvider(providerType);
+      standardWallet = getWalletStandardProvider(providerType);
+      if (provider || standardWallet) break;
+    }
+  }
+
+  if (!provider && !standardWallet) {
+    const env = getWalletEnvironmentDiagnostics();
+    if (env.inIframe) {
+      throw new Error(
+        `Browser memblokir ekstensi ${label} di dalam frame preview ini. Klik tombol "Buka di Tab Baru" di atas agar ${label} dapat terhubung langsung.`
+      );
+    }
+    if (env.isMobile && providerType === 'phantom') {
+      throw new Error(
+        `Phantom tidak terdeteksi di browser mobile ini. Buka halaman ini lewat aplikasi Phantom ("Buka di Browser Phantom") atau masukkan alamat wallet secara manual.`
+      );
+    }
+    const hint =
+      providerType === 'bitget'
+        ? ' Pastikan ekstensi Bitget Wallet sudah terpasang, aktif di browser, dan jaringan Solana diaktifkan.'
+        : '';
+    throw new Error(
+      `Ekstensi wallet ${label} tidak terdeteksi di browser ini.${hint} Pastikan ekstensi ${label} aktif & tidak terkunci lalu tekan "Refresh & Deteksi Ulang", atau masukkan alamat wallet Solana secara manual.`
+    );
+  }
+
+  // Warm nonce concurrently while user approves extension connect popup
+  const nonceWarmPromise = !cachedAuthNonce ? prefetchAuthNonce() : Promise.resolve(cachedAuthNonce);
+
+  options?.onStep?.(`Menghubungkan ${label}...`);
+
+  let address = '';
+  let standardAccount: WalletStandardAccount | null = null;
+  let useStandardOnly = !provider;
+
+  if (provider) {
+    try {
+      address = await connectInjectedProviderSpecific(provider, providerType, label);
+    } catch (injectedErr) {
+      if (isUserRejectedError(injectedErr) || !standardWallet) {
+        throw injectedErr;
+      }
+      useStandardOnly = true;
+    }
+  }
+
+  if (useStandardOnly && standardWallet) {
+    const preConnectedAcc = standardWallet.accounts?.[0];
+    if (preConnectedAcc?.address && isValidSolanaAddress(preConnectedAcc.address)) {
+      standardAccount = preConnectedAcc;
+      address = preConnectedAcc.address;
+    } else {
+      const connectFeature = standardWallet.features?.['standard:connect']?.connect;
+      if (!connectFeature) {
+        throw new Error(`${label} (Wallet Standard) belum siap menerima koneksi.`);
+      }
+      const res = await withTimeout(
+        connectFeature({ silent: false }),
+        25_000,
+        `Koneksi ke ${label} timeout. Silakan setujui koneksi di ekstensi.`
+      );
+      const acc = res.accounts?.[0] ?? standardWallet.accounts?.[0];
+      if (!acc?.address) {
+        throw new Error(`Tidak ada akun Solana aktif pada ${label}.`);
+      }
+      standardAccount = acc;
+      address = acc.address;
+    }
+  } else if (standardWallet && !standardAccount) {
+    standardAccount =
+      standardWallet.accounts?.find((acc) => acc.address === address) ??
+      standardWallet.accounts?.[0] ??
+      (isValidSolanaAddress(address)
+        ? { address, publicKey: bs58.decode(address) }
+        : null);
+  }
+
+  if (!isValidSolanaAddress(address)) {
+    throw new Error(`Alamat public key dari ${label} tidak valid (${address || 'kosong'}).`);
+  }
+
+  // Step 1: Consume warmed nonce (0ms) or fallback to server challenge
+  let usedNonceEntry = takeValidCachedNonce();
+  let message = '';
+  if (!usedNonceEntry) {
+    const awaitedNonce = await nonceWarmPromise;
+    if (awaitedNonce?.nonce) {
+      usedNonceEntry = takeValidCachedNonce() ?? {
+        nonce: awaitedNonce.nonce,
+        nonceToken: awaitedNonce.nonceToken,
+      };
+    }
+  }
+
+  if (usedNonceEntry) {
+    message = [
+      'SolScope — Verifikasi Off-Chain',
+      `Wallet: ${address}`,
+      `Nonce: ${usedNonceEntry.nonce}`,
+      'Gratis, tanpa biaya gas atau izin transaksi.',
+    ].join('\n');
+    void prefetchAuthNonce();
+  } else {
+    const challengeRes = await fetch('/api/auth/challenge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        address,
+        provider: getProviderDisplayName(providerType),
+      }),
+    });
+    const challengeData = await safeParseJsonResponse<{ nonce: string; message: string }>(
+      challengeRes,
+      'Gagal membuat challenge autentikasi'
+    );
+    message = challengeData.message;
+  }
+
+  const encodedMessage = new TextEncoder().encode(message);
+
+  // Step 2: Immediate off-chain signMessage popup
+  options?.onStep?.(`Setujui tanda tangan off-chain di popup ${label} (gratis, tanpa gas)...`);
+  let signatureBase58: string | null = null;
+  try {
+    if (!useStandardOnly && provider && typeof provider.signMessage === 'function') {
+      let signResult: unknown;
+      if (providerType === 'bitget') {
+        try {
+          signResult = await withTimeout(
+            provider.signMessage(encodedMessage),
+            25_000,
+            `Tanda tangan di ${label} melebihi batas waktu.`
+          );
+        } catch (bitgetSignErr) {
+          if (isUserRejectedError(bitgetSignErr)) throw bitgetSignErr;
+          signResult = await withTimeout(
+            provider.signMessage(encodedMessage, 'utf8'),
+            25_000,
+            `Tanda tangan di ${label} melebihi batas waktu.`
+          );
+        }
+      } else {
+        try {
+          signResult = await withTimeout(
+            provider.signMessage(encodedMessage, 'utf8'),
+            25_000,
+            `Tanda tangan di ${label} melebihi batas waktu.`
+          );
+        } catch (signErr) {
+          if (isUserRejectedError(signErr)) throw signErr;
+          try {
+            signResult = await withTimeout(
+              provider.signMessage(encodedMessage),
+              25_000,
+              `Tanda tangan di ${label} melebihi batas waktu.`
+            );
+          } catch (fallbackSignErr) {
+            if (isUserRejectedError(fallbackSignErr)) throw fallbackSignErr;
+            if (standardWallet && standardAccount) {
+              signatureBase58 = await signWithWalletStandard(
+                standardWallet,
+                standardAccount,
+                encodedMessage,
+                label
+              );
+            } else {
+              throw fallbackSignErr;
+            }
+          }
+        }
+      }
+      if (!signatureBase58 && signResult !== undefined) {
+        signatureBase58 = normalizeSignatureToBase58(signResult);
+      }
+    } else if (standardWallet && standardAccount) {
+      signatureBase58 = await signWithWalletStandard(
+        standardWallet,
+        standardAccount,
+        encodedMessage,
+        label
+      );
+    } else {
+      throw new Error(`${label} tidak menyediakan fungsi signMessage.`);
+    }
+  } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : 'Gagal menandatangani challenge.';
+    const friendly = isUserRejectedError(err)
+      ? `Tanda tangan verifikasi dibatalkan di ${label}. Anda dapat mencoba verifikasi ulang atau langsung masuk dengan alamat terdeteksi.`
+      : `Wallet ${label} terhubung (${shortenAddress(address, 5)}), namun tanda tangan pesan gagal: ${rawMsg}`;
+    throw new WalletPartialConnectError(friendly, providerType, address);
+  }
+
+  if (!signatureBase58) {
+    throw new WalletPartialConnectError(
+      `Wallet ${label} terhubung (${shortenAddress(address, 5)}), tetapi ekstensi tidak mengembalikan signature yang valid.`,
+      providerType,
+      address
+    );
+  }
+
+  // Step 3: Single-request Ed25519 verification + session creation + whale merge
+  options?.onStep?.('Memverifikasi tanda tangan Ed25519...');
+  let verifyRes: Response;
+  try {
+    verifyRes = await fetch('/api/auth/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        address,
+        signature: signatureBase58,
+        provider: providerType,
+        nonce: usedNonceEntry?.nonce ?? undefined,
+        nonceToken: usedNonceEntry?.nonceToken ?? undefined,
+        message: usedNonceEntry ? message : undefined,
+        preLoginWhales: options?.preLoginWhales,
+      }),
+    });
+  } catch {
+    throw new WalletPartialConnectError(
+      `Wallet ${label} terhubung (${shortenAddress(address, 5)}), namun koneksi ke server verifikasi terputus.`,
+      providerType,
+      address
+    );
+  }
+
+  let verifiedPayload: {
+    verified: boolean;
+    address: string;
+    verifiedAt: string;
+    sessionToken?: string;
+    profile?: WalletProfileState;
+  };
+  try {
+    verifiedPayload = await safeParseJsonResponse<{
+      verified: boolean;
+      address: string;
+      verifiedAt: string;
+      sessionToken?: string;
+      profile?: WalletProfileState;
+    }>(verifyRes, 'Verifikasi tanda tangan server gagal');
+  } catch (verifyErr) {
+    throw new WalletPartialConnectError(
+      verifyErr instanceof Error ? verifyErr.message : 'Verifikasi tanda tangan server gagal.',
+      providerType,
+      address
+    );
+  }
+
+  return {
+    address: verifiedPayload.address,
+    signature: signatureBase58,
+    verified: verifiedPayload.verified,
+    verifiedAt: verifiedPayload.verifiedAt,
+    sessionToken: verifiedPayload.sessionToken,
+    profile: verifiedPayload.profile,
+  };
+}
+
+const SOLANA_MEMO_PROGRAM_ID = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr');
+
+function uint8ToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+/**
+ * Signs and submits a real Solana Mainnet Memo transaction on-chain (~0.000005 SOL network fee)
+ * and verifies the confirmed transaction + nonce directly via Solana Mainnet RPC.
+ */
+export async function connectAndAuthenticateWalletOnChain(
+  providerType: ExtensionWalletType,
+  options?: {
+    preLoginWhales?: unknown[];
+    onStep?: (stepText: string) => void;
+  }
+): Promise<{
+  address: string;
+  signature: string;
+  onChainTxSignature: string;
+  onChainVerified: boolean;
+  authMethod: 'onchain_tx';
+  verified: boolean;
+  verifiedAt: string;
+  sessionToken?: string;
+  profile?: WalletProfileState;
+}> {
+  const label = getProviderShortName(providerType);
+  refreshWalletDiscovery();
+
+  let provider = getWalletProvider(providerType);
+  let standardWallet = getWalletStandardProvider(providerType);
+  if (!provider && !standardWallet) {
+    for (let i = 0; i < 3; i++) {
+      await new Promise((r) => window.setTimeout(r, 100));
+      refreshWalletDiscovery();
+      provider = getWalletProvider(providerType);
+      standardWallet = getWalletStandardProvider(providerType);
+      if (provider || standardWallet) break;
+    }
+  }
+
+  if (!provider && !standardWallet) {
+    throw new Error(
+      `Ekstensi wallet ${label} tidak terdeteksi untuk tanda tangan on-chain.`
+    );
+  }
+
+  options?.onStep?.(`Menghubungkan ${label} untuk tanda tangan on-chain...`);
+  let address = '';
+  let standardAccount: WalletStandardAccount | null = null;
+  let useStandardOnly = !provider;
+
+  if (provider) {
+    try {
+      address = await connectInjectedProviderSpecific(provider, providerType, label);
+    } catch (injectedErr) {
+      if (isUserRejectedError(injectedErr) || !standardWallet) {
+        throw injectedErr;
+      }
+      useStandardOnly = true;
+    }
+  }
+
+  if (useStandardOnly && standardWallet) {
+    const preConnectedAcc = standardWallet.accounts?.[0];
+    if (preConnectedAcc?.address && isValidSolanaAddress(preConnectedAcc.address)) {
+      standardAccount = preConnectedAcc;
+      address = preConnectedAcc.address;
+    } else {
+      const connectFeature = standardWallet.features?.['standard:connect']?.connect;
+      if (!connectFeature) throw new Error(`${label} belum siap menerima koneksi.`);
+      const res = await withTimeout(
+        connectFeature({ silent: false }),
+        25_000,
+        `Koneksi ke ${label} timeout.`
+      );
+      const acc = res.accounts?.[0] ?? standardWallet.accounts?.[0];
+      if (!acc?.address) throw new Error(`Tidak ada akun Solana aktif pada ${label}.`);
+      standardAccount = acc;
+      address = acc.address;
+    }
+  } else if (standardWallet && !standardAccount) {
+    standardAccount =
+      standardWallet.accounts?.find((acc) => acc.address === address) ??
+      standardWallet.accounts?.[0] ??
+      (isValidSolanaAddress(address)
+        ? { address, publicKey: bs58.decode(address) }
+        : null);
+  }
+
+  if (!isValidSolanaAddress(address)) {
+    throw new Error(`Alamat public key dari ${label} tidak valid.`);
+  }
+
+  // Get fresh server nonce + recent blockhash concurrently
+  options?.onStep?.('Menyiapkan transaksi Memo on-chain & blockhash Solana Mainnet...');
+  const [nonceData, bhRes] = await Promise.all([
+    prefetchAuthNonce().then((n) => n ?? takeValidCachedNonce() ?? null),
+    fetch('/api/solana/latest-blockhash'),
+  ]);
+
+  const activeNonce = takeValidCachedNonce() ?? nonceData;
+  if (!activeNonce?.nonce) {
+    throw new Error('Gagal mengambil nonce server untuk autentikasi on-chain.');
+  }
+  void prefetchAuthNonce();
+
+  const bhJson = await safeParseJsonResponse<{ blockhash: string }>(
+    bhRes,
+    'Gagal mengambil blockhash Solana Mainnet'
+  );
+
+  const payerPubKey = new PublicKey(address);
+  const memoPayload = `SolScope-OnChain-Auth|wallet=${address}|nonce=${activeNonce.nonce}`;
+  const tx = new Transaction();
+  tx.recentBlockhash = bhJson.blockhash as Transaction['recentBlockhash'];
+  tx.feePayer = payerPubKey;
+  tx.add(
+    new TransactionInstruction({
+      keys: [{ pubkey: payerPubKey, isSigner: true, isWritable: true }],
+      programId: SOLANA_MEMO_PROGRAM_ID,
+      data: new TextEncoder().encode(memoPayload) as unknown as Buffer,
+    })
+  );
+
+  options?.onStep?.(
+    `Setujui transaksi Memo on-chain di popup ${label} (~0.000005 SOL gas)...`
+  );
+
+  let txSignature = '';
+  try {
+    if (!useStandardOnly && provider && typeof provider.signTransaction === 'function') {
+      const signedTx = await withTimeout(
+        provider.signTransaction(tx),
+        35_000,
+        `Tanda tangan transaksi on-chain di ${label} melebihi batas waktu.`
+      );
+      const rawBytes = await Promise.resolve(signedTx.serialize());
+      const sendRes = await fetch('/api/solana/send-raw-tx', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ signedTxBase64: uint8ToBase64(rawBytes) }),
+      });
+      const sendData = await safeParseJsonResponse<{ signature: string }>(
+        sendRes,
+        'Gagal menyiarkan transaksi on-chain ke Solana RPC'
+      );
+      txSignature = sendData.signature;
+    } else if (!useStandardOnly && provider && typeof provider.signAndSendTransaction === 'function') {
+      const res = await withTimeout(
+        provider.signAndSendTransaction(tx),
+        35_000,
+        `Tanda tangan & kirim transaksi on-chain di ${label} melebihi batas waktu.`
+      );
+      txSignature = typeof res === 'string' ? res : res?.signature ?? '';
+    } else if (
+      standardWallet &&
+      standardAccount &&
+      standardWallet.features?.['solana:signTransaction']?.signTransaction
+    ) {
+      const unsignedBytes = await Promise.resolve(
+        tx.serialize({
+          requireAllSignatures: false,
+          verifySignatures: false,
+        })
+      );
+      const outputs = await withTimeout(
+        standardWallet.features['solana:signTransaction'].signTransaction({
+          account: standardAccount,
+          transaction: unsignedBytes,
+        }),
+        35_000,
+        `Tanda tangan on-chain di ${label} timeout.`
+      );
+      const signedBytes = outputs?.[0]?.signedTransaction;
+      if (!signedBytes) throw new Error('Wallet tidak mengembalikan transaksi bertanda tangan.');
+      const sendRes = await fetch('/api/solana/send-raw-tx', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ signedTxBase64: uint8ToBase64(signedBytes) }),
+      });
+      const sendData = await safeParseJsonResponse<{ signature: string }>(
+        sendRes,
+        'Gagal menyiarkan transaksi on-chain ke Solana RPC'
+      );
+      txSignature = sendData.signature;
+    } else {
+      throw new Error(`${label} belum mendukung penandatanganan transaksi Solana on-chain.`);
+    }
+  } catch (err) {
+    if (isUserRejectedError(err)) {
+      throw new Error(`Tanda tangan transaksi on-chain dibatalkan di ${label}.`);
+    }
+    const detail = err instanceof Error ? err.message : 'Gagal mengirim transaksi on-chain.';
+    throw new Error(
+      `Tanda tangan on-chain gagal: ${detail} (Pastikan saldo SOL cukup untuk biaya gas ~0.000005 SOL atau gunakan Tanda Tangan Ed25519 Off-Chain).`
+    );
+  }
+
+  if (!txSignature) {
+    throw new Error('Transaksi berhasil ditandatangani tetapi signature tidak diterima.');
+  }
+
+  options?.onStep?.('Mengonfirmasi bukti transaksi langsung di Solana Mainnet RPC...');
+  const verifyRes = await fetch('/api/auth/verify-onchain', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      address,
+      txSignature,
+      provider: providerType,
+      nonce: activeNonce.nonce,
+      nonceToken: activeNonce.nonceToken,
+      preLoginWhales: options?.preLoginWhales,
+    }),
+  });
+
+  const verifiedPayload = await safeParseJsonResponse<{
+    verified: boolean;
+    onChainVerified: boolean;
+    onChainTxSignature: string;
+    authMethod: 'onchain_tx';
+    address: string;
+    verifiedAt: string;
+    sessionToken?: string;
+    profile?: WalletProfileState;
+  }>(verifyRes, 'Verifikasi transaksi on-chain gagal');
+
+  return {
+    address: verifiedPayload.address,
+    signature: verifiedPayload.onChainTxSignature,
+    onChainTxSignature: verifiedPayload.onChainTxSignature,
+    onChainVerified: verifiedPayload.onChainVerified,
+    authMethod: 'onchain_tx',
+    verified: verifiedPayload.verified,
+    verifiedAt: verifiedPayload.verifiedAt,
+    sessionToken: verifiedPayload.sessionToken,
+    profile: verifiedPayload.profile,
+  };
+}
+
+export async function fetchSavedWalletsRegistry(): Promise<SavedWalletLoginRecord[]> {
+  const res = await fetch('/api/auth/saved-wallets', { headers: { Accept: 'application/json' } });
+  const data = await safeParseJsonResponse<{ wallets?: SavedWalletLoginRecord[] }>(
+    res,
+    'Gagal memuat daftar wallet tersimpan'
+  );
+  return Array.isArray(data.wallets) ? data.wallets : [];
+}
+
+export async function updateSavedWalletLabel(
+  address: string,
+  label: string
+): Promise<SavedWalletLoginRecord[]> {
+  const res = await fetch(`/api/auth/saved-wallets/${encodeURIComponent(address)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ label }),
+  });
+  const data = await safeParseJsonResponse<{ wallets?: SavedWalletLoginRecord[] }>(
+    res,
+    'Gagal memperbarui label wallet'
+  );
+  return Array.isArray(data.wallets) ? data.wallets : [];
+}
+
+export async function deleteSavedWalletRecord(address: string): Promise<SavedWalletLoginRecord[]> {
+  const res = await fetch(`/api/auth/saved-wallets/${encodeURIComponent(address)}`, {
+    method: 'DELETE',
+  });
+  const data = await safeParseJsonResponse<{ wallets?: SavedWalletLoginRecord[] }>(
+    res,
+    'Gagal menghapus wallet dari daftar tersimpan'
+  );
+  return Array.isArray(data.wallets) ? data.wallets : [];
+}
+
+export async function disconnectWalletProvider(providerType: WalletProviderType): Promise<void> {
+  if (providerType === 'manual') return;
+  const provider = getWalletProvider(providerType);
+  if (provider && typeof provider.disconnect === 'function') {
+    try {
+      await provider.disconnect();
+    } catch {
+      // Ignore disconnect errors when clearing local session
+    }
+  }
+  const standardWallet = getWalletStandardProvider(providerType);
+  const stdDisconnect = standardWallet?.features?.['standard:disconnect']?.disconnect;
+  if (stdDisconnect) {
+    try {
+      await stdDisconnect();
+    } catch {
+      // Ignore standard disconnect errors
+    }
+  }
+}
+
+export function formatPrice(price: number): string {
+  if (!Number.isFinite(price) || price <= 0) return '$0.00';
+  if (price >= 1000) {
+    return `$${price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+  if (price >= 1) {
+    return `$${price.toFixed(3)}`;
+  }
+  if (price >= 0.01) {
+    return `$${price.toFixed(4)}`;
+  }
+  if (price >= 0.0001) {
+    return `$${price.toFixed(6)}`;
+  }
+  return `$${price.toFixed(8)}`;
+}
+
+export function formatCompactUsd(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '$0';
+  if (value >= 1_000_000_000) return `$${(value / 1_000_000_000).toFixed(2)}B`;
+  if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(2)}M`;
+  if (value >= 1_000) return `$${(value / 1_000).toFixed(1)}K`;
+  return `$${value.toFixed(0)}`;
+}
+
+export function formatSignedPct(val: number): string {
+  if (!Number.isFinite(val)) return '0.00%';
+  const prefix = val > 0 ? '+' : '';
+  return `${prefix}${val.toFixed(2)}%`;
+}
+
+export const STORAGE_SESSION_TOKEN_KEY = 'solscope_session_token_v1';
+
+export function getSessionAuthHeaders(tokenOverride?: string | null): Record<string, string> {
+  try {
+    const token =
+      typeof tokenOverride === 'string' && tokenOverride.trim()
+        ? tokenOverride.trim()
+        : localStorage.getItem(STORAGE_SESSION_TOKEN_KEY) ?? '';
+    return token ? { 'X-SolScope-Session': token } : {};
+  } catch {
+    return {};
+  }
+}
+
