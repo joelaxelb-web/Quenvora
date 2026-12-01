@@ -37,6 +37,8 @@ import type {
   WhaleTradeSummary,
 } from '../types/solana';
 import {
+  STORAGE_FOLLOWED_WHALES_KEY,
+  STORAGE_PRICE_ALERTS_KEY,
   buildChainDexTradeUrl,
   buildChainExplorerAccountUrl,
   buildChainExplorerTxUrl,
@@ -61,8 +63,7 @@ import { PriceSparkline } from './PriceSparkline';
 import { SmartEntryAssistantCard } from './SmartEntryAssistantCard';
 import { TradingViewWidgetEmbed } from './TradingViewWidgetEmbed';
 
-export const STORAGE_PRICE_ALERTS_KEY = 'solscope_price_alerts_v1';
-export const STORAGE_FOLLOWED_WHALES_KEY = 'solscope_followed_whales_v1';
+export { STORAGE_PRICE_ALERTS_KEY, STORAGE_FOLLOWED_WHALES_KEY };
 
 interface TokenChartPanelProps {
   mint?: string;

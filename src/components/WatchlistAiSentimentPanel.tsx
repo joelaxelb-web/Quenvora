@@ -39,7 +39,7 @@ interface ResolvedWatchlistPayload {
   marketToken?: SolanaTokenMarket;
 }
 
-export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps> = ({
+export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps> = React.memo(({
   tokens,
   watchlistMints,
   coinActivities,
@@ -158,7 +158,10 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
     }
     if (lastFetchedSignatureRef.current === watchlistSignature) return;
     lastFetchedSignatureRef.current = watchlistSignature;
-    void fetchInsights(false);
+    const timer = window.setTimeout(() => {
+      void fetchInsights(false);
+    }, 350);
+    return () => window.clearTimeout(timer);
   }, [watchlistSignature, fetchInsights]);
 
   const quickSuggestTokens = useMemo(() => tokens.slice(0, 4), [tokens]);
@@ -464,4 +467,4 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
       )}
     </section>
   );
-};
+});

@@ -1,0 +1,13 @@
+{
+  "address": "Djs9viR98cCVdV2Y34B8R3c9FQxVZcuy5DBGbp1Zmj3J",
+  "provider": "phantom",
+  "walletChain": "solana",
+  "isEvm": false,
+  "verified": true,
+  "authMethod": "ed25519_sig",
+  "onChainVerified": false,
+  "signature": "37tDkob8YivAS6CiJWszN2YzwtBEcHtWucBDjEB9mAibh9BrGrgGXkrhoQyGPYdfvnH2HkijwZLCG6K5T58Nd5Ep",
+  "verifiedAt": "2026-12-01T08:46:33.229Z",
+  "lastActivityAt": 1796114793229,
+  "savedAt": "2026-12-01T08:46:33.229Z"
+}

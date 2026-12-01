@@ -77,7 +77,7 @@ function normalizeDexVenueLabel(dexId: string): {
   };
 }
 
-export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> = ({
+export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> = React.memo(({
   tokens,
   allTokens,
   activeChain,
@@ -638,7 +638,13 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
                   wrapperStyle={{ fontSize: '11px', color: '#cbd5e1' }}
                   formatter={(val) => (val === 'volume1hUsd' ? 'Volume 1 Jam' : 'Volume 24 Jam')}
                 />
-                <Bar dataKey="volume1hUsd" name="volume1hUsd" radius={[4, 4, 0, 0]} maxBarSize={32}>
+                <Bar
+                  dataKey="volume1hUsd"
+                  name="volume1hUsd"
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={32}
+                  isAnimationActive={false}
+                >
                   {chartData.map((entry) => (
                     <Cell key={`v1h-${entry.key}`} fill={entry.color} />
                   ))}
@@ -649,6 +655,7 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
                   fill="#334155"
                   radius={[4, 4, 0, 0]}
                   maxBarSize={26}
+                  isAnimationActive={false}
                 />
               </BarChart>
             </ResponsiveContainer>
@@ -657,4 +664,4 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
       </div>
     </section>
   );
-};
+});

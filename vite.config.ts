@@ -34,6 +34,44 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    build: {
+      chunkSizeWarningLimit: 900,
+      rolldownOptions: {
+        output: {
+          manualChunks(id: string) {
+            if (!id.includes('node_modules')) return undefined;
+            if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/scheduler/')) {
+              return 'vendor-react';
+            }
+            if (id.includes('/recharts/') || id.includes('/victory-vendor/')) {
+              return 'vendor-recharts';
+            }
+            if (id.includes('/d3') || id.includes('/internmap/')) {
+              return 'vendor-d3';
+            }
+            if (id.includes('/lightweight-charts/')) {
+              return 'vendor-lwcharts';
+            }
+            if (
+              id.includes('/@solana/') ||
+              id.includes('/bs58/') ||
+              id.includes('/tweetnacl/') ||
+              id.includes('/bn.js/') ||
+              id.includes('/buffer/')
+            ) {
+              return 'vendor-solana';
+            }
+            if (id.includes('/motion/') || id.includes('/framer-motion/')) {
+              return 'vendor-motion';
+            }
+            if (id.includes('/lucide-react/')) {
+              return 'vendor-icons';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.

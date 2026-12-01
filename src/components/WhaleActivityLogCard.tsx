@@ -47,7 +47,7 @@ function normalizeActionSide(
   return 'transfer';
 }
 
-export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = ({
+export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.memo(({
   followedWhales,
   onOpenWhaleRadar,
   onInspectMint,
@@ -91,8 +91,9 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = ({
     }
     void fetchActivities(false);
     const interval = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       void fetchActivities(false);
-    }, 2000);
+    }, 6000);
     return () => window.clearInterval(interval);
   }, [fetchActivities, followedWhales.length]);
 
@@ -425,4 +426,4 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = ({
       )}
     </section>
   );
-};
+});

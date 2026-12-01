@@ -159,7 +159,69 @@ const DEFAULT_AUTO_REFRESH_INTERVAL_SEC = 10;
 type EarlyFilterMode = 'strict_ev' | 'low_risk' | 'all';
 type EarlySortMode = 'trust_score' | 'profit_factor' | 'expectancy' | 'newest';
 
-export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> = ({
+const AutoRefreshChip: React.FC<{
+  autoRefreshEnabled: boolean;
+  isAutoRefreshPaused: boolean;
+  intervalSec: number;
+  resetNonce: number;
+  onToggle: () => void;
+  onTickDue: () => void;
+}> = React.memo(({ autoRefreshEnabled, isAutoRefreshPaused, intervalSec, resetNonce, onToggle, onTickDue }) => {
+  const [countdownSec, setCountdownSec] = useState(intervalSec);
+  const onTickDueRef = useRef(onTickDue);
+  onTickDueRef.current = onTickDue;
+
+  useEffect(() => {
+    setCountdownSec(intervalSec);
+  }, [intervalSec, resetNonce]);
+
+  useEffect(() => {
+    if (!autoRefreshEnabled || isAutoRefreshPaused) return;
+    setCountdownSec(intervalSec);
+    const interval = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      setCountdownSec((prev) => {
+        if (prev <= 1) {
+          onTickDueRef.current();
+          return intervalSec;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    const handleVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        onTickDueRef.current();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [autoRefreshEnabled, isAutoRefreshPaused, intervalSec]);
+
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-xs font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+        autoRefreshEnabled && !isAutoRefreshPaused
+          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+          : 'border-slate-700 bg-slate-800/80 text-slate-400 hover:text-slate-200'
+      }`}
+    >
+      <RefreshCw
+        className={`h-3 w-3 ${autoRefreshEnabled && !isAutoRefreshPaused ? 'animate-spin' : ''}`}
+      />
+      <span>
+        Auto-Refresh:{' '}
+        {isAutoRefreshPaused ? 'JEDA' : autoRefreshEnabled ? `${countdownSec}d` : 'OFF'}
+      </span>
+    </button>
+  );
+});
+
+export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> = React.memo(({
   selectedChain = 'all',
   followedWhales,
   onFollowWhale,
@@ -192,7 +254,8 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
   const [filterMode, setFilterMode] = useState<EarlyFilterMode>('strict_ev');
   const [sortBy, setSortBy] = useState<EarlySortMode>('trust_score');
   const [autoRefreshEnabled, setAutoRefreshEnabled] = useState(true);
-  const [countdownSec, setCountdownSec] = useState(effectiveRefreshIntervalSec);
+  const [timerResetNonce, setTimerResetNonce] = useState(0);
+  const [showAllFollowedCards, setShowAllFollowedCards] = useState(false);
   const [showDismissedManager, setShowDismissedManager] = useState(false);
   const [followingAddr, setFollowingAddr] = useState<string | null>(null);
   const [addedWatchlist, setAddedWatchlist] = useState<Set<string>>(new Set());
@@ -253,7 +316,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
           setData(json);
         }
         setError(null);
-        setCountdownSec(effectiveRefreshIntervalSec);
+        setTimerResetNonce((n) => n + 1);
 
         // Detect newly accumulated low-liquidity (< $50K USD) tokens by followed whales
         const sub50kFollowed = (json.followedEntries ?? []).filter(
@@ -310,31 +373,14 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
     void fetchEntries(false);
   }, [fetchEntries, followedWhales.length, selectedChain]);
 
-  // Automatic refresh countdown (adaptive live polling with tab-visibility pause/resume)
-  useEffect(() => {
-    if (!autoRefreshEnabled || isAutoRefreshPaused) return;
-    setCountdownSec(effectiveRefreshIntervalSec);
-    const interval = window.setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      setCountdownSec((prev) => {
-        if (prev <= 1) {
-          void fetchEntries(true, { silent: true });
-          return effectiveRefreshIntervalSec;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    const handleVisibility = () => {
-      if (typeof document !== 'undefined' && !document.hidden) {
-        void fetchEntries(true, { silent: true });
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibility);
-    return () => {
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', handleVisibility);
-    };
-  }, [autoRefreshEnabled, isAutoRefreshPaused, effectiveRefreshIntervalSec, fetchEntries]);
+  const handleToggleAutoRefresh = useCallback(() => {
+    setAutoRefreshEnabled((prev) => !prev);
+    setTimerResetNonce((n) => n + 1);
+  }, []);
+
+  const handleAutoRefreshTickDue = useCallback(() => {
+    void fetchEntries(true, { silent: true });
+  }, [fetchEntries]);
 
   const getCoinMetrics = useCallback((item: EarlyWhaleEntryCoin) => {
     const whaleWinRate = item.accumulatedByWhale.winRatePct ?? 0;
@@ -895,30 +941,14 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
           </div>
 
           <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setAutoRefreshEnabled((prev) => !prev);
-                setCountdownSec(effectiveRefreshIntervalSec);
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-xs font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums ${
-                autoRefreshEnabled && !isAutoRefreshPaused
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                  : 'border-slate-700 bg-slate-800/80 text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <RefreshCw
-                className={`h-3 w-3 ${autoRefreshEnabled && !isAutoRefreshPaused ? 'animate-spin' : ''}`}
-              />
-              <span>
-                Auto-Refresh:{' '}
-                {isAutoRefreshPaused
-                  ? 'JEDA'
-                  : autoRefreshEnabled
-                  ? `${countdownSec}d`
-                  : 'OFF'}
-              </span>
-            </button>
+            <AutoRefreshChip
+              autoRefreshEnabled={autoRefreshEnabled}
+              isAutoRefreshPaused={isAutoRefreshPaused}
+              intervalSec={effectiveRefreshIntervalSec}
+              resetNonce={timerResetNonce}
+              onToggle={handleToggleAutoRefresh}
+              onTickDue={handleAutoRefreshTickDue}
+            />
 
             <button
               type="button"
@@ -1111,8 +1141,26 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
         ) : (
           <div className="space-y-5">
             {visibleFollowedEntries.length > 0 ? (
-              <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-                {visibleFollowedEntries.map((coin) => renderEntryCard(coin, false))}
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                  {(showAllFollowedCards
+                    ? visibleFollowedEntries
+                    : visibleFollowedEntries.slice(0, 4)
+                  ).map((coin) => renderEntryCard(coin, false))}
+                </div>
+                {visibleFollowedEntries.length > 4 && (
+                  <div className="flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllFollowedCards((prev) => !prev)}
+                      className="rounded-lg border border-slate-700 bg-slate-800/70 px-3.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                    >
+                      {showAllFollowedCards
+                        ? 'Ringkas Tampilan (4 Koin)'
+                        : `Tampilkan Semua (${visibleFollowedEntries.length} Koin)`}
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="space-y-4">
@@ -1193,4 +1241,4 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
       </div>
     </section>
   );
-};
+});

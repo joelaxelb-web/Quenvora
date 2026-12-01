@@ -631,14 +631,20 @@ function normalizeDexPairToMarket(pair: DexScreenerPairRaw): SolanaTokenMarket |
   };
 }
 
+const inflightMarketRequests = new Map<string, Promise<SolanaTokenMarket[]>>();
+
 async function fetchDexScreenerMarkets(chainParam = 'all', customMints: string[] = []): Promise<SolanaTokenMarket[]> {
   const targetChain = chainParam.trim().toLowerCase() || 'all';
   const cacheKey = `dex-markets:${targetChain}:${customMints.slice(0, 8).join(',')}`;
-  const cached = getCached<SolanaTokenMarket[]>(cacheKey, 10_000);
+  const cached = getCached<SolanaTokenMarket[]>(cacheKey, 12_000);
   if (cached && cached.length > 0) return cached;
 
-  const collectedPairs: DexScreenerPairRaw[] = [];
-  const fetchTasks: Promise<void>[] = [];
+  const existingInflight = inflightMarketRequests.get(cacheKey);
+  if (existingInflight) return existingInflight;
+
+  const runPromise = (async (): Promise<SolanaTokenMarket[]> => {
+    const collectedPairs: DexScreenerPairRaw[] = [];
+    const fetchTasks: Promise<void>[] = [];
 
   if (customMints.length > 0) {
     const chunk = customMints.slice(0, 20).join(',');
@@ -721,11 +727,17 @@ async function fetchDexScreenerMarkets(chainParam = 'all', customMints: string[]
     }
   }
 
-  const result = Array.from(byMint.values())
-    .sort((a, b) => b.volume24h - a.volume24h || b.liquidityUsd - a.liquidityUsd)
-    .slice(0, 60);
+    const result = Array.from(byMint.values())
+      .sort((a, b) => b.volume24h - a.volume24h || b.liquidityUsd - a.liquidityUsd)
+      .slice(0, 60);
 
-  return setCached(cacheKey, result);
+    return setCached(cacheKey, result);
+  })().finally(() => {
+    inflightMarketRequests.delete(cacheKey);
+  });
+
+  inflightMarketRequests.set(cacheKey, runPromise);
+  return runPromise;
 }
 
 let geckoCooldownUntilMs = 0;

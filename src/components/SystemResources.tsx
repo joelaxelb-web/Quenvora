@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { Activity, Cpu, RefreshCw, Server, Wifi } from 'lucide-react';
 import type { SystemMetricsResponse, SystemMetricsSample } from '../types/solana';
+import { isStaticBackendUnavailable } from '../utils/staticApiFallback';
 
 function formatUptime(seconds: number): string {
   const hrs = Math.floor(seconds / 3600);
@@ -21,7 +22,7 @@ interface TelemetryChartProps {
   gradientId: string;
 }
 
-const D3TelemetryChart: React.FC<TelemetryChartProps> = ({
+const D3TelemetryChart: React.FC<TelemetryChartProps> = React.memo(({
   samples,
   valueSelector,
   title,
@@ -30,10 +31,15 @@ const D3TelemetryChart: React.FC<TelemetryChartProps> = ({
   gradientId,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const lastDrawSigRef = useRef<string>('');
 
   useEffect(() => {
     const svgEl = svgRef.current;
     if (!svgEl) return;
+    const latest = samples[samples.length - 1];
+    const sig = `${samples.length}:${latest?.timestamp ?? ''}:${latest ? valueSelector(latest).toFixed(2) : ''}`;
+    if (sig === lastDrawSigRef.current) return;
+    lastDrawSigRef.current = sig;
 
     const width = 420;
     const height = 112;
@@ -200,13 +206,18 @@ const D3TelemetryChart: React.FC<TelemetryChartProps> = ({
       <svg ref={svgRef} className="h-[112px] w-full overflow-visible" />
     </div>
   );
-};
+});
 
-export const SystemResources: React.FC = () => {
+const selectRssMb = (s: SystemMetricsSample) => s.rssMb;
+const selectLatencyMs = (s: SystemMetricsSample) => s.marketLatencyMs;
+
+export const SystemResources: React.FC = React.memo(() => {
   const [metrics, setMetrics] = useState<SystemMetricsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const isInViewportRef = useRef<boolean>(false);
   const inFlightRef = useRef(false);
 
   const fetchMetrics = useCallback(async (showSpin = false) => {
@@ -233,10 +244,34 @@ export const SystemResources: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    const el = sectionRef.current;
+    if (typeof IntersectionObserver === 'undefined' || !el) {
+      isInViewportRef.current = true;
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.some((entry) => entry.isIntersecting);
+        isInViewportRef.current = visible;
+        if (visible && !isStaticBackendUnavailable()) {
+          void fetchMetrics(false);
+        }
+      },
+      { rootMargin: '220px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [fetchMetrics]);
+
+  useEffect(() => {
     void fetchMetrics(true);
+    // In static GitHub Pages mode there is no Node.js server process to poll every second
+    if (isStaticBackendUnavailable()) return;
     const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (!isInViewportRef.current) return;
       void fetchMetrics(false);
-    }, 1000);
+    }, 5000);
     return () => window.clearInterval(timer);
   }, [fetchMetrics]);
 
@@ -252,6 +287,7 @@ export const SystemResources: React.FC = () => {
 
   return (
     <section
+      ref={sectionRef}
       aria-label="System Resources dan Latensi Feed 24/7"
       className="rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-4"
     >
@@ -346,7 +382,7 @@ export const SystemResources: React.FC = () => {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <D3TelemetryChart
           samples={samples}
-          valueSelector={(s) => s.rssMb}
+          valueSelector={selectRssMb}
           title="Grafik Penggunaan Memori Proses (RSS)"
           unit="MB"
           strokeColor="#38bdf8"
@@ -354,7 +390,7 @@ export const SystemResources: React.FC = () => {
         />
         <D3TelemetryChart
           samples={samples}
-          valueSelector={(s) => s.marketLatencyMs}
+          valueSelector={selectLatencyMs}
           title="Grafik Latensi Feed Data Pasar"
           unit="ms"
           strokeColor="#10b981"
@@ -363,4 +399,4 @@ export const SystemResources: React.FC = () => {
       </div>
     </section>
   );
-};
+});

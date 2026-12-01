@@ -24,15 +24,18 @@ import {
   connectAndAuthenticateWalletOnChain,
   deleteSavedWalletRecord,
   detectInstalledWallets,
+  detectPhantomInstalledOnly,
   EVM_NETWORK_PARAMS,
   EvmWalletPartialConnectError,
   fetchSavedWalletsRegistry,
   getPumpFunChainMeta,
   getWalletEnvironmentDiagnostics,
+  initializeNonPhantomProvidersDeferred,
   isValidEvmAddress,
   isValidSupportedAddress,
   prefetchAuthNonce,
   refreshWalletDiscovery,
+  scheduleIdleWork,
   shortenAddress,
   subscribeWalletDetection,
   updateSavedWalletLabel,
@@ -66,6 +69,7 @@ interface WalletAuthViewProps {
   }) => Promise<void>;
   preLoginWhales?: FollowedWhaleProfile[];
   initialError?: string | null;
+  nonPhantomReady?: boolean;
 }
 
 const EVM_CHAIN_CHOICES: Array<{ id: EvmChainKey; label: string; symbol: string }> = [
@@ -81,17 +85,21 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
   onAuthenticated,
   preLoginWhales,
   initialError,
+  nonPhantomReady = false,
 }) => {
-  const [installed, setInstalled] = useState<DetectedWalletsState>({
-    phantom: false,
-    solflare: false,
-    bitget: false,
-    metamask: false,
-    okx: false,
-    coinbase: false,
-    phantomEvm: false,
-    bitgetEvm: false,
-    evmAny: false,
+  const [installed, setInstalled] = useState<DetectedWalletsState>(() => {
+    const fast = detectPhantomInstalledOnly();
+    return {
+      phantom: fast.phantom,
+      solflare: false,
+      bitget: false,
+      metamask: false,
+      okx: false,
+      coinbase: false,
+      phantomEvm: fast.phantomEvm,
+      bitgetEvm: false,
+      evmAny: fast.phantomEvm,
+    };
   });
   const [networkFamily, setNetworkFamily] = useState<'solana' | 'evm'>('solana');
   const [selectedEvmChain, setSelectedEvmChain] = useState<EvmChainKey>('base');
@@ -117,7 +125,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
   const [editingLabel, setEditingLabel] = useState('');
   const [busySavedAddress, setBusySavedAddress] = useState<string | null>(null);
 
-  const envDiagnostics = getWalletEnvironmentDiagnostics();
+  const envDiagnostics = React.useMemo(() => getWalletEnvironmentDiagnostics(), []);
   const anyExtensionMissing =
     networkFamily === 'solana'
       ? !installed.phantom || !installed.solflare || !installed.bitget
@@ -128,33 +136,8 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
         !installed.coinbase &&
         !installed.evmAny;
 
-  const loadSavedRegistry = useCallback(async () => {
-    setSavedWalletsLoading(true);
-    try {
-      const list = await fetchSavedWalletsRegistry();
-      setSavedWallets(list);
-    } catch {
-      // Non-blocking registry load
-    } finally {
-      setSavedWalletsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadSavedRegistry();
-  }, [loadSavedRegistry]);
-
-  useEffect(() => {
-    if (initialError !== undefined) {
-      setError(initialError);
-    }
-  }, [initialError]);
-
-  useEffect(() => {
-    void prefetchAuthNonce();
-    const check = () => {
-      if (loadingProviderRef.current !== null) return;
-      const next = detectInstalledWallets();
+  const updateInstalledIfChanged = useCallback((next: DetectedWalletsState) => {
+    React.startTransition(() => {
       setInstalled((prev) => {
         if (
           prev.phantom === next.phantom &&
@@ -171,17 +154,78 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
         }
         return next;
       });
-    };
-    check();
-    const t1 = window.setTimeout(check, 500);
-    const t2 = window.setTimeout(check, 1500);
-    const unsubscribe = subscribeWalletDetection(check);
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      unsubscribe();
-    };
+    });
   }, []);
+
+  const loadSavedRegistry = useCallback(async () => {
+    setSavedWalletsLoading(true);
+    try {
+      const list = await fetchSavedWalletsRegistry();
+      React.startTransition(() => {
+        setSavedWallets(list);
+      });
+    } catch {
+      // Non-blocking registry load
+    } finally {
+      setSavedWalletsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const cancelIdleRegistry = scheduleIdleWork(
+      () => {
+        void loadSavedRegistry();
+        void prefetchAuthNonce();
+      },
+      { delayMs: 80, timeoutMs: 350 }
+    );
+    return cancelIdleRegistry;
+  }, [loadSavedRegistry]);
+
+  useEffect(() => {
+    if (initialError !== undefined) {
+      setError(initialError);
+    }
+  }, [initialError]);
+
+  useEffect(() => {
+    // Immediate zero-block Phantom check only (never touches non-Phantom extensions synchronously)
+    const fast = detectPhantomInstalledOnly();
+    React.startTransition(() => {
+      setInstalled((prev) =>
+        prev.phantom === fast.phantom && prev.phantomEvm === fast.phantomEvm
+          ? prev
+          : {
+              ...prev,
+              phantom: prev.phantom || fast.phantom,
+              phantomEvm: prev.phantomEvm || fast.phantomEvm,
+              evmAny: prev.evmAny || fast.phantomEvm,
+            }
+      );
+    });
+
+    let active = true;
+    let unsubscribeDetection: (() => void) | null = null;
+    const cancelDeferredInit = initializeNonPhantomProvidersDeferred(
+      (fullState) => {
+        if (!active || loadingProviderRef.current !== null) return;
+        updateInstalledIfChanged(fullState);
+        if (!unsubscribeDetection) {
+          unsubscribeDetection = subscribeWalletDetection(() => {
+            if (!active || loadingProviderRef.current !== null) return;
+            updateInstalledIfChanged(detectInstalledWallets());
+          });
+        }
+      },
+      { initialDelayMs: nonPhantomReady ? 40 : 180 }
+    );
+
+    return () => {
+      active = false;
+      cancelDeferredInit();
+      unsubscribeDetection?.();
+    };
+  }, [nonPhantomReady, updateInstalledIfChanged]);
 
   const handleRefreshDetection = () => {
     setError(null);

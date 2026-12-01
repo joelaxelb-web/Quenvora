@@ -81,7 +81,7 @@ function getHeatmapTileStyle(
   };
 }
 
-export const MarketHeatmap: React.FC<MarketHeatmapProps> = ({
+export const MarketHeatmap: React.FC<MarketHeatmapProps> = React.memo(({
   tokens,
   loading,
   selectedMint,
@@ -302,4 +302,4 @@ export const MarketHeatmap: React.FC<MarketHeatmapProps> = ({
       )}
     </section>
   );
-};
+});

@@ -21,6 +21,7 @@ import type {
   DismissedEntryCoin,
 } from '../types/solana';
 import {
+  STORAGE_FOLLOWED_WHALES_KEY,
   buildJupiterSwapUrl,
   buildPumpFunTradeUrl,
   formatCompactUsd,
@@ -29,7 +30,6 @@ import {
   shortenAddress,
 } from '../utils/solanaWallet';
 import { evaluateCoinExpectancyProfile } from '../utils/expectancy';
-import { STORAGE_FOLLOWED_WHALES_KEY } from './TokenChartPanel';
 import { DismissedCoinsManager } from './DismissedCoinsManager';
 
 interface AntiRugShieldViewProps {

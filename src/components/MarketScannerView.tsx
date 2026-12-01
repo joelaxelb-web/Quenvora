@@ -47,6 +47,7 @@ import {
   formatSignedPct,
   getChainDexLabel,
   getPumpFunChainMeta,
+  scheduleIdleWork,
   shortenAddress,
 } from '../utils/solanaWallet';
 import { evaluateCoinExpectancyProfile } from '../utils/expectancy';
@@ -160,7 +161,547 @@ function formatCompactSignedPct(val: number): string {
   return `${prefix}${val.toFixed(1)}%`;
 }
 
-export const MarketScannerView: React.FC<MarketScannerViewProps> = ({
+interface MarketTokenRowProps {
+  token: SolanaTokenMarket;
+  isSelected: boolean;
+  isWatched: boolean;
+  hasSpike: boolean;
+  compactView: boolean;
+  isNewListingsTab: boolean;
+  trend: MarketTokenAiTrend | null;
+  secScore: number;
+  secIsHighRisk: boolean;
+  secFirstReason?: string;
+  nlMeta?: NewListingTokenItem;
+  whaleList?: TokenTopWhaleHolder[];
+  onSelectToken: (token: SolanaTokenMarket) => void;
+  onToggleWatchlist: (mint: string) => void;
+  onOpenChart: (token: SolanaTokenMarket) => void;
+  onAnalyzeSentiment: (token: SolanaTokenMarket) => void;
+  onDismissCoin?: (coin: {
+    mint: string;
+    symbol?: string;
+    name?: string;
+    reason?: string;
+  }) => void;
+}
+
+const MarketTokenRow: React.FC<MarketTokenRowProps> = React.memo(
+  ({
+    token,
+    isSelected,
+    isWatched,
+    hasSpike,
+    compactView,
+    isNewListingsTab,
+    trend,
+    secScore,
+    secIsHighRisk,
+    secFirstReason,
+    nlMeta,
+    whaleList,
+    onSelectToken,
+    onToggleWatchlist,
+    onOpenChart,
+    onAnalyzeSentiment,
+    onDismissCoin,
+  }) => {
+    const smartSig = token.smartEntrySignal;
+    const cm = getPumpFunChainMeta(token.chainId, token.mint);
+    const list = whaleList ?? [];
+    const primaryWhale =
+      list.find((w) => typeof w.avgBuyPriceUsd === 'number' && w.avgBuyPriceUsd > 0) ?? list[0];
+
+    return (
+      <tr
+        onClick={() => onSelectToken(token)}
+        className={`${compactView ? 'h-8' : 'h-11'} cursor-pointer transition-colors ${
+          isSelected ? 'bg-slate-800/70' : 'hover:bg-slate-800/40'
+        }`}
+      >
+        <td
+          className={compactView ? 'py-1 pl-3 pr-2' : 'py-2 pl-4 pr-2'}
+          title={`${token.symbol} (${token.name}) · ${token.dexId} · ${token.mint}`}
+        >
+          <div className={`flex items-center ${compactView ? 'gap-1.5' : 'gap-2.5'}`}>
+            {token.logoUri ? (
+              <img
+                src={token.logoUri}
+                alt={token.symbol}
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                className={`${
+                  compactView ? 'h-4 w-4' : 'h-6 w-6'
+                } shrink-0 rounded-full bg-slate-800 object-cover`}
+              />
+            ) : (
+              <div
+                className={`flex ${
+                  compactView ? 'h-4 w-4 text-[9px]' : 'h-6 w-6 text-[10px]'
+                } shrink-0 items-center justify-center rounded-full bg-slate-800 font-mono font-semibold text-slate-300`}
+              >
+                {token.symbol.slice(0, 2)}
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="flex items-center gap-1">
+                <span className="font-semibold text-slate-100 truncate max-w-[80px]">
+                  {token.symbol}
+                </span>
+                <span
+                  className={`rounded border px-1 py-0.5 font-mono text-[9px] font-semibold leading-none ${cm.badgeClass}`}
+                >
+                  {cm.shortLabel}
+                </span>
+                {hasSpike && (
+                  <Flame
+                    className={`${
+                      compactView ? 'h-3 w-3' : 'h-3.5 w-3.5'
+                    } shrink-0 text-amber-400`}
+                    aria-label="Lonjakan Volume"
+                  />
+                )}
+                {secIsHighRisk && (
+                  <span
+                    title={`High-Risk · Skor Keamanan ${secScore}/100${
+                      secFirstReason ? ` · ${secFirstReason}` : ''
+                    }`}
+                    className="inline-flex items-center"
+                  >
+                    <ShieldAlert
+                      className={`${
+                        compactView ? 'h-3 w-3' : 'h-3.5 w-3.5'
+                      } shrink-0 text-red-400`}
+                      aria-label={`High-Risk (${secScore}/100)`}
+                    />
+                  </span>
+                )}
+                {nlMeta && (
+                  <span
+                    className={`rounded px-1 py-0.5 font-mono text-[9px] font-semibold tabular-nums ${
+                      nlMeta.callQualified
+                        ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                        : 'border border-cyan-500/35 bg-cyan-500/10 text-cyan-200'
+                    }`}
+                  >
+                    {nlMeta.ageLabel}
+                  </span>
+                )}
+              </div>
+              {!compactView && (
+                <p className="text-[11px] text-slate-500 truncate max-w-[165px]">
+                  {token.dexId} · {shortenAddress(token.mint, 3)}
+                  {nlMeta ? ` · ${nlMeta.callQualified ? 'CALL ≥25%' : 'Radar'}` : ''}
+                </p>
+              )}
+            </div>
+          </div>
+        </td>
+
+        <td
+          className={`px-2 ${
+            compactView ? 'py-1' : 'py-2'
+          } text-right font-mono font-medium text-slate-100 tabular-nums whitespace-nowrap`}
+        >
+          {formatPrice(token.priceUsd)}
+        </td>
+
+        <td
+          className={`px-2 ${
+            compactView ? 'py-1' : 'py-2'
+          } text-right font-mono tabular-nums whitespace-nowrap`}
+        >
+          {compactView ? (
+            <span className="inline-flex items-center gap-1">
+              <span className={token.priceChange5m >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+                {formatSignedPct(token.priceChange5m)}
+              </span>
+              <span className="text-slate-600">/</span>
+              <span className={token.priceChange1h >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+                {formatSignedPct(token.priceChange1h)}
+              </span>
+            </span>
+          ) : (
+            <>
+              <div className={token.priceChange5m >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+                {formatSignedPct(token.priceChange5m)}
+              </div>
+              <div
+                className={`text-[11px] ${
+                  token.priceChange1h >= 0 ? 'text-emerald-400/90' : 'text-red-400/90'
+                }`}
+              >
+                {formatSignedPct(token.priceChange1h)} 1j
+              </div>
+            </>
+          )}
+        </td>
+
+        <td
+          className={`px-2 ${
+            compactView ? 'py-1' : 'py-2'
+          } text-right font-mono tabular-nums whitespace-nowrap ${
+            token.priceChange24h >= 0 ? 'text-emerald-400' : 'text-red-400'
+          }`}
+        >
+          <span className="inline-flex items-center justify-end gap-0.5">
+            {token.priceChange24h >= 0 ? (
+              <ArrowUpRight className="h-3 w-3" />
+            ) : (
+              <ArrowDownRight className="h-3 w-3" />
+            )}
+            {formatSignedPct(token.priceChange24h)}
+          </span>
+        </td>
+
+        <td
+          className={`px-2 ${
+            compactView ? 'py-1' : 'py-2'
+          } text-right font-mono tabular-nums whitespace-nowrap`}
+        >
+          {compactView ? (
+            <span className="text-slate-200">
+              {formatCompactUsd(token.volume5m)}{' '}
+              <span className={hasSpike ? 'font-semibold text-amber-400' : 'text-slate-500'}>
+                ({token.volumeSpikeRatio.toFixed(1)}x)
+              </span>
+            </span>
+          ) : (
+            <>
+              <div className="text-slate-200">{formatCompactUsd(token.volume5m)}</div>
+              <div
+                className={`text-[11px] ${
+                  hasSpike ? 'font-semibold text-amber-400' : 'text-slate-500'
+                }`}
+              >
+                {token.volumeSpikeRatio.toFixed(1)}x rasio
+              </div>
+            </>
+          )}
+        </td>
+
+        <td
+          className={`px-2 ${
+            compactView ? 'py-1' : 'py-2'
+          } text-right font-mono text-slate-300 tabular-nums whitespace-nowrap`}
+        >
+          {formatCompactUsd(token.liquidityUsd)}
+        </td>
+
+        <td className={`px-2 ${compactView ? 'py-1' : 'py-2'} whitespace-nowrap`}>
+          {(() => {
+            if (!primaryWhale) {
+              if (nlMeta) {
+                return (
+                  <div className="space-y-0.5 font-mono tabular-nums">
+                    <span
+                      className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                        nlMeta.whaleCount >= 2
+                          ? 'text-emerald-300'
+                          : nlMeta.whaleCount === 1
+                          ? 'text-cyan-300'
+                          : 'text-slate-400'
+                      }`}
+                    >
+                      {nlMeta.whaleCount} Whale
+                    </span>
+                    {!compactView && (
+                      <p className="text-[10px] text-slate-400">
+                        Net {nlMeta.whaleNetBuyUsd >= 0 ? '+' : ''}
+                        {formatCompactUsd(nlMeta.whaleNetBuyUsd)}
+                      </p>
+                    )}
+                  </div>
+                );
+              }
+              return <span className="font-mono text-[10px] text-slate-500">Memindai...</span>;
+            }
+
+            const pnlPct = computeWhaleUnrealizedPnlPct(
+              primaryWhale.avgBuyPriceUsd,
+              token.priceUsd
+            );
+            const isProfit = pnlPct !== null && pnlPct >= 0;
+
+            return (
+              <div
+                className={compactView ? 'flex items-center gap-1.5' : 'space-y-0.5'}
+                title={
+                  primaryWhale.avgBuyPriceUsd
+                    ? `Whale ${primaryWhale.walletAddress} · Avg Beli ${formatPrice(
+                        primaryWhale.avgBuyPriceUsd
+                      )} vs Spot ${formatPrice(token.priceUsd)}`
+                    : `Top Holder ${primaryWhale.walletAddress}`
+                }
+              >
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono text-[11px] text-slate-300">
+                    {shortenAddress(primaryWhale.walletAddress, 3)}
+                  </span>
+                  {pnlPct !== null ? (
+                    <span
+                      className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums border ${
+                        isProfit
+                          ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+                          : 'border-red-500/35 bg-red-500/15 text-red-300'
+                      }`}
+                    >
+                      {isProfit ? (
+                        <TrendingUp className="h-2.5 w-2.5 shrink-0" />
+                      ) : (
+                        <TrendingDown className="h-2.5 w-2.5 shrink-0" />
+                      )}
+                      ({formatCompactSignedPct(pnlPct)})
+                    </span>
+                  ) : (
+                    <span className="rounded border border-slate-700 bg-slate-800/70 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                      Hold
+                    </span>
+                  )}
+                </div>
+                {!compactView && (
+                  <p className="font-mono text-[10px] text-slate-500 tabular-nums">
+                    {primaryWhale.avgBuyPriceUsd
+                      ? `Avg ${formatPrice(primaryWhale.avgBuyPriceUsd)}`
+                      : primaryWhale.holdingUsd > 0
+                      ? `${formatCompactUsd(primaryWhale.holdingUsd)} hold`
+                      : `${list.length} whale`}
+                  </p>
+                )}
+              </div>
+            );
+          })()}
+        </td>
+
+        <td
+          className={`px-2 ${compactView ? 'py-1' : 'py-2'} whitespace-nowrap`}
+          title={
+            smartSig?.entrySyaratAlasan ||
+            trend?.volumeVsSocialReason ||
+            'Membandingkan lonjakan volume, sentimen sosial & syarat entry teknikal'
+          }
+        >
+          {(() => {
+            if (isNewListingsTab && nlMeta) {
+              if (compactView) {
+                return (
+                  <span
+                    className={`inline-flex items-center gap-1 font-mono text-[11px] font-semibold tabular-nums ${
+                      nlMeta.callQualified ? 'text-emerald-300' : 'text-amber-300'
+                    }`}
+                  >
+                    Prob {nlMeta.upsideProbabilityPct}% · +{nlMeta.minProfitOpportunityPct.toFixed(0)}%
+                  </span>
+                );
+              }
+              return (
+                <div className="leading-tight space-y-0.5 font-mono tabular-nums">
+                  <div
+                    className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                      nlMeta.callQualified ? 'text-emerald-300' : 'text-amber-300'
+                    }`}
+                  >
+                    <Target className="h-3 w-3 shrink-0" />
+                    <span>
+                      Prob {nlMeta.upsideProbabilityPct}% · +25%–+
+                      {nlMeta.minProfitOpportunityPct.toFixed(0)}%
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-400">
+                    EV {nlMeta.expectancy.expectedPct >= 0 ? '+' : ''}
+                    {nlMeta.expectancy.expectedPct.toFixed(1)}% · PF{' '}
+                    {nlMeta.expectancy.profitFactor.toFixed(2)}x
+                  </p>
+                </div>
+              );
+            }
+
+            const isOversold = smartSig ? smartSig.rsi14 < 30 : trend?.label === 'Oversold';
+            const isOverbought =
+              !isOversold && (smartSig ? smartSig.rsi14 > 70 : trend?.label === 'Overbought');
+            const isAtSupport = Boolean(
+              !isOversold &&
+                !isOverbought &&
+                (smartSig?.atSupportDemand || smartSig?.touchedSupport)
+            );
+
+            const safeTrendLabel =
+              trend?.label === 'Overbought' || trend?.label === 'Oversold'
+                ? token.priceChange1h <= -3
+                  ? 'Netral'
+                  : 'Trending'
+                : trend?.label;
+            let displayLabel: string = safeTrendLabel ?? smartSig?.confluenceLabel ?? 'Netral';
+            let labelClass = 'text-emerald-400';
+            let iconEl = <TrendingUp className="h-3 w-3 shrink-0" />;
+
+            if (isOversold && (smartSig?.atSupportDemand || smartSig?.touchedSupport)) {
+              displayLabel = compactView ? 'Oversold + Support' : 'Oversold + At Support/Demand';
+              labelClass = 'text-cyan-300';
+              iconEl = <Target className="h-3 w-3 shrink-0" />;
+            } else if (isOversold) {
+              displayLabel = 'Oversold';
+              labelClass = 'text-emerald-300';
+              iconEl = <TrendingDown className="h-3 w-3 shrink-0" />;
+            } else if (isAtSupport) {
+              displayLabel = compactView ? 'At Support' : 'At Support/Demand';
+              labelClass = 'text-cyan-300';
+              iconEl = <Target className="h-3 w-3 shrink-0" />;
+            } else if (isOverbought) {
+              displayLabel = 'Overbought';
+              labelClass = 'text-amber-400';
+              iconEl = <AlertTriangle className="h-3 w-3 shrink-0" />;
+            } else if (safeTrendLabel === 'Netral') {
+              displayLabel = 'Netral';
+              labelClass = 'text-slate-300';
+              iconEl = <Activity className="h-3 w-3 shrink-0" />;
+            }
+
+            if (compactView) {
+              return (
+                <span className={`inline-flex items-center gap-1 text-[11px] font-semibold ${labelClass}`}>
+                  {iconEl}
+                  <span>{displayLabel}</span>
+                  {smartSig && (
+                    <span className="font-mono text-[10px] font-normal text-slate-400 tabular-nums">
+                      · {smartSig.rsi14.toFixed(0)}
+                    </span>
+                  )}
+                </span>
+              );
+            }
+
+            return (
+              <div className="leading-tight space-y-0.5">
+                <div className={`inline-flex items-center gap-1 text-[11px] font-semibold ${labelClass}`}>
+                  {iconEl}
+                  <span>{displayLabel}</span>
+                </div>
+                {smartSig && smartSig.meetsSmartEntry ? (
+                  <p className="font-mono text-[10px] text-slate-300 tabular-nums">
+                    RSI {smartSig.rsi14.toFixed(0)} · Entry {formatPrice(smartSig.recommendedEntryPrice)}
+                  </p>
+                ) : (
+                  <p className="font-mono text-[10px] text-slate-500 tabular-nums">
+                    {smartSig ? `RSI ${smartSig.rsi14.toFixed(0)}` : 'Memindai'}
+                    {trend ? ` · Buzz ${trend.socialBuzzScore1h}` : ''}
+                  </p>
+                )}
+              </div>
+            );
+          })()}
+        </td>
+
+        <td className={`px-2 ${compactView ? 'py-1' : 'py-2'}`}>
+          <div className="flex justify-center">
+            <PriceSparkline
+              data={token.priceHistory}
+              positive={token.priceChange1h >= 0}
+              width={compactView ? 48 : 64}
+              height={compactView ? 16 : 22}
+            />
+          </div>
+        </td>
+
+        <td
+          className={`${compactView ? 'py-1 pl-2 pr-3' : 'py-2 pl-2 pr-4'} text-right`}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => onToggleWatchlist(token.mint)}
+              title={isWatched ? 'Hapus dari Watchlist' : 'Tambah ke Watchlist'}
+              className={`rounded ${compactView ? 'p-1' : 'p-1.5'} transition-colors ${
+                isWatched
+                  ? 'text-amber-400 hover:bg-slate-800'
+                  : 'text-slate-500 hover:bg-slate-800 hover:text-slate-200'
+              }`}
+            >
+              <Bookmark
+                className={compactView ? 'h-3 w-3' : 'h-3.5 w-3.5'}
+                fill={isWatched ? 'currentColor' : 'none'}
+              />
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenChart(token)}
+              title={`Buka chart spesifik ${token.symbol}`}
+              className={`inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800/80 ${
+                compactView ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
+              } font-medium text-slate-200 hover:border-sky-500/60 hover:text-sky-300 transition-colors whitespace-nowrap`}
+            >
+              <BarChart2 className="h-3 w-3" />
+              Chart
+            </button>
+            <a
+              href={buildChainDexTradeUrl({
+                action: 'buy',
+                mint: token.mint,
+                pairAddress: token.pairAddress,
+                chainId: token.chainId,
+                dexUrl: token.url,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`Beli ${token.symbol} di ${getChainDexLabel(token.chainId, token.mint)} (eksekusi manual)`}
+              className={`inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 ${
+                compactView ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
+              } font-medium text-emerald-300 hover:bg-emerald-500/20 transition-colors whitespace-nowrap`}
+            >
+              <span>Beli</span>
+              {!compactView && <ExternalLink className="h-2.5 w-2.5" />}
+            </a>
+            <a
+              href={buildPumpFunTradeUrl(token.mint, token.chainId)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`Trade ${token.symbol} di Pump.fun`}
+              className={`inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800/80 ${
+                compactView ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
+              } font-medium text-emerald-300 hover:border-emerald-500/50 transition-colors whitespace-nowrap`}
+            >
+              <span>Pump</span>
+              {!compactView && <ExternalLink className="h-2.5 w-2.5" />}
+            </a>
+            <button
+              type="button"
+              onClick={() => onAnalyzeSentiment(token)}
+              className={`rounded border border-slate-700 bg-slate-800/80 ${
+                compactView ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
+              } font-medium text-slate-200 hover:border-emerald-500/60 hover:text-emerald-300 transition-colors whitespace-nowrap`}
+            >
+              Sentimen
+            </button>
+            {onDismissCoin && (
+              <button
+                type="button"
+                onClick={() =>
+                  onDismissCoin({
+                    mint: token.mint,
+                    symbol: token.symbol,
+                    name: token.name,
+                    reason: 'Disembunyikan dari Scanner Pasar',
+                  })
+                }
+                title={`Jangan munculkan lagi ${token.symbol}`}
+                aria-label={`Jangan munculkan lagi ${token.symbol}`}
+                className={`rounded ${
+                  compactView ? 'p-1' : 'p-1.5'
+                } text-slate-500 hover:bg-slate-800 hover:text-amber-300 transition-colors`}
+              >
+                <EyeOff className={compactView ? 'h-3 w-3' : 'h-3.5 w-3.5'} />
+              </button>
+            )}
+          </div>
+        </td>
+      </tr>
+    );
+  }
+);
+
+export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
   tokens,
   loading,
   lastUpdated,
@@ -200,6 +741,8 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = ({
   const activeChainMeta = useMemo(() => getPumpFunChainMeta(activeChain), [activeChain]);
 
   const [filter, setFilter] = useState<FilterTab>('all');
+  const [visibleRowLimit, setVisibleRowLimit] = useState<number>(15);
+  const [showAllActivities, setShowAllActivities] = useState(false);
   const [showDismissedManager, setShowDismissedManager] = useState(false);
   const [compactView, setCompactView] = useState<boolean>(() => {
     try {
@@ -348,8 +891,18 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = ({
   );
 
   useEffect(() => {
-    void fetchNewListings(false);
-  }, [fetchNewListings]);
+    if (filter === 'new_listings') {
+      void fetchNewListings(false);
+      return;
+    }
+    const cancelIdle = scheduleIdleWork(
+      () => {
+        void fetchNewListings(false);
+      },
+      { delayMs: 900, timeoutMs: 2500 }
+    );
+    return cancelIdle;
+  }, [fetchNewListings, filter]);
 
   useEffect(() => {
     if (filter !== 'new_listings' || isAutoRefreshPaused) return;
@@ -478,11 +1031,17 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = ({
   const aiTrendInitRef = useRef(false);
   useEffect(() => {
     if (tokens.length === 0) return;
-    if (!aiTrendInitRef.current) {
-      aiTrendInitRef.current = true;
-      void refreshAiTrends(false);
-    }
-    void refreshBatchTopWhales(false);
+    const cancelIdle = scheduleIdleWork(
+      () => {
+        if (!aiTrendInitRef.current) {
+          aiTrendInitRef.current = true;
+          void refreshAiTrends(false);
+        }
+        void refreshBatchTopWhales(false);
+      },
+      { delayMs: 320, timeoutMs: 1200 }
+    );
+    return cancelIdle;
   }, [tokens.length, refreshAiTrends, refreshBatchTopWhales]);
 
   useEffect(() => {
@@ -636,6 +1195,18 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = ({
     if (!hideHighRisk) return baseMatchedTokens;
     return baseMatchedTokens.filter((t) => !getTokenSecurity(t).isHighRisk);
   }, [baseMatchedTokens, hideHighRisk, getTokenSecurity]);
+
+  const effectiveRowCap = useMemo(() => {
+    if (searchQuery.trim().length > 0) return Math.max(visibleRowLimit, 30);
+    return compactView ? Math.max(visibleRowLimit, 25) : visibleRowLimit;
+  }, [searchQuery, visibleRowLimit, compactView]);
+
+  const displayedTokens = useMemo(
+    () => filteredTokens.slice(0, effectiveRowCap),
+    [filteredTokens, effectiveRowCap]
+  );
+
+  const watchlistMintSet = useMemo(() => new Set(watchlistMints), [watchlistMints]);
 
   const hiddenByRiskCount = useMemo(() => {
     if (!hideHighRisk) return 0;
@@ -1786,555 +2357,77 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = ({
                     </td>
                   </tr>
                 ) : (
-                  filteredTokens.map((token) => {
-                    const isSelected = activeToken?.mint === token.mint;
-                    const isWatched = watchlistMints.includes(token.mint);
+                  displayedTokens.map((token) => {
+                    const sec = getTokenSecurity(token);
                     const hasSpike =
                       token.volumeSpikeRatio >= spikeMultiplierThreshold &&
                       token.liquidityUsd >= 25000;
-                    const trend = getTokenTrend(token);
-                    const smartSig = token.smartEntrySignal;
-                    const sec = getTokenSecurity(token);
-                    const nlMeta = newListingByMint.get(token.mint);
-
                     return (
-                      <tr
+                      <MarketTokenRow
                         key={token.mint}
-                        onClick={() => onSelectToken(token)}
-                        className={`${compactView ? 'h-8' : 'h-11'} cursor-pointer transition-colors ${
-                          isSelected
-                            ? 'bg-slate-800/70'
-                            : 'hover:bg-slate-800/40'
-                        }`}
-                      >
-                        <td
-                          className={compactView ? 'py-1 pl-3 pr-2' : 'py-2 pl-4 pr-2'}
-                          title={`${token.symbol} (${token.name}) · ${token.dexId} · ${token.mint}`}
-                        >
-                          <div className={`flex items-center ${compactView ? 'gap-1.5' : 'gap-2.5'}`}>
-                            {token.logoUri ? (
-                              <img
-                                src={token.logoUri}
-                                alt={token.symbol}
-                                referrerPolicy="no-referrer"
-                                className={`${
-                                  compactView ? 'h-4 w-4' : 'h-6 w-6'
-                                } shrink-0 rounded-full bg-slate-800 object-cover`}
-                              />
-                            ) : (
-                              <div
-                                className={`flex ${
-                                  compactView ? 'h-4 w-4 text-[9px]' : 'h-6 w-6 text-[10px]'
-                                } shrink-0 items-center justify-center rounded-full bg-slate-800 font-mono font-semibold text-slate-300`}
-                              >
-                                {token.symbol.slice(0, 2)}
-                              </div>
-                            )}
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1">
-                                <span className="font-semibold text-slate-100 truncate max-w-[80px]">
-                                  {token.symbol}
-                                </span>
-                                {(() => {
-                                  const cm = getPumpFunChainMeta(token.chainId, token.mint);
-                                  return (
-                                    <span
-                                      className={`rounded border px-1 py-0.5 font-mono text-[9px] font-semibold leading-none ${cm.badgeClass}`}
-                                    >
-                                      {cm.shortLabel}
-                                    </span>
-                                  );
-                                })()}
-                                {hasSpike && (
-                                  <Flame
-                                    className={`${
-                                      compactView ? 'h-3 w-3' : 'h-3.5 w-3.5'
-                                    } shrink-0 text-amber-400`}
-                                    aria-label="Lonjakan Volume"
-                                  />
-                                )}
-                                {sec.isHighRisk && (
-                                  <span
-                                    title={`High-Risk · Skor Keamanan ${sec.score}/100${
-                                      sec.reasons[0] ? ` · ${sec.reasons[0]}` : ''
-                                    }`}
-                                    className="inline-flex items-center"
-                                  >
-                                    <ShieldAlert
-                                      className={`${
-                                        compactView ? 'h-3 w-3' : 'h-3.5 w-3.5'
-                                      } shrink-0 text-red-400`}
-                                      aria-label={`High-Risk (${sec.score}/100)`}
-                                    />
-                                  </span>
-                                )}
-                              {nlMeta && (
-                                <span
-                                  className={`rounded px-1 py-0.5 font-mono text-[9px] font-semibold tabular-nums ${
-                                    nlMeta.callQualified
-                                      ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                                      : 'border border-cyan-500/35 bg-cyan-500/10 text-cyan-200'
-                                  }`}
-                                >
-                                  {nlMeta.ageLabel}
-                                </span>
-                              )}
-                              </div>
-                              {!compactView && (
-                                <p className="text-[11px] text-slate-500 truncate max-w-[165px]">
-                                  {token.dexId} · {shortenAddress(token.mint, 3)}
-                                  {nlMeta ? ` · ${nlMeta.callQualified ? 'CALL ≥25%' : 'Radar'}` : ''}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        </td>
-
-                        <td
-                          className={`px-2 ${
-                            compactView ? 'py-1' : 'py-2'
-                          } text-right font-mono font-medium text-slate-100 tabular-nums whitespace-nowrap`}
-                        >
-                          {formatPrice(token.priceUsd)}
-                        </td>
-
-                        <td
-                          className={`px-2 ${
-                            compactView ? 'py-1' : 'py-2'
-                          } text-right font-mono tabular-nums whitespace-nowrap`}
-                        >
-                          {compactView ? (
-                            <span className="inline-flex items-center gap-1">
-                              <span
-                                className={
-                                  token.priceChange5m >= 0 ? 'text-emerald-400' : 'text-red-400'
-                                }
-                              >
-                                {formatSignedPct(token.priceChange5m)}
-                              </span>
-                              <span className="text-slate-600">/</span>
-                              <span
-                                className={
-                                  token.priceChange1h >= 0 ? 'text-emerald-400' : 'text-red-400'
-                                }
-                              >
-                                {formatSignedPct(token.priceChange1h)}
-                              </span>
-                            </span>
-                          ) : (
-                            <>
-                              <div
-                                className={
-                                  token.priceChange5m >= 0 ? 'text-emerald-400' : 'text-red-400'
-                                }
-                              >
-                                {formatSignedPct(token.priceChange5m)}
-                              </div>
-                              <div
-                                className={`text-[11px] ${
-                                  token.priceChange1h >= 0 ? 'text-emerald-400/90' : 'text-red-400/90'
-                                }`}
-                              >
-                                {formatSignedPct(token.priceChange1h)} 1j
-                              </div>
-                            </>
-                          )}
-                        </td>
-
-                        <td
-                          className={`px-2 ${
-                            compactView ? 'py-1' : 'py-2'
-                          } text-right font-mono tabular-nums whitespace-nowrap ${
-                            token.priceChange24h >= 0 ? 'text-emerald-400' : 'text-red-400'
-                          }`}
-                        >
-                          <span className="inline-flex items-center justify-end gap-0.5">
-                            {token.priceChange24h >= 0 ? (
-                              <ArrowUpRight className="h-3 w-3" />
-                            ) : (
-                              <ArrowDownRight className="h-3 w-3" />
-                            )}
-                            {formatSignedPct(token.priceChange24h)}
-                          </span>
-                        </td>
-
-                        <td
-                          className={`px-2 ${
-                            compactView ? 'py-1' : 'py-2'
-                          } text-right font-mono tabular-nums whitespace-nowrap`}
-                        >
-                          {compactView ? (
-                            <span className="text-slate-200">
-                              {formatCompactUsd(token.volume5m)}{' '}
-                              <span
-                                className={
-                                  hasSpike ? 'font-semibold text-amber-400' : 'text-slate-500'
-                                }
-                              >
-                                ({token.volumeSpikeRatio.toFixed(1)}x)
-                              </span>
-                            </span>
-                          ) : (
-                            <>
-                              <div className="text-slate-200">{formatCompactUsd(token.volume5m)}</div>
-                              <div
-                                className={`text-[11px] ${
-                                  hasSpike ? 'font-semibold text-amber-400' : 'text-slate-500'
-                                }`}
-                              >
-                                {token.volumeSpikeRatio.toFixed(1)}x rasio
-                              </div>
-                            </>
-                          )}
-                        </td>
-
-                        <td
-                          className={`px-2 ${
-                            compactView ? 'py-1' : 'py-2'
-                          } text-right font-mono text-slate-300 tabular-nums whitespace-nowrap`}
-                        >
-                          {formatCompactUsd(token.liquidityUsd)}
-                        </td>
-
-                        <td
-                          className={`px-2 ${compactView ? 'py-1' : 'py-2'} whitespace-nowrap`}
-                        >
-                          {(() => {
-                            const whaleList = topWhalesByMint[token.mint] ?? [];
-                            const primaryWhale =
-                              whaleList.find(
-                                (w) =>
-                                  typeof w.avgBuyPriceUsd === 'number' && w.avgBuyPriceUsd > 0
-                              ) ?? whaleList[0];
-
-                            if (!primaryWhale) {
-                              if (nlMeta) {
-                                return (
-                                  <div className="space-y-0.5 font-mono tabular-nums">
-                                    <span
-                                      className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
-                                        nlMeta.whaleCount >= 2
-                                          ? 'text-emerald-300'
-                                          : nlMeta.whaleCount === 1
-                                          ? 'text-cyan-300'
-                                          : 'text-slate-400'
-                                      }`}
-                                    >
-                                      {nlMeta.whaleCount} Whale
-                                    </span>
-                                    {!compactView && (
-                                      <p className="text-[10px] text-slate-400">
-                                        Net {nlMeta.whaleNetBuyUsd >= 0 ? '+' : ''}
-                                        {formatCompactUsd(nlMeta.whaleNetBuyUsd)}
-                                      </p>
-                                    )}
-                                  </div>
-                                );
-                              }
-                              return (
-                                <span className="font-mono text-[10px] text-slate-500">
-                                  Memindai...
-                                </span>
-                              );
-                            }
-
-                            const pnlPct = computeWhaleUnrealizedPnlPct(
-                              primaryWhale.avgBuyPriceUsd,
-                              token.priceUsd
-                            );
-                            const isProfit = pnlPct !== null && pnlPct >= 0;
-
-                            return (
-                              <div
-                                className={compactView ? 'flex items-center gap-1.5' : 'space-y-0.5'}
-                                title={
-                                  primaryWhale.avgBuyPriceUsd
-                                    ? `Whale ${primaryWhale.walletAddress} · Avg Beli ${formatPrice(
-                                        primaryWhale.avgBuyPriceUsd
-                                      )} vs Spot ${formatPrice(token.priceUsd)}`
-                                    : `Top Holder ${primaryWhale.walletAddress}`
-                                }
-                              >
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-mono text-[11px] text-slate-300">
-                                    {shortenAddress(primaryWhale.walletAddress, 3)}
-                                  </span>
-                                  {pnlPct !== null ? (
-                                    <span
-                                      className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums border ${
-                                        isProfit
-                                          ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
-                                          : 'border-red-500/35 bg-red-500/15 text-red-300'
-                                      }`}
-                                    >
-                                      {isProfit ? (
-                                        <TrendingUp className="h-2.5 w-2.5 shrink-0" />
-                                      ) : (
-                                        <TrendingDown className="h-2.5 w-2.5 shrink-0" />
-                                      )}
-                                      ({formatCompactSignedPct(pnlPct)})
-                                    </span>
-                                  ) : (
-                                    <span className="rounded border border-slate-700 bg-slate-800/70 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
-                                      Hold
-                                    </span>
-                                  )}
-                                </div>
-                                {!compactView && (
-                                  <p className="font-mono text-[10px] text-slate-500 tabular-nums">
-                                    {primaryWhale.avgBuyPriceUsd
-                                      ? `Avg ${formatPrice(primaryWhale.avgBuyPriceUsd)}`
-                                      : primaryWhale.holdingUsd > 0
-                                      ? `${formatCompactUsd(primaryWhale.holdingUsd)} hold`
-                                      : `${whaleList.length} whale`}
-                                  </p>
-                                )}
-                              </div>
-                            );
-                          })()}
-                        </td>
-
-                        <td
-                          className={`px-2 ${compactView ? 'py-1' : 'py-2'} whitespace-nowrap`}
-                          title={
-                            smartSig?.entrySyaratAlasan ||
-                            trend?.volumeVsSocialReason ||
-                            'Membandingkan lonjakan volume, sentimen sosial & syarat entry teknikal'
-                          }
-                        >
-                          {(() => {
-                            if (filter === 'new_listings' && nlMeta) {
-                              if (compactView) {
-                                return (
-                                  <span
-                                    className={`inline-flex items-center gap-1 font-mono text-[11px] font-semibold tabular-nums ${
-                                      nlMeta.callQualified ? 'text-emerald-300' : 'text-amber-300'
-                                    }`}
-                                  >
-                                    Prob {nlMeta.upsideProbabilityPct}% · +{nlMeta.minProfitOpportunityPct.toFixed(0)}%
-                                  </span>
-                                );
-                              }
-                              return (
-                                <div className="leading-tight space-y-0.5 font-mono tabular-nums">
-                                  <div
-                                    className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
-                                      nlMeta.callQualified ? 'text-emerald-300' : 'text-amber-300'
-                                    }`}
-                                  >
-                                    <Target className="h-3 w-3 shrink-0" />
-                                    <span>
-                                      Prob {nlMeta.upsideProbabilityPct}% · +25%–+{nlMeta.minProfitOpportunityPct.toFixed(0)}%
-                                    </span>
-                                  </div>
-                                  <p className="text-[10px] text-slate-400">
-                                    EV {nlMeta.expectancy.expectedPct >= 0 ? '+' : ''}
-                                    {nlMeta.expectancy.expectedPct.toFixed(1)}% · PF{' '}
-                                    {nlMeta.expectancy.profitFactor.toFixed(2)}x
-                                  </p>
-                                </div>
-                              );
-                            }
-
-                            // Strict mutual exclusion: Oversold (RSI < 30), Overbought (RSI > 70)
-                            const isOversold = smartSig
-                              ? smartSig.rsi14 < 30
-                              : trend?.label === 'Oversold';
-                            const isOverbought =
-                              !isOversold &&
-                              (smartSig ? smartSig.rsi14 > 70 : trend?.label === 'Overbought');
-                            const isAtSupport = Boolean(
-                              !isOversold &&
-                                !isOverbought &&
-                                (smartSig?.atSupportDemand || smartSig?.touchedSupport)
-                            );
-
-                            const safeTrendLabel =
-                              trend?.label === 'Overbought' || trend?.label === 'Oversold'
-                                ? token.priceChange1h <= -3
-                                  ? 'Netral'
-                                  : 'Trending'
-                                : trend?.label;
-                            let displayLabel: string =
-                              safeTrendLabel ?? smartSig?.confluenceLabel ?? 'Netral';
-                            let labelClass = 'text-emerald-400';
-                            let iconEl = <TrendingUp className="h-3 w-3 shrink-0" />;
-
-                            if (isOversold && (smartSig?.atSupportDemand || smartSig?.touchedSupport)) {
-                              displayLabel = compactView
-                                ? 'Oversold + Support'
-                                : 'Oversold + At Support/Demand';
-                              labelClass = 'text-cyan-300';
-                              iconEl = <Target className="h-3 w-3 shrink-0" />;
-                            } else if (isOversold) {
-                              displayLabel = 'Oversold';
-                              labelClass = 'text-emerald-300';
-                              iconEl = <TrendingDown className="h-3 w-3 shrink-0" />;
-                            } else if (isAtSupport) {
-                              displayLabel = compactView ? 'At Support' : 'At Support/Demand';
-                              labelClass = 'text-cyan-300';
-                              iconEl = <Target className="h-3 w-3 shrink-0" />;
-                            } else if (isOverbought) {
-                              displayLabel = 'Overbought';
-                              labelClass = 'text-amber-400';
-                              iconEl = <AlertTriangle className="h-3 w-3 shrink-0" />;
-                            } else if (safeTrendLabel === 'Netral') {
-                              displayLabel = 'Netral';
-                              labelClass = 'text-slate-300';
-                              iconEl = <Activity className="h-3 w-3 shrink-0" />;
-                            }
-
-                            if (compactView) {
-                              return (
-                                <span
-                                  className={`inline-flex items-center gap-1 text-[11px] font-semibold ${labelClass}`}
-                                >
-                                  {iconEl}
-                                  <span>{displayLabel}</span>
-                                  {smartSig && (
-                                    <span className="font-mono text-[10px] font-normal text-slate-400 tabular-nums">
-                                      · {smartSig.rsi14.toFixed(0)}
-                                    </span>
-                                  )}
-                                </span>
-                              );
-                            }
-
-                            return (
-                              <div className="leading-tight space-y-0.5">
-                                <div
-                                  className={`inline-flex items-center gap-1 text-[11px] font-semibold ${labelClass}`}
-                                >
-                                  {iconEl}
-                                  <span>{displayLabel}</span>
-                                </div>
-                                {smartSig && smartSig.meetsSmartEntry ? (
-                                  <p className="font-mono text-[10px] text-slate-300 tabular-nums">
-                                    RSI {smartSig.rsi14.toFixed(0)} · Entry {formatPrice(smartSig.recommendedEntryPrice)}
-                                  </p>
-                                ) : (
-                                  <p className="font-mono text-[10px] text-slate-500 tabular-nums">
-                                    {smartSig ? `RSI ${smartSig.rsi14.toFixed(0)}` : 'Memindai'}
-                                    {trend ? ` · Buzz ${trend.socialBuzzScore1h}` : ''}
-                                  </p>
-                                )}
-                              </div>
-                            );
-                          })()}
-                        </td>
-
-                        <td className={`px-2 ${compactView ? 'py-1' : 'py-2'}`}>
-                          <div className="flex justify-center">
-                            <PriceSparkline
-                              data={token.priceHistory}
-                              positive={token.priceChange1h >= 0}
-                              width={compactView ? 48 : 64}
-                              height={compactView ? 16 : 22}
-                            />
-                          </div>
-                        </td>
-
-                        <td
-                          className={`${
-                            compactView ? 'py-1 pl-2 pr-3' : 'py-2 pl-2 pr-4'
-                          } text-right`}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => onToggleWatchlist(token.mint)}
-                              title={isWatched ? 'Hapus dari Watchlist' : 'Tambah ke Watchlist'}
-                              className={`rounded ${compactView ? 'p-1' : 'p-1.5'} transition-colors ${
-                                isWatched
-                                  ? 'text-amber-400 hover:bg-slate-800'
-                                  : 'text-slate-500 hover:bg-slate-800 hover:text-slate-200'
-                              }`}
-                            >
-                              <Bookmark
-                                className={compactView ? 'h-3 w-3' : 'h-3.5 w-3.5'}
-                                fill={isWatched ? 'currentColor' : 'none'}
-                              />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onOpenChart(token)}
-                              title={`Buka chart spesifik ${token.symbol}`}
-                              className={`inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800/80 ${
-                                compactView ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
-                              } font-medium text-slate-200 hover:border-sky-500/60 hover:text-sky-300 transition-colors whitespace-nowrap`}
-                            >
-                              <BarChart2 className="h-3 w-3" />
-                              Chart
-                            </button>
-                            <a
-                              href={buildChainDexTradeUrl({
-                                action: 'buy',
-                                mint: token.mint,
-                                pairAddress: token.pairAddress,
-                                chainId: token.chainId,
-                                dexUrl: token.url,
-                              })}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title={`Beli ${token.symbol} di ${getChainDexLabel(token.chainId, token.mint)} (eksekusi manual)`}
-                              className={`inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 ${
-                                compactView ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
-                              } font-medium text-emerald-300 hover:bg-emerald-500/20 transition-colors whitespace-nowrap`}
-                            >
-                              <span>Beli</span>
-                              {!compactView && <ExternalLink className="h-2.5 w-2.5" />}
-                            </a>
-                            <a
-                              href={buildPumpFunTradeUrl(token.mint, token.chainId)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title={`Trade ${token.symbol} di Pump.fun`}
-                              className={`inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800/80 ${
-                                compactView ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
-                              } font-medium text-emerald-300 hover:border-emerald-500/50 transition-colors whitespace-nowrap`}
-                            >
-                              <span>Pump</span>
-                              {!compactView && <ExternalLink className="h-2.5 w-2.5" />}
-                            </a>
-                            <button
-                              type="button"
-                              onClick={() => onAnalyzeSentiment(token)}
-                              className={`rounded border border-slate-700 bg-slate-800/80 ${
-                                compactView ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
-                              } font-medium text-slate-200 hover:border-emerald-500/60 hover:text-emerald-300 transition-colors whitespace-nowrap`}
-                            >
-                              Sentimen
-                            </button>
-                            {onDismissCoin && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onDismissCoin({
-                                    mint: token.mint,
-                                    symbol: token.symbol,
-                                    name: token.name,
-                                    reason: 'Disembunyikan dari Scanner Pasar',
-                                  })
-                                }
-                                title={`Jangan munculkan lagi ${token.symbol}`}
-                                aria-label={`Jangan munculkan lagi ${token.symbol}`}
-                                className={`rounded ${
-                                  compactView ? 'p-1' : 'p-1.5'
-                                } text-slate-500 hover:bg-slate-800 hover:text-amber-300 transition-colors`}
-                              >
-                                <EyeOff className={compactView ? 'h-3 w-3' : 'h-3.5 w-3.5'} />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
+                        token={token}
+                        isSelected={activeToken?.mint === token.mint}
+                        isWatched={watchlistMintSet.has(token.mint)}
+                        hasSpike={hasSpike}
+                        compactView={compactView}
+                        isNewListingsTab={filter === 'new_listings'}
+                        trend={getTokenTrend(token)}
+                        secScore={sec.score}
+                        secIsHighRisk={sec.isHighRisk}
+                        secFirstReason={sec.reasons[0]}
+                        nlMeta={newListingByMint.get(token.mint)}
+                        whaleList={topWhalesByMint[token.mint]}
+                        onSelectToken={onSelectToken}
+                        onToggleWatchlist={onToggleWatchlist}
+                        onOpenChart={onOpenChart}
+                        onAnalyzeSentiment={onAnalyzeSentiment}
+                        onDismissCoin={onDismissCoin}
+                      />
                     );
                   })
                 )}
               </tbody>
             </table>
           </div>
+          {filteredTokens.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 bg-[#0B111D] px-4 py-2.5 text-xs">
+              <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                Menampilkan <strong className="text-slate-100">{displayedTokens.length}</strong> dari{' '}
+                <strong className="text-slate-100">{filteredTokens.length}</strong> koin
+              </span>
+              {filteredTokens.length > 15 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {displayedTokens.length < filteredTokens.length && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setVisibleRowLimit((prev) => prev + 15)}
+                        className="rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
+                      >
+                        Tampilkan 15 Lagi
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setVisibleRowLimit(filteredTokens.length)}
+                        className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25"
+                      >
+                        Semua ({filteredTokens.length})
+                      </button>
+                    </>
+                  )}
+                  {displayedTokens.length > 15 && (
+                    <button
+                      type="button"
+                      onClick={() => setVisibleRowLimit(15)}
+                      className="rounded-md border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:text-white"
+                    >
+                      Ringkas (15)
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Right: Active Token Live Telemetry & Sentiment Trigger */}
@@ -3052,97 +3145,112 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = ({
             Tandai ikon bookmark pada tabel di atas untuk menambahkan koin ke Watchlist Favorit atau hubungkan wallet Anda. Aktivitas terbaru tiap koin akan muncul di sini dan dikirim ke Telegram dengan format khusus.
           </p>
         ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-            {coinActivities.map((act) => {
-              const sourceLabel =
-                act.source === 'both'
-                  ? 'WATCHLIST + PORTOFOLIO'
-                  : act.source === 'portfolio'
-                  ? 'PORTOFOLIO'
-                  : 'WATCHLIST FAVORIT';
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {(showAllActivities ? coinActivities : coinActivities.slice(0, 6)).map((act) => {
+                const sourceLabel =
+                  act.source === 'both'
+                    ? 'WATCHLIST + PORTOFOLIO'
+                    : act.source === 'portfolio'
+                    ? 'PORTOFOLIO'
+                    : 'WATCHLIST FAVORIT';
 
-              return (
-                <div
-                  key={act.mint}
-                  className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-2"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                        <span className="font-semibold text-slate-100">{act.symbol}</span>
-                        <span className="text-slate-600" aria-hidden="true">·</span>
-                        <span
-                          className={`font-mono text-[10px] font-semibold ${
-                            act.source === 'portfolio'
-                              ? 'text-sky-400'
-                              : act.source === 'both'
-                              ? 'text-purple-300'
-                              : 'text-amber-300'
-                          }`}
-                        >
-                          {sourceLabel}
-                        </span>
+                return (
+                  <div
+                    key={act.mint}
+                    className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                          <span className="font-semibold text-slate-100">{act.symbol}</span>
+                          <span className="text-slate-600" aria-hidden="true">·</span>
+                          <span
+                            className={`font-mono text-[10px] font-semibold ${
+                              act.source === 'portfolio'
+                                ? 'text-sky-400'
+                                : act.source === 'both'
+                                ? 'text-purple-300'
+                                : 'text-amber-300'
+                            }`}
+                          >
+                            {sourceLabel}
+                          </span>
+                        </div>
+                        <p className="font-mono text-xs text-slate-200 tabular-nums mt-0.5">
+                          {formatPrice(act.priceUsd)}{' '}
+                          <span className={act.priceChange5m >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+                            ({formatSignedPct(act.priceChange5m)} 5m)
+                          </span>
+                        </p>
                       </div>
-                      <p className="font-mono text-xs text-slate-200 tabular-nums mt-0.5">
-                        {formatPrice(act.priceUsd)}{' '}
-                        <span className={act.priceChange5m >= 0 ? 'text-emerald-400' : 'text-red-400'}>
-                          ({formatSignedPct(act.priceChange5m)} 5m)
-                        </span>
-                      </p>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const existingTok = tokens.find((t) => t.mint === act.mint);
+                          if (existingTok) {
+                            onOpenChart(existingTok);
+                          } else {
+                            onOpenChart({
+                              mint: act.mint,
+                              pairAddress: act.pairAddress,
+                              dexId: 'solana',
+                              symbol: act.symbol,
+                              name: act.name,
+                              priceUsd: act.priceUsd,
+                              priceChange5m: act.priceChange5m,
+                              priceChange1h: act.priceChange1h,
+                              priceChange6h: 0,
+                              priceChange24h: 0,
+                              volume5m: act.volume5m,
+                              volume1h: act.volume5m * 6,
+                              volume6h: 0,
+                              volume24h: 0,
+                              liquidityUsd: 0,
+                              fdv: 0,
+                              marketCap: 0,
+                              txns5mBuys: 0,
+                              txns5mSells: 0,
+                              txns1hBuys: 0,
+                              txns1hSells: 0,
+                              buyRatio1h: act.buyRatio1h,
+                              volumeSpikeRatio: 1,
+                              isVolumeSpike: false,
+                              url: act.dexUrl,
+                              priceHistory: [act.priceUsd],
+                            });
+                          }
+                        }}
+                        className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:border-sky-500/50 hover:text-sky-300 shrink-0"
+                      >
+                        Chart
+                      </button>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const existingTok = tokens.find((t) => t.mint === act.mint);
-                        if (existingTok) {
-                          onOpenChart(existingTok);
-                        } else {
-                          onOpenChart({
-                            mint: act.mint,
-                            pairAddress: act.pairAddress,
-                            dexId: 'solana',
-                            symbol: act.symbol,
-                            name: act.name,
-                            priceUsd: act.priceUsd,
-                            priceChange5m: act.priceChange5m,
-                            priceChange1h: act.priceChange1h,
-                            priceChange6h: 0,
-                            priceChange24h: 0,
-                            volume5m: act.volume5m,
-                            volume1h: act.volume5m * 6,
-                            volume6h: 0,
-                            volume24h: 0,
-                            liquidityUsd: 0,
-                            fdv: 0,
-                            marketCap: 0,
-                            txns5mBuys: 0,
-                            txns5mSells: 0,
-                            txns1hBuys: 0,
-                            txns1hSells: 0,
-                            buyRatio1h: act.buyRatio1h,
-                            volumeSpikeRatio: 1,
-                            isVolumeSpike: false,
-                            url: act.dexUrl,
-                            priceHistory: [act.priceUsd],
-                          });
-                        }
-                      }}
-                      className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:border-sky-500/50 hover:text-sky-300 shrink-0"
-                    >
-                      Chart
-                    </button>
+                    <p className="font-mono text-[11px] leading-relaxed text-slate-400 tabular-nums">
+                      {act.activitySummary}
+                    </p>
                   </div>
-
-                  <p className="font-mono text-[11px] leading-relaxed text-slate-400 tabular-nums">
-                    {act.activitySummary}
-                  </p>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
+            {coinActivities.length > 6 && (
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAllActivities((prev) => !prev)}
+                  className="rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                >
+                  {showAllActivities
+                    ? 'Ringkas Aktivitas (6)'
+                    : `Lihat Semua Aktivitas (${coinActivities.length})`}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </section>
     </div>
   );
-};
+});

@@ -166,6 +166,8 @@ export function getWalletEnvironmentDiagnostics(): WalletEnvironmentDiagnostics 
 
 const walletStandardRegistry = new Map<string, WalletStandardWallet>();
 let walletStandardListenerBound = false;
+let lastWalletStandardReadyAt = 0;
+const invokedNavigatorCallbacks = new WeakSet<object>();
 
 const walletStandardRegisterApi = {
   register: (...wallets: WalletStandardWallet[]) => {
@@ -188,6 +190,8 @@ function scanNavigatorWallets() {
     if (Array.isArray(navWallets)) {
       for (const entry of navWallets) {
         if (typeof entry === 'function') {
+          if (invokedNavigatorCallbacks.has(entry)) continue;
+          invokedNavigatorCallbacks.add(entry);
           try {
             entry(walletStandardRegisterApi);
           } catch {
@@ -205,7 +209,15 @@ function scanNavigatorWallets() {
   }
 }
 
-function dispatchWalletStandardReady() {
+function dispatchWalletStandardReady(force = false) {
+  const now = Date.now();
+  if (force && now - lastWalletStandardReadyAt < 2500) {
+    return;
+  }
+  if (!force && lastWalletStandardReadyAt > 0) {
+    return;
+  }
+  lastWalletStandardReadyAt = now;
   try {
     window.dispatchEvent(
       new CustomEvent('wallet-standard:app-ready', { detail: walletStandardRegisterApi })
@@ -230,10 +242,9 @@ function ensureWalletStandardDiscovery() {
       }
     }) as EventListener);
 
-    dispatchWalletStandardReady();
+    dispatchWalletStandardReady(false);
+    scanNavigatorWallets();
   }
-
-  scanNavigatorWallets();
 }
 
 function getWalletStandardProvider(type: ExtensionWalletType): WalletStandardWallet | null {
@@ -253,17 +264,15 @@ function isBitgetFlagged(p: SolanaWalletProvider | undefined | null): boolean {
 
 export function getWalletProvider(type: ExtensionWalletType): SolanaWalletProvider | null {
   if (typeof window === 'undefined') return null;
-  ensureWalletStandardDiscovery();
-
-  const providersArray = Array.isArray(window.solana?.providers)
-    ? window.solana.providers
-    : [];
 
   if (type === 'phantom') {
     if (window.phantom?.solana && typeof window.phantom.solana.connect === 'function') {
       return window.phantom.solana;
     }
-    const fromArray = providersArray.find(
+    const providersArrayFast = Array.isArray(window.solana?.providers)
+      ? window.solana.providers
+      : [];
+    const fromArray = providersArrayFast.find(
       (p) => p.isPhantom && !isBitgetFlagged(p) && !p.isSolflare && typeof p.connect === 'function'
     );
     if (fromArray) return fromArray;
@@ -277,6 +286,12 @@ export function getWalletProvider(type: ExtensionWalletType): SolanaWalletProvid
     }
     return null;
   }
+
+  ensureWalletStandardDiscovery();
+
+  const providersArray = Array.isArray(window.solana?.providers)
+    ? window.solana.providers
+    : [];
 
   if (type === 'solflare') {
     if (window.solflare && typeof window.solflare.connect === 'function') {
@@ -313,11 +328,14 @@ export function getWalletProvider(type: ExtensionWalletType): SolanaWalletProvid
 
 const eip6963Registry = new Map<string, { name: string; rdns: string; provider: Eip1193Provider }>();
 let eip6963ListenerBound = false;
+let lastEip6963RequestAt = 0;
 
-function ensureEip6963Discovery() {
+function ensureEip6963Discovery(forceRequest = false) {
   if (typeof window === 'undefined') return;
+  let shouldDispatch = false;
   if (!eip6963ListenerBound) {
     eip6963ListenerBound = true;
+    shouldDispatch = true;
     window.addEventListener('eip6963:announceProvider', ((event: Event) => {
       const custom = event as CustomEvent<Eip6963AnnounceDetail>;
       const prov = custom.detail?.provider;
@@ -331,17 +349,35 @@ function ensureEip6963Discovery() {
         });
       }
     }) as EventListener);
+  } else if (forceRequest && Date.now() - lastEip6963RequestAt >= 2500) {
+    shouldDispatch = true;
   }
-  try {
-    window.dispatchEvent(new Event('eip6963:requestProvider'));
-  } catch {
-    // Ignore dispatch restrictions
+
+  if (shouldDispatch) {
+    lastEip6963RequestAt = Date.now();
+    try {
+      window.dispatchEvent(new Event('eip6963:requestProvider'));
+    } catch {
+      // Ignore dispatch restrictions
+    }
   }
 }
 
 export function getEvmProvider(type: EvmWalletType): Eip1193Provider | null {
   if (typeof window === 'undefined') return null;
-  ensureEip6963Discovery();
+
+  if (type === 'phantom') {
+    if (window.phantom?.ethereum && typeof window.phantom.ethereum.request === 'function') {
+      return window.phantom.ethereum;
+    }
+    for (const entry of eip6963Registry.values()) {
+      if (entry.rdns.includes('phantom') || entry.name.toLowerCase().includes('phantom')) {
+        return entry.provider;
+      }
+    }
+  }
+
+  ensureEip6963Discovery(false);
 
   const ethProviders = Array.isArray(window.ethereum?.providers)
     ? window.ethereum.providers
@@ -362,14 +398,6 @@ export function getEvmProvider(type: EvmWalletType): Eip1193Provider | null {
   }
 
   if (type === 'phantom') {
-    if (window.phantom?.ethereum && typeof window.phantom.ethereum.request === 'function') {
-      return window.phantom.ethereum;
-    }
-    for (const entry of eip6963Registry.values()) {
-      if (entry.rdns.includes('phantom') || entry.name.toLowerCase().includes('phantom')) {
-        return entry.provider;
-      }
-    }
     const ph = ethProviders.find((p) => p.isPhantom);
     if (ph) return ph;
   }
@@ -436,8 +464,154 @@ export interface DetectedWalletsState {
   evmAny: boolean;
 }
 
+export function detectPhantomInstalledOnly(): { phantom: boolean; phantomEvm: boolean } {
+  if (typeof window === 'undefined') {
+    return { phantom: false, phantomEvm: false };
+  }
+  let phantomStd = false;
+  for (const name of walletStandardRegistry.keys()) {
+    if (name.includes('phantom')) {
+      phantomStd = true;
+      break;
+    }
+  }
+  let phantomEvmCached = Boolean(
+    window.phantom?.ethereum && typeof window.phantom.ethereum.request === 'function'
+  );
+  if (!phantomEvmCached) {
+    for (const entry of eip6963Registry.values()) {
+      if (entry.rdns.includes('phantom') || entry.name.toLowerCase().includes('phantom')) {
+        phantomEvmCached = true;
+        break;
+      }
+    }
+  }
+  return {
+    phantom: phantomStd || getWalletProvider('phantom') !== null,
+    phantomEvm: phantomEvmCached,
+  };
+}
+
+export function scheduleIdleWork(
+  task: () => void,
+  options?: { timeoutMs?: number; delayMs?: number }
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const delayMs = options?.delayMs ?? 60;
+  const timeoutMs = options?.timeoutMs ?? 500;
+  let cancelled = false;
+  let timerId: number | null = null;
+  let idleId: number | null = null;
+
+  const ric = (
+    window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    }
+  ).requestIdleCallback;
+
+  timerId = window.setTimeout(() => {
+    timerId = null;
+    if (cancelled) return;
+    if (typeof ric === 'function') {
+      idleId = ric(
+        () => {
+          idleId = null;
+          if (!cancelled) task();
+        },
+        { timeout: timeoutMs }
+      );
+    } else {
+      task();
+    }
+  }, delayMs);
+
+  return () => {
+    cancelled = true;
+    if (timerId !== null) {
+      window.clearTimeout(timerId);
+      timerId = null;
+    }
+    if (idleId !== null) {
+      const cic = (
+        window as Window & {
+          cancelIdleCallback?: (id: number) => void;
+        }
+      ).cancelIdleCallback;
+      cic?.(idleId);
+      idleId = null;
+    }
+  };
+}
+
+let nonPhantomWarmupDone = false;
+
+export function isNonPhantomDiscoveryReady(): boolean {
+  return nonPhantomWarmupDone;
+}
+
+export function initializeNonPhantomProvidersDeferred(
+  onReady?: (state: DetectedWalletsState) => void,
+  options?: { initialDelayMs?: number }
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  let cancelled = false;
+  let cancelStep1: (() => void) | null = null;
+  let cancelStep2: (() => void) | null = null;
+  let cancelStep3: (() => void) | null = null;
+
+  if (nonPhantomWarmupDone) {
+    cancelStep3 = scheduleIdleWork(
+      () => {
+        if (!cancelled) {
+          onReady?.(detectInstalledWallets());
+        }
+      },
+      { delayMs: 20, timeoutMs: 250 }
+    );
+    return () => {
+      cancelled = true;
+      cancelStep3?.();
+    };
+  }
+
+  // Step 1: Wallet Standard registration (non-Phantom Solana wallets) in idle slice
+  cancelStep1 = scheduleIdleWork(
+    () => {
+      if (cancelled) return;
+      ensureWalletStandardDiscovery();
+      // Step 2: EIP-6963 registration (MetaMask, Bitget, OKX, Coinbase) in next idle slice
+      cancelStep2 = scheduleIdleWork(
+        () => {
+          if (cancelled) return;
+          ensureEip6963Discovery(false);
+          // Step 3: Read combined state after extension announcement callbacks settle
+          cancelStep3 = scheduleIdleWork(
+            () => {
+              if (cancelled) return;
+              nonPhantomWarmupDone = true;
+              onReady?.(detectInstalledWallets());
+            },
+            { delayMs: 120, timeoutMs: 400 }
+          );
+        },
+        { delayMs: 45, timeoutMs: 350 }
+      );
+    },
+    { delayMs: options?.initialDelayMs ?? 120, timeoutMs: 500 }
+  );
+
+  return () => {
+    cancelled = true;
+    cancelStep1?.();
+    cancelStep2?.();
+    cancelStep3?.();
+  };
+}
+
 export function detectInstalledWallets(): DetectedWalletsState {
-  ensureEip6963Discovery();
+  ensureEip6963Discovery(false);
+  nonPhantomWarmupDone = true;
   const metamask = getEvmProvider('metamask') !== null;
   const okx = getEvmProvider('okx') !== null;
   const coinbase = getEvmProvider('coinbase') !== null;
@@ -461,17 +635,17 @@ export function detectInstalledWallets(): DetectedWalletsState {
 export function refreshWalletDiscovery(): DetectedWalletsState {
   if (typeof window !== 'undefined') {
     ensureWalletStandardDiscovery();
-    dispatchWalletStandardReady();
+    dispatchWalletStandardReady(true);
     scanNavigatorWallets();
-    ensureEip6963Discovery();
+    ensureEip6963Discovery(true);
   }
   return detectInstalledWallets();
 }
 
 export function subscribeWalletDetection(onUpdate: () => void): () => void {
   if (typeof window === 'undefined') return () => {};
-  ensureWalletStandardDiscovery();
-  ensureEip6963Discovery();
+  // Note: Does NOT force synchronous discovery here when caller defers non-Phantom init;
+  // listeners simply observe any delayed extension injections and debounce notifications.
   const events = [
     'solana#initialized',
     'phantom#initialized',
@@ -484,21 +658,32 @@ export function subscribeWalletDetection(onUpdate: () => void): () => void {
     'wallet-standard:register-wallet',
     'focus',
   ];
+  let scheduledTimer: number | null = null;
+  const scheduleNotify = () => {
+    if (scheduledTimer !== null) return;
+    scheduledTimer = window.setTimeout(() => {
+      scheduledTimer = null;
+      scanNavigatorWallets();
+      onUpdate();
+    }, 120);
+  };
   const handler = () => {
-    scanNavigatorWallets();
-    onUpdate();
+    scheduleNotify();
   };
   for (const ev of events) {
     window.addEventListener(ev, handler);
   }
   const visHandler = () => {
     if (document.visibilityState === 'visible') {
-      scanNavigatorWallets();
-      onUpdate();
+      scheduleNotify();
     }
   };
   document.addEventListener('visibilitychange', visHandler);
   return () => {
+    if (scheduledTimer !== null) {
+      window.clearTimeout(scheduledTimer);
+      scheduledTimer = null;
+    }
     for (const ev of events) {
       window.removeEventListener(ev, handler);
     }
@@ -1248,16 +1433,19 @@ export async function connectAndAuthenticateWallet(
   profile?: WalletProfileState;
 }> {
   const label = getProviderShortName(providerType);
-  refreshWalletDiscovery();
-
   let provider = getWalletProvider(providerType);
   let standardWallet = getWalletStandardProvider(providerType);
 
   if (!provider && !standardWallet) {
+    refreshWalletDiscovery();
+    provider = getWalletProvider(providerType);
+    standardWallet = getWalletStandardProvider(providerType);
+  }
+
+  if (!provider && !standardWallet) {
     // Brief re-check in case extension injected just after page interaction
-    for (let i = 0; i < 3; i++) {
-      await new Promise((r) => window.setTimeout(r, 100));
-      refreshWalletDiscovery();
+    for (let i = 0; i < 2; i++) {
+      await new Promise((r) => window.setTimeout(r, 120));
       provider = getWalletProvider(providerType);
       standardWallet = getWalletStandardProvider(providerType);
       if (provider || standardWallet) break;
@@ -1549,14 +1737,16 @@ export async function connectAndAuthenticateWalletOnChain(
   profile?: WalletProfileState;
 }> {
   const label = getProviderShortName(providerType);
-  refreshWalletDiscovery();
-
   let provider = getWalletProvider(providerType);
   let standardWallet = getWalletStandardProvider(providerType);
   if (!provider && !standardWallet) {
-    for (let i = 0; i < 3; i++) {
-      await new Promise((r) => window.setTimeout(r, 100));
-      refreshWalletDiscovery();
+    refreshWalletDiscovery();
+    provider = getWalletProvider(providerType);
+    standardWallet = getWalletStandardProvider(providerType);
+  }
+  if (!provider && !standardWallet) {
+    for (let i = 0; i < 2; i++) {
+      await new Promise((r) => window.setTimeout(r, 120));
       provider = getWalletProvider(providerType);
       standardWallet = getWalletStandardProvider(providerType);
       if (provider || standardWallet) break;
@@ -1919,9 +2109,12 @@ export async function connectAndAuthenticateEvmWallet(
   profile?: WalletProfileState;
 }> {
   const label = getEvmProviderDisplayName(providerType);
-  refreshWalletDiscovery();
-
-  const ethProv = getEvmProvider(providerType) ?? getEvmProvider('evm');
+  let ethProv = getEvmProvider(providerType) ?? getEvmProvider('evm');
+  if (!ethProv) {
+    refreshWalletDiscovery();
+    await new Promise((r) => window.setTimeout(r, 120));
+    ethProv = getEvmProvider(providerType) ?? getEvmProvider('evm');
+  }
   if (!ethProv) {
     throw new Error(
       `Ekstensi wallet EVM (${label}) tidak terdeteksi di browser. Pasang MetaMask, Phantom, Bitget, OKX, atau Coinbase Wallet, lalu klik Refresh & Deteksi Ulang.`
@@ -2197,6 +2390,8 @@ export function formatSignedPct(val: number): string {
 }
 
 export const STORAGE_SESSION_TOKEN_KEY = 'solscope_session_token_v1';
+export const STORAGE_PRICE_ALERTS_KEY = 'solscope_price_alerts_v1';
+export const STORAGE_FOLLOWED_WHALES_KEY = 'solscope_followed_whales_v1';
 
 export function getSessionAuthHeaders(tokenOverride?: string | null): Record<string, string> {
   try {

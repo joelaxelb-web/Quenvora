@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
@@ -56,10 +56,13 @@ import {
   getChainExplorerLabel,
   getPumpFunChainMeta,
   getSessionAuthHeaders,
+  initializeNonPhantomProvidersDeferred,
   isValidEvmAddress,
   isValidSupportedAddress,
   safeParseJsonResponse,
+  scheduleIdleWork,
   shortenAddress,
+  STORAGE_PRICE_ALERTS_KEY,
   STORAGE_SESSION_TOKEN_KEY,
   trySilentReconnectProvider,
   type EvmChainKey,
@@ -67,22 +70,127 @@ import {
 } from './utils/solanaWallet';
 import { evaluateCoinExpectancyProfile } from './utils/expectancy';
 import { playVolumeAlertChime } from './utils/sound';
-import { WalletAuthView } from './components/WalletAuthView';
-import { MarketScannerView } from './components/MarketScannerView';
-import { WalletPortfolioView } from './components/WalletPortfolioView';
-import { SentimentPanelView } from './components/SentimentPanelView';
-import { VolumeAlertsView } from './components/VolumeAlertsView';
-import { MomentumSniperView } from './components/MomentumSniperView';
-import { WhaleRadarView } from './components/WhaleRadarView';
-import { AntiRugShieldView } from './components/AntiRugShieldView';
-import { CopyTradingView } from './components/CopyTradingView';
-import { SystemResources } from './components/SystemResources';
-import { TopWhales24hChartPanel } from './components/TopWhales24hChartPanel';
-import { EarlyWhaleEntryDashboard } from './components/EarlyWhaleEntryDashboard';
-import { WhaleActivityLogCard } from './components/WhaleActivityLogCard';
-import { SwingTradeView } from './components/SwingTradeView';
-import { STORAGE_PRICE_ALERTS_KEY, TokenChartModal } from './components/TokenChartPanel';
 import type { ChartFibonacciOverlayLevels } from './components/LightweightTokenChart';
+
+const WalletAuthView = React.lazy(() =>
+  import('./components/WalletAuthView').then((mod) => ({ default: mod.WalletAuthView }))
+);
+const MarketScannerView = React.lazy(() =>
+  import('./components/MarketScannerView').then((mod) => ({ default: mod.MarketScannerView }))
+);
+const WalletPortfolioView = React.lazy(() =>
+  import('./components/WalletPortfolioView').then((mod) => ({ default: mod.WalletPortfolioView }))
+);
+const SentimentPanelView = React.lazy(() =>
+  import('./components/SentimentPanelView').then((mod) => ({ default: mod.SentimentPanelView }))
+);
+const VolumeAlertsView = React.lazy(() =>
+  import('./components/VolumeAlertsView').then((mod) => ({ default: mod.VolumeAlertsView }))
+);
+const MomentumSniperView = React.lazy(() =>
+  import('./components/MomentumSniperView').then((mod) => ({ default: mod.MomentumSniperView }))
+);
+const WhaleRadarView = React.lazy(() =>
+  import('./components/WhaleRadarView').then((mod) => ({ default: mod.WhaleRadarView }))
+);
+const AntiRugShieldView = React.lazy(() =>
+  import('./components/AntiRugShieldView').then((mod) => ({ default: mod.AntiRugShieldView }))
+);
+const CopyTradingView = React.lazy(() =>
+  import('./components/CopyTradingView').then((mod) => ({ default: mod.CopyTradingView }))
+);
+const SystemResources = React.lazy(() =>
+  import('./components/SystemResources').then((mod) => ({ default: mod.SystemResources }))
+);
+const TopWhales24hChartPanel = React.lazy(() =>
+  import('./components/TopWhales24hChartPanel').then((mod) => ({
+    default: mod.TopWhales24hChartPanel,
+  }))
+);
+const EarlyWhaleEntryDashboard = React.lazy(() =>
+  import('./components/EarlyWhaleEntryDashboard').then((mod) => ({
+    default: mod.EarlyWhaleEntryDashboard,
+  }))
+);
+const WhaleActivityLogCard = React.lazy(() =>
+  import('./components/WhaleActivityLogCard').then((mod) => ({
+    default: mod.WhaleActivityLogCard,
+  }))
+);
+const SwingTradeView = React.lazy(() =>
+  import('./components/SwingTradeView').then((mod) => ({ default: mod.SwingTradeView }))
+);
+const TokenChartModal = React.lazy(() =>
+  import('./components/TokenChartPanel').then((mod) => ({ default: mod.TokenChartModal }))
+);
+
+const ViewLoadingFallback: React.FC<{ heightClass?: string }> = ({ heightClass = 'h-72' }) => (
+  <div
+    aria-hidden="true"
+    className={`w-full ${heightClass} animate-pulse rounded-xl border border-slate-800/80 bg-[#0F1623]/75`}
+  />
+);
+
+const DeferredMarketSection: React.FC<{
+  delayMs: number;
+  minHeightClass?: string;
+  children: React.ReactNode;
+}> = React.memo(({ delayMs, minHeightClass = 'min-h-[200px]', children }) => {
+  const [ready, setReady] = useState(false);
+  const holderRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (ready) return;
+    let triggered = false;
+    let cancelIdle: (() => void) | null = null;
+    const activate = () => {
+      if (triggered) return;
+      triggered = true;
+      cancelIdle = scheduleIdleWork(() => setReady(true), {
+        delayMs: 16,
+        timeoutMs: 250,
+      });
+    };
+
+    const node = holderRef.current;
+    let observer: IntersectionObserver | null = null;
+    if (node && typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            observer?.disconnect();
+            activate();
+          }
+        },
+        { rootMargin: '240px 0px' }
+      );
+      observer.observe(node);
+    }
+
+    const fallbackTimer = window.setTimeout(() => {
+      observer?.disconnect();
+      activate();
+    }, delayMs);
+
+    return () => {
+      observer?.disconnect();
+      window.clearTimeout(fallbackTimer);
+      cancelIdle?.();
+    };
+  }, [delayMs, ready]);
+
+  if (!ready) {
+    return (
+      <div
+        ref={holderRef}
+        aria-hidden="true"
+        className={`w-full rounded-xl border border-slate-800/70 bg-[#0F1623]/60 ${minHeightClass}`}
+      />
+    );
+  }
+
+  return <Suspense fallback={<ViewLoadingFallback heightClass={minHeightClass} />}>{children}</Suspense>;
+});
 
 type ActiveView =
   | 'market'
@@ -260,12 +368,16 @@ export default function App() {
   const [walletRefreshError, setWalletRefreshError] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [savedWallets, setSavedWallets] = useState<SavedWalletLoginRecord[]>([]);
+  const [nonPhantomBootReady, setNonPhantomBootReady] = useState(false);
   const [inactivityRemainingMs, setInactivityRemainingMs] = useState<number | null>(null);
   const [inactivityNotice, setInactivityNotice] = useState<string | null>(null);
   const lastActivityAtRef = useRef<number>(Date.now());
+  const lastActivityStorageAtRef = useRef<number>(0);
   const lastHeartbeatSentAtRef = useRef<number>(0);
 
   const [activeView, setActiveView] = useState<ActiveView>('market');
+  const activeViewRef = useRef<ActiveView>(activeView);
+  activeViewRef.current = activeView;
   const [selectedPumpChain, setSelectedPumpChain] = useState<PumpFunChainId>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_PUMPFUN_CHAIN_KEY) as PumpFunChainId | null;
@@ -977,7 +1089,12 @@ export default function App() {
           maxAttempts,
           phase: `Menyambung ulang sesi ${providerName}...`,
         });
-        const rebind = await trySilentReconnectProvider(walletSession.provider, isEvm);
+        const rebind = await Promise.race([
+          trySilentReconnectProvider(walletSession.provider, isEvm),
+          new Promise<{ reconnected: false }>((resolve) =>
+            window.setTimeout(() => resolve({ reconnected: false }), walletSession.provider === 'phantom' ? 1800 : 1200)
+          ),
+        ]);
         if (
           rebind.reconnected &&
           rebind.address &&
@@ -1281,7 +1398,15 @@ export default function App() {
       }
 
       if (walletSession) {
-        await disconnectWalletProvider(walletSession.provider);
+        if (walletSession.provider === 'phantom') {
+          await Promise.race([
+            disconnectWalletProvider(walletSession.provider),
+            new Promise<void>((resolve) => window.setTimeout(resolve, 600)),
+          ]);
+        } else {
+          // Non-blocking disconnect for non-Phantom providers so UI never stalls
+          void disconnectWalletProvider(walletSession.provider);
+        }
       }
       try {
         await fetch('/api/auth/logout', {
@@ -3043,9 +3168,38 @@ export default function App() {
     []
   );
 
+  // Deferred, non-blocking initialization for non-Phantom wallet providers & auth view chunk after initial boot paint
+  useEffect(() => {
+    let cancelProviderInit: (() => void) | null = null;
+    const cancelBootWarmup = scheduleIdleWork(
+      () => {
+        void import('./components/WalletAuthView');
+        cancelProviderInit = initializeNonPhantomProvidersDeferred(
+          () => {
+            setNonPhantomBootReady(true);
+          },
+          { initialDelayMs: 120 }
+        );
+      },
+      { delayMs: 320, timeoutMs: 900 }
+    );
+    return () => {
+      cancelBootWarmup();
+      cancelProviderInit?.();
+    };
+  }, []);
+
   // Zero Dummy Auto-Connect on Entry: only restore if explicit client session token exists AND activity < 30 mins
   useEffect(() => {
     let active = true;
+    let cancelDeferredHydration: (() => void) | null = null;
+    const cancelDeferredRegistry = scheduleIdleWork(
+      () => {
+        if (active) void refreshSavedWallets();
+      },
+      { delayMs: 260, timeoutMs: 700 }
+    );
+
     const restoreSession = async () => {
       try {
         let token = '';
@@ -3058,11 +3212,13 @@ export default function App() {
           lastAct = 0;
         }
 
-        // Load saved wallets registry for management UI (never auto-connects)
-        void refreshSavedWallets();
-
         if (!token) {
-          await loadWalletProfile('');
+          cancelDeferredHydration = scheduleIdleWork(
+            () => {
+              if (active) void loadWalletProfile('');
+            },
+            { delayMs: 140, timeoutMs: 450 }
+          );
           sessionBootDoneRef.current = true;
           return;
         }
@@ -3107,6 +3263,7 @@ export default function App() {
           data.session.provider !== 'manual' &&
           active
         ) {
+          const restoredSession = data.session;
           markWalletUserActivity();
           if (data.sessionToken) {
             try {
@@ -3117,7 +3274,20 @@ export default function App() {
           }
           await loadWalletProfile(data.sessionToken ?? token);
           sessionBootDoneRef.current = true;
-          await fetchWalletOnChain(data.session);
+
+          // Non-Phantom providers yield to an idle slice so UI boot stays responsive without blocking frames
+          if (restoredSession.provider !== 'phantom') {
+            cancelDeferredHydration = scheduleIdleWork(
+              () => {
+                if (active) {
+                  void fetchWalletOnChain(restoredSession);
+                }
+              },
+              { delayMs: 120, timeoutMs: 500 }
+            );
+          } else {
+            await fetchWalletOnChain(restoredSession);
+          }
         } else if (active) {
           try {
             localStorage.removeItem(STORAGE_SESSION_TOKEN_KEY);
@@ -3143,8 +3313,21 @@ export default function App() {
     void restoreSession();
     return () => {
       active = false;
+      cancelDeferredRegistry();
+      cancelDeferredHydration?.();
     };
   }, [fetchWalletOnChain, loadWalletProfile, markWalletUserActivity, refreshSavedWallets]);
+
+  // Sync countdown immediately when opening Portfolio view so user sees exact remaining time
+  useEffect(() => {
+    if (activeView === 'portfolio' && walletSession) {
+      const remaining = Math.max(
+        0,
+        WALLET_INACTIVITY_TIMEOUT_MS - (Date.now() - lastActivityAtRef.current)
+      );
+      setInactivityRemainingMs(remaining);
+    }
+  }, [activeView, walletSession]);
 
   // 30-Minute Inactivity Auto-Disconnect Watcher (Client Activity + Server Heartbeat)
   useEffect(() => {
@@ -3154,20 +3337,27 @@ export default function App() {
     }
 
     lastActivityAtRef.current = Date.now();
+    lastActivityStorageAtRef.current = lastActivityAtRef.current;
     try {
       localStorage.setItem(STORAGE_LAST_ACTIVITY_KEY, String(lastActivityAtRef.current));
     } catch {
       // Ignore storage error
     }
-    setInactivityRemainingMs(WALLET_INACTIVITY_TIMEOUT_MS);
+    if (activeViewRef.current === 'portfolio') {
+      setInactivityRemainingMs(WALLET_INACTIVITY_TIMEOUT_MS);
+    }
 
     const onUserActivity = () => {
       const now = Date.now();
       lastActivityAtRef.current = now;
-      try {
-        localStorage.setItem(STORAGE_LAST_ACTIVITY_KEY, String(now));
-      } catch {
-        // Ignore storage errors
+      // Throttle synchronous localStorage writes to at most once every 10s so mousemove/scroll stay zero-cost
+      if (now - lastActivityStorageAtRef.current >= 10_000) {
+        lastActivityStorageAtRef.current = now;
+        try {
+          localStorage.setItem(STORAGE_LAST_ACTIVITY_KEY, String(now));
+        } catch {
+          // Ignore storage errors
+        }
       }
       // Throttled server heartbeat every 60 seconds when user is active
       if (now - lastHeartbeatSentAtRef.current >= 60_000) {
@@ -3207,6 +3397,7 @@ export default function App() {
       window.addEventListener(ev, onUserActivity, { passive: true });
     }
 
+    // Check timeout without triggering root <App> React re-renders when user is outside Portfolio view
     const countdownInterval = window.setInterval(() => {
       const elapsed = Date.now() - lastActivityAtRef.current;
       const remaining = WALLET_INACTIVITY_TIMEOUT_MS - elapsed;
@@ -3215,7 +3406,7 @@ export default function App() {
         void handleDisconnect(
           'Sesi wallet diputus otomatis karena tidak ada aktivitas selama 30 menit.'
         );
-      } else {
+      } else if (activeViewRef.current === 'portfolio') {
         setInactivityRemainingMs(remaining);
       }
     }, 1000);
@@ -3228,16 +3419,48 @@ export default function App() {
     };
   }, [walletSession?.address, handleDisconnect]);
 
+  const isWalletLoginScreen = activeView === 'portfolio' && !walletSession;
+
   // Run all real-time market, anti-rug whale, copy-trading, followed whales, coin activities & 24/7 Telegram status sync with adaptive rate & tab-visibility awareness
   useEffect(() => {
-    void fetchMarketFeed(true, true);
-    void fetchAntiRugScan(true, false);
-    void fetchTelegramStatus();
-    void fetchCopyStrategies();
-    void fetchFollowedWhales();
-    void fetchCoinActivities(false, false);
+    if (isWalletLoginScreen) {
+      return;
+    }
 
-    if (isAutoRefreshPaused) return;
+    let cancelled = false;
+    void fetchMarketFeed(true, true);
+    if (activeViewRef.current === 'antirug') {
+      void fetchAntiRugScan(true, false);
+    }
+
+    const cancelSlice1 = scheduleIdleWork(
+      () => {
+        if (cancelled) return;
+        void fetchFollowedWhales();
+        void fetchCopyStrategies();
+      },
+      { delayMs: 240, timeoutMs: 850 }
+    );
+
+    const cancelSlice2 = scheduleIdleWork(
+      () => {
+        if (cancelled) return;
+        if (activeViewRef.current !== 'antirug') {
+          void fetchAntiRugScan(true, false);
+        }
+        void fetchTelegramStatus();
+        void fetchCoinActivities(false, false);
+      },
+      { delayMs: 520, timeoutMs: 1400 }
+    );
+
+    if (isAutoRefreshPaused) {
+      return () => {
+        cancelled = true;
+        cancelSlice1();
+        cancelSlice2();
+      };
+    }
 
     const marketMs = refreshRateSec * 1000;
     const antiRugMs = Math.max(10, refreshRateSec * 2) * 1000;
@@ -3280,12 +3503,16 @@ export default function App() {
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
+      cancelled = true;
+      cancelSlice1();
+      cancelSlice2();
       window.clearInterval(marketInterval);
       window.clearInterval(antiRugInterval);
       window.clearInterval(telegramSyncInterval);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [
+    isWalletLoginScreen,
     selectedPumpChain,
     refreshRateSec,
     isAutoRefreshPaused,
@@ -3330,21 +3557,21 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [swingToastAlert]);
 
-  const handleToggleWatchlist = (mint: string) => {
+  const handleToggleWatchlist = useCallback((mint: string) => {
     setWatchlistMints((prev) =>
       prev.includes(mint) ? prev.filter((m) => m !== mint) : [...prev, mint]
     );
-  };
+  }, []);
 
-  const handleAddCustomMint = (token: SolanaTokenMarket) => {
-    setCustomMints((prev) => Array.from(new Set([...prev, token.mint])));
-    setWatchlistMints((prev) => Array.from(new Set([...prev, token.mint])));
+  const handleAddCustomMint = useCallback((token: SolanaTokenMarket) => {
+    setCustomMints((prev) => (prev.includes(token.mint) ? prev : [...prev, token.mint]));
+    setWatchlistMints((prev) => (prev.includes(token.mint) ? prev : [...prev, token.mint]));
     setTokens((prev) => {
       const exists = prev.some((t) => t.mint === token.mint);
       return exists ? prev : [token, ...prev];
     });
     setSelectedMint(token.mint);
-  };
+  }, []);
 
   const handleDismissEntryCoin = useCallback(
     (coin: { mint: string; symbol?: string; name?: string; reason?: string }) => {
@@ -3374,7 +3601,7 @@ export default function App() {
     setDismissedEntryCoins([]);
   }, []);
 
-  const handleRunSentiment = async (token: SolanaTokenMarket) => {
+  const handleRunSentiment = useCallback(async (token: SolanaTokenMarket) => {
     setSelectedMint(token.mint);
     setActiveView('sentiment');
     setAnalyzingSentiment(true);
@@ -3399,22 +3626,22 @@ export default function App() {
     } finally {
       setAnalyzingSentiment(false);
     }
-  };
+  }, []);
 
-  const handleInspectMint = async (mint: string) => {
-    const existing = tokens.find((t) => t.mint === mint);
+  const handleInspectMint = useCallback(async (mint: string) => {
+    const existing = tokensRef.current.find((t) => t.mint === mint);
     if (existing) {
       setSelectedMint(existing.mint);
       setActiveView('market');
       return;
     }
 
-    setCustomMints((prev) => Array.from(new Set([...prev, mint])));
+    setCustomMints((prev) => (prev.includes(mint) ? prev : [...prev, mint]));
     setSelectedMint(mint);
     setActiveView('market');
-  };
+  }, []);
 
-  const handleRequestBrowserPermission = async () => {
+  const handleRequestBrowserPermission = useCallback(async () => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
       setBrowserPermission('unsupported');
       return;
@@ -3424,7 +3651,7 @@ export default function App() {
     if (perm === 'granted') {
       setAlertConfig((prev) => ({ ...prev, browserNotifyEnabled: true }));
     }
-  };
+  }, []);
 
   const handleTriggerTestAlert = () => {
     const sample = tokens[0];
@@ -3503,6 +3730,78 @@ export default function App() {
     setChartModalToken(null);
     setActiveView('portfolio');
   }, []);
+
+  const handleRefreshMarket = useCallback(() => {
+    void fetchMarketFeed(true, true);
+  }, [fetchMarketFeed]);
+
+  const handleRefreshCoinActivities = useCallback(() => {
+    void fetchCoinActivities(true, true);
+  }, [fetchCoinActivities]);
+
+  const handleSelectMarketToken = useCallback((token: SolanaTokenMarket) => {
+    setSelectedMint(token.mint);
+    setChartModalToken((prev) =>
+      prev
+        ? {
+            chainId: token.chainId,
+            mint: token.mint,
+            pairAddress: token.pairAddress,
+            symbol: token.symbol,
+            name: token.name,
+            priceUsd: token.priceUsd,
+            url: token.url,
+            target50Price: token.priceUsd * 1.5,
+            target2xPrice: token.priceUsd * 2,
+          }
+        : prev
+    );
+  }, []);
+
+  const handleOpenMarketChart = useCallback(
+    (token: {
+      chainId?: string;
+      mint: string;
+      pairAddress: string;
+      symbol: string;
+      name?: string;
+      priceUsd: number;
+      url?: string;
+    }) => {
+      setChartModalToken({
+        chainId: token.chainId,
+        mint: token.mint,
+        pairAddress: token.pairAddress,
+        symbol: token.symbol,
+        name: token.name,
+        priceUsd: token.priceUsd,
+        url: token.url,
+        target50Price: token.priceUsd * 1.5,
+        target2xPrice: token.priceUsd * 2,
+      });
+    },
+    []
+  );
+
+  const handleOpenWhaleRadar = useCallback(() => {
+    setActiveView('whales');
+  }, []);
+
+  const handleOpenCopyTrade = useCallback(() => {
+    setActiveView('copytrade');
+  }, []);
+
+  const handleToggleEarlyPush = useCallback(() => {
+    setEarlyPushEnabled((prev) => !prev);
+  }, []);
+
+  const handleAddWatchlistAndCustomMint = useCallback(
+    (mint: string) => {
+      handleToggleWatchlist(mint);
+      setCustomMints((prev) => (prev.includes(mint) ? prev : [...prev, mint]));
+    },
+    [handleToggleWatchlist]
+  );
 
   const handleToggleFollowWhaleFromModal = useCallback(
     async (whaleWallet: string) => {
@@ -4518,382 +4817,364 @@ export default function App() {
           <div key={activeView} className="space-y-6">
               {activeView === 'market' && (
             <>
-              <MarketScannerView
-                tokens={tokens}
-                loading={marketLoading}
-                lastUpdated={lastUpdated}
-                selectedMint={selectedMint}
-                selectedChain={selectedPumpChain}
-                onSelectChain={handleSelectPumpChain}
-                watchlistMints={watchlistMints}
-                spikeMultiplierThreshold={alertConfig.multiplierThreshold}
-                coinActivities={coinActivities}
-                activitiesLoading={activitiesLoading}
-                antiRugRiskByMint={antiRugRiskByMint}
-                dismissedCoins={dismissedEntryCoins}
-                onDismissCoin={handleDismissEntryCoin}
-                onRestoreCoin={handleRestoreEntryCoin}
-                onClearDismissedCoins={handleClearDismissedEntryCoins}
-                onRefreshActivities={() => void fetchCoinActivities(true, true)}
-                onSelectToken={(token) => {
-                  setSelectedMint(token.mint);
-                  setChartModalToken((prev) =>
-                    prev
-                      ? {
-                          chainId: token.chainId,
-                          mint: token.mint,
-                          pairAddress: token.pairAddress,
-                          symbol: token.symbol,
-                          name: token.name,
-                          priceUsd: token.priceUsd,
-                          url: token.url,
-                          target50Price: token.priceUsd * 1.5,
-                          target2xPrice: token.priceUsd * 2,
-                        }
-                      : prev
-                  );
-                }}
-                onToggleWatchlist={handleToggleWatchlist}
-                onAddCustomMint={handleAddCustomMint}
-                onAnalyzeSentiment={handleRunSentiment}
-                onOpenChart={(token) =>
-                  setChartModalToken({
-                    chainId: token.chainId,
-                    mint: token.mint,
-                    pairAddress: token.pairAddress,
-                    symbol: token.symbol,
-                    name: token.name,
-                    priceUsd: token.priceUsd,
-                    url: token.url,
-                    target50Price: token.priceUsd * 1.5,
-                    target2xPrice: token.priceUsd * 2,
-                  })
-                }
-                onRefresh={() => fetchMarketFeed(true, true)}
-                refreshRateSec={refreshRateSec}
-                onChangeRefreshRateSec={handleChangeRefreshRateSec}
-                isAutoRefreshPaused={isAutoRefreshPaused}
-                onToggleAutoRefreshPause={handleToggleAutoRefreshPause}
-              />
-              <EarlyWhaleEntryDashboard
-                selectedChain={selectedPumpChain}
-                followedWhales={followedWhales}
-                onFollowWhale={handleFollowWhale}
-                onOpenWhaleRadar={() => setActiveView('whales')}
-                pushNotifyEnabled={earlyPushEnabled}
-                onTogglePushNotify={() => setEarlyPushEnabled((prev) => !prev)}
-                browserPermission={browserPermission}
-                onRequestBrowserPermission={handleRequestBrowserPermission}
-                recentPushCount={earlyPushCount}
-                onEarlyWhaleDetected={handleEarlyWhaleDetected}
-                dismissedCoins={dismissedEntryCoins}
-                onDismissCoin={handleDismissEntryCoin}
-                onRestoreCoin={handleRestoreEntryCoin}
-                onClearDismissedCoins={handleClearDismissedEntryCoins}
-                refreshRateSec={refreshRateSec}
-                isAutoRefreshPaused={isAutoRefreshPaused}
-                onAddWatchlist={(mint) => {
-                  handleToggleWatchlist(mint);
-                  setCustomMints((prev) => Array.from(new Set([...prev, mint])));
-                }}
-                onOpenChart={(token) =>
-                  setChartModalToken({
-                    chainId: token.chainId,
-                    mint: token.mint,
-                    pairAddress: token.pairAddress,
-                    symbol: token.symbol,
-                    name: token.name,
-                    priceUsd: token.priceUsd,
-                    url: token.url,
-                    target50Price: token.priceUsd * 1.5,
-                    target2xPrice: token.priceUsd * 2,
-                  })
-                }
-              />
-              <WhaleActivityLogCard
-                followedWhales={followedWhales}
-                onOpenWhaleRadar={() => setActiveView('whales')}
-                onInspectMint={handleInspectMint}
-              />
-              <TopWhales24hChartPanel
-                selectedChain={selectedPumpChain}
-                onSelectChain={handleSelectPumpChain}
-                followedWhales={followedWhales}
-                copyStrategies={copyStrategies}
-                walletSolBalance={walletSession?.solBalance ?? 0}
-                onFollowWhale={handleFollowWhale}
-                onSaveCopyStrategy={handleSaveCopyStrategy}
-                onOpenWhaleRadar={() => setActiveView('whales')}
-                onOpenCopyTrade={() => setActiveView('copytrade')}
-                refreshRateSec={refreshRateSec}
-                isAutoRefreshPaused={isAutoRefreshPaused}
-              />
-              <SystemResources />
+              <Suspense fallback={<ViewLoadingFallback heightClass="h-[520px]" />}>
+                <MarketScannerView
+                  tokens={tokens}
+                  loading={marketLoading}
+                  lastUpdated={lastUpdated}
+                  selectedMint={selectedMint}
+                  selectedChain={selectedPumpChain}
+                  onSelectChain={handleSelectPumpChain}
+                  watchlistMints={watchlistMints}
+                  spikeMultiplierThreshold={alertConfig.multiplierThreshold}
+                  coinActivities={coinActivities}
+                  activitiesLoading={activitiesLoading}
+                  antiRugRiskByMint={antiRugRiskByMint}
+                  dismissedCoins={dismissedEntryCoins}
+                  onDismissCoin={handleDismissEntryCoin}
+                  onRestoreCoin={handleRestoreEntryCoin}
+                  onClearDismissedCoins={handleClearDismissedEntryCoins}
+                  onRefreshActivities={handleRefreshCoinActivities}
+                  onSelectToken={handleSelectMarketToken}
+                  onToggleWatchlist={handleToggleWatchlist}
+                  onAddCustomMint={handleAddCustomMint}
+                  onAnalyzeSentiment={handleRunSentiment}
+                  onOpenChart={handleOpenMarketChart}
+                  onRefresh={handleRefreshMarket}
+                  refreshRateSec={refreshRateSec}
+                  onChangeRefreshRateSec={handleChangeRefreshRateSec}
+                  isAutoRefreshPaused={isAutoRefreshPaused}
+                  onToggleAutoRefreshPause={handleToggleAutoRefreshPause}
+                />
+              </Suspense>
+              <DeferredMarketSection delayMs={320} minHeightClass="min-h-[260px]">
+                <EarlyWhaleEntryDashboard
+                  selectedChain={selectedPumpChain}
+                  followedWhales={followedWhales}
+                  onFollowWhale={handleFollowWhale}
+                  onOpenWhaleRadar={handleOpenWhaleRadar}
+                  pushNotifyEnabled={earlyPushEnabled}
+                  onTogglePushNotify={handleToggleEarlyPush}
+                  browserPermission={browserPermission}
+                  onRequestBrowserPermission={handleRequestBrowserPermission}
+                  recentPushCount={earlyPushCount}
+                  onEarlyWhaleDetected={handleEarlyWhaleDetected}
+                  dismissedCoins={dismissedEntryCoins}
+                  onDismissCoin={handleDismissEntryCoin}
+                  onRestoreCoin={handleRestoreEntryCoin}
+                  onClearDismissedCoins={handleClearDismissedEntryCoins}
+                  refreshRateSec={refreshRateSec}
+                  isAutoRefreshPaused={isAutoRefreshPaused}
+                  onAddWatchlist={handleAddWatchlistAndCustomMint}
+                  onOpenChart={handleOpenMarketChart}
+                />
+              </DeferredMarketSection>
+              <DeferredMarketSection delayMs={540} minHeightClass="min-h-[180px]">
+                <WhaleActivityLogCard
+                  followedWhales={followedWhales}
+                  onOpenWhaleRadar={handleOpenWhaleRadar}
+                  onInspectMint={handleInspectMint}
+                />
+              </DeferredMarketSection>
+              <DeferredMarketSection delayMs={760} minHeightClass="min-h-[320px]">
+                <TopWhales24hChartPanel
+                  selectedChain={selectedPumpChain}
+                  onSelectChain={handleSelectPumpChain}
+                  followedWhales={followedWhales}
+                  copyStrategies={copyStrategies}
+                  walletSolBalance={walletSession?.solBalance ?? 0}
+                  onFollowWhale={handleFollowWhale}
+                  onSaveCopyStrategy={handleSaveCopyStrategy}
+                  onOpenWhaleRadar={handleOpenWhaleRadar}
+                  onOpenCopyTrade={handleOpenCopyTrade}
+                  refreshRateSec={refreshRateSec}
+                  isAutoRefreshPaused={isAutoRefreshPaused}
+                />
+              </DeferredMarketSection>
+              <DeferredMarketSection delayMs={980} minHeightClass="min-h-[160px]">
+                <SystemResources />
+              </DeferredMarketSection>
             </>
           )}
 
           {activeView === 'swing' && (
-            <SwingTradeView
-              refreshRateSec={refreshRateSec}
-              isAutoRefreshPaused={isAutoRefreshPaused}
-              telegramStatus={telegramStatus}
-              onSaveSwingTelegramSettings={handleSaveTelegramSettings}
-              onDetectTelegramChats={handleDetectTelegramChats}
-              onRefreshTelegramStatus={fetchTelegramStatus}
-              requestedSubTab={swingJumpTarget?.tab}
-              requestedSymbol={swingJumpTarget?.symbol}
-              onOpenTokenChartModal={(candidate) => {
-                if (!candidate.mintAddress || !candidate.pairAddress) return;
-                setChartModalToken({
-                  chainId: candidate.chainId,
-                  mint: candidate.mintAddress,
-                  pairAddress: candidate.pairAddress,
-                  symbol: candidate.symbol,
-                  name: candidate.name,
-                  priceUsd: candidate.priceUsd,
-                  url: candidate.dexUrl,
-                  target50Price: candidate.target1Price,
-                  target2xPrice: candidate.target2Price,
-                  fibonacciLevels: {
-                    swingHigh: candidate.fib.swingHigh,
-                    swingLow: candidate.fib.swingLow,
-                    fib382: candidate.fib.fib382,
-                    fib500: candidate.fib.fib500,
-                    fib618: candidate.fib.fib618,
-                    fib786: candidate.fib.fib786,
-                  },
-                });
-              }}
-            />
+            <Suspense fallback={<ViewLoadingFallback heightClass="h-[520px]" />}>
+              <SwingTradeView
+                refreshRateSec={refreshRateSec}
+                isAutoRefreshPaused={isAutoRefreshPaused}
+                telegramStatus={telegramStatus}
+                onSaveSwingTelegramSettings={handleSaveTelegramSettings}
+                onDetectTelegramChats={handleDetectTelegramChats}
+                onRefreshTelegramStatus={fetchTelegramStatus}
+                requestedSubTab={swingJumpTarget?.tab}
+                requestedSymbol={swingJumpTarget?.symbol}
+                onOpenTokenChartModal={(candidate) => {
+                  if (!candidate.mintAddress || !candidate.pairAddress) return;
+                  setChartModalToken({
+                    chainId: candidate.chainId,
+                    mint: candidate.mintAddress,
+                    pairAddress: candidate.pairAddress,
+                    symbol: candidate.symbol,
+                    name: candidate.name,
+                    priceUsd: candidate.priceUsd,
+                    url: candidate.dexUrl,
+                    target50Price: candidate.target1Price,
+                    target2xPrice: candidate.target2Price,
+                    fibonacciLevels: {
+                      swingHigh: candidate.fib.swingHigh,
+                      swingLow: candidate.fib.swingLow,
+                      fib382: candidate.fib.fib382,
+                      fib500: candidate.fib.fib500,
+                      fib618: candidate.fib.fib618,
+                      fib786: candidate.fib.fib786,
+                    },
+                  });
+                }}
+              />
+            </Suspense>
           )}
 
           {activeView === 'copytrade' && (
-            <CopyTradingView
-              walletSolBalance={walletSession?.solBalance ?? 0}
-              strategies={copyStrategies}
-              followedWhales={followedWhales}
-              onFollowWhale={handleFollowWhale}
-              onPatchFollowedWhale={handlePatchFollowedWhale}
-              onDeleteFollowedWhale={handleDeleteFollowedWhale}
-              onSaveStrategy={handleSaveCopyStrategy}
-              onPatchStrategy={handlePatchCopyStrategy}
-              onDeleteStrategy={handleDeleteCopyStrategy}
-              onOpenChart={(tok) => setChartModalToken(tok)}
-              onAddWatchlist={(mint) => {
-                setWatchlistMints((prev) => Array.from(new Set([...prev, mint])));
-                setCustomMints((prev) => Array.from(new Set([...prev, mint])));
-              }}
-            />
+            <Suspense fallback={<ViewLoadingFallback heightClass="h-[460px]" />}>
+              <CopyTradingView
+                walletSolBalance={walletSession?.solBalance ?? 0}
+                strategies={copyStrategies}
+                followedWhales={followedWhales}
+                onFollowWhale={handleFollowWhale}
+                onPatchFollowedWhale={handlePatchFollowedWhale}
+                onDeleteFollowedWhale={handleDeleteFollowedWhale}
+                onSaveStrategy={handleSaveCopyStrategy}
+                onPatchStrategy={handlePatchCopyStrategy}
+                onDeleteStrategy={handleDeleteCopyStrategy}
+                onOpenChart={(tok) => setChartModalToken(tok)}
+                onAddWatchlist={(mint) => {
+                  setWatchlistMints((prev) => Array.from(new Set([...prev, mint])));
+                  setCustomMints((prev) => Array.from(new Set([...prev, mint])));
+                }}
+              />
+            </Suspense>
           )}
 
           {activeView === 'antirug' && (
-            <AntiRugShieldView
-              candidates={antiRugCandidates}
-              loading={antiRugLoading}
-              error={antiRugError}
-              updatedAt={antiRugUpdatedAt}
-              walletSolBalance={walletSession?.solBalance ?? 1}
-              solPriceUsd={
-                walletSession?.solPriceUsd ||
-                tokens.find((t) => t.symbol === 'SOL')?.priceUsd ||
-                0
-              }
-              watchlistMints={watchlistMints}
-              dismissedCoins={dismissedEntryCoins}
-              onDismissCoin={handleDismissEntryCoin}
-              onRestoreCoin={handleRestoreEntryCoin}
-              onClearDismissedCoins={handleClearDismissedEntryCoins}
-              onRefresh={() => fetchAntiRugScan(true, true)}
-              onAddWatchlist={(mint) => {
-                handleToggleWatchlist(mint);
-                setCustomMints((prev) => Array.from(new Set([...prev, mint])));
-              }}
-              onOpenChart={(candidate) =>
-                setChartModalToken({
-                  mint: candidate.mint,
-                  pairAddress: candidate.pairAddress,
-                  symbol: candidate.symbol,
-                  name: candidate.name,
-                  priceUsd: candidate.priceUsd,
-                  url: candidate.url,
-                  target50Price: candidate.target50PriceUsd ?? candidate.priceUsd * 1.5,
-                  target2xPrice: candidate.priceUsd * 2,
-                })
-              }
-              onInspectedCandidate={(candidate) => {
-                setAntiRugCandidates((prev) => {
-                  const filtered = prev.filter((item) => item.mint !== candidate.mint);
-                  return [candidate, ...filtered];
-                });
-              }}
-            />
+            <Suspense fallback={<ViewLoadingFallback heightClass="h-[460px]" />}>
+              <AntiRugShieldView
+                candidates={antiRugCandidates}
+                loading={antiRugLoading}
+                error={antiRugError}
+                updatedAt={antiRugUpdatedAt}
+                walletSolBalance={walletSession?.solBalance ?? 1}
+                solPriceUsd={
+                  walletSession?.solPriceUsd ||
+                  tokens.find((t) => t.symbol === 'SOL')?.priceUsd ||
+                  0
+                }
+                watchlistMints={watchlistMints}
+                dismissedCoins={dismissedEntryCoins}
+                onDismissCoin={handleDismissEntryCoin}
+                onRestoreCoin={handleRestoreEntryCoin}
+                onClearDismissedCoins={handleClearDismissedEntryCoins}
+                onRefresh={() => fetchAntiRugScan(true, true)}
+                onAddWatchlist={handleAddWatchlistAndCustomMint}
+                onOpenChart={(candidate) =>
+                  setChartModalToken({
+                    mint: candidate.mint,
+                    pairAddress: candidate.pairAddress,
+                    symbol: candidate.symbol,
+                    name: candidate.name,
+                    priceUsd: candidate.priceUsd,
+                    url: candidate.url,
+                    target50Price: candidate.target50PriceUsd ?? candidate.priceUsd * 1.5,
+                    target2xPrice: candidate.priceUsd * 2,
+                  })
+                }
+                onInspectedCandidate={(candidate) => {
+                  setAntiRugCandidates((prev) => {
+                    const filtered = prev.filter((item) => item.mint !== candidate.mint);
+                    return [candidate, ...filtered];
+                  });
+                }}
+              />
+            </Suspense>
           )}
 
           {activeView === 'whales' && (
-            <WhaleRadarView
-              selectedChain={selectedPumpChain}
-              onSelectChain={handleSelectPumpChain}
-              followedWhales={followedWhales}
-              copyStrategies={copyStrategies}
-              onSaveCopyStrategy={handleSaveCopyStrategy}
-              onPatchCopyStrategy={handlePatchCopyStrategy}
-              onFollowWhale={handleFollowWhale}
-              onPatchFollowedWhale={handlePatchFollowedWhale}
-              onDeleteFollowedWhale={handleDeleteFollowedWhale}
-              onSaveFollowedWhales={handleSaveFollowedWhalesList}
-              onImportFollowedWhales={handleImportFollowedWhales}
-              onInspectMint={handleInspectMint}
-              onNewWhaleActivities={handleFollowedWhaleActivitiesDetected}
-              dismissedCoins={dismissedEntryCoins}
-              onDismissCoin={handleDismissEntryCoin}
-              onRestoreCoin={handleRestoreEntryCoin}
-              onClearDismissedCoins={handleClearDismissedEntryCoins}
-              refreshRateSec={refreshRateSec}
-              isAutoRefreshPaused={isAutoRefreshPaused}
-              onAddWatchlist={(mint) => {
-                handleToggleWatchlist(mint);
-                setCustomMints((prev) => Array.from(new Set([...prev, mint])));
-              }}
-              onOpenFullChart={(candidate) =>
-                setChartModalToken({
-                  chainId: candidate.chainId,
-                  mint: candidate.mint,
-                  pairAddress: candidate.pairAddress,
-                  symbol: candidate.symbol,
-                  name: candidate.name,
-                  priceUsd: candidate.priceUsd,
-                  url: candidate.url,
-                  target50Price: candidate.priceUsd * 1.5,
-                  target2xPrice: candidate.target2xPriceUsd ?? candidate.priceUsd * 2,
-                })
-              }
-            />
+            <Suspense fallback={<ViewLoadingFallback heightClass="h-[480px]" />}>
+              <WhaleRadarView
+                selectedChain={selectedPumpChain}
+                onSelectChain={handleSelectPumpChain}
+                followedWhales={followedWhales}
+                copyStrategies={copyStrategies}
+                onSaveCopyStrategy={handleSaveCopyStrategy}
+                onPatchCopyStrategy={handlePatchCopyStrategy}
+                onFollowWhale={handleFollowWhale}
+                onPatchFollowedWhale={handlePatchFollowedWhale}
+                onDeleteFollowedWhale={handleDeleteFollowedWhale}
+                onSaveFollowedWhales={handleSaveFollowedWhalesList}
+                onImportFollowedWhales={handleImportFollowedWhales}
+                onInspectMint={handleInspectMint}
+                onNewWhaleActivities={handleFollowedWhaleActivitiesDetected}
+                dismissedCoins={dismissedEntryCoins}
+                onDismissCoin={handleDismissEntryCoin}
+                onRestoreCoin={handleRestoreEntryCoin}
+                onClearDismissedCoins={handleClearDismissedEntryCoins}
+                refreshRateSec={refreshRateSec}
+                isAutoRefreshPaused={isAutoRefreshPaused}
+                onAddWatchlist={handleAddWatchlistAndCustomMint}
+                onOpenFullChart={(candidate) =>
+                  setChartModalToken({
+                    chainId: candidate.chainId,
+                    mint: candidate.mint,
+                    pairAddress: candidate.pairAddress,
+                    symbol: candidate.symbol,
+                    name: candidate.name,
+                    priceUsd: candidate.priceUsd,
+                    url: candidate.url,
+                    target50Price: candidate.priceUsd * 1.5,
+                    target2xPrice: candidate.target2xPriceUsd ?? candidate.priceUsd * 2,
+                  })
+                }
+              />
+            </Suspense>
           )}
 
           {activeView === 'snipe' && (
-            <MomentumSniperView
-              selectedChain={selectedPumpChain}
-              onSelectChain={handleSelectPumpChain}
-              walletSolBalance={walletSession?.solBalance ?? 1}
-              solPriceUsd={
-                walletSession?.solPriceUsd ||
-                tokens.find((t) => t.symbol === 'SOL')?.priceUsd ||
-                0
-              }
-              watchlistMints={watchlistMints}
-              dismissedCoins={dismissedEntryCoins}
-              onDismissCoin={handleDismissEntryCoin}
-              onRestoreCoin={handleRestoreEntryCoin}
-              onClearDismissedCoins={handleClearDismissedEntryCoins}
-              refreshRateSec={refreshRateSec}
-              isAutoRefreshPaused={isAutoRefreshPaused}
-              onSyncToWatchlist={(mint) => {
-                handleToggleWatchlist(mint);
-                setCustomMints((prev) => Array.from(new Set([...prev, mint])));
-              }}
-              onOpenChart={(candidate) =>
-                setChartModalToken({
-                  chainId: candidate.chainId,
-                  mint: candidate.mint,
-                  pairAddress: candidate.pairAddress,
-                  symbol: candidate.symbol,
-                  name: candidate.name,
-                  priceUsd: candidate.priceUsd,
-                  url: candidate.url,
-                  target50Price: candidate.target50PriceUsd,
-                  target2xPrice: candidate.priceUsd * 2,
-                })
-              }
-            />
+            <Suspense fallback={<ViewLoadingFallback heightClass="h-[480px]" />}>
+              <MomentumSniperView
+                selectedChain={selectedPumpChain}
+                onSelectChain={handleSelectPumpChain}
+                walletSolBalance={walletSession?.solBalance ?? 1}
+                solPriceUsd={
+                  walletSession?.solPriceUsd ||
+                  tokens.find((t) => t.symbol === 'SOL')?.priceUsd ||
+                  0
+                }
+                watchlistMints={watchlistMints}
+                dismissedCoins={dismissedEntryCoins}
+                onDismissCoin={handleDismissEntryCoin}
+                onRestoreCoin={handleRestoreEntryCoin}
+                onClearDismissedCoins={handleClearDismissedEntryCoins}
+                refreshRateSec={refreshRateSec}
+                isAutoRefreshPaused={isAutoRefreshPaused}
+                onSyncToWatchlist={handleAddWatchlistAndCustomMint}
+                onOpenChart={(candidate) =>
+                  setChartModalToken({
+                    chainId: candidate.chainId,
+                    mint: candidate.mint,
+                    pairAddress: candidate.pairAddress,
+                    symbol: candidate.symbol,
+                    name: candidate.name,
+                    priceUsd: candidate.priceUsd,
+                    url: candidate.url,
+                    target50Price: candidate.target50PriceUsd,
+                    target2xPrice: candidate.priceUsd * 2,
+                  })
+                }
+              />
+            </Suspense>
           )}
 
           {activeView === 'portfolio' &&
             (walletSession ? (
-              <WalletPortfolioView
-                session={walletSession}
-                refreshing={walletRefreshing}
-                refreshStatus={walletRefreshStatus}
-                refreshError={walletRefreshError}
-                inactivityRemainingMs={inactivityRemainingMs}
-                savedWallets={savedWallets}
-                onRefreshSavedWallets={() => void refreshSavedWallets()}
-                weeklyPnl={weeklyPnl}
-                walletTransactions={walletTransactions}
-                coinActivities={coinActivities}
-                txLoading={txLoading}
-                txError={txError}
-                onRefreshWallet={handleRefreshWallet}
-                onDismissRefreshError={() => setWalletRefreshError(null)}
-                onRefreshTransactions={() =>
-                  fetchWalletTransactions(walletSession.address, walletSession.walletChain)
-                }
-                onDisconnect={() => void handleDisconnect()}
-                onUpgradeAuth={handleUpgradeAuth}
-                onUpgradeEvmAuth={handleUpgradeEvmAuth}
-                onUpgradeOnChainAuth={handleUpgradeOnChainAuth}
-                onInspectMint={handleInspectMint}
-              />
+              <Suspense fallback={<ViewLoadingFallback heightClass="h-[480px]" />}>
+                <WalletPortfolioView
+                  session={walletSession}
+                  refreshing={walletRefreshing}
+                  refreshStatus={walletRefreshStatus}
+                  refreshError={walletRefreshError}
+                  inactivityRemainingMs={inactivityRemainingMs}
+                  savedWallets={savedWallets}
+                  onRefreshSavedWallets={() => void refreshSavedWallets()}
+                  weeklyPnl={weeklyPnl}
+                  walletTransactions={walletTransactions}
+                  coinActivities={coinActivities}
+                  txLoading={txLoading}
+                  txError={txError}
+                  onRefreshWallet={handleRefreshWallet}
+                  onDismissRefreshError={() => setWalletRefreshError(null)}
+                  onRefreshTransactions={() =>
+                    fetchWalletTransactions(walletSession.address, walletSession.walletChain)
+                  }
+                  onDisconnect={() => void handleDisconnect()}
+                  onUpgradeAuth={handleUpgradeAuth}
+                  onUpgradeEvmAuth={handleUpgradeEvmAuth}
+                  onUpgradeOnChainAuth={handleUpgradeOnChainAuth}
+                  onInspectMint={handleInspectMint}
+                />
+              </Suspense>
             ) : (
-              <WalletAuthView
-                onAuthenticated={handleWalletAuthenticated}
-                preLoginWhales={followedWhales}
-                initialError={authError}
-              />
+              <Suspense
+                fallback={
+                  <div className="mx-auto w-full max-w-[1160px] px-4 sm:px-6 py-10">
+                    <div className="h-64 animate-pulse rounded-xl border border-slate-800 bg-[#0F1623]" />
+                  </div>
+                }
+              >
+                <WalletAuthView
+                  onAuthenticated={handleWalletAuthenticated}
+                  preLoginWhales={followedWhales}
+                  initialError={authError}
+                  nonPhantomReady={nonPhantomBootReady}
+                />
+              </Suspense>
             ))}
 
           {activeView === 'sentiment' && (
-            <SentimentPanelView
-              tokens={tokens}
-              selectedToken={selectedToken}
-              analysis={sentimentResult}
-              analyzing={analyzingSentiment}
-              error={sentimentError}
-              onSelectToken={(token) => {
-                setSelectedMint(token.mint);
-                setSentimentError(null);
-              }}
-              onRunAnalysis={handleRunSentiment}
-            />
+            <Suspense fallback={<ViewLoadingFallback heightClass="h-[480px]" />}>
+              <SentimentPanelView
+                tokens={tokens}
+                selectedToken={selectedToken}
+                analysis={sentimentResult}
+                analyzing={analyzingSentiment}
+                error={sentimentError}
+                onSelectToken={(token) => {
+                  setSelectedMint(token.mint);
+                  setSentimentError(null);
+                }}
+                onRunAnalysis={handleRunSentiment}
+              />
+            </Suspense>
           )}
 
           {activeView === 'alerts' && (
-            <VolumeAlertsView
-              config={alertConfig}
-              alerts={alerts}
-              walletAddress={walletSession?.address}
-              walletTransactions={walletTransactions}
-              txLoading={txLoading}
-              txError={txError}
-              browserPermission={browserPermission}
-              customPriceAlerts={customPriceAlerts}
-              telegramStatus={telegramStatus}
-              telegramLoading={telegramLoading}
-              onUpdateConfig={setAlertConfig}
-              onRequestBrowserPermission={handleRequestBrowserPermission}
-              onMarkAllRead={() =>
-                setAlerts((prev) => prev.map((a) => ({ ...a, read: true })))
-              }
-              onClearAlerts={() => setAlerts([])}
-              onTriggerTestAlert={handleTriggerTestAlert}
-              onInspectMint={handleInspectMint}
-              onRefreshTransactions={() => {
-                if (walletSession?.address) {
-                  void fetchWalletTransactions(walletSession.address);
+            <Suspense fallback={<ViewLoadingFallback heightClass="h-[460px]" />}>
+              <VolumeAlertsView
+                config={alertConfig}
+                alerts={alerts}
+                walletAddress={walletSession?.address}
+                walletTransactions={walletTransactions}
+                txLoading={txLoading}
+                txError={txError}
+                browserPermission={browserPermission}
+                customPriceAlerts={customPriceAlerts}
+                telegramStatus={telegramStatus}
+                telegramLoading={telegramLoading}
+                onUpdateConfig={setAlertConfig}
+                onRequestBrowserPermission={handleRequestBrowserPermission}
+                onMarkAllRead={() =>
+                  setAlerts((prev) => prev.map((a) => ({ ...a, read: true })))
                 }
-              }}
-              onSaveTelegramSettings={handleSaveTelegramSettings}
-              onDetectTelegramChats={handleDetectTelegramChats}
-              onTestTelegramPush={handleTestTelegramPush}
-              onRefreshTelegramStatus={fetchTelegramStatus}
-              onRemovePriceAlert={handleRemovePriceAlert}
-              onInspectSwing={(symbol) => {
-                setSwingJumpTarget({ tab: 'screener', symbol, nonce: Date.now() });
-                setActiveView('swing');
-              }}
-              dismissedEntryCoins={dismissedEntryCoins}
-              onRestoreDismissedCoin={handleRestoreEntryCoin}
-              onClearDismissedCoins={handleClearDismissedEntryCoins}
-            />
+                onClearAlerts={() => setAlerts([])}
+                onTriggerTestAlert={handleTriggerTestAlert}
+                onInspectMint={handleInspectMint}
+                onRefreshTransactions={() => {
+                  if (walletSession?.address) {
+                    void fetchWalletTransactions(walletSession.address);
+                  }
+                }}
+                onSaveTelegramSettings={handleSaveTelegramSettings}
+                onDetectTelegramChats={handleDetectTelegramChats}
+                onTestTelegramPush={handleTestTelegramPush}
+                onRefreshTelegramStatus={fetchTelegramStatus}
+                onRemovePriceAlert={handleRemovePriceAlert}
+                onInspectSwing={(symbol) => {
+                  setSwingJumpTarget({ tab: 'screener', symbol, nonce: Date.now() });
+                  setActiveView('swing');
+                }}
+                dismissedEntryCoins={dismissedEntryCoins}
+                onRestoreDismissedCoin={handleRestoreEntryCoin}
+                onClearDismissedCoins={handleClearDismissedEntryCoins}
+              />
+            </Suspense>
           )}
           </div>
         </div>
@@ -4907,34 +5188,36 @@ export default function App() {
             (chartModalToken.pairAddress && t.pairAddress === chartModalToken.pairAddress)
         );
         return (
-          <TokenChartModal
-            key={`${chartModalToken.mint}::${chartModalToken.pairAddress}::${chartModalToken.symbol}`}
-            open={true}
-            onClose={handleCloseChartModal}
-            chainId={chartModalToken.chainId ?? liveMarketTok?.chainId}
-            mint={chartModalToken.mint}
-            pairAddress={chartModalToken.pairAddress}
-            symbol={liveMarketTok?.symbol ?? chartModalToken.symbol}
-            name={liveMarketTok?.name ?? chartModalToken.name}
-            currentPrice={liveMarketTok?.priceUsd ?? chartModalToken.priceUsd}
-            priceHistory={liveMarketTok?.priceHistory ?? EMPTY_PRICE_HISTORY}
-            priceChange1h={liveMarketTok?.priceChange1h ?? 0}
-            dexUrl={liveMarketTok?.url ?? chartModalToken.url}
-            target50Price={chartModalToken.target50Price}
-            target2xPrice={chartModalToken.target2xPrice}
-            smartEntrySignal={liveMarketTok?.smartEntrySignal ?? null}
-            fibonacciLevels={chartModalToken.fibonacciLevels ?? null}
-            defaultShowFibonacci={true}
-            activeWalletAddress={walletSession?.address ?? null}
-            walletTransactions={walletTransactions}
-            walletHoldings={modalWalletHoldings}
-            walletSolPriceUsd={modalWalletSolPriceUsd}
-            onConnectWallet={handleConnectWalletFromModal}
-            followedWhaleAddresses={followedWhaleAddresses}
-            onToggleFollowWhale={handleToggleFollowWhaleFromModal}
-            savedAlertsMap={customPriceAlerts}
-            onPriceAlertChange={setCustomPriceAlerts}
-          />
+          <Suspense fallback={null}>
+            <TokenChartModal
+              key={`${chartModalToken.mint}::${chartModalToken.pairAddress}::${chartModalToken.symbol}`}
+              open={true}
+              onClose={handleCloseChartModal}
+              chainId={chartModalToken.chainId ?? liveMarketTok?.chainId}
+              mint={chartModalToken.mint}
+              pairAddress={chartModalToken.pairAddress}
+              symbol={liveMarketTok?.symbol ?? chartModalToken.symbol}
+              name={liveMarketTok?.name ?? chartModalToken.name}
+              currentPrice={liveMarketTok?.priceUsd ?? chartModalToken.priceUsd}
+              priceHistory={liveMarketTok?.priceHistory ?? EMPTY_PRICE_HISTORY}
+              priceChange1h={liveMarketTok?.priceChange1h ?? 0}
+              dexUrl={liveMarketTok?.url ?? chartModalToken.url}
+              target50Price={chartModalToken.target50Price}
+              target2xPrice={chartModalToken.target2xPrice}
+              smartEntrySignal={liveMarketTok?.smartEntrySignal ?? null}
+              fibonacciLevels={chartModalToken.fibonacciLevels ?? null}
+              defaultShowFibonacci={true}
+              activeWalletAddress={walletSession?.address ?? null}
+              walletTransactions={walletTransactions}
+              walletHoldings={modalWalletHoldings}
+              walletSolPriceUsd={modalWalletSolPriceUsd}
+              onConnectWallet={handleConnectWalletFromModal}
+              followedWhaleAddresses={followedWhaleAddresses}
+              onToggleFollowWhale={handleToggleFollowWhaleFromModal}
+              savedAlertsMap={customPriceAlerts}
+              onPriceAlertChange={setCustomPriceAlerts}
+            />
+          </Suspense>
         );
       })()}
     </div>
