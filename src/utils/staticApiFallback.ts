@@ -3221,15 +3221,17 @@ async function dispatchStaticApiFallback(
  */
 export function installApiFallbackTransport(): void {
   if (typeof window === 'undefined' || interceptorInstalled) return;
-  interceptorInstalled = true;
-  rawNativeFetch = window.fetch.bind(window);
+  if (typeof window.fetch !== 'function') return;
+
+  const nativeFetch = window.fetch.bind(window);
+  rawNativeFetch = nativeFetch;
   const apiBase = getApiBaseOverride();
 
   if (isHostLikelyStatic() && !apiBase) {
     staticBackendUnavailable = true;
   }
 
-  window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  const wrappedFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const rawUrl =
       typeof input === 'string'
         ? input
@@ -3249,7 +3251,7 @@ export function installApiFallbackTransport(): void {
     }
 
     if (!parsedUrl) {
-      return rawNativeFetch!(input, init);
+      return nativeFetch(input, init);
     }
 
     // If static mode is already confirmed (e.g. GitHub Pages) and no external VITE_API_BASE_URL is set,
@@ -3260,7 +3262,7 @@ export function installApiFallbackTransport(): void {
 
     const targetUrl = apiBase ? `${apiBase}${parsedUrl.pathname}${parsedUrl.search}` : input;
     try {
-      const res = await rawNativeFetch!(targetUrl, init);
+      const res = await nativeFetch(targetUrl, init);
       const contentType = (res.headers.get('content-type') || '').toLowerCase();
       const isStaticFailureStatus = res.status === 404 || res.status === 405;
       const isHtmlFallback = res.ok && contentType.includes('text/html');
@@ -3278,4 +3280,24 @@ export function installApiFallbackTransport(): void {
       throw err;
     }
   };
+
+  try {
+    const ownDesc = Object.getOwnPropertyDescriptor(window, 'fetch');
+    if (!ownDesc || ownDesc.configurable) {
+      Object.defineProperty(window, 'fetch', {
+        value: wrappedFetch,
+        writable: true,
+        enumerable: ownDesc ? ownDesc.enumerable : true,
+        configurable: true,
+      });
+      interceptorInstalled = true;
+    } else if (ownDesc.writable || ownDesc.set) {
+      window.fetch = wrappedFetch;
+      interceptorInstalled = true;
+    } else {
+      interceptorInstalled = false;
+    }
+  } catch {
+    interceptorInstalled = false;
+  }
 }

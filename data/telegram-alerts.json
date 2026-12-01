@@ -23,6 +23,14 @@
   "portfolioMints": [],
   "deliveryLogs": [
     {
+      "id": "tg-1796112129084-vciz",
+      "kind": "whale_repeat_buy",
+      "symbol": "STEADY",
+      "messagePreview": "[Whale Activity] Whale HCFz...h5Ct (Whale Aktif · WR 71%, 2x beli) · Tekanan Beli 58% · Target +25%..+50%",
+      "status": "sent",
+      "sentAt": "2026-12-01T08:02:09.084Z"
+    },
+    {
       "id": "tg-1796100128443-02sr",
       "kind": "whale_early_safe",
       "symbol": "M9",
@@ -213,17 +221,27 @@
       "messagePreview": "[Whale Activity] 🟢 BELI KOIN USELESS: BELI KOIN USELESS · +3,201 USELESS (≈ $298) · Delta -0.0005 SOL",
       "status": "sent",
       "sentAt": "2026-12-01T04:31:06.818Z"
-    },
-    {
-      "id": "tg-1796099432177-mbjk",
-      "kind": "followed_whale_activity",
-      "symbol": "Early Santa · USDC",
-      "messagePreview": "[Whale Activity] 🔄 TRANSFER USDC: KIRIM KOIN USDC · -22.016 USDC (≈ $22) · Delta -0.0000 SOL",
-      "status": "sent",
-      "sentAt": "2026-12-01T04:30:32.177Z"
     }
   ],
   "recentServerAlerts": [
+    {
+      "id": "srv-whale-AvvXpCVph4PtJ5urfhetPkdZYh8o4uW7CawUA2MK8hFT-1796112128083",
+      "mint": "AvvXpCVph4PtJ5urfhetPkdZYh8o4uW7CawUA2MK8hFT",
+      "pairAddress": "FA2wage4WKTwYgtPmkaxsegNYze7Anje4bYzZLHyMTkA",
+      "symbol": "STEADY",
+      "name": "Steady",
+      "dexId": "raydium",
+      "priceUsd": 0.0003935,
+      "priceChange5m": 1.18,
+      "volume5m": 272.82,
+      "avg5mBaseline": 494.49083333333334,
+      "spikeMultiplier": 1.5,
+      "buyRatio": 57.7,
+      "timestamp": "2026-12-01T08:02:08.083Z",
+      "read": false,
+      "alertKind": "whale_repeat_buy",
+      "note": "Whale HCFz...h5Ct (Whale Aktif · WR 71%, 2x beli) · Tekanan Beli 58% · Target +25%..+50%"
+    },
     {
       "id": "srv-early-0x65b67f72CC85cb04ee2594884547871a807507F2-1796100127526",
       "mint": "0x65b67f72CC85cb04ee2594884547871a807507F2",
@@ -1343,25 +1361,7 @@
       "read": false,
       "alertKind": "swing_fib_oversold",
       "note": "Zona Fib 0.618–0.786 ($0.6389–$0.6794) · Stoch %K 6.2 · RSI 37.5 · R:R 4.43x"
-    },
-    {
-      "id": "srv-swing-HYPE-1795944822538",
-      "mint": "swing:HYPE",
-      "pairAddress": "HYPE",
-      "symbol": "HYPE",
-      "name": "Hyperliquid (Swing 4H)",
-      "dexId": "Hyperliquid Spot/Perp",
-      "priceUsd": 61.7316,
-      "priceChange5m": -2.596209981539048,
-      "volume5m": 196053798.4690703,
-      "avg5mBaseline": 196053798.4690703,
-      "spikeMultiplier": 3.37,
-      "buyRatio": 55.1,
-      "timestamp": "2026-11-29T09:33:42.538Z",
-      "read": false,
-      "alertKind": "swing_fib_oversold",
-      "note": "Zona Fib 0.618–0.786 ($59.91–$63.19) · Stoch %K 11.0 · RSI 44.9 · R:R 3.37x"
     }
   ],
-  "lastTickAt": "2026-12-01T04:42:20.505Z"
+  "lastTickAt": "2026-12-01T08:02:02.907Z"
 }
