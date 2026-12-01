@@ -25,11 +25,8 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
-  # Build Vite frontend and deploy dist/ to GitHub Pages
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  # Build Vite frontend and upload the github-pages artifact before deploy runs
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -43,19 +40,32 @@ jobs:
         id: pages
         uses: actions/configure-pages@v6
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
       - name: Build static bundle
         env:
           VITE_BASE_PATH: "${{ steps.pages.outputs.base_path }}/"
         run: npm run build
       - name: Prepare Pages SPA fallback
         run: |
+          test -f dist/index.html
           cp dist/index.html dist/404.html
           touch dist/.nojekyll
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
         with:
+          name: github-pages
           path: './dist'
+
+  # Separate deploy job waits for build artifact indexing to complete
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages
