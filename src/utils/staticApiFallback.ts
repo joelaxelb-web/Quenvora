@@ -728,11 +728,14 @@ async function fetchDexScreenerMarkets(chainParam = 'all', customMints: string[]
   return setCached(cacheKey, result);
 }
 
+let geckoCooldownUntilMs = 0;
+
 async function fetchGeckoOhlcv(
   pairAddress: string,
   timeframe: OhlcvTimeframe,
   chainId = 'solana'
 ): Promise<OhlcvCandle[]> {
+  if (Date.now() < geckoCooldownUntilMs) return [];
   const net = CHAIN_TO_GECKO_NET[chainId.toLowerCase()] ?? 'solana';
   const tfMap: Record<OhlcvTimeframe, { tf: string; agg: number }> = {
     '1m': { tf: 'minute', agg: 1 },
@@ -747,34 +750,54 @@ async function fetchGeckoOhlcv(
     net
   )}/pools/${encodeURIComponent(pairAddress)}/ohlcv/${cfg.tf}?aggregate=${cfg.agg}&limit=120`;
 
-  const resp = await baseFetch(url, { headers: { Accept: 'application/json' } });
-  if (!resp.ok) return [];
-  const json = (await resp.json()) as {
-    data?: { attributes?: { ohlcv_list?: number[][] } };
-  };
-  const list = json.data?.attributes?.ohlcv_list ?? [];
-  return list
-    .map((row) => ({
-      timestamp: Number(row[0]) * 1000,
-      open: Number(row[1]),
-      high: Number(row[2]),
-      low: Number(row[3]),
-      close: Number(row[4]),
-      volume: Number(row[5] ?? 0),
-    }))
-    .filter((c) => Number.isFinite(c.open) && Number.isFinite(c.close) && c.close > 0)
-    .sort((a, b) => a.timestamp - b.timestamp);
+  try {
+    const resp = await baseFetch(url, { headers: { Accept: 'application/json' } });
+    if (resp.status === 429) {
+      geckoCooldownUntilMs = Date.now() + 45_000;
+      return [];
+    }
+    if (!resp.ok) return [];
+    const json = (await resp.json()) as {
+      data?: { attributes?: { ohlcv_list?: number[][] } };
+    };
+    const list = json.data?.attributes?.ohlcv_list ?? [];
+    return list
+      .map((row) => ({
+        timestamp: Number(row[0]) * 1000,
+        open: Number(row[1]),
+        high: Number(row[2]),
+        low: Number(row[3]),
+        close: Number(row[4]),
+        volume: Number(row[5] ?? 0),
+      }))
+      .filter((c) => Number.isFinite(c.open) && Number.isFinite(c.close) && c.close > 0)
+      .sort((a, b) => a.timestamp - b.timestamp);
+  } catch {
+    geckoCooldownUntilMs = Date.now() + 45_000;
+    return [];
+  }
 }
 
 async function fetchGeckoTrades(
   pairAddress: string,
   chainId = 'solana'
 ): Promise<{ trades: PoolRecentTrade[]; spotPriceUsd: number }> {
+  if (Date.now() < geckoCooldownUntilMs) return { trades: [], spotPriceUsd: 0 };
   const net = CHAIN_TO_GECKO_NET[chainId.toLowerCase()] ?? 'solana';
   const url = `https://api.geckoterminal.com/api/v2/networks/${encodeURIComponent(
     net
   )}/pools/${encodeURIComponent(pairAddress)}/trades?trade_volume_in_usd_greater_than=5`;
-  const resp = await baseFetch(url, { headers: { Accept: 'application/json' } });
+  let resp: Response;
+  try {
+    resp = await baseFetch(url, { headers: { Accept: 'application/json' } });
+  } catch {
+    geckoCooldownUntilMs = Date.now() + 60_000;
+    return { trades: [], spotPriceUsd: 0 };
+  }
+  if (resp.status === 429) {
+    geckoCooldownUntilMs = Date.now() + 60_000;
+    return { trades: [], spotPriceUsd: 0 };
+  }
   if (!resp.ok) return { trades: [], spotPriceUsd: 0 };
   const json = (await resp.json()) as {
     data?: Array<{

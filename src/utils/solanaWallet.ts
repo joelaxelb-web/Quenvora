@@ -1,5 +1,5 @@
 import bs58 from 'bs58';
-import { PublicKey, Transaction, TransactionInstruction } from '@solana/web3.js';
+import type { Transaction } from '@solana/web3.js';
 import type {
   SavedWalletLoginRecord,
   WalletProfileState,
@@ -1074,17 +1074,19 @@ export async function safeParseJsonResponse<T>(
  * during RPC portfolio refresh without prompting unwanted extension popups.
  */
 export async function trySilentReconnectProvider(
-  providerType: WalletProviderType
+  providerType: WalletProviderType,
+  isEvm?: boolean
 ): Promise<{ reconnected: boolean; address?: string }> {
   if (providerType === 'manual') return { reconnected: false };
 
   if (
+    isEvm ||
     providerType === 'metamask' ||
     providerType === 'okx' ||
     providerType === 'coinbase' ||
     providerType === 'evm'
   ) {
-    const ethProv = getEvmProvider(providerType);
+    const ethProv = getEvmProvider(providerType as EvmWalletType);
     if (!ethProv) return { reconnected: false };
     try {
       const accounts = (await withTimeout(
@@ -1515,7 +1517,7 @@ export async function connectAndAuthenticateWallet(
   };
 }
 
-const SOLANA_MEMO_PROGRAM_ID = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr');
+const SOLANA_MEMO_PROGRAM_ID_STR = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
 
 function uint8ToBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -1632,15 +1634,17 @@ export async function connectAndAuthenticateWalletOnChain(
     'Gagal mengambil blockhash Solana Mainnet'
   );
 
+  const { PublicKey, Transaction, TransactionInstruction } = await import('@solana/web3.js');
   const payerPubKey = new PublicKey(address);
+  const memoProgramId = new PublicKey(SOLANA_MEMO_PROGRAM_ID_STR);
   const memoPayload = `SolScope-OnChain-Auth|wallet=${address}|nonce=${activeNonce.nonce}`;
   const tx = new Transaction();
-  tx.recentBlockhash = bhJson.blockhash as Transaction['recentBlockhash'];
+  tx.recentBlockhash = bhJson.blockhash as import('@solana/web3.js').Transaction['recentBlockhash'];
   tx.feePayer = payerPubKey;
   tx.add(
     new TransactionInstruction({
       keys: [{ pubkey: payerPubKey, isSigner: true, isWritable: true }],
-      programId: SOLANA_MEMO_PROGRAM_ID,
+      programId: memoProgramId,
       data: new TextEncoder().encode(memoPayload) as unknown as Buffer,
     })
   );
@@ -1924,6 +1928,9 @@ export async function connectAndAuthenticateEvmWallet(
     );
   }
 
+  // Pre-warm nonce concurrently while user approves wallet popup
+  const nonceWarmPromise = !cachedAuthNonce ? prefetchAuthNonce() : Promise.resolve(cachedAuthNonce);
+
   options?.onStep?.(`Menghubungkan ${label} (Multi-Chain EVM)...`);
   let accounts: string[] = [];
   try {
@@ -1946,24 +1953,45 @@ export async function connectAndAuthenticateEvmWallet(
     throw new Error(`Alamat EVM (0x...) tidak valid atau belum aktif di ${label}.`);
   }
 
-  let resolvedChain: EvmChainKey = options?.targetChain || 'base';
+  let activeHex = '';
+  try {
+    activeHex = String(
+      (await withTimeout(
+        ethProv.request({ method: 'eth_chainId' }),
+        2_500,
+        'Timeout chainId'
+      )) || ''
+    ).toLowerCase();
+  } catch {
+    activeHex = '';
+  }
+
+  let resolvedChain: EvmChainKey = options?.targetChain || mapHexChainIdToKey(activeHex);
   if (options?.targetChain) {
     const netCfg = EVM_NETWORK_PARAMS[options.targetChain];
-    if (netCfg) {
+    if (netCfg && activeHex !== netCfg.chainIdHex.toLowerCase()) {
       options?.onStep?.(`Menyelaraskan jaringan ke ${netCfg.chainName}...`);
       try {
-        await ethProv.request({
-          method: 'wallet_switchEthereumChain',
-          params: [{ chainId: netCfg.chainIdHex }],
-        });
+        await withTimeout(
+          ethProv.request({
+            method: 'wallet_switchEthereumChain',
+            params: [{ chainId: netCfg.chainIdHex }],
+          }),
+          8_000,
+          'Timeout switch network'
+        );
       } catch (switchErr) {
         const code = (switchErr as { code?: number })?.code;
         if (code === 4902) {
           try {
-            await ethProv.request({
-              method: 'wallet_addEthereumChain',
-              params: [netCfg],
-            });
+            await withTimeout(
+              ethProv.request({
+                method: 'wallet_addEthereumChain',
+                params: [netCfg],
+              }),
+              8_000,
+              'Timeout add network'
+            );
           } catch {
             // Keep current wallet chain if user declines adding custom network
           }
@@ -1972,27 +2000,51 @@ export async function connectAndAuthenticateEvmWallet(
     }
   }
 
-  try {
-    const activeHex = (await ethProv.request({ method: 'eth_chainId' })) as string;
-    resolvedChain = options?.targetChain || mapHexChainIdToKey(activeHex);
-  } catch {
-    resolvedChain = options?.targetChain || 'ethereum';
+  // Consume pre-warmed nonce (0ms wait) or fall back to server challenge
+  let usedNonceEntry = takeValidCachedNonce();
+  if (!usedNonceEntry) {
+    const awaited = await nonceWarmPromise;
+    if (awaited?.nonce) {
+      usedNonceEntry = takeValidCachedNonce() ?? {
+        nonce: awaited.nonce,
+        nonceToken: awaited.nonceToken,
+      };
+    }
   }
 
-  options?.onStep?.(`Membuat challenge autentikasi Multi-Chain (${resolvedChain.toUpperCase()})...`);
-  const challengeRes = await fetch('/api/auth/challenge', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      address,
-      provider: label,
-      chainId: resolvedChain,
-    }),
-  });
-  const challengeData = await safeParseJsonResponse<{ nonce: string; message: string }>(
-    challengeRes,
-    'Gagal membuat challenge autentikasi EVM'
-  );
+  let signMessage = '';
+  let challengeNonce = '';
+  let nonceToken: string | undefined;
+
+  if (usedNonceEntry) {
+    challengeNonce = usedNonceEntry.nonce;
+    nonceToken = usedNonceEntry.nonceToken;
+    signMessage = [
+      `SolScope — Verifikasi EVM Multi-Chain (${resolvedChain.toUpperCase()})`,
+      `Wallet: ${address}`,
+      `Provider: ${label}`,
+      `Nonce: ${challengeNonce}`,
+      'Gratis, tanpa biaya gas atau izin transaksi.',
+    ].join('\n');
+    void prefetchAuthNonce();
+  } else {
+    options?.onStep?.(`Membuat challenge autentikasi Multi-Chain (${resolvedChain.toUpperCase()})...`);
+    const challengeRes = await fetch('/api/auth/challenge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        address,
+        provider: label,
+        chainId: resolvedChain,
+      }),
+    });
+    const challengeData = await safeParseJsonResponse<{ nonce: string; message: string }>(
+      challengeRes,
+      'Gagal membuat challenge autentikasi EVM'
+    );
+    challengeNonce = challengeData.nonce;
+    signMessage = challengeData.message;
+  }
 
   options?.onStep?.(`Setujui tanda tangan personal_sign di ${label} (gratis, tanpa biaya gas)...`);
   let signature = '';
@@ -2000,7 +2052,7 @@ export async function connectAndAuthenticateEvmWallet(
     const sigRes = await withTimeout(
       ethProv.request({
         method: 'personal_sign',
-        params: [utf8ToHex(challengeData.message), address],
+        params: [utf8ToHex(signMessage), address],
       }),
       30_000,
       `Tanda tangan personal_sign di ${label} melebihi batas waktu.`
@@ -2019,7 +2071,7 @@ export async function connectAndAuthenticateEvmWallet(
       const fallbackSig = await withTimeout(
         ethProv.request({
           method: 'personal_sign',
-          params: [challengeData.message, address],
+          params: [signMessage, address],
         }),
         30_000,
         `Tanda tangan personal_sign di ${label} timeout.`
@@ -2055,8 +2107,9 @@ export async function connectAndAuthenticateEvmWallet(
       signature,
       provider: providerType,
       walletChain: resolvedChain,
-      message: challengeData.message,
-      nonce: challengeData.nonce,
+      message: signMessage,
+      nonce: challengeNonce,
+      nonceToken,
       preLoginWhales: options?.preLoginWhales,
     }),
   });

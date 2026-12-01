@@ -95,10 +95,12 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
   });
   const [networkFamily, setNetworkFamily] = useState<'solana' | 'evm'>('solana');
   const [selectedEvmChain, setSelectedEvmChain] = useState<EvmChainKey>('base');
-  const [authMode, setAuthMode] = useState<'onchain_tx' | 'ed25519_sig'>('onchain_tx');
+  const [authMode, setAuthMode] = useState<'onchain_tx' | 'ed25519_sig'>('ed25519_sig');
   const [manualAddress, setManualAddress] = useState('');
-  const [selectedProvider, setSelectedProvider] = useState<WalletProviderType | null>(null);
+  const [selectedProvider, setSelectedProvider] = useState<WalletProviderType | null>('phantom');
   const [loadingProvider, setLoadingProvider] = useState<WalletProviderType | null>(null);
+  const loadingProviderRef = React.useRef<WalletProviderType | null>(null);
+  loadingProviderRef.current = loadingProvider;
   const [authStepText, setAuthStepText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(initialError ?? null);
   const [partialConnect, setPartialConnect] = useState<{
@@ -150,7 +152,26 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
 
   useEffect(() => {
     void prefetchAuthNonce();
-    const check = () => setInstalled(detectInstalledWallets());
+    const check = () => {
+      if (loadingProviderRef.current !== null) return;
+      const next = detectInstalledWallets();
+      setInstalled((prev) => {
+        if (
+          prev.phantom === next.phantom &&
+          prev.solflare === next.solflare &&
+          prev.bitget === next.bitget &&
+          prev.metamask === next.metamask &&
+          prev.okx === next.okx &&
+          prev.coinbase === next.coinbase &&
+          prev.phantomEvm === next.phantomEvm &&
+          prev.bitgetEvm === next.bitgetEvm &&
+          prev.evmAny === next.evmAny
+        ) {
+          return prev;
+        }
+        return next;
+      });
+    };
     check();
     const t1 = window.setTimeout(check, 500);
     const t2 = window.setTimeout(check, 1500);
@@ -433,10 +454,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
     }
 
     setNetworkFamily('solana');
-    const preferredMode =
-      rec.authMethod === 'onchain_tx' || authMode === 'onchain_tx'
-        ? 'onchain_tx'
-        : 'ed25519_sig';
+    const preferredMode = authMode === 'onchain_tx' ? 'onchain_tx' : 'ed25519_sig';
     await handleExtensionAuth(rec.provider as ExtensionWalletType, preferredMode);
   };
 
@@ -539,6 +557,74 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>Refresh &amp; Deteksi Ulang</span>
               </button>
+            </div>
+
+            {/* Primary Wallet Spotlight: Phantom (Solana + EVM Multi-Chain) */}
+            <div className="rounded-xl border border-[#AB9FF2]/45 bg-[#121324] p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#AB9FF2]/20 border border-[#AB9FF2]/40">
+                  <svg viewBox="0 0 32 32" className="h-6 w-6" aria-hidden="true">
+                    <path
+                      fill="#AB9FF2"
+                      d="M16 3C8.82 3 3 8.82 3 16c0 5.09 2.93 9.5 7.21 11.63.65.32 1.44.04 1.72-.63.16-.38.48-.89.94-.89.49 0 .79.51.96.89.29.66 1.09.94 1.74.61 1.44-.74 2.75-1.76 3.84-2.99.45-.5 1.18-.5 1.63 0 .45.5 1.18.5 1.63 0C26.47 21.6 29 18.96 29 16c0-7.18-5.82-13-13-13zm-3.5 13a1.75 1.75 0 110-3.5 1.75 1.75 0 010 3.5zm7 0a1.75 1.75 0 110-3.5 1.75 1.75 0 010 3.5z"
+                    />
+                  </svg>
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-display text-sm font-bold text-slate-50">
+                      Phantom Wallet
+                    </h3>
+                    <span className="rounded border border-[#AB9FF2]/40 bg-[#AB9FF2]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#C9C0FA]">
+                      Utama · Multi-Chain
+                    </span>
+                    {(installed.phantom || installed.phantomEvm) && (
+                      <span className="inline-flex items-center gap-1 font-mono text-[10px] text-emerald-400">
+                        <CheckCircle2 className="h-3 w-3" />
+                        Terdeteksi
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-300 mt-0.5">
+                    Login instan tanpa lag &amp; gratis gas (Ed25519 Solana atau EVM {selectedEvmChain.toUpperCase()}).
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={loadingProvider !== null}
+                  onMouseEnter={() => void prefetchAuthNonce()}
+                  onClick={() => {
+                    setNetworkFamily('solana');
+                    void handleExtensionAuth('phantom', 'ed25519_sig');
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#AB9FF2] px-4 py-2 text-xs font-bold text-slate-950 hover:bg-[#BDB3F6] disabled:opacity-50 transition-colors whitespace-nowrap"
+                >
+                  <span>
+                    {loadingProvider === 'phantom' && networkFamily === 'solana'
+                      ? 'Menghubungkan...'
+                      : 'Masuk Phantom (Solana)'}
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={loadingProvider !== null}
+                  onMouseEnter={() => void prefetchAuthNonce()}
+                  onClick={() => {
+                    setNetworkFamily('evm');
+                    void handleEvmExtensionAuth('phantom', selectedEvmChain);
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-cyan-400/50 bg-cyan-500/15 px-3.5 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50 transition-colors whitespace-nowrap"
+                >
+                  <span>
+                    {loadingProvider === 'phantom' && networkFamily === 'evm'
+                      ? 'Menghubungkan...'
+                      : `Phantom EVM (${selectedEvmChain.toUpperCase()})`}
+                  </span>
+                </button>
+              </div>
             </div>
 
             {/* Network Family Switcher: Solana Mainnet vs Multi-Chain EVM */}

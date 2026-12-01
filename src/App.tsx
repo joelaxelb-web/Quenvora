@@ -893,7 +893,7 @@ export default function App() {
       void (async () => {
         try {
           if (!payload.profile) {
-            const preLoginWhales = mergeClientFollowedWhales(followedWhales, readLocalSavedWhales());
+            const preLoginWhales = mergeClientFollowedWhales(followedWhalesRef.current, readLocalSavedWhales());
             if (preLoginWhales.length > 0) {
               try {
                 const saveRes = await fetch('/api/whales/follow/save', {
@@ -939,7 +939,6 @@ export default function App() {
     [
       applyWalletProfileSnapshot,
       fetchWalletOnChain,
-      followedWhales,
       loadWalletProfile,
       markWalletUserActivity,
       persistWalletSessionMeta,
@@ -978,7 +977,7 @@ export default function App() {
           maxAttempts,
           phase: `Menyambung ulang sesi ${providerName}...`,
         });
-        const rebind = await trySilentReconnectProvider(walletSession.provider);
+        const rebind = await trySilentReconnectProvider(walletSession.provider, isEvm);
         if (
           rebind.reconnected &&
           rebind.address &&
@@ -4516,15 +4515,7 @@ export default function App() {
             </div>
           )}
 
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={activeView}
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="space-y-6"
-            >
+          <div key={activeView} className="space-y-6">
               {activeView === 'market' && (
             <>
               <MarketScannerView
@@ -4904,8 +4895,7 @@ export default function App() {
               onClearDismissedCoins={handleClearDismissedEntryCoins}
             />
           )}
-            </motion.div>
-          </AnimatePresence>
+          </div>
         </div>
       </main>
 
