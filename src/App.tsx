@@ -45,6 +45,7 @@ import {
   buildChainExplorerTxUrl,
   buildJupiterSwapUrl,
   buildPumpFunTradeUrl,
+  connectAndAuthenticateEvmWallet,
   connectAndAuthenticateWallet,
   connectAndAuthenticateWalletOnChain,
   disconnectWalletProvider,
@@ -55,10 +56,14 @@ import {
   getChainExplorerLabel,
   getPumpFunChainMeta,
   getSessionAuthHeaders,
+  isValidEvmAddress,
+  isValidSupportedAddress,
   safeParseJsonResponse,
   shortenAddress,
   STORAGE_SESSION_TOKEN_KEY,
   trySilentReconnectProvider,
+  type EvmChainKey,
+  type EvmWalletType,
 } from './utils/solanaWallet';
 import { evaluateCoinExpectancyProfile } from './utils/expectancy';
 import { playVolumeAlertChime } from './utils/sound';
@@ -666,8 +671,10 @@ export default function App() {
       meta: {
         address: string;
         provider: WalletProviderType;
+        walletChain?: string;
+        isEvm?: boolean;
         verified: boolean;
-        authMethod?: 'onchain_tx' | 'ed25519_sig' | 'manual';
+        authMethod?: 'onchain_tx' | 'ed25519_sig' | 'evm_personal_sign' | 'manual';
         onChainVerified?: boolean;
         onChainTxSignature?: string;
         signature?: string;
@@ -677,39 +684,52 @@ export default function App() {
       options?: { timeoutMs?: number }
     ) => {
       const cleanAddress = meta.address?.trim();
-      if (!cleanAddress || cleanAddress.length < 32) {
-        throw new Error('Alamat wallet Solana tidak valid untuk sinkronisasi RPC.');
+      if (!cleanAddress || !isValidSupportedAddress(cleanAddress)) {
+        throw new Error('Alamat wallet Solana/EVM tidak valid untuk sinkronisasi RPC.');
       }
+      const isEvm = Boolean(meta.isEvm) || isValidEvmAddress(cleanAddress);
+      const resolvedChain = meta.walletChain || (isEvm ? 'base' : 'solana');
       const timeoutMs = options?.timeoutMs ?? 12_000;
       const controller = new AbortController();
       const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
 
       let res: Response;
       try {
-        res = await fetch(`/api/solana/wallet/${encodeURIComponent(cleanAddress)}`, {
+        const query = isEvm ? `?chain=${encodeURIComponent(resolvedChain)}` : '';
+        res = await fetch(`/api/solana/wallet/${encodeURIComponent(cleanAddress)}${query}`, {
           headers: { Accept: 'application/json' },
           signal: controller.signal,
         });
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') {
           throw new Error(
-            `Koneksi ke Solana Mainnet RPC melebihi batas waktu (${Math.round(timeoutMs / 1000)} detik).`
+            `Koneksi ke RPC ${isEvm ? resolvedChain.toUpperCase() : 'Solana Mainnet'} melebihi batas waktu (${Math.round(timeoutMs / 1000)} detik).`
           );
         }
-        throw new Error('Gagal menjangkau server Solana RPC. Periksa koneksi jaringan.');
+        throw new Error('Gagal menjangkau server RPC jaringan. Periksa koneksi jaringan.');
       } finally {
         window.clearTimeout(timeoutId);
       }
 
       const data = await safeParseJsonResponse<
         Omit<WalletSession, 'provider' | 'verified' | 'signature' | 'verifiedAt'>
-      >(res, 'Gagal mengambil data wallet dari Solana Mainnet RPC.');
+      >(res, 'Gagal mengambil data wallet dari jaringan RPC.');
 
       setWalletSession({
         ...data,
         provider: meta.provider,
+        walletChain: data.walletChain ?? resolvedChain,
+        isEvm: data.isEvm ?? isEvm,
         verified: meta.verified,
-        authMethod: meta.authMethod ?? (meta.onChainVerified ? 'onchain_tx' : meta.verified ? 'ed25519_sig' : 'manual'),
+        authMethod:
+          meta.authMethod ??
+          (meta.onChainVerified
+            ? 'onchain_tx'
+            : meta.verified
+            ? isEvm
+              ? 'evm_personal_sign'
+              : 'ed25519_sig'
+            : 'manual'),
         onChainVerified: Boolean(meta.onChainVerified),
         onChainTxSignature: meta.onChainTxSignature,
         signature: meta.signature,
@@ -717,7 +737,7 @@ export default function App() {
         lastActivityAt: meta.lastActivityAt ?? Date.now(),
       });
 
-      // Automatically include user's SPL token mints in market monitoring
+      // Automatically include user's token mints/contracts in market monitoring
       const holdingMints = (data.tokens ?? []).slice(0, 12).map((t) => t.mint);
       if (holdingMints.length > 0) {
         setCustomMints((prev) => Array.from(new Set([...prev, ...holdingMints])));
@@ -731,8 +751,10 @@ export default function App() {
       meta: {
         address: string;
         provider: WalletProviderType;
+        walletChain?: string;
+        isEvm?: boolean;
         verified: boolean;
-        authMethod?: 'onchain_tx' | 'ed25519_sig' | 'manual';
+        authMethod?: 'onchain_tx' | 'ed25519_sig' | 'evm_personal_sign' | 'manual';
         onChainVerified?: boolean;
         onChainTxSignature?: string;
         signature?: string;
@@ -753,6 +775,8 @@ export default function App() {
           body: JSON.stringify({
             address: meta.address,
             provider: meta.provider,
+            walletChain: meta.walletChain,
+            isEvm: meta.isEvm,
             verified: meta.verified,
             authMethod: meta.authMethod,
             onChainVerified: meta.onChainVerified,
@@ -783,8 +807,10 @@ export default function App() {
     async (payload: {
       address: string;
       provider: WalletProviderType;
+      walletChain?: string;
+      isEvm?: boolean;
       verified: boolean;
-      authMethod?: 'onchain_tx' | 'ed25519_sig' | 'manual';
+      authMethod?: 'onchain_tx' | 'ed25519_sig' | 'evm_personal_sign' | 'manual';
       onChainVerified?: boolean;
       onChainTxSignature?: string;
       signature?: string;
@@ -797,6 +823,10 @@ export default function App() {
       setWalletRefreshError(null);
       markWalletUserActivity();
 
+      const isEvm = Boolean(payload.isEvm) || isValidEvmAddress(payload.address);
+      const resolvedChain = payload.walletChain || (isEvm ? 'base' : 'solana');
+      const chainMeta = getPumpFunChainMeta(resolvedChain, payload.address);
+
       let effectiveToken = payload.sessionToken;
       if (effectiveToken) {
         try {
@@ -805,7 +835,11 @@ export default function App() {
           // Ignore storage quota errors
         }
       } else {
-        effectiveToken = await persistWalletSessionMeta(payload);
+        effectiveToken = await persistWalletSessionMeta({
+          ...payload,
+          walletChain: resolvedChain,
+          isEvm,
+        });
       }
 
       if (payload.profile) {
@@ -813,19 +847,31 @@ export default function App() {
         applyWalletProfileSnapshot(payload.address, payload.profile);
       }
 
-      // Immediately switch to Portfolio view without blocking on multi-call Solana RPC sync
+      // Immediately switch to Portfolio view without blocking on multi-call RPC sync
       setWalletSession((prev) => ({
         address: payload.address,
         solBalance: prev && prev.address === payload.address ? prev.solBalance : 0,
         solPriceUsd: prev && prev.address === payload.address ? prev.solPriceUsd : 0,
         solUsdValue: prev && prev.address === payload.address ? prev.solUsdValue : 0,
+        nativeSymbol: chainMeta.nativeSymbol,
+        nativeBalance: prev && prev.address === payload.address ? prev.nativeBalance : 0,
+        nativePriceUsd: prev && prev.address === payload.address ? prev.nativePriceUsd : 0,
+        nativeUsdValue: prev && prev.address === payload.address ? prev.nativeUsdValue : 0,
         totalUsdValue: prev && prev.address === payload.address ? prev.totalUsdValue : 0,
         tokens: prev && prev.address === payload.address ? prev.tokens : [],
         provider: payload.provider,
+        walletChain: resolvedChain,
+        isEvm,
         verified: payload.verified,
         authMethod:
           payload.authMethod ??
-          (payload.onChainVerified ? 'onchain_tx' : payload.verified ? 'ed25519_sig' : 'manual'),
+          (payload.onChainVerified
+            ? 'onchain_tx'
+            : payload.verified
+            ? isEvm
+              ? 'evm_personal_sign'
+              : 'ed25519_sig'
+            : 'manual'),
         onChainVerified: Boolean(payload.onChainVerified),
         onChainTxSignature: payload.onChainTxSignature,
         signature: payload.signature,
@@ -837,7 +883,9 @@ export default function App() {
       setWalletRefreshStatus({
         attempt: 1,
         maxAttempts: 1,
-        phase: 'Menyinkronkan saldo SOL & token SPL via Solana RPC...',
+        phase: isEvm
+          ? `Menyinkronkan saldo ${chainMeta.nativeSymbol} (${chainMeta.label}) via EVM RPC...`
+          : 'Menyinkronkan saldo SOL & token SPL via Solana RPC...',
       });
       setActiveView('portfolio');
       void refreshSavedWallets();
@@ -871,12 +919,16 @@ export default function App() {
             }
             await loadWalletProfile(effectiveToken);
           }
-          await fetchWalletOnChain(payload);
+          await fetchWalletOnChain({
+            ...payload,
+            walletChain: resolvedChain,
+            isEvm,
+          });
         } catch (err) {
           setWalletRefreshError(
             err instanceof Error
               ? `${err.message} Klik "Coba Lagi" untuk menyinkronkan ulang.`
-              : 'Gagal menyinkronkan saldo wallet dari Solana Mainnet RPC.'
+              : 'Gagal menyinkronkan saldo wallet dari jaringan RPC.'
           );
         } finally {
           setWalletRefreshing(false);
@@ -901,6 +953,8 @@ export default function App() {
 
     const maxAttempts = 3;
     const timeoutMs = 12_000;
+    const isEvm = Boolean(walletSession.isEvm) || isValidEvmAddress(walletSession.address);
+    const resolvedChain = walletSession.walletChain || (isEvm ? 'base' : 'solana');
     setWalletRefreshing(true);
     setWalletRefreshError(null);
 
@@ -908,19 +962,28 @@ export default function App() {
       let targetAddress = walletSession.address;
 
       if (walletSession.provider !== 'manual') {
-        const providerName =
-          walletSession.provider === 'phantom'
-            ? 'Phantom'
-            : walletSession.provider === 'bitget'
-            ? 'Bitget Wallet'
-            : 'Solflare';
+        const providerNameMap: Record<WalletProviderType, string> = {
+          phantom: isEvm ? 'Phantom EVM' : 'Phantom',
+          solflare: 'Solflare',
+          bitget: isEvm ? 'Bitget Wallet EVM' : 'Bitget Wallet',
+          metamask: 'MetaMask',
+          okx: 'OKX Wallet',
+          coinbase: 'Coinbase Wallet',
+          evm: 'Web3 Wallet (EVM)',
+          manual: 'Read-Only',
+        };
+        const providerName = providerNameMap[walletSession.provider] || walletSession.provider;
         setWalletRefreshStatus({
           attempt: 1,
           maxAttempts,
           phase: `Menyambung ulang sesi ${providerName}...`,
         });
         const rebind = await trySilentReconnectProvider(walletSession.provider);
-        if (rebind.reconnected && rebind.address) {
+        if (
+          rebind.reconnected &&
+          rebind.address &&
+          Boolean(isValidEvmAddress(rebind.address)) === isEvm
+        ) {
           targetAddress = rebind.address;
         }
       }
@@ -932,7 +995,9 @@ export default function App() {
           maxAttempts,
           phase:
             attempt === 1
-              ? 'Menyinkronkan saldo SOL & token SPL via Solana RPC...'
+              ? isEvm
+                ? `Menyinkronkan saldo via ${resolvedChain.toUpperCase()} RPC...`
+                : 'Menyinkronkan saldo SOL & token SPL via Solana RPC...'
               : `RPC lambat atau terputus — mencoba ulang (${attempt}/${maxAttempts})...`,
         });
 
@@ -941,6 +1006,8 @@ export default function App() {
             {
               address: targetAddress,
               provider: walletSession.provider,
+              walletChain: resolvedChain,
+              isEvm,
               verified: walletSession.verified,
               authMethod: walletSession.authMethod,
               onChainVerified: walletSession.onChainVerified,
@@ -957,7 +1024,7 @@ export default function App() {
           lastErr =
             err instanceof Error
               ? err
-              : new Error('Gagal menyinkronkan saldo wallet dari Solana RPC.');
+              : new Error('Gagal menyinkronkan saldo wallet dari jaringan RPC.');
 
           if (attempt < maxAttempts) {
             const backoffMs = 700 * attempt;
@@ -995,6 +1062,8 @@ export default function App() {
       const nextMeta = {
         address: auth.address,
         provider,
+        walletChain: 'solana',
+        isEvm: false,
         verified: auth.verified,
         authMethod: 'ed25519_sig' as const,
         onChainVerified: false,
@@ -1038,6 +1107,8 @@ export default function App() {
               ...prev,
               address: auth.address,
               provider,
+              walletChain: 'solana',
+              isEvm: false,
               verified: auth.verified,
               authMethod: 'ed25519_sig',
               signature: auth.signature,
@@ -1050,6 +1121,64 @@ export default function App() {
     } catch (err) {
       setWalletRefreshError(
         err instanceof Error ? err.message : 'Gagal memverifikasi tanda tangan wallet.'
+      );
+    }
+  };
+
+  const handleUpgradeEvmAuth = async (provider: EvmWalletType) => {
+    setAuthError(null);
+    setWalletRefreshError(null);
+    markWalletUserActivity();
+    const targetChain = (walletSession?.walletChain || 'base') as EvmChainKey;
+    try {
+      const preUpgradeWhales = mergeClientFollowedWhales(followedWhales, readLocalSavedWhales());
+      const auth = await connectAndAuthenticateEvmWallet(provider, {
+        targetChain,
+        preLoginWhales: preUpgradeWhales,
+      });
+      const nextMeta = {
+        address: auth.address,
+        provider: auth.provider,
+        walletChain: auth.walletChain,
+        isEvm: true,
+        verified: auth.verified,
+        authMethod: 'evm_personal_sign' as const,
+        onChainVerified: false,
+        signature: auth.signature,
+        verifiedAt: auth.verifiedAt,
+        sessionToken: auth.sessionToken,
+      };
+      if (auth.sessionToken) {
+        try {
+          localStorage.setItem(STORAGE_SESSION_TOKEN_KEY, auth.sessionToken);
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
+      if (auth.profile) {
+        profileSyncReadyRef.current = false;
+        applyWalletProfileSnapshot(auth.address, auth.profile);
+      }
+      setWalletSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              address: auth.address,
+              provider: auth.provider,
+              walletChain: auth.walletChain,
+              isEvm: true,
+              verified: auth.verified,
+              authMethod: 'evm_personal_sign',
+              signature: auth.signature,
+              verifiedAt: auth.verifiedAt,
+            }
+          : prev
+      );
+      void refreshSavedWallets();
+      await fetchWalletOnChain(nextMeta);
+    } catch (err) {
+      setWalletRefreshError(
+        err instanceof Error ? err.message : 'Gagal memverifikasi tanda tangan personal_sign EVM.'
       );
     }
   };
@@ -1078,6 +1207,8 @@ export default function App() {
       const nextMeta = {
         address: auth.address,
         provider,
+        walletChain: 'solana',
+        isEvm: false,
         verified: auth.verified,
         authMethod: 'onchain_tx' as const,
         onChainVerified: auth.onChainVerified,
@@ -1103,6 +1234,8 @@ export default function App() {
               ...prev,
               address: auth.address,
               provider,
+              walletChain: 'solana',
+              isEvm: false,
               verified: auth.verified,
               authMethod: 'onchain_tx',
               onChainVerified: auth.onChainVerified,
@@ -2359,14 +2492,21 @@ export default function App() {
     }
   }, []);
 
-  const fetchWalletTransactions = useCallback(async (address: string) => {
+  const fetchWalletTransactions = useCallback(async (address: string, walletChain?: string) => {
     const cleanAddress = address?.trim();
-    if (!cleanAddress || cleanAddress.length < 32) return;
+    if (!cleanAddress || !isValidSupportedAddress(cleanAddress)) return;
+    if (isValidEvmAddress(cleanAddress)) {
+      setWalletTransactions([]);
+      setWeeklyPnl([]);
+      setTxError(null);
+      return;
+    }
     setTxLoading(true);
     setTxError(null);
     try {
+      const query = walletChain ? `?chain=${encodeURIComponent(walletChain)}` : '';
       const res = await fetch(
-        `/api/solana/wallet/${encodeURIComponent(cleanAddress)}/transactions`,
+        `/api/solana/wallet/${encodeURIComponent(cleanAddress)}/transactions${query}`,
         { headers: { Accept: 'application/json' } }
       );
       const data = await safeParseJsonResponse<{
@@ -2376,7 +2516,7 @@ export default function App() {
       setWalletTransactions(data.transactions ?? []);
       setWeeklyPnl(data.weeklyPnl ?? []);
     } catch (err) {
-      setTxError(err instanceof Error ? err.message : 'Gagal mengambil riwayat tx Solana.');
+      setTxError(err instanceof Error ? err.message : 'Gagal mengambil riwayat tx wallet.');
     } finally {
       setTxLoading(false);
     }
@@ -3160,10 +3300,11 @@ export default function App() {
 
   // Fetch wallet transaction history & weekly PNL whenever a wallet session is active
   const activeWalletAddress = walletSession?.address;
+  const activeWalletChain = walletSession?.walletChain;
   useEffect(() => {
     if (!activeWalletAddress) return;
-    void fetchWalletTransactions(activeWalletAddress);
-  }, [activeWalletAddress, fetchWalletTransactions]);
+    void fetchWalletTransactions(activeWalletAddress, activeWalletChain);
+  }, [activeWalletAddress, activeWalletChain, fetchWalletTransactions]);
 
   // Auto-dismiss toast notification after 7s
   useEffect(() => {
@@ -4692,9 +4833,12 @@ export default function App() {
                 txError={txError}
                 onRefreshWallet={handleRefreshWallet}
                 onDismissRefreshError={() => setWalletRefreshError(null)}
-                onRefreshTransactions={() => fetchWalletTransactions(walletSession.address)}
+                onRefreshTransactions={() =>
+                  fetchWalletTransactions(walletSession.address, walletSession.walletChain)
+                }
                 onDisconnect={() => void handleDisconnect()}
                 onUpgradeAuth={handleUpgradeAuth}
+                onUpgradeEvmAuth={handleUpgradeEvmAuth}
                 onUpgradeOnChainAuth={handleUpgradeOnChainAuth}
                 onInspectMint={handleInspectMint}
               />

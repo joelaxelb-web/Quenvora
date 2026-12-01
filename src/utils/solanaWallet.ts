@@ -7,6 +7,8 @@ import type {
 } from '../types/solana';
 
 export type ExtensionWalletType = 'phantom' | 'solflare' | 'bitget';
+export type EvmWalletType = 'metamask' | 'okx' | 'coinbase' | 'evm' | 'phantom' | 'bitget';
+export type EvmChainKey = 'ethereum' | 'base' | 'bsc' | 'elysium' | 'arc' | 'ink';
 
 export interface SolanaPublicKeyLike {
   toString(): string;
@@ -65,21 +67,55 @@ interface WalletStandardWallet {
   >;
 }
 
+export interface Eip1193Provider {
+  isMetaMask?: boolean;
+  isPhantom?: boolean;
+  isBitKeep?: boolean;
+  isBitget?: boolean;
+  isBitgetWallet?: boolean;
+  isOkxWallet?: boolean;
+  isOKExWallet?: boolean;
+  isCoinbaseWallet?: boolean;
+  providers?: Eip1193Provider[];
+  selectedAddress?: string | null;
+  chainId?: string;
+  request: (args: { method: string; params?: unknown[] | Record<string, unknown> }) => Promise<unknown>;
+  on?: (event: string, listener: (...args: unknown[]) => void) => void;
+  removeListener?: (event: string, listener: (...args: unknown[]) => void) => void;
+}
+
+interface Eip6963AnnounceDetail {
+  info?: {
+    uuid?: string;
+    name?: string;
+    rdns?: string;
+    icon?: string;
+  };
+  provider?: Eip1193Provider;
+}
+
 declare global {
   interface Window {
     phantom?: {
       solana?: SolanaWalletProvider;
+      ethereum?: Eip1193Provider;
     };
     solflare?: SolanaWalletProvider;
     bitkeep?: {
       solana?: SolanaWalletProvider;
+      ethereum?: Eip1193Provider;
     };
     bitget?: {
       solana?: SolanaWalletProvider;
+      ethereum?: Eip1193Provider;
     };
     bitgetWallet?: {
       solana?: SolanaWalletProvider;
+      ethereum?: Eip1193Provider;
     };
+    okxwallet?: Eip1193Provider;
+    coinbaseWalletExtension?: Eip1193Provider;
+    ethereum?: Eip1193Provider;
     solana?: SolanaWalletProvider;
   }
   interface Navigator {
@@ -275,27 +311,159 @@ export function getWalletProvider(type: ExtensionWalletType): SolanaWalletProvid
   return null;
 }
 
-export function detectInstalledWallets(): {
+const eip6963Registry = new Map<string, { name: string; rdns: string; provider: Eip1193Provider }>();
+let eip6963ListenerBound = false;
+
+function ensureEip6963Discovery() {
+  if (typeof window === 'undefined') return;
+  if (!eip6963ListenerBound) {
+    eip6963ListenerBound = true;
+    window.addEventListener('eip6963:announceProvider', ((event: Event) => {
+      const custom = event as CustomEvent<Eip6963AnnounceDetail>;
+      const prov = custom.detail?.provider;
+      const info = custom.detail?.info;
+      if (prov && typeof prov.request === 'function') {
+        const key = (info?.rdns || info?.name || `eip-${eip6963Registry.size}`).toLowerCase();
+        eip6963Registry.set(key, {
+          name: info?.name || 'EVM Wallet',
+          rdns: info?.rdns || '',
+          provider: prov,
+        });
+      }
+    }) as EventListener);
+  }
+  try {
+    window.dispatchEvent(new Event('eip6963:requestProvider'));
+  } catch {
+    // Ignore dispatch restrictions
+  }
+}
+
+export function getEvmProvider(type: EvmWalletType): Eip1193Provider | null {
+  if (typeof window === 'undefined') return null;
+  ensureEip6963Discovery();
+
+  const ethProviders = Array.isArray(window.ethereum?.providers)
+    ? window.ethereum.providers
+    : window.ethereum
+    ? [window.ethereum]
+    : [];
+
+  if (type === 'metamask') {
+    for (const entry of eip6963Registry.values()) {
+      if (entry.rdns.includes('metamask') || entry.name.toLowerCase().includes('metamask')) {
+        return entry.provider;
+      }
+    }
+    const mm = ethProviders.find(
+      (p) => p.isMetaMask && !p.isPhantom && !p.isBitKeep && !p.isBitget && !p.isOkxWallet
+    );
+    if (mm) return mm;
+  }
+
+  if (type === 'phantom') {
+    if (window.phantom?.ethereum && typeof window.phantom.ethereum.request === 'function') {
+      return window.phantom.ethereum;
+    }
+    for (const entry of eip6963Registry.values()) {
+      if (entry.rdns.includes('phantom') || entry.name.toLowerCase().includes('phantom')) {
+        return entry.provider;
+      }
+    }
+    const ph = ethProviders.find((p) => p.isPhantom);
+    if (ph) return ph;
+  }
+
+  if (type === 'bitget') {
+    const direct =
+      window.bitget?.ethereum ?? window.bitkeep?.ethereum ?? window.bitgetWallet?.ethereum;
+    if (direct && typeof direct.request === 'function') return direct;
+    for (const entry of eip6963Registry.values()) {
+      if (
+        entry.rdns.includes('bitget') ||
+        entry.rdns.includes('bitkeep') ||
+        entry.name.toLowerCase().includes('bitget')
+      ) {
+        return entry.provider;
+      }
+    }
+    const bg = ethProviders.find((p) => p.isBitget || p.isBitKeep || p.isBitgetWallet);
+    if (bg) return bg;
+  }
+
+  if (type === 'okx') {
+    if (window.okxwallet && typeof window.okxwallet.request === 'function') return window.okxwallet;
+    for (const entry of eip6963Registry.values()) {
+      if (entry.rdns.includes('okx') || entry.name.toLowerCase().includes('okx')) {
+        return entry.provider;
+      }
+    }
+    const okx = ethProviders.find((p) => p.isOkxWallet || p.isOKExWallet);
+    if (okx) return okx;
+  }
+
+  if (type === 'coinbase') {
+    if (window.coinbaseWalletExtension && typeof window.coinbaseWalletExtension.request === 'function') {
+      return window.coinbaseWalletExtension;
+    }
+    for (const entry of eip6963Registry.values()) {
+      if (entry.rdns.includes('coinbase') || entry.name.toLowerCase().includes('coinbase')) {
+        return entry.provider;
+      }
+    }
+    const cb = ethProviders.find((p) => p.isCoinbaseWallet);
+    if (cb) return cb;
+  }
+
+  if (type === 'evm') {
+    if (window.ethereum && typeof window.ethereum.request === 'function') return window.ethereum;
+    const first = Array.from(eip6963Registry.values())[0];
+    if (first) return first.provider;
+  }
+
+  return null;
+}
+
+export interface DetectedWalletsState {
   phantom: boolean;
   solflare: boolean;
   bitget: boolean;
-} {
+  metamask: boolean;
+  okx: boolean;
+  coinbase: boolean;
+  phantomEvm: boolean;
+  bitgetEvm: boolean;
+  evmAny: boolean;
+}
+
+export function detectInstalledWallets(): DetectedWalletsState {
+  ensureEip6963Discovery();
+  const metamask = getEvmProvider('metamask') !== null;
+  const okx = getEvmProvider('okx') !== null;
+  const coinbase = getEvmProvider('coinbase') !== null;
+  const phantomEvm = getEvmProvider('phantom') !== null;
+  const bitgetEvm = getEvmProvider('bitget') !== null;
+  const evmAny =
+    metamask || okx || coinbase || phantomEvm || bitgetEvm || getEvmProvider('evm') !== null;
   return {
     phantom: getWalletProvider('phantom') !== null || getWalletStandardProvider('phantom') !== null,
     solflare: getWalletProvider('solflare') !== null || getWalletStandardProvider('solflare') !== null,
     bitget: getWalletProvider('bitget') !== null || getWalletStandardProvider('bitget') !== null,
+    metamask,
+    okx,
+    coinbase,
+    phantomEvm,
+    bitgetEvm,
+    evmAny,
   };
 }
 
-export function refreshWalletDiscovery(): {
-  phantom: boolean;
-  solflare: boolean;
-  bitget: boolean;
-} {
+export function refreshWalletDiscovery(): DetectedWalletsState {
   if (typeof window !== 'undefined') {
     ensureWalletStandardDiscovery();
     dispatchWalletStandardReady();
     scanNavigatorWallets();
+    ensureEip6963Discovery();
   }
   return detectInstalledWallets();
 }
@@ -303,6 +471,7 @@ export function refreshWalletDiscovery(): {
 export function subscribeWalletDetection(onUpdate: () => void): () => void {
   if (typeof window === 'undefined') return () => {};
   ensureWalletStandardDiscovery();
+  ensureEip6963Discovery();
   const events = [
     'solana#initialized',
     'phantom#initialized',
@@ -310,6 +479,8 @@ export function subscribeWalletDetection(onUpdate: () => void): () => void {
     'bitkeep#initialized',
     'bitget#initialized',
     'bitgetWallet#initialized',
+    'ethereum#initialized',
+    'eip6963:announceProvider',
     'wallet-standard:register-wallet',
     'focus',
   ];
@@ -906,6 +1077,30 @@ export async function trySilentReconnectProvider(
   providerType: WalletProviderType
 ): Promise<{ reconnected: boolean; address?: string }> {
   if (providerType === 'manual') return { reconnected: false };
+
+  if (
+    providerType === 'metamask' ||
+    providerType === 'okx' ||
+    providerType === 'coinbase' ||
+    providerType === 'evm'
+  ) {
+    const ethProv = getEvmProvider(providerType);
+    if (!ethProv) return { reconnected: false };
+    try {
+      const accounts = (await withTimeout(
+        ethProv.request({ method: 'eth_accounts' }),
+        1_800,
+        'Timeout reconnect EVM'
+      )) as string[];
+      const addr = Array.isArray(accounts) ? accounts[0] : '';
+      if (addr && isValidEvmAddress(addr)) {
+        return { reconnected: true, address: addr };
+      }
+    } catch {
+      // Non-fatal silent reconnect
+    }
+    return { reconnected: false };
+  }
 
   const provider = getWalletProvider(providerType);
   if (provider) {
@@ -1602,8 +1797,302 @@ export async function deleteSavedWalletRecord(address: string): Promise<SavedWal
   return Array.isArray(data.wallets) ? data.wallets : [];
 }
 
+export const EVM_NETWORK_PARAMS: Record<
+  EvmChainKey,
+  {
+    chainIdHex: string;
+    chainName: string;
+    nativeCurrency: { name: string; symbol: string; decimals: number };
+    rpcUrls: string[];
+    blockExplorerUrls: string[];
+  }
+> = {
+  ethereum: {
+    chainIdHex: '0x1',
+    chainName: 'Ethereum Mainnet',
+    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+    rpcUrls: ['https://ethereum-rpc.publicnode.com'],
+    blockExplorerUrls: ['https://etherscan.io'],
+  },
+  base: {
+    chainIdHex: '0x2105',
+    chainName: 'Base Mainnet',
+    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+    rpcUrls: ['https://mainnet.base.org'],
+    blockExplorerUrls: ['https://basescan.org'],
+  },
+  bsc: {
+    chainIdHex: '0x38',
+    chainName: 'BNB Smart Chain',
+    nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
+    rpcUrls: ['https://bsc-dataseed.binance.org'],
+    blockExplorerUrls: ['https://bscscan.com'],
+  },
+  elysium: {
+    chainIdHex: '0x3e7',
+    chainName: 'HyperEVM (Elysium)',
+    nativeCurrency: { name: 'HYPE', symbol: 'HYPE', decimals: 18 },
+    rpcUrls: ['https://rpc.hyperliquid.xyz/evm'],
+    blockExplorerUrls: ['https://hyperevmscan.io'],
+  },
+  ink: {
+    chainIdHex: '0xdef1',
+    chainName: 'Ink Mainnet',
+    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+    rpcUrls: ['https://rpc-gel.inkonchain.com'],
+    blockExplorerUrls: ['https://explorer.inkonchain.com'],
+  },
+  arc: {
+    chainIdHex: '0x1',
+    chainName: 'Arc / EVM Mainnet',
+    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+    rpcUrls: ['https://ethereum-rpc.publicnode.com'],
+    blockExplorerUrls: ['https://etherscan.io'],
+  },
+};
+
+function mapHexChainIdToKey(hexChain?: string): EvmChainKey {
+  const norm = (hexChain || '').toLowerCase();
+  if (norm === '0x2105' || norm === '8453') return 'base';
+  if (norm === '0x38' || norm === '56') return 'bsc';
+  if (norm === '0x3e7' || norm === '999') return 'elysium';
+  if (norm === '0xdef1' || norm === '57073') return 'ink';
+  return 'ethereum';
+}
+
+function getEvmProviderDisplayName(type: EvmWalletType): string {
+  if (type === 'metamask') return 'MetaMask';
+  if (type === 'okx') return 'OKX Wallet';
+  if (type === 'coinbase') return 'Coinbase Wallet';
+  if (type === 'phantom') return 'Phantom EVM';
+  if (type === 'bitget') return 'Bitget Wallet EVM';
+  return 'Browser Web3 Wallet (EVM)';
+}
+
+function utf8ToHex(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let hex = '0x';
+  for (let i = 0; i < bytes.length; i++) {
+    hex += bytes[i].toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
+export class EvmWalletPartialConnectError extends Error {
+  connectedAddress?: string;
+  providerType: WalletProviderType;
+  walletChain: EvmChainKey;
+  constructor(
+    message: string,
+    providerType: WalletProviderType,
+    walletChain: EvmChainKey,
+    connectedAddress?: string
+  ) {
+    super(message);
+    this.name = 'EvmWalletPartialConnectError';
+    this.providerType = providerType;
+    this.walletChain = walletChain;
+    this.connectedAddress = connectedAddress;
+  }
+}
+
+export async function connectAndAuthenticateEvmWallet(
+  providerType: EvmWalletType,
+  options?: {
+    targetChain?: EvmChainKey;
+    preLoginWhales?: unknown[];
+    onStep?: (stepText: string) => void;
+  }
+): Promise<{
+  address: string;
+  provider: WalletProviderType;
+  walletChain: EvmChainKey;
+  signature: string;
+  authMethod: 'evm_personal_sign';
+  verified: boolean;
+  verifiedAt: string;
+  sessionToken?: string;
+  profile?: WalletProfileState;
+}> {
+  const label = getEvmProviderDisplayName(providerType);
+  refreshWalletDiscovery();
+
+  const ethProv = getEvmProvider(providerType) ?? getEvmProvider('evm');
+  if (!ethProv) {
+    throw new Error(
+      `Ekstensi wallet EVM (${label}) tidak terdeteksi di browser. Pasang MetaMask, Phantom, Bitget, OKX, atau Coinbase Wallet, lalu klik Refresh & Deteksi Ulang.`
+    );
+  }
+
+  options?.onStep?.(`Menghubungkan ${label} (Multi-Chain EVM)...`);
+  let accounts: string[] = [];
+  try {
+    accounts = (await withTimeout(
+      ethProv.request({ method: 'eth_requestAccounts' }),
+      25_000,
+      `Koneksi ke ${label} melebihi batas waktu. Buka popup ekstensi ${label} untuk menyetujui koneksi.`
+    )) as string[];
+  } catch (err) {
+    if (isUserRejectedError(err)) {
+      throw new Error(`Permintaan koneksi EVM dibatalkan di ${label}.`);
+    }
+    throw new Error(
+      err instanceof Error ? `Gagal menghubungkan ${label}: ${err.message}` : `Gagal menghubungkan ${label}.`
+    );
+  }
+
+  const address = Array.isArray(accounts) ? accounts[0]?.trim() || '' : '';
+  if (!isValidEvmAddress(address)) {
+    throw new Error(`Alamat EVM (0x...) tidak valid atau belum aktif di ${label}.`);
+  }
+
+  let resolvedChain: EvmChainKey = options?.targetChain || 'base';
+  if (options?.targetChain) {
+    const netCfg = EVM_NETWORK_PARAMS[options.targetChain];
+    if (netCfg) {
+      options?.onStep?.(`Menyelaraskan jaringan ke ${netCfg.chainName}...`);
+      try {
+        await ethProv.request({
+          method: 'wallet_switchEthereumChain',
+          params: [{ chainId: netCfg.chainIdHex }],
+        });
+      } catch (switchErr) {
+        const code = (switchErr as { code?: number })?.code;
+        if (code === 4902) {
+          try {
+            await ethProv.request({
+              method: 'wallet_addEthereumChain',
+              params: [netCfg],
+            });
+          } catch {
+            // Keep current wallet chain if user declines adding custom network
+          }
+        }
+      }
+    }
+  }
+
+  try {
+    const activeHex = (await ethProv.request({ method: 'eth_chainId' })) as string;
+    resolvedChain = options?.targetChain || mapHexChainIdToKey(activeHex);
+  } catch {
+    resolvedChain = options?.targetChain || 'ethereum';
+  }
+
+  options?.onStep?.(`Membuat challenge autentikasi Multi-Chain (${resolvedChain.toUpperCase()})...`);
+  const challengeRes = await fetch('/api/auth/challenge', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      address,
+      provider: label,
+      chainId: resolvedChain,
+    }),
+  });
+  const challengeData = await safeParseJsonResponse<{ nonce: string; message: string }>(
+    challengeRes,
+    'Gagal membuat challenge autentikasi EVM'
+  );
+
+  options?.onStep?.(`Setujui tanda tangan personal_sign di ${label} (gratis, tanpa biaya gas)...`);
+  let signature = '';
+  try {
+    const sigRes = await withTimeout(
+      ethProv.request({
+        method: 'personal_sign',
+        params: [utf8ToHex(challengeData.message), address],
+      }),
+      30_000,
+      `Tanda tangan personal_sign di ${label} melebihi batas waktu.`
+    );
+    signature = typeof sigRes === 'string' ? sigRes.trim() : '';
+  } catch (signErr) {
+    if (isUserRejectedError(signErr)) {
+      throw new EvmWalletPartialConnectError(
+        `Tanda tangan EVM dibatalkan di ${label}. Anda tetap dapat masuk dalam mode pantau menggunakan alamat ${shortenAddress(address, 5)}.`,
+        providerType,
+        resolvedChain,
+        address
+      );
+    }
+    try {
+      const fallbackSig = await withTimeout(
+        ethProv.request({
+          method: 'personal_sign',
+          params: [challengeData.message, address],
+        }),
+        30_000,
+        `Tanda tangan personal_sign di ${label} timeout.`
+      );
+      signature = typeof fallbackSig === 'string' ? fallbackSig.trim() : '';
+    } catch (innerErr) {
+      throw new EvmWalletPartialConnectError(
+        `Wallet ${label} terhubung (${shortenAddress(address, 5)}), tetapi personal_sign gagal: ${
+          innerErr instanceof Error ? innerErr.message : 'Gagal tanda tangan'
+        }`,
+        providerType,
+        resolvedChain,
+        address
+      );
+    }
+  }
+
+  if (!/^0x[0-9a-fA-F]{130}$/.test(signature)) {
+    throw new EvmWalletPartialConnectError(
+      `Wallet ${label} terhubung (${shortenAddress(address, 5)}), namun ekstensi tidak mengembalikan tanda tangan EIP-191 yang valid.`,
+      providerType,
+      resolvedChain,
+      address
+    );
+  }
+
+  options?.onStep?.('Memverifikasi kepemilikan wallet Multi-Chain...');
+  const verifyRes = await fetch('/api/auth/verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      address,
+      signature,
+      provider: providerType,
+      walletChain: resolvedChain,
+      message: challengeData.message,
+      nonce: challengeData.nonce,
+      preLoginWhales: options?.preLoginWhales,
+    }),
+  });
+
+  const verifiedPayload = await safeParseJsonResponse<{
+    verified: boolean;
+    address: string;
+    walletChain?: string;
+    verifiedAt: string;
+    sessionToken?: string;
+    profile?: WalletProfileState;
+  }>(verifyRes, 'Verifikasi tanda tangan wallet EVM gagal');
+
+  return {
+    address: verifiedPayload.address || address,
+    provider: providerType,
+    walletChain: (verifiedPayload.walletChain as EvmChainKey) || resolvedChain,
+    signature,
+    authMethod: 'evm_personal_sign',
+    verified: verifiedPayload.verified,
+    verifiedAt: verifiedPayload.verifiedAt,
+    sessionToken: verifiedPayload.sessionToken,
+    profile: verifiedPayload.profile,
+  };
+}
+
 export async function disconnectWalletProvider(providerType: WalletProviderType): Promise<void> {
-  if (providerType === 'manual') return;
+  if (
+    providerType === 'manual' ||
+    providerType === 'metamask' ||
+    providerType === 'okx' ||
+    providerType === 'coinbase' ||
+    providerType === 'evm'
+  ) {
+    return;
+  }
   const provider = getWalletProvider(providerType);
   if (provider && typeof provider.disconnect === 'function') {
     try {

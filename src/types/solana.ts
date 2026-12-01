@@ -1,4 +1,12 @@
-export type WalletProviderType = 'phantom' | 'solflare' | 'bitget' | 'manual';
+export type WalletProviderType =
+  | 'phantom'
+  | 'solflare'
+  | 'bitget'
+  | 'metamask'
+  | 'okx'
+  | 'coinbase'
+  | 'evm'
+  | 'manual';
 
 export interface WalletTokenHolding {
   mint: string;
@@ -17,8 +25,14 @@ export interface WalletTokenHolding {
 export interface WalletSession {
   address: string;
   provider: WalletProviderType;
+  walletChain?: string;
+  isEvm?: boolean;
+  nativeSymbol?: string;
+  nativeBalance?: number;
+  nativePriceUsd?: number;
+  nativeUsdValue?: number;
   verified: boolean;
-  authMethod?: 'onchain_tx' | 'ed25519_sig' | 'manual';
+  authMethod?: 'onchain_tx' | 'ed25519_sig' | 'evm_personal_sign' | 'manual';
   onChainVerified?: boolean;
   onChainTxSignature?: string;
   signature?: string;
@@ -35,7 +49,8 @@ export interface WalletSession {
 export interface SavedWalletLoginRecord {
   address: string;
   provider: WalletProviderType;
-  authMethod: 'onchain_tx' | 'ed25519_sig' | 'manual';
+  walletChain?: string;
+  authMethod: 'onchain_tx' | 'ed25519_sig' | 'evm_personal_sign' | 'manual';
   onChainVerified: boolean;
   onChainTxSignature?: string;
   offChainSignature?: string;
@@ -862,8 +877,10 @@ export interface CopyTradeStrategy {
 export interface SavedWalletSessionMeta {
   address: string;
   provider: WalletProviderType;
+  walletChain?: string;
+  isEvm?: boolean;
   verified: boolean;
-  authMethod?: 'onchain_tx' | 'ed25519_sig' | 'manual';
+  authMethod?: 'onchain_tx' | 'ed25519_sig' | 'evm_personal_sign' | 'manual';
   onChainVerified?: boolean;
   onChainTxSignature?: string;
   signature?: string;

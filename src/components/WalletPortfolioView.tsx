@@ -49,9 +49,13 @@ import {
   formatCompactUsd,
   formatPrice,
   formatSignedPct,
+  getChainExplorerLabel,
+  getPumpFunChainMeta,
   getWalletEnvironmentDiagnostics,
+  isValidEvmAddress,
   shortenAddress,
   updateSavedWalletLabel,
+  type EvmWalletType,
 } from '../utils/solanaWallet';
 import { downloadCsvFile } from '../utils/csvExport';
 
@@ -77,6 +81,7 @@ interface WalletPortfolioViewProps {
   onRefreshTransactions: () => void;
   onDisconnect: () => void;
   onUpgradeAuth: (provider: 'phantom' | 'solflare' | 'bitget') => void;
+  onUpgradeEvmAuth?: (provider: EvmWalletType) => void;
   onUpgradeOnChainAuth?: (provider: 'phantom' | 'solflare' | 'bitget') => void;
   onInspectMint: (mint: string) => void;
 }
@@ -85,6 +90,10 @@ const PROVIDER_LABELS: Record<WalletProviderType, string> = {
   phantom: 'Phantom Wallet',
   solflare: 'Solflare Wallet',
   bitget: 'Bitget Wallet',
+  metamask: 'MetaMask (EVM)',
+  okx: 'OKX Wallet (EVM)',
+  coinbase: 'Coinbase Wallet (EVM)',
+  evm: 'Web3 Wallet (EVM)',
   manual: 'Mode Pantau Alamat',
 };
 
@@ -179,6 +188,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
   onRefreshTransactions,
   onDisconnect,
   onUpgradeAuth,
+  onUpgradeEvmAuth,
   onUpgradeOnChainAuth,
   onInspectMint,
 }) => {
@@ -191,6 +201,18 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
   const [editingLabelVal, setEditingLabelVal] = useState('');
   const [savingRegistryBusy, setSavingRegistryBusy] = useState<string | null>(null);
   const holdingRowRefs = React.useRef<Record<string, HTMLTableRowElement | null>>({});
+
+  const isEvmWallet = Boolean(session.isEvm) || isValidEvmAddress(session.address);
+  const chainMeta = getPumpFunChainMeta(session.walletChain, session.address);
+  const nativeSymbol = session.nativeSymbol || (isEvmWallet ? chainMeta.nativeSymbol : 'SOL');
+  const nativeBalance =
+    typeof session.nativeBalance === 'number' ? session.nativeBalance : session.solBalance;
+  const nativePriceUsd =
+    typeof session.nativePriceUsd === 'number' ? session.nativePriceUsd : session.solPriceUsd;
+  const nativeUsdValue =
+    typeof session.nativeUsdValue === 'number' ? session.nativeUsdValue : session.solUsdValue;
+  const explorerLabel = getChainExplorerLabel(session.walletChain, session.address);
+  const accountExplorerUrl = buildChainExplorerAccountUrl(session.address, session.walletChain);
 
   const formatInactivityCountdown = (ms?: number | null): string | null => {
     if (typeof ms !== 'number' || !Number.isFinite(ms)) return null;
@@ -317,7 +339,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
     ];
 
     const rows: string[][] = [];
-    const walletExplorerUrl = buildChainExplorerAccountUrl(session.address);
+    const walletExplorerUrl = buildChainExplorerAccountUrl(session.address, session.walletChain);
 
     for (const w of weeklyPnl) {
       rows.push([
@@ -409,7 +431,12 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="inline-flex items-center gap-1.5 font-medium text-slate-200">
                 <Wallet className="h-3.5 w-3.5 text-emerald-400" />
-                {PROVIDER_LABELS[session.provider]}
+                {PROVIDER_LABELS[session.provider] || session.provider.toUpperCase()}
+              </span>
+              <span
+                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${chainMeta.badgeClass}`}
+              >
+                {chainMeta.label}
               </span>
               <span className="text-slate-600" aria-hidden="true">·</span>
               {session.onChainVerified ? (
@@ -420,7 +447,9 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
               ) : session.verified ? (
                 <span className="inline-flex items-center gap-1 font-medium text-cyan-300">
                   <ShieldCheck className="h-3.5 w-3.5" />
-                  Tanda Tangan Ed25519 Terverifikasi
+                  {isEvmWallet || session.authMethod === 'evm_personal_sign'
+                    ? 'EVM personal_sign Terverifikasi'
+                    : 'Tanda Tangan Ed25519 Terverifikasi'}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 font-medium text-amber-400">
@@ -466,6 +495,15 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                 {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
                 <span>{copied ? 'Disalin' : 'Salin'}</span>
               </button>
+              <a
+                href={accountExplorerUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/60 px-2 py-1 text-xs text-slate-300 hover:text-white transition-colors"
+              >
+                <span>{explorerLabel}</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
             </div>
 
             {(session.onChainTxSignature || session.signature) && (
@@ -493,12 +531,16 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {!session.onChainVerified && onUpgradeOnChainAuth && (
+            {!isEvmWallet && !session.onChainVerified && onUpgradeOnChainAuth && (
               <button
                 type="button"
                 onClick={() =>
                   onUpgradeOnChainAuth(
-                    session.provider !== 'manual' ? session.provider : 'phantom'
+                    session.provider === 'phantom' ||
+                      session.provider === 'solflare' ||
+                      session.provider === 'bitget'
+                      ? session.provider
+                      : 'phantom'
                   )
                 }
                 className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 transition-colors whitespace-nowrap"
@@ -507,7 +549,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                 <span>Verifikasi On-Chain (Memo Tx)</span>
               </button>
             )}
-            {!session.verified && (
+            {!isEvmWallet && !session.verified && (
               <>
                 <button
                   type="button"
@@ -529,6 +571,24 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 transition-colors whitespace-nowrap"
                 >
                   Ed25519 Solflare
+                </button>
+              </>
+            )}
+            {isEvmWallet && !session.verified && onUpgradeEvmAuth && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onUpgradeEvmAuth('metamask')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-medium text-amber-200 hover:bg-amber-500/20 transition-colors whitespace-nowrap"
+                >
+                  Sign MetaMask
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpgradeEvmAuth('evm')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2 text-xs font-medium text-cyan-200 hover:bg-cyan-500/20 transition-colors whitespace-nowrap"
+                >
+                  Sign EVM (OKX / Phantom / Bitget)
                 </button>
               </>
             )}
@@ -646,25 +706,37 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
           <p className="mt-1.5 font-mono text-2xl font-bold text-slate-50 tabular-nums">
             ${session.totalUsdValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </p>
-          <p className="mt-1 text-xs text-slate-500">SOL + seluruh SPL Token terharga</p>
+          <p className="mt-1 text-xs text-slate-500">
+            {isEvmWallet
+              ? `${nativeSymbol} (${chainMeta.label}) + aset terdeteksi`
+              : 'SOL + seluruh SPL Token terharga'}
+          </p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-5">
-          <p className="text-xs text-slate-400">Saldo Native SOL</p>
+          <p className="text-xs text-slate-400">
+            Saldo Native {nativeSymbol} ({chainMeta.shortLabel})
+          </p>
           <p className="mt-1.5 font-mono text-2xl font-bold text-slate-50 tabular-nums">
-            {session.solBalance.toFixed(4)} SOL
+            {nativeBalance.toFixed(4)} {nativeSymbol}
           </p>
           <p className="mt-1 font-mono text-xs text-slate-400 tabular-nums">
-            Nilai: ${session.solUsdValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({formatPrice(session.solPriceUsd)}/SOL)
+            Nilai: ${nativeUsdValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({formatPrice(nativePriceUsd)}/{nativeSymbol})
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-5">
-          <p className="text-xs text-slate-400">Kepemilikan Token SPL</p>
+          <p className="text-xs text-slate-400">
+            Kepemilikan Token {isEvmWallet ? chainMeta.shortLabel : 'SPL'}
+          </p>
           <p className="mt-1.5 font-mono text-2xl font-bold text-slate-50 tabular-nums">
             {session.tokens.length}
           </p>
-          <p className="mt-1 text-xs text-slate-500">SPL Token &amp; Token-2022 aktif</p>
+          <p className="mt-1 text-xs text-slate-500">
+            {isEvmWallet
+              ? `Jaringan aktif: ${chainMeta.label}`
+              : 'SPL Token & Token-2022 aktif'}
+          </p>
         </div>
       </div>
 
@@ -1561,13 +1633,24 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                             (Aktif)
                           </span>
                         )}
+                        <span
+                          className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
+                            getPumpFunChainMeta(rec.walletChain, rec.address).badgeClass
+                          }`}
+                        >
+                          {getPumpFunChainMeta(rec.walletChain, rec.address).shortLabel}
+                        </span>
                         {rec.onChainVerified ? (
                           <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
                             On-Chain Verified
                           </span>
                         ) : (
                           <span className="rounded border border-slate-700 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
-                            {rec.authMethod === 'ed25519_sig' ? 'Ed25519' : 'Read-Only'}
+                            {rec.authMethod === 'ed25519_sig'
+                              ? 'Ed25519'
+                              : rec.authMethod === 'evm_personal_sign'
+                              ? 'EVM Signed'
+                              : 'Read-Only'}
                           </span>
                         )}
                       </div>

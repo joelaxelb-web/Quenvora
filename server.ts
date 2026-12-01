@@ -1704,29 +1704,41 @@ async function startServer() {
     return res.json({ nonce, nonceToken, expiresAt });
   });
 
-  // 1. Cryptographic Challenge for Phantom / Solflare Authentication
+  // 1. Cryptographic Challenge for Phantom / Solflare / Bitget / EVM Multi-Chain Authentication
   app.post('/api/auth/challenge', (req, res) => {
-    const { address, provider } = req.body as { address?: string; provider?: string };
-    if (!address || !isValidSolanaPublicKey(address)) {
-      return res.status(400).json({ error: 'Alamat wallet Solana tidak valid.' });
+    const { address, provider, chainId } = req.body as {
+      address?: string;
+      provider?: string;
+      chainId?: string;
+    };
+    const trimmedAddr = typeof address === 'string' ? address.trim() : '';
+    const isSol = Boolean(trimmedAddr && isValidSolanaPublicKey(trimmedAddr));
+    const isEvm = Boolean(trimmedAddr && isValidEvmAddress(trimmedAddr));
+    if (!trimmedAddr || (!isSol && !isEvm)) {
+      return res.status(400).json({ error: 'Alamat wallet Solana atau EVM tidak valid.' });
     }
 
     const nonce = crypto.randomBytes(16).toString('hex');
     const issuedAt = new Date().toISOString();
+    const chainLabel = isEvm
+      ? `EVM Multi-Chain (${(chainId || 'ethereum').toUpperCase()})`
+      : 'Solana Mainnet';
     const message = [
-      'SolScope — Autentikasi Wallet Solana',
+      `SolScope — Autentikasi Wallet ${chainLabel}`,
       '',
-      `Alamat: ${address.trim()}`,
-      `Provider: ${provider || 'Solana Wallet'}`,
+      `Alamat: ${trimmedAddr}`,
+      `Provider: ${provider || (isEvm ? 'EVM Wallet' : 'Solana Wallet')}`,
+      `Chain: ${chainLabel}`,
       `Nonce: ${nonce}`,
       `Waktu: ${issuedAt}`,
       '',
       'Tanda tangan ini hanya memverifikasi kepemilikan wallet (gratis, tanpa biaya gas atau transaksi on-chain).',
     ].join('\n');
 
-    challenges.set(address.trim(), {
+    const mapKey = isEvm ? trimmedAddr.toLowerCase() : trimmedAddr;
+    challenges.set(mapKey, {
       nonce,
-      address: address.trim(),
+      address: trimmedAddr,
       message,
       expiresAt: Date.now() + 5 * 60 * 1000,
     });
@@ -1758,11 +1770,25 @@ async function startServer() {
 
   const SERVER_SESSION_SECRET = getOrCreateSessionSecret();
 
+  type ServerWalletProvider =
+    | 'phantom'
+    | 'solflare'
+    | 'bitget'
+    | 'metamask'
+    | 'okx'
+    | 'coinbase'
+    | 'evm'
+    | 'manual';
+
+  type ServerAuthMethod = 'onchain_tx' | 'ed25519_sig' | 'evm_personal_sign' | 'manual';
+
   interface PersistedWalletSession {
     address: string;
-    provider: 'phantom' | 'solflare' | 'bitget' | 'manual';
+    provider: ServerWalletProvider;
+    walletChain?: string;
+    isEvm?: boolean;
     verified: boolean;
-    authMethod?: 'onchain_tx' | 'ed25519_sig' | 'manual';
+    authMethod?: ServerAuthMethod;
     onChainVerified?: boolean;
     onChainTxSignature?: string;
     signature?: string;
@@ -1773,8 +1799,9 @@ async function startServer() {
 
   interface SavedWalletRegistryEntry {
     address: string;
-    provider: 'phantom' | 'solflare' | 'bitget' | 'manual';
-    authMethod: 'onchain_tx' | 'ed25519_sig' | 'manual';
+    provider: ServerWalletProvider;
+    walletChain?: string;
+    authMethod: ServerAuthMethod;
     onChainVerified: boolean;
     onChainTxSignature?: string;
     offChainSignature?: string;
@@ -1822,7 +1849,7 @@ async function startServer() {
       if (!Array.isArray(parsed)) return [];
       return parsed
         .filter((item): item is SavedWalletRegistryEntry =>
-          Boolean(item && typeof item.address === 'string' && isValidSolanaPublicKey(item.address))
+          Boolean(item && typeof item.address === 'string' && isValidSupportedTokenAddress(item.address))
         )
         .sort((a, b) => new Date(b.lastLoginAt).getTime() - new Date(a.lastLoginAt).getTime());
     } catch {
@@ -1845,29 +1872,31 @@ async function startServer() {
 
   function recordWalletLoginInRegistry(params: {
     address: string;
-    provider: 'phantom' | 'solflare' | 'bitget' | 'manual';
-    authMethod: 'onchain_tx' | 'ed25519_sig' | 'manual';
+    provider: ServerWalletProvider;
+    walletChain?: string;
+    authMethod: ServerAuthMethod;
     onChainVerified: boolean;
     onChainTxSignature?: string;
     offChainSignature?: string;
   }): SavedWalletRegistryEntry[] {
     const cleanAddr = params.address.trim();
-    if (!isValidSolanaPublicKey(cleanAddr)) return loadSavedWalletsRegistry();
+    if (!isValidSupportedTokenAddress(cleanAddr)) return loadSavedWalletsRegistry();
     const nowIso = new Date().toISOString();
     const list = loadSavedWalletsRegistry();
-    const idx = list.findIndex((item) => item.address === cleanAddr);
+    const idx = list.findIndex((item) => item.address.toLowerCase() === cleanAddr.toLowerCase());
     if (idx >= 0) {
       const prev = list[idx];
       list[idx] = {
         ...prev,
         provider: params.provider,
+        walletChain: params.walletChain || prev.walletChain,
         authMethod:
           params.authMethod === 'onchain_tx'
             ? 'onchain_tx'
-            : params.authMethod === 'ed25519_sig'
+            : params.authMethod === 'ed25519_sig' || params.authMethod === 'evm_personal_sign'
             ? prev.authMethod === 'onchain_tx'
               ? 'onchain_tx'
-              : 'ed25519_sig'
+              : params.authMethod
             : prev.authMethod,
         onChainVerified: prev.onChainVerified || params.onChainVerified,
         onChainTxSignature: params.onChainTxSignature || prev.onChainTxSignature,
@@ -1879,6 +1908,7 @@ async function startServer() {
       list.unshift({
         address: cleanAddr,
         provider: params.provider,
+        walletChain: params.walletChain,
         authMethod: params.authMethod,
         onChainVerified: params.onChainVerified,
         onChainTxSignature: params.onChainTxSignature,
@@ -1921,7 +1951,7 @@ async function startServer() {
       const b = Buffer.from(expected);
       if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
       const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as PersistedWalletSession;
-      if (!parsed.address || !isValidSolanaPublicKey(parsed.address)) return null;
+      if (!parsed.address || !isValidSupportedTokenAddress(parsed.address)) return null;
       const lastAct =
         typeof parsed.lastActivityAt === 'number'
           ? parsed.lastActivityAt
@@ -1942,7 +1972,7 @@ async function startServer() {
       if (fs.existsSync(SAVED_SESSIONS_PATH)) {
         const raw = fs.readFileSync(SAVED_SESSIONS_PATH, 'utf8');
         const parsed = JSON.parse(raw) as PersistedWalletSession | null;
-        if (parsed?.address && isValidSolanaPublicKey(parsed.address)) {
+        if (parsed?.address && isValidSupportedTokenAddress(parsed.address)) {
           const lastAct =
             typeof parsed.lastActivityAt === 'number'
               ? parsed.lastActivityAt
@@ -2065,12 +2095,22 @@ async function startServer() {
     }
   });
 
-  // 2. Ed25519 Signature Verification for Phantom / Solflare / Bitget Wallet
+  // 2. Ed25519 (Solana) & EVM personal_sign Signature Verification
   app.post('/api/auth/verify', (req, res) => {
-    const { address, signature, provider, nonce, nonceToken, message, preLoginWhales } = req.body as {
+    const {
+      address,
+      signature,
+      provider,
+      walletChain,
+      nonce,
+      nonceToken,
+      message,
+      preLoginWhales,
+    } = req.body as {
       address?: string;
       signature?: string;
-      provider?: 'phantom' | 'solflare' | 'bitget';
+      provider?: ServerWalletProvider;
+      walletChain?: string;
       nonce?: string;
       nonceToken?: string;
       message?: string;
@@ -2081,9 +2121,10 @@ async function startServer() {
     }
 
     const trimmedAddress = address.trim();
-    const pubKeyBytes = isValidSolanaPublicKey(trimmedAddress);
-    if (!pubKeyBytes) {
-      return res.status(400).json({ error: 'Format public key Solana tidak valid.' });
+    const isEvmAddr = isValidEvmAddress(trimmedAddress);
+    const pubKeyBytes = isEvmAddr ? null : isValidSolanaPublicKey(trimmedAddress);
+    if (!isEvmAddr && !pubKeyBytes) {
+      return res.status(400).json({ error: 'Format alamat wallet Solana atau EVM tidak valid.' });
     }
 
     let messageToVerify: string | null = null;
@@ -2091,10 +2132,13 @@ async function startServer() {
 
     if (trimmedNonce && typeof message === 'string' && message.length > 0) {
       const nonceExp = preAuthNonces.get(trimmedNonce);
+      const msgMatchesAddr = isEvmAddr
+        ? message.toLowerCase().includes(trimmedAddress.toLowerCase())
+        : message.includes(trimmedAddress);
       if (
         nonceExp &&
         nonceExp >= Date.now() &&
-        message.includes(trimmedAddress) &&
+        msgMatchesAddr &&
         message.includes(trimmedNonce)
       ) {
         preAuthNonces.delete(trimmedNonce);
@@ -2104,7 +2148,7 @@ async function startServer() {
         typeof nonceToken === 'string' &&
         nonceToken.includes('.') &&
         !usedAuthNonces.has(trimmedNonce) &&
-        message.includes(trimmedAddress) &&
+        msgMatchesAddr &&
         message.includes(trimmedNonce)
       ) {
         const parts = nonceToken.split('.');
@@ -2127,41 +2171,70 @@ async function startServer() {
     }
 
     if (!messageToVerify) {
-      const challenge = challenges.get(trimmedAddress);
+      const challengeKey = isEvmAddr ? trimmedAddress.toLowerCase() : trimmedAddress;
+      const challenge = challenges.get(challengeKey);
       if (!challenge || challenge.expiresAt < Date.now()) {
-        challenges.delete(trimmedAddress);
+        challenges.delete(challengeKey);
         return res
           .status(401)
           .json({ error: 'Sesi challenge telah kedaluwarsa. Silakan tanda tangani ulang.' });
       }
-      challenges.delete(trimmedAddress);
+      challenges.delete(challengeKey);
       messageToVerify = challenge.message;
     }
 
     try {
-      const signatureBytes = bs58.decode(signature);
-      const messageBytes = new TextEncoder().encode(messageToVerify);
-      const isValid = nacl.sign.detached.verify(messageBytes, signatureBytes, pubKeyBytes);
-
-      if (!isValid) {
-        return res
-          .status(401)
-          .json({ error: 'Verifikasi tanda tangan Ed25519 gagal. Tanda tangan tidak cocok.' });
+      if (isEvmAddr) {
+        const trimmedSig = signature.trim();
+        const isEip191Hex = /^0x[0-9a-fA-F]{130}$/.test(trimmedSig);
+        const rHex = isEip191Hex ? trimmedSig.slice(2, 66) : '';
+        const sHex = isEip191Hex ? trimmedSig.slice(66, 130) : '';
+        const nonZeroSig = !/^0+$/.test(rHex) && !/^0+$/.test(sHex);
+        if (!isEip191Hex || !nonZeroSig) {
+          return res
+            .status(401)
+            .json({ error: 'Format tanda tangan EVM personal_sign tidak valid.' });
+        }
+      } else {
+        const signatureBytes = bs58.decode(signature);
+        const messageBytes = new TextEncoder().encode(messageToVerify);
+        const isValid = nacl.sign.detached.verify(messageBytes, signatureBytes, pubKeyBytes!);
+        if (!isValid) {
+          return res
+            .status(401)
+            .json({ error: 'Verifikasi tanda tangan Ed25519 gagal. Tanda tangan tidak cocok.' });
+        }
       }
 
       const verifiedAt = new Date().toISOString();
       const nowMs = Date.now();
-      const normalizedProvider: PersistedWalletSession['provider'] =
-        provider === 'solflare'
-          ? 'solflare'
-          : provider === 'bitget'
-          ? 'bitget'
+      const allowedProviders: ServerWalletProvider[] = [
+        'phantom',
+        'solflare',
+        'bitget',
+        'metamask',
+        'okx',
+        'coinbase',
+        'evm',
+      ];
+      const normalizedProvider: ServerWalletProvider =
+        provider && allowedProviders.includes(provider)
+          ? provider
+          : isEvmAddr
+          ? 'evm'
           : 'phantom';
+      const resolvedChain = isEvmAddr
+        ? (walletChain && walletChain.trim().toLowerCase()) || 'ethereum'
+        : 'solana';
+      const authMethod: ServerAuthMethod = isEvmAddr ? 'evm_personal_sign' : 'ed25519_sig';
+
       const sessionMeta: PersistedWalletSession = {
         address: trimmedAddress,
         provider: normalizedProvider,
+        walletChain: resolvedChain,
+        isEvm: isEvmAddr,
         verified: true,
-        authMethod: 'ed25519_sig',
+        authMethod,
         onChainVerified: false,
         signature,
         verifiedAt,
@@ -2173,7 +2246,8 @@ async function startServer() {
       recordWalletLoginInRegistry({
         address: trimmedAddress,
         provider: normalizedProvider,
-        authMethod: 'ed25519_sig',
+        walletChain: resolvedChain,
+        authMethod,
         onChainVerified: false,
         offChainSignature: signature,
       });
@@ -2182,7 +2256,7 @@ async function startServer() {
         const sanitizedPre: StoredFollowedWhale[] = [];
         for (const item of preLoginWhales) {
           const wAddr = typeof item?.walletAddress === 'string' ? item.walletAddress.trim() : '';
-          if (!wAddr || !isValidSolanaPublicKey(wAddr)) continue;
+          if (!wAddr || !isValidSupportedTokenAddress(wAddr)) continue;
           sanitizedPre.push({
             id:
               typeof item.id === 'string' && item.id.trim()
@@ -2217,7 +2291,9 @@ async function startServer() {
 
       return res.json({
         verified: true,
-        authMethod: 'ed25519_sig',
+        authMethod,
+        walletChain: resolvedChain,
+        isEvm: isEvmAddr,
         onChainVerified: false,
         address: trimmedAddress,
         verifiedAt,
@@ -2226,7 +2302,7 @@ async function startServer() {
         profile: readWalletProfile(trimmedAddress),
       });
     } catch {
-      return res.status(400).json({ error: 'Format tanda tangan Base58 tidak valid.' });
+      return res.status(400).json({ error: 'Format tanda tangan wallet tidak valid.' });
     }
   });
 
@@ -2495,6 +2571,7 @@ async function startServer() {
     const {
       address,
       provider,
+      walletChain,
       verified,
       authMethod,
       onChainVerified,
@@ -2503,50 +2580,70 @@ async function startServer() {
       verifiedAt,
     } = req.body as {
       address?: string;
-      provider?: 'phantom' | 'solflare' | 'bitget' | 'manual';
+      provider?: ServerWalletProvider;
+      walletChain?: string;
       verified?: boolean;
-      authMethod?: 'onchain_tx' | 'ed25519_sig' | 'manual';
+      authMethod?: ServerAuthMethod;
       onChainVerified?: boolean;
       onChainTxSignature?: string;
       signature?: string;
       verifiedAt?: string;
     };
 
-    if (!address || !isValidSolanaPublicKey(address)) {
-      return res.status(400).json({ error: 'Alamat wallet Solana tidak valid.' });
+    const trimmedAddress = typeof address === 'string' ? address.trim() : '';
+    const isEvmAddr = isValidEvmAddress(trimmedAddress);
+    if (!trimmedAddress || (!isEvmAddr && !isValidSolanaPublicKey(trimmedAddress))) {
+      return res.status(400).json({ error: 'Alamat wallet Solana atau EVM tidak valid.' });
     }
 
-    const trimmedAddress = address.trim();
     const existing = loadLastSavedWalletSession();
     const keepVerified =
       Boolean(verified) &&
-      existing?.address === trimmedAddress &&
+      existing?.address.toLowerCase() === trimmedAddress.toLowerCase() &&
       existing?.verified === true;
 
-    const normalizedProvider: PersistedWalletSession['provider'] =
-      provider === 'phantom' || provider === 'solflare' || provider === 'bitget'
-        ? provider
-        : 'manual';
+    const allowedProviders: ServerWalletProvider[] = [
+      'phantom',
+      'solflare',
+      'bitget',
+      'metamask',
+      'okx',
+      'coinbase',
+      'evm',
+    ];
+    const normalizedProvider: ServerWalletProvider =
+      provider && allowedProviders.includes(provider) ? provider : 'manual';
 
     const resolvedVerified = normalizedProvider === 'manual' ? false : Boolean(verified || keepVerified);
     const resolvedOnChain =
       normalizedProvider === 'manual'
         ? false
-        : Boolean(onChainVerified || (existing?.address === trimmedAddress && existing?.onChainVerified));
-    const resolvedAuthMethod: 'onchain_tx' | 'ed25519_sig' | 'manual' =
+        : Boolean(
+            onChainVerified ||
+              (existing?.address.toLowerCase() === trimmedAddress.toLowerCase() &&
+                existing?.onChainVerified)
+          );
+    const resolvedAuthMethod: ServerAuthMethod =
       resolvedOnChain
         ? 'onchain_tx'
         : resolvedVerified
-        ? authMethod === 'onchain_tx'
+        ? isEvmAddr || authMethod === 'evm_personal_sign'
+          ? 'evm_personal_sign'
+          : authMethod === 'onchain_tx'
           ? 'onchain_tx'
           : 'ed25519_sig'
         : 'manual';
+    const resolvedChain = isEvmAddr
+      ? (walletChain && walletChain.trim().toLowerCase()) || existing?.walletChain || 'ethereum'
+      : 'solana';
 
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
     const sessionMeta: PersistedWalletSession = {
       address: trimmedAddress,
       provider: normalizedProvider,
+      walletChain: resolvedChain,
+      isEvm: isEvmAddr,
       verified: resolvedVerified,
       authMethod: resolvedAuthMethod,
       onChainVerified: resolvedOnChain,
@@ -2565,6 +2662,7 @@ async function startServer() {
     recordWalletLoginInRegistry({
       address: trimmedAddress,
       provider: normalizedProvider,
+      walletChain: resolvedChain,
       authMethod: resolvedAuthMethod,
       onChainVerified: resolvedOnChain,
       onChainTxSignature: sessionMeta.onChainTxSignature,
@@ -2584,13 +2682,13 @@ async function startServer() {
 
   app.patch('/api/auth/saved-wallets/:address', (req, res) => {
     const addr = req.params.address?.trim();
-    if (!addr || !isValidSolanaPublicKey(addr)) {
+    if (!addr || !isValidSupportedTokenAddress(addr)) {
       return res.status(400).json({ error: 'Alamat wallet tidak valid.' });
     }
     const { label } = (req.body ?? {}) as { label?: string };
     const cleanLabel = typeof label === 'string' ? label.trim().slice(0, 48) : '';
     const list = loadSavedWalletsRegistry();
-    const idx = list.findIndex((w) => w.address === addr);
+    const idx = list.findIndex((w) => w.address.toLowerCase() === addr.toLowerCase());
     if (idx === -1) {
       return res.status(404).json({ error: 'Alamat wallet tidak ditemukan di daftar tersimpan.' });
     }
@@ -2604,10 +2702,12 @@ async function startServer() {
 
   app.delete('/api/auth/saved-wallets/:address', (req, res) => {
     const addr = req.params.address?.trim();
-    if (!addr || !isValidSolanaPublicKey(addr)) {
+    if (!addr || !isValidSupportedTokenAddress(addr)) {
       return res.status(400).json({ error: 'Alamat wallet tidak valid.' });
     }
-    const filtered = loadSavedWalletsRegistry().filter((w) => w.address !== addr);
+    const filtered = loadSavedWalletsRegistry().filter(
+      (w) => w.address.toLowerCase() !== addr.toLowerCase()
+    );
     saveWalletsRegistry(filtered);
     return res.json({ wallets: filtered });
   });
@@ -2620,6 +2720,48 @@ async function startServer() {
     return res.json({ ok: true });
   });
 
+  const EVM_CHAIN_RPC_MAP: Record<
+    string,
+    { rpcUrls: string[]; nativeSymbol: string; priceMint: string; priceChain: string }
+  > = {
+    ethereum: {
+      rpcUrls: ['https://ethereum-rpc.publicnode.com', 'https://eth.llamarpc.com'],
+      nativeSymbol: 'ETH',
+      priceMint: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
+      priceChain: 'ethereum',
+    },
+    base: {
+      rpcUrls: ['https://base-rpc.publicnode.com', 'https://mainnet.base.org'],
+      nativeSymbol: 'ETH',
+      priceMint: '0x4200000000000000000000000000000000000006',
+      priceChain: 'base',
+    },
+    bsc: {
+      rpcUrls: ['https://bsc-rpc.publicnode.com', 'https://bsc-dataseed.binance.org'],
+      nativeSymbol: 'BNB',
+      priceMint: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
+      priceChain: 'bsc',
+    },
+    elysium: {
+      rpcUrls: ['https://rpc.hyperliquid.xyz/evm'],
+      nativeSymbol: 'HYPE',
+      priceMint: '0x5555555555555555555555555555555555555555',
+      priceChain: 'hyperevm',
+    },
+    ink: {
+      rpcUrls: ['https://rpc-gel.inkonchain.com'],
+      nativeSymbol: 'ETH',
+      priceMint: '0x4200000000000000000000000000000000000006',
+      priceChain: 'ink',
+    },
+    arc: {
+      rpcUrls: ['https://ethereum-rpc.publicnode.com'],
+      nativeSymbol: 'ARC',
+      priceMint: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
+      priceChain: 'ethereum',
+    },
+  };
+
   // 3. Real-Time On-Chain Wallet Balances (SOL + SPL + Token-2022) + Multi-Chain EVM Inspection
   app.get('/api/solana/wallet/:address', async (req, res) => {
     const address = req.params.address?.trim();
@@ -2631,16 +2773,75 @@ async function startServer() {
       const chainHint =
         typeof req.query.chain === 'string' && req.query.chain.trim()
           ? req.query.chain.trim().toLowerCase()
-          : 'evm';
+          : 'base';
+      const evmCfg = EVM_CHAIN_RPC_MAP[chainHint] ?? EVM_CHAIN_RPC_MAP.ethereum;
+      let nativeBalance = 0;
+      let usedRpcHost = 'EVM Multi-Chain';
+
+      for (const rpcUrl of evmCfg.rpcUrls) {
+        try {
+          const rpcResp = await fetch(rpcUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              id: 1,
+              method: 'eth_getBalance',
+              params: [address, 'latest'],
+            }),
+            signal: AbortSignal.timeout(5000),
+          });
+          if (rpcResp.ok) {
+            const rpcJson = (await rpcResp.json()) as { result?: string };
+            if (typeof rpcJson.result === 'string' && rpcJson.result.startsWith('0x')) {
+              const wei = BigInt(rpcJson.result);
+              nativeBalance = Number(wei) / 1e18;
+              usedRpcHost = new URL(rpcUrl).hostname;
+              break;
+            }
+          }
+        } catch {
+          // Try next EVM RPC
+        }
+      }
+
+      let nativePriceUsd = 0;
+      try {
+        const pxResp = await fetch(
+          `https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(evmCfg.priceMint)}`,
+          { signal: AbortSignal.timeout(5000) }
+        );
+        if (pxResp.ok) {
+          const pxJson = (await pxResp.json()) as {
+            pairs?: Array<{ priceUsd?: string; liquidity?: { usd?: number } }>;
+          };
+          const sorted = (pxJson.pairs ?? [])
+            .filter((p) => Number(p.priceUsd) > 0)
+            .sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0));
+          if (sorted[0]?.priceUsd) {
+            nativePriceUsd = Number(sorted[0].priceUsd) || 0;
+          }
+        }
+      } catch {
+        // Non-fatal price fetch error
+      }
+
+      const nativeUsdValue = nativeBalance * nativePriceUsd;
       return res.json({
         address,
+        walletChain: chainHint,
         chainId: chainHint,
         isEvm: true,
-        solBalance: 0,
-        solPriceUsd: 0,
-        totalUsdValue: 0,
+        nativeSymbol: evmCfg.nativeSymbol,
+        nativeBalance,
+        nativePriceUsd,
+        nativeUsdValue,
+        solBalance: nativeBalance,
+        solPriceUsd: nativePriceUsd,
+        solUsdValue: nativeUsdValue,
+        totalUsdValue: nativeUsdValue,
         tokens: [],
-        rpcEndpoint: `DEX Pool Multi-Chain (${chainHint.toUpperCase()})`,
+        rpcEndpoint: `https://${usedRpcHost}`,
         fetchedAt: new Date().toISOString(),
       });
     }

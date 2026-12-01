@@ -48,6 +48,7 @@ import {
   getPumpFunChainMeta,
   shortenAddress,
 } from '../utils/solanaWallet';
+import { shouldUseRealtimeSseStream } from '../utils/staticApiFallback';
 import type { PivotPointLevels } from '../utils/pivotPoints';
 import {
   LightweightTokenChart,
@@ -804,6 +805,14 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
         fallbackTimer = null;
       }
     };
+
+    if (!shouldUseRealtimeSseStream()) {
+      setStreamConnected(false);
+      startFallbackPoll();
+      return () => {
+        stopFallbackPoll();
+      };
+    }
 
     const es = new EventSource(
       `/api/solana/stream/${encodeURIComponent(pairAddress)}?tf=${encodeURIComponent(
