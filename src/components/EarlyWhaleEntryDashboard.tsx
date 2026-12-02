@@ -203,6 +203,7 @@ const AutoRefreshChip: React.FC<{
   return (
     <button
       type="button"
+      data-auto-refresh-toggle="true"
       onClick={onToggle}
       className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-xs font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums ${
         autoRefreshEnabled && !isAutoRefreshPaused
@@ -210,9 +211,7 @@ const AutoRefreshChip: React.FC<{
           : 'border-slate-700 bg-slate-800/80 text-slate-400 hover:text-slate-200'
       }`}
     >
-      <RefreshCw
-        className={`h-3 w-3 ${autoRefreshEnabled && !isAutoRefreshPaused ? 'animate-spin' : ''}`}
-      />
+      <RefreshCw className="h-3 w-3" />
       <span>
         Auto-Refresh:{' '}
         {isAutoRefreshPaused ? 'JEDA' : autoRefreshEnabled ? `${countdownSec}d` : 'OFF'}

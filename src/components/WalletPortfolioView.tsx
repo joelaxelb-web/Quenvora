@@ -197,6 +197,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
   const [editingAddr, setEditingAddr] = useState<string | null>(null);
   const [editingLabelVal, setEditingLabelVal] = useState('');
   const [savingRegistryBusy, setSavingRegistryBusy] = useState<string | null>(null);
+  const [savedWalletsRefreshing, setSavedWalletsRefreshing] = useState(false);
   const holdingRowRefs = React.useRef<Record<string, HTMLTableRowElement | null>>({});
 
   const isEvmWallet = Boolean(session.isEvm) || isValidEvmAddress(session.address);
@@ -660,10 +661,11 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
               <button
                 type="button"
                 onClick={onRefreshWallet}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-300 transition-colors whitespace-nowrap"
+                disabled={refreshing}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-300 disabled:opacity-70 transition-colors whitespace-nowrap"
               >
-                <RefreshCw className="h-3.5 w-3.5" />
-                <span>Coba Lagi</span>
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                <span>{refreshing ? 'Menyegarkan...' : 'Coba Lagi'}</span>
               </button>
               {onDismissRefreshError && (
                 <button
@@ -1522,10 +1524,16 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
             {onRefreshSavedWallets && (
               <button
                 type="button"
-                onClick={onRefreshSavedWallets}
-                className="rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs text-slate-300 hover:text-white"
+                disabled={savedWalletsRefreshing}
+                onClick={() => {
+                  setSavedWalletsRefreshing(true);
+                  onRefreshSavedWallets();
+                  window.setTimeout(() => setSavedWalletsRefreshing(false), 650);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs text-slate-300 hover:text-white disabled:opacity-70"
               >
-                Segarkan
+                <RefreshCw className={`h-3 w-3 ${savedWalletsRefreshing ? 'animate-spin' : ''}`} />
+                <span>{savedWalletsRefreshing ? 'Menyegarkan...' : 'Segarkan'}</span>
               </button>
             )}
             <button

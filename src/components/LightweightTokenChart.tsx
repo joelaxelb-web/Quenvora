@@ -2341,9 +2341,10 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
           <button
             type="button"
             onClick={() => void fetchCandles(timeframe, false)}
-            className="rounded border border-red-500/40 px-3 py-1 text-xs font-medium hover:bg-red-500/20"
+            className="inline-flex items-center gap-1.5 rounded border border-red-500/40 px-3 py-1 text-xs font-medium hover:bg-red-500/20"
           >
-            Muat Ulang Chart
+            <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
+            <span>Muat Ulang Chart</span>
           </button>
         </div>
       ) : loading && candles.length === 0 ? (

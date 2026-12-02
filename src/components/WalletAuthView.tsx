@@ -227,13 +227,19 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
     };
   }, [nonPhantomReady, updateInstalledIfChanged]);
 
+  const [detectRefreshing, setDetectRefreshing] = useState(false);
+
   const handleRefreshDetection = () => {
     setError(null);
     setPartialConnect(null);
     setLoadingProvider(null);
     setAuthStepText(null);
+    setDetectRefreshing(true);
     setInstalled(refreshWalletDiscovery());
     void loadSavedRegistry();
+    window.setTimeout(() => {
+      setDetectRefreshing(false);
+    }, 650);
   };
 
   const handleExtensionAuth = async (
@@ -596,10 +602,11 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
               <button
                 type="button"
                 onClick={handleRefreshDetection}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/60 px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                disabled={detectRefreshing}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/60 px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white disabled:opacity-75 transition-colors whitespace-nowrap shrink-0"
               >
-                <RefreshCw className="h-3.5 w-3.5" />
-                <span>Refresh &amp; Deteksi Ulang</span>
+                <RefreshCw className={`h-3.5 w-3.5 ${detectRefreshing ? 'animate-spin' : ''}`} />
+                <span>{detectRefreshing ? 'Mendeteksi Ulang...' : 'Refresh & Deteksi Ulang'}</span>
               </button>
             </div>
 

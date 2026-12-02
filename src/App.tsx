@@ -6,7 +6,6 @@ import {
   Flame,
   ShieldCheck,
   Target,
-  TrendingUp,
   Wallet,
   X,
 } from 'lucide-react';
@@ -70,6 +69,10 @@ import {
 } from './utils/solanaWallet';
 import { evaluateCoinExpectancyProfile } from './utils/expectancy';
 import { playVolumeAlertChime } from './utils/sound';
+import { beginGlobalRefresh } from './utils/refreshFeedback';
+import { GlobalRefreshBar } from './components/GlobalRefreshBar';
+import { LiveCoinTickerBar } from './components/LiveCoinTickerBar';
+import { QuenvoraHeroSection } from './components/QuenvoraHeroSection';
 import type { ChartFibonacciOverlayLevels } from './components/LightweightTokenChart';
 
 const WalletAuthView = React.lazy(() =>
@@ -248,12 +251,16 @@ const DeferredMarketSection: React.FC<{
       <div
         ref={holderRef}
         aria-hidden="true"
-        className={`w-full rounded-xl border border-white/[0.08] bg-[#10192B]/60 ${minHeightClass}`}
+        className={`qv-cv-auto w-full rounded-xl border border-white/[0.08] bg-[#10192B]/60 ${minHeightClass}`}
       />
     );
   }
 
-  return <Suspense fallback={<ViewLoadingFallback heightClass={minHeightClass} />}>{children}</Suspense>;
+  return (
+    <div className="qv-cv-auto">
+      <Suspense fallback={<ViewLoadingFallback heightClass={minHeightClass} />}>{children}</Suspense>
+    </div>
+  );
 });
 
 type ActiveView =
@@ -2426,11 +2433,13 @@ export default function App() {
     [earlyPushEnabled, alertConfig.soundEnabled]
   );
 
-  const fetchTelegramStatus = useCallback(async () => {
+  const fetchTelegramStatus = useCallback(async (forceSpin = false) => {
     const isInitialLoad = !telegramLoadedRef.current;
-    if (isInitialLoad) {
+    const showSpinner = isInitialLoad || forceSpin;
+    if (showSpinner) {
       setTelegramLoading(true);
     }
+    const endGlobal = forceSpin ? beginGlobalRefresh() : null;
     try {
       const res = await fetch('/api/telegram/status');
       if (!res.ok) return;
@@ -2465,7 +2474,8 @@ export default function App() {
     } catch {
       // Ignore transient network errors during initial status check
     } finally {
-      if (isInitialLoad) {
+      endGlobal?.();
+      if (showSpinner) {
         setTelegramLoading(false);
       }
     }
@@ -2640,6 +2650,7 @@ export default function App() {
   const marketInFlightRef = useRef(false);
   const antiRugInFlightRef = useRef(false);
   const syncInFlightRef = useRef(false);
+  const lastTokensSigRef = useRef<string>('');
 
   const fetchMarketFeed = useCallback(async (showLoader = false, forceRefresh = false) => {
     if (marketInFlightRef.current && !showLoader && !forceRefresh) return;
@@ -2662,16 +2673,29 @@ export default function App() {
         tokens: SolanaTokenMarket[];
         updatedAt: string;
       }>(res, 'Gagal memuat data pasar multi-chain Pump.fun.');
-      setTokens(data.tokens);
-      setLastUpdated(data.updatedAt);
+
+      const incomingTokens = Array.isArray(data.tokens) ? data.tokens : [];
+      const nextSig = incomingTokens
+        .slice(0, 32)
+        .map((t) => `${t.mint}:${t.priceUsd}:${t.priceChange5m}:${t.volume5m}:${t.marketCap}`)
+        .join('|');
+      const changed =
+        nextSig !== lastTokensSigRef.current ||
+        incomingTokens.length !== tokensRef.current.length;
+
+      if (changed) {
+        lastTokensSigRef.current = nextSig;
+        setTokens(incomingTokens);
+        setLastUpdated(data.updatedAt);
+        setSelectedMint((prev) =>
+          prev && incomingTokens.some((t) => t.mint === prev)
+            ? prev
+            : incomingTokens[0]?.mint ?? null
+        );
+        evaluateVolumeSpikesRef.current(incomingTokens);
+        evaluateCustomPriceAlertsRef.current(incomingTokens);
+      }
       setMarketError(null);
-      setSelectedMint((prev) =>
-        prev && data.tokens.some((t) => t.mint === prev)
-          ? prev
-          : data.tokens[0]?.mint ?? null
-      );
-      evaluateVolumeSpikesRef.current(data.tokens);
-      evaluateCustomPriceAlertsRef.current(data.tokens);
     } catch (err) {
       setMarketError(err instanceof Error ? err.message : 'Gagal terhubung ke feed pasar.');
     } finally {
@@ -3232,7 +3256,7 @@ export default function App() {
     []
   );
 
-  // Deferred, non-blocking initialization for non-Phantom wallet providers & auth view chunk after initial boot paint
+  // Deferred, non-blocking initialization for non-Phantom wallet providers, auth view & chart modal chunks after initial boot paint
   useEffect(() => {
     let cancelProviderInit: (() => void) | null = null;
     const cancelBootWarmup = scheduleIdleWork(
@@ -3247,8 +3271,15 @@ export default function App() {
       },
       { delayMs: 320, timeoutMs: 900 }
     );
+    const cancelChartWarmup = scheduleIdleWork(
+      () => {
+        void import('./components/TokenChartPanel');
+      },
+      { delayMs: 1200, timeoutMs: 2500 }
+    );
     return () => {
       cancelBootWarmup();
+      cancelChartWarmup();
       cancelProviderInit?.();
     };
   }, []);
@@ -3363,6 +3394,15 @@ export default function App() {
   // Run all real-time market, anti-rug whale, copy-trading, followed whales, coin activities & 24/7 Telegram status sync with adaptive rate & tab-visibility awareness
   useEffect(() => {
     if (isWalletLoginScreen) {
+      if (tokensRef.current.length === 0) {
+        const cancelLoginTickerWarmup = scheduleIdleWork(
+          () => {
+            void fetchMarketFeed(false, false);
+          },
+          { delayMs: 250, timeoutMs: 800 }
+        );
+        return () => cancelLoginTickerWarmup();
+      }
       return;
     }
 
@@ -3378,19 +3418,19 @@ export default function App() {
         void fetchFollowedWhales();
         void fetchCopyStrategies();
       },
-      { delayMs: 240, timeoutMs: 850 }
+      { delayMs: 260, timeoutMs: 850 }
     );
 
     const cancelSlice2 = scheduleIdleWork(
       () => {
         if (cancelled) return;
         if (activeViewRef.current !== 'antirug') {
-          void fetchAntiRugScan(true, false);
+          void fetchAntiRugScan(false, false);
         }
         void fetchTelegramStatus();
         void fetchCoinActivities(false, false);
       },
-      { delayMs: 520, timeoutMs: 1400 }
+      { delayMs: 900, timeoutMs: 1800 }
     );
 
     if (isAutoRefreshPaused) {
@@ -3402,8 +3442,8 @@ export default function App() {
     }
 
     const marketMs = refreshRateSec * 1000;
-    const antiRugMs = Math.max(10, refreshRateSec * 2) * 1000;
-    const telegramSyncMs = Math.max(6, refreshRateSec + 2) * 1000;
+    const antiRugMs = Math.max(12, refreshRateSec * 3) * 1000;
+    const telegramSyncMs = Math.max(8, refreshRateSec + 3) * 1000;
 
     const marketInterval = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
@@ -3412,6 +3452,8 @@ export default function App() {
 
     const antiRugInterval = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
+      const view = activeViewRef.current;
+      if (view !== 'antirug' && view !== 'market' && view !== 'snipe') return;
       void fetchAntiRugScan(false, false);
     }, antiRugMs);
 
@@ -3774,8 +3816,16 @@ export default function App() {
     () => Object.keys(customPriceAlerts).length,
     [customPriceAlerts]
   );
-  const tickerTokens = useMemo(() => tokens.slice(0, 12), [tokens]);
   const heroCopy = HERO_VIEW_COPY[activeView];
+  const handleSelectDailyTradeFromHero = useCallback(() => {
+    if (activeViewRef.current === 'swing') setActiveView('market');
+  }, []);
+  const handleSelectSwingTradeFromHero = useCallback(() => {
+    setActiveView('swing');
+  }, []);
+  const handleToggleSentimentFromHero = useCallback(() => {
+    setActiveView((prev) => (prev === 'sentiment' ? 'market' : 'sentiment'));
+  }, []);
   const showDailyToastStack =
     !isSwingWorkspace &&
     (whaleSellAlerts.length > 0 ||
@@ -3786,6 +3836,7 @@ export default function App() {
 
   return (
     <div id="top" className="min-h-screen bg-[#0B1220] text-[#F2F6FC] flex flex-col">
+      <GlobalRefreshBar />
       {/* Montra-Inspired Clean 3-Zone Header with Quenvora Logo */}
       <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#0B1220]/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 sm:gap-6 xl:gap-8 px-3.5 sm:px-6 py-2.5 sm:py-3">
@@ -3936,59 +3987,17 @@ export default function App() {
         </div>
       </header>
 
-      {/* Montra-Style Live Market Ticker Bar + Context Strip (Non-Sticky) */}
-      {tickerTokens.length > 0 && (
-        <div className="border-b border-white/[0.08] bg-[#090F1C]">
-          <div className="mx-auto flex max-w-[1440px] items-center gap-6 overflow-x-auto px-4 sm:px-6 py-2 text-xs">
-            {tickerTokens.map((tok) => {
-              const pct = tok.priceChange5m;
-              const isPos = pct >= 0;
-              return (
-                <button
-                  key={tok.mint}
-                  type="button"
-                  onClick={() => handleOpenMarketChart(tok)}
-                  className="inline-flex items-baseline gap-2 whitespace-nowrap shrink-0 text-left hover:opacity-85 transition-opacity"
-                  title={`Buka chart ${tok.symbol}`}
-                >
-                  <span className="font-display font-semibold tracking-tight text-[#F2F6FC]">
-                    {tok.symbol}
-                  </span>
-                  <span className="font-mono text-slate-400 tabular-nums">
-                    {formatCompactUsd(tok.marketCap > 0 ? tok.marketCap : tok.liquidityUsd)}
-                  </span>
-                  <span
-                    className={`font-mono font-medium tabular-nums ${
-                      isPos ? 'text-[#2DE2B1]' : 'text-rose-400'
-                    }`}
-                  >
-                    {formatSignedPct(pct)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          <div className="border-t border-white/[0.06] bg-[#0B1220]">
-            <div className="mx-auto flex max-w-[1440px] flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3 px-3.5 sm:px-6 py-1.5 text-[11px] text-slate-400">
-              <div className="flex items-center gap-2.5 min-w-0 max-w-full">
-                <span className="font-semibold text-[#F2F6FC] whitespace-nowrap shrink-0">
-                  {isSwingWorkspace ? 'Mode Swing' : 'Mode Harian'}
-                </span>
-                <span className="truncate font-mono">
-                  {isSwingWorkspace
-                    ? 'Fib 0.618–0.786 + Konfirmasi Oversold Stochastic'
-                    : `Target +25%–50% · ${tokens.length} token aktif · ${watchlistMints.length} watchlist`}
-                </span>
-              </div>
-              <span className="font-mono text-slate-400 tabular-nums whitespace-nowrap shrink-0">
-                {lastUpdated
-                  ? `Update ${new Date(lastUpdated).toLocaleTimeString('id-ID')} · Multi-Chain`
-                  : 'Sinkronisasi pasar multi-chain...'}
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Auto-Running Live Coin Marquee Bar + Context Strip Directly Below Menu */}
+      <LiveCoinTickerBar
+        tokens={tokens}
+        loading={marketLoading}
+        isSwingWorkspace={isSwingWorkspace}
+        totalTokensCount={tokens.length}
+        watchlistCount={watchlistMints.length}
+        lastUpdated={lastUpdated}
+        isAutoRefreshPaused={isAutoRefreshPaused}
+        onSelectToken={handleOpenMarketChart}
+      />
 
       {/* Unified Non-Overlapping Notification Stack (Cleanly Separated: Daily DEX Alerts vs Swing Trade Alerts) */}
       {(showDailyToastStack || swingToastAlert !== null) && (
@@ -4597,166 +4606,23 @@ export default function App() {
 
       {/* Main Content Viewport (Full Access Without Mandatory Login Wall) */}
       <main className="flex-1 min-w-0">
-        {/* Montra-Inspired Engraved Atmospheric Hero Banner + 4-Column Hairline Strip */}
-        <section
-          aria-label="Ringkasan Workspace Quenvora"
-          className="relative overflow-hidden border-b border-white/[0.08] bg-[#0B1220]"
-        >
-          {/* Woodcut / Etched Atmospheric Backdrop Layers */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background:
-                'radial-gradient(62% 85% at 74% 35%, rgba(45, 226, 177, 0.16) 0%, rgba(16, 48, 56, 0.55) 45%, rgba(11, 18, 32, 0.96) 100%), radial-gradient(45% 60% at 18% 20%, rgba(124, 92, 255, 0.14) 0%, transparent 70%)',
-            }}
-          />
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 1440 240"
-            preserveAspectRatio="none"
-            className="pointer-events-none absolute inset-0 h-full w-full opacity-45"
-          >
-            <defs>
-              <linearGradient id="qvHeroHillA" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#12303A" stopOpacity="0.6" />
-                <stop offset="55%" stopColor="#2DE2B1" stopOpacity="0.22" />
-                <stop offset="100%" stopColor="#7C5CFF" stopOpacity="0.24" />
-              </linearGradient>
-              <linearGradient id="qvHeroHillB" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#0D1D2E" stopOpacity="0.88" />
-                <stop offset="60%" stopColor="#16353D" stopOpacity="0.85" />
-                <stop offset="100%" stopColor="#141835" stopOpacity="0.92" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M0,158 C180,104 330,118 490,148 C650,178 820,66 1020,86 C1210,104 1320,142 1440,124 L1440,240 L0,240 Z"
-              fill="url(#qvHeroHillA)"
-            />
-            <path
-              d="M0,192 C210,164 410,174 620,188 C840,202 1080,142 1440,176 L1440,240 L0,240 Z"
-              fill="url(#qvHeroHillB)"
-            />
-          </svg>
-          <div aria-hidden="true" className="qv-engraved-lines pointer-events-none absolute inset-0 opacity-75" />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B1220]/90 via-[#0B1220]/55 to-[#0B1220]/80"
-          />
-
-          <div className="relative mx-auto max-w-[1440px] px-3.5 sm:px-6 pt-5 pb-5 sm:pt-8 sm:pb-7">
-            <div className="flex flex-col gap-4 sm:gap-5 lg:flex-row lg:items-end lg:justify-between">
-              <div className="max-w-2xl space-y-2">
-                <h1 className="font-editorial text-3xl sm:text-4xl lg:text-[2.75rem] leading-[1.08] tracking-tight text-[#F2F6FC] [text-wrap:balance]">
-                  <span>{heroCopy.upright} </span>
-                  <em className="italic font-normal text-[#F2F6FC]">{heroCopy.italic}</em>
-                </h1>
-                <p className="text-xs sm:text-sm leading-relaxed text-slate-300/95 max-w-xl">
-                  {heroCopy.subtitle}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto lg:shrink-0">
-                <div
-                  role="tablist"
-                  aria-label="Pilih Mode Trading"
-                  className="inline-flex items-center rounded-md border border-white/15 bg-[#0B1220]/75 p-0.5 backdrop-blur-sm"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={!isSwingWorkspace}
-                    onClick={() => {
-                      if (activeView === 'swing') setActiveView('market');
-                    }}
-                    className={`inline-flex items-center gap-1.5 rounded px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                      !isSwingWorkspace
-                        ? 'bg-[#2DE2B1]/20 text-[#2DE2B1]'
-                        : 'text-slate-300 hover:text-[#F2F6FC]'
-                    }`}
-                  >
-                    <TrendingUp className="h-3.5 w-3.5 shrink-0" />
-                    <span>Trade Harian</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={isSwingWorkspace}
-                    onClick={() => setActiveView('swing')}
-                    className={`inline-flex items-center gap-1.5 rounded px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                      isSwingWorkspace
-                        ? 'bg-[#7C5CFF]/25 text-[#F2F6FC]'
-                        : 'text-slate-300 hover:text-[#F2F6FC]'
-                    }`}
-                  >
-                    <Target className="h-3.5 w-3.5 shrink-0" />
-                    <span>Swing Trade</span>
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveView(activeView === 'sentiment' ? 'market' : 'sentiment')}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#0B1220]/75 px-3 sm:px-3.5 py-2 text-xs font-medium text-[#F2F6FC] hover:border-[#2DE2B1]/50 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <span>{activeView === 'sentiment' ? 'Kembali ke Scanner' : 'Analisa Sentimen'}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Montra-Style 4-Column Hairline Stat Strip Directly Below Hero */}
-        <section
-          aria-label="Ringkasan Metrik Utama"
-          className="border-b border-white/[0.06] bg-[#0B1220]"
-        >
-          <div className="mx-auto grid max-w-[1440px] grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 px-3.5 sm:px-6 py-4 sm:py-5">
-            <div className="border-t border-white/15 pt-3">
-              <p className="text-[11px] sm:text-xs text-slate-400">Token Terpantau</p>
-              <p className="mt-1.5 font-editorial text-2xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums">
-                {tokens.length}
-              </p>
-              <p className="mt-1.5 font-mono text-[11px] text-slate-400 tabular-nums">
-                {watchlistMints.length} koin di Watchlist
-              </p>
-            </div>
-
-            <div className="border-t border-white/15 pt-3">
-              <p className="text-[11px] sm:text-xs text-slate-400">Whale &amp; Copy-Trade</p>
-              <p className="mt-1.5 font-editorial text-2xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums">
-                {followedWhales.length}
-              </p>
-              <p className="mt-1.5 font-mono text-[11px] text-slate-400 tabular-nums">
-                {copyStrategies.length} strategi copy aktif
-              </p>
-            </div>
-
-            <div className="border-t border-white/15 pt-3">
-              <p className="text-[11px] sm:text-xs text-slate-400">Sinyal &amp; Target Harga</p>
-              <p className="mt-1.5 font-editorial text-2xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums">
-                {alerts.length}
-              </p>
-              <p className="mt-1.5 font-mono text-[11px] text-slate-400 tabular-nums">
-                {customPriceAlertsCount} target harga aktif
-              </p>
-            </div>
-
-            <div className="border-t border-white/15 pt-3">
-              <p className="text-[11px] sm:text-xs text-slate-400">
-                {walletSession ? 'Estimasi Portofolio' : 'Status Wallet Multi-Chain'}
-              </p>
-              <p className="mt-1.5 font-editorial text-2xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums whitespace-nowrap">
-                {walletSession ? formatCompactUsd(walletSession.totalUsdValue) : 'Multi-Chain'}
-              </p>
-              <p className="mt-1.5 font-mono text-[11px] text-[#2DE2B1] tabular-nums">
-                {walletSession
-                  ? `${shortenAddress(walletSession.address, 4)} · ${walletSession.tokens.length} aset`
-                  : 'Phantom · Solflare · EVM Siap'}
-              </p>
-            </div>
-          </div>
-        </section>
+        <QuenvoraHeroSection
+          heroUpright={heroCopy.upright}
+          heroItalic={heroCopy.italic}
+          heroSubtitle={heroCopy.subtitle}
+          isSwingWorkspace={isSwingWorkspace}
+          isSentimentActive={activeView === 'sentiment'}
+          tokensCount={tokens.length}
+          watchlistCount={watchlistMints.length}
+          followedWhalesCount={followedWhales.length}
+          copyStrategiesCount={copyStrategies.length}
+          alertsCount={alerts.length}
+          customPriceAlertsCount={customPriceAlertsCount}
+          walletSession={walletSession}
+          onSelectDailyTrade={handleSelectDailyTradeFromHero}
+          onSelectSwingTrade={handleSelectSwingTradeFromHero}
+          onToggleSentiment={handleToggleSentimentFromHero}
+        />
 
         <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 py-5 sm:py-6 space-y-6">
           {marketError && (
@@ -4895,7 +4761,7 @@ export default function App() {
                 telegramStatus={telegramStatus}
                 onSaveSwingTelegramSettings={handleSaveTelegramSettings}
                 onDetectTelegramChats={handleDetectTelegramChats}
-                onRefreshTelegramStatus={fetchTelegramStatus}
+                onRefreshTelegramStatus={() => fetchTelegramStatus(true)}
                 requestedSubTab={swingJumpTarget?.tab}
                 requestedSymbol={swingJumpTarget?.symbol}
                 onOpenTokenChartModal={(candidate) => {
@@ -5153,7 +5019,7 @@ export default function App() {
                 onSaveTelegramSettings={handleSaveTelegramSettings}
                 onDetectTelegramChats={handleDetectTelegramChats}
                 onTestTelegramPush={handleTestTelegramPush}
-                onRefreshTelegramStatus={fetchTelegramStatus}
+                onRefreshTelegramStatus={() => fetchTelegramStatus(true)}
                 onRemovePriceAlert={handleRemovePriceAlert}
                 onInspectSwing={(symbol) => {
                   setSwingJumpTarget({ tab: 'screener', symbol, nonce: Date.now() });
@@ -5177,7 +5043,22 @@ export default function App() {
             (chartModalToken.pairAddress && t.pairAddress === chartModalToken.pairAddress)
         );
         return (
-          <Suspense fallback={null}>
+          <Suspense
+            fallback={
+              <div
+                role="dialog"
+                aria-modal="true"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+              >
+                <div className="w-full max-w-md rounded-xl border border-slate-700 bg-[#0F1623] p-6 text-center shadow-2xl space-y-2">
+                  <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-[#2DE2B1] border-t-transparent" />
+                  <p className="text-xs font-mono text-slate-300">
+                    Memuat chart live {chartModalToken.symbol}...
+                  </p>
+                </div>
+              </div>
+            }
+          >
             <TokenChartModal
               key={`${chartModalToken.mint}::${chartModalToken.pairAddress}::${chartModalToken.symbol}`}
               open={true}

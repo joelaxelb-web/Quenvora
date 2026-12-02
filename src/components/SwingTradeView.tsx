@@ -4826,9 +4826,10 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => void onRefreshTelegramStatus()}
-                  className="rounded-md border border-slate-700 bg-[#090D16] px-2.5 py-1 text-xs text-slate-300 hover:text-white"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#090D16] px-2.5 py-1 text-xs text-slate-300 hover:text-white"
                 >
-                  Segarkan
+                  <RefreshCw className="h-3 w-3" />
+                  <span>Segarkan</span>
                 </button>
               )}
             </div>

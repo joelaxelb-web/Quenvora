@@ -2581,8 +2581,8 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                     onClick={() => void fetchTokenPnlHistory(true)}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
                   >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    <span>Coba Muat Ulang</span>
+                    <RefreshCw className={`h-3.5 w-3.5 ${tokenPnlLoading ? 'animate-spin' : ''}`} />
+                    <span>{tokenPnlLoading ? 'Memuat Ulang...' : 'Coba Muat Ulang'}</span>
                   </button>
                 </div>
               );

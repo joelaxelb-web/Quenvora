@@ -4,6 +4,7 @@ import { AlertTriangle, RefreshCw } from 'lucide-react';
 interface AppErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
+  reloading: boolean;
 }
 
 export class AppErrorBoundary extends React.Component<
@@ -15,6 +16,7 @@ export class AppErrorBoundary extends React.Component<
     this.state = {
       hasError: false,
       errorMessage: '',
+      reloading: false,
     };
   }
 
@@ -22,6 +24,7 @@ export class AppErrorBoundary extends React.Component<
     return {
       hasError: true,
       errorMessage: error?.message || 'Terjadi kesalahan saat merender tampilan.',
+      reloading: false,
     };
   }
 
@@ -43,11 +46,15 @@ export class AppErrorBoundary extends React.Component<
             </div>
             <button
               type="button"
-              onClick={() => window.location.reload()}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors"
+              disabled={this.state.reloading}
+              onClick={() => {
+                this.setState({ reloading: true });
+                window.setTimeout(() => window.location.reload(), 180);
+              }}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-80 transition-colors"
             >
-              <RefreshCw className="h-4 w-4" />
-              <span>Muat Ulang Aplikasi</span>
+              <RefreshCw className={`h-4 w-4 ${this.state.reloading ? 'animate-spin' : ''}`} />
+              <span>{this.state.reloading ? 'Memuat Ulang...' : 'Muat Ulang Aplikasi'}</span>
             </button>
           </div>
         </div>

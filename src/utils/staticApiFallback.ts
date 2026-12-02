@@ -732,10 +732,14 @@ function normalizeDexPairToMarket(pair: DexScreenerPairRaw): SolanaTokenMarket |
 
 const inflightMarketRequests = new Map<string, Promise<SolanaTokenMarket[]>>();
 
-async function fetchDexScreenerMarkets(chainParam = 'all', customMints: string[] = []): Promise<SolanaTokenMarket[]> {
+async function fetchDexScreenerMarkets(
+  chainParam = 'all',
+  customMints: string[] = [],
+  maxAgeMs = 12_000
+): Promise<SolanaTokenMarket[]> {
   const targetChain = chainParam.trim().toLowerCase() || 'all';
   const cacheKey = `dex-markets:${targetChain}:${customMints.slice(0, 8).join(',')}`;
-  const cached = getCached<SolanaTokenMarket[]>(cacheKey, 12_000);
+  const cached = getCached<SolanaTokenMarket[]>(cacheKey, maxAgeMs);
   if (cached && cached.length > 0) return cached;
 
   const existingInflight = inflightMarketRequests.get(cacheKey);
@@ -2356,11 +2360,12 @@ async function dispatchStaticApiFallback(
   if (path === '/api/solana/market') {
     const chain = urlObj.searchParams.get('chain') || 'all';
     const mintsParam = urlObj.searchParams.get('mints') || '';
+    const forceRefresh = urlObj.searchParams.get('refresh') === '1';
     const mints = mintsParam
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
-    const tokens = await fetchDexScreenerMarkets(chain, mints);
+    const tokens = await fetchDexScreenerMarkets(chain, mints, forceRefresh ? 4_000 : 12_000);
     return jsonResponse({ tokens, updatedAt: new Date().toISOString() });
   }
 
