@@ -23,6 +23,30 @@
   "portfolioMints": [],
   "deliveryLogs": [
     {
+      "id": "tg-1796199346431-zrgs",
+      "kind": "whale_repeat_buy",
+      "symbol": "BUFFET",
+      "messagePreview": "[Whale Activity] Whale HZBm...bvrm (Whale Aktif · WR 73%, 2x beli) · Tekanan Beli 78% · Target +25%..+50%",
+      "status": "sent",
+      "sentAt": "2026-12-02T08:15:46.431Z"
+    },
+    {
+      "id": "tg-1796199223222-i6jn",
+      "kind": "whale_early_safe",
+      "symbol": "OSHI",
+      "messagePreview": "[Whale Early Safe] Pool 2 jam lalu · Anti-Dump 100/100 · WR Whale 88% · Akumulasi +$2,076 (10x beli) · E=+25.75% (TP +25%..+50%)",
+      "status": "sent",
+      "sentAt": "2026-12-02T08:13:43.222Z"
+    },
+    {
+      "id": "tg-1796199208405-08go",
+      "kind": "followed_whale_activity",
+      "symbol": "PrivateSecretWhaleA · SOL",
+      "messagePreview": "[Whale Activity] 🟢 BELI KOIN SOL: BELI / SWAP SOL · Delta +0.0000 SOL",
+      "status": "sent",
+      "sentAt": "2026-12-02T08:13:28.405Z"
+    },
+    {
       "id": "tg-1796198427098-xn09",
       "kind": "followed_whale_activity",
       "symbol": "PrivateSecretWhaleA",
@@ -197,33 +221,70 @@
       "messagePreview": "[Whale Early Safe] Pool 1h 11j lalu · Anti-Dump 100/100 · WR Whale 78% · Akumulasi +$3,298 (25x beli) · E=+25.29% (TP +25%..+50%)",
       "status": "sent",
       "sentAt": "2026-12-02T07:14:55.993Z"
-    },
-    {
-      "id": "tg-1796195625564-mb6m",
-      "kind": "whale_early_safe",
-      "symbol": "TREMOR",
-      "messagePreview": "[Whale Early Safe] Pool 4 jam lalu · Anti-Dump 87/100 · WR Whale 75% · Akumulasi +$1,089 (16x beli) · E=+21.67% (TP +25%..+50%)",
-      "status": "sent",
-      "sentAt": "2026-12-02T07:13:45.564Z"
-    },
-    {
-      "id": "tg-1796195610116-3bjl",
-      "kind": "whale_repeat_buy",
-      "symbol": "MEW",
-      "messagePreview": "[Whale Activity] Whale MfDu...GVWa (Smart Money Terverifikasi · WR 89%, 68x beli) · Tekanan Beli 74% · Target +25%..+50%",
-      "status": "sent",
-      "sentAt": "2026-12-02T07:13:30.116Z"
-    },
-    {
-      "id": "tg-1796188031498-upv9",
-      "kind": "whale_early_safe",
-      "symbol": "TREMOR",
-      "messagePreview": "[Whale Early Safe] Pool 2 jam lalu · Anti-Dump 87/100 · WR Whale 78% · Akumulasi +$5,003 (24x beli) · E=+23.05% (TP +25%..+50%)",
-      "status": "sent",
-      "sentAt": "2026-12-02T05:07:11.498Z"
     }
   ],
   "recentServerAlerts": [
+    {
+      "id": "srv-whale-8Gk4uEN4gNWmfvgRXaryy2irZ8cRG6ainR7MHd26pump-1796199345486",
+      "mint": "8Gk4uEN4gNWmfvgRXaryy2irZ8cRG6ainR7MHd26pump",
+      "pairAddress": "CJrwV2TYzEwNsBB6TUY67pJPHnBUqAmia3tLTeSWzHNW",
+      "symbol": "BUFFET",
+      "name": "Warren Buffet",
+      "dexId": "pumpswap",
+      "priceUsd": 0.0001021,
+      "priceChange5m": 1.15,
+      "volume5m": 1501.22,
+      "avg5mBaseline": 1807.2041666666667,
+      "spikeMultiplier": 1.5,
+      "buyRatio": 77.8,
+      "timestamp": "2026-12-02T08:15:45.486Z",
+      "read": false,
+      "alertKind": "whale_repeat_buy",
+      "note": "Whale HZBm...bvrm (Whale Aktif · WR 73%, 2x beli) · Tekanan Beli 78% · Target +25%..+50%"
+    },
+    {
+      "id": "srv-early-76t3j57hjGon1eHNkQK56cnWuWrmMdD6527MutE7oshi-1796199222279",
+      "mint": "76t3j57hjGon1eHNkQK56cnWuWrmMdD6527MutE7oshi",
+      "pairAddress": "HZ1ttPyVr32jQRtr7xJk6SjeLtoa2rDSzBCqdQYUXRrV",
+      "symbol": "OSHI",
+      "name": "OSHI",
+      "dexId": "raydium",
+      "priceUsd": 0.0001038,
+      "priceChange5m": 0,
+      "volume5m": 151.21,
+      "avg5mBaseline": 324.7525,
+      "spikeMultiplier": 1.5,
+      "buyRatio": 67.1,
+      "timestamp": "2026-12-02T08:13:42.279Z",
+      "read": false,
+      "alertKind": "whale_early_safe",
+      "note": "Pool 2 jam lalu · Anti-Dump 100/100 · WR Whale 88% · Akumulasi +$2,076 (10x beli) · E=+25.75% (TP +25%..+50%)"
+    },
+    {
+      "id": "srv-fw-7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU-1796199207505",
+      "mint": "So11111111111111111111111111111111111111112",
+      "pairAddress": "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE",
+      "symbol": "SOL",
+      "name": "PrivateSecretWhaleA (7xKX...gAsU)",
+      "dexId": "orca",
+      "priceUsd": 73.24,
+      "priceChange5m": -0.02,
+      "volume5m": 0,
+      "avg5mBaseline": 0,
+      "spikeMultiplier": 1,
+      "buyRatio": 100,
+      "timestamp": "2026-12-02T08:13:27.505Z",
+      "read": false,
+      "alertKind": "followed_whale_activity",
+      "note": "BELI / SWAP SOL · Delta +0.0000 SOL · Whale masuk beli — cek posisi & chart untuk ikuti momentum",
+      "tradeSide": "buy",
+      "walletAddress": "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU",
+      "walletLabel": "PrivateSecretWhaleA",
+      "whaleEstimatedUsd": 0,
+      "preTradeTokenAmount": 72.027437245,
+      "postTradeTokenAmount": 72.027437245,
+      "isSignificantDump": false
+    },
     {
       "id": "srv-early-N1hkr2yACgccBf7LoA61QLcuSjk1fh5rqUBHZ57AJVD-1796198391570",
       "mint": "N1hkr2yACgccBf7LoA61QLcuSjk1fh5rqUBHZ57AJVD",
@@ -1069,61 +1130,7 @@
       "read": false,
       "alertKind": "whale_repeat_buy",
       "note": "Whale GJve...T4YA (Smart Money Terverifikasi · WR 89%, 2x beli) · Tekanan Beli 51% · Target +25%..+50%"
-    },
-    {
-      "id": "srv-whale-AvvXpCVph4PtJ5urfhetPkdZYh8o4uW7CawUA2MK8hFT-1796114777512",
-      "mint": "AvvXpCVph4PtJ5urfhetPkdZYh8o4uW7CawUA2MK8hFT",
-      "pairAddress": "FA2wage4WKTwYgtPmkaxsegNYze7Anje4bYzZLHyMTkA",
-      "symbol": "STEADY",
-      "name": "Steady",
-      "dexId": "raydium",
-      "priceUsd": 0.0003487,
-      "priceChange5m": 2.79,
-      "volume5m": 905.5,
-      "avg5mBaseline": 756.9091666666667,
-      "spikeMultiplier": 1.5,
-      "buyRatio": 56.8,
-      "timestamp": "2026-12-01T08:46:17.512Z",
-      "read": false,
-      "alertKind": "whale_repeat_buy",
-      "note": "Whale B6em...kPWV (Whale Aktif · WR 79%, 2x beli) · Tekanan Beli 57% · Target +25%..+50%"
-    },
-    {
-      "id": "srv-whale-AvvXpCVph4PtJ5urfhetPkdZYh8o4uW7CawUA2MK8hFT-1796114669800",
-      "mint": "AvvXpCVph4PtJ5urfhetPkdZYh8o4uW7CawUA2MK8hFT",
-      "pairAddress": "FA2wage4WKTwYgtPmkaxsegNYze7Anje4bYzZLHyMTkA",
-      "symbol": "STEADY",
-      "name": "Steady",
-      "dexId": "raydium",
-      "priceUsd": 0.0003376,
-      "priceChange5m": -0.23,
-      "volume5m": 113.74,
-      "avg5mBaseline": 694.0124999999999,
-      "spikeMultiplier": 1.5,
-      "buyRatio": 56.6,
-      "timestamp": "2026-12-01T08:44:29.800Z",
-      "read": false,
-      "alertKind": "whale_repeat_buy",
-      "note": "Whale 3wvx...rSWe (Whale Aktif · WR 74%, 3x beli) · Tekanan Beli 57% · Target +25%..+50%"
-    },
-    {
-      "id": "srv-whale-DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263-1796114600887",
-      "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
-      "pairAddress": "5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9",
-      "symbol": "Bonk",
-      "name": "Bonk",
-      "dexId": "orca",
-      "priceUsd": 0.000002172,
-      "priceChange5m": 0.17,
-      "volume5m": 201.93,
-      "avg5mBaseline": 214.85500000000002,
-      "spikeMultiplier": 1.5,
-      "buyRatio": 51.6,
-      "timestamp": "2026-12-01T08:43:20.887Z",
-      "read": false,
-      "alertKind": "whale_repeat_buy",
-      "note": "Whale GJve...T4YA (Smart Money Terverifikasi · WR 89%, 2x beli) · Tekanan Beli 52% · Target +25%..+50%"
     }
   ],
-  "lastTickAt": "2026-12-02T08:00:12.974Z"
+  "lastTickAt": "2026-12-02T08:16:23.792Z"
 }
