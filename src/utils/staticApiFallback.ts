@@ -1,5 +1,6 @@
 import bs58 from 'bs58';
 import nacl from 'tweetnacl';
+import { verifyMessage, verifyTypedData } from 'ethers';
 import type {
   AntiRugAuditCandidate,
   AntiRugExecutiveSummary,
@@ -140,7 +141,6 @@ const STORAGE_KEYS = {
   FOLLOWED_WHALES: 'solscope_followed_whales_v1',
 };
 
-const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000;
 const appBootAtMs = Date.now();
 
 let rawNativeFetch: typeof window.fetch | null = null;
@@ -291,10 +291,9 @@ function recordSavedWalletLocal(params: {
   address: string;
   provider: WalletProviderType;
   walletChain?: string;
-  authMethod: 'onchain_tx' | 'ed25519_sig' | 'evm_personal_sign' | 'manual';
+  authMethod: 'onchain_tx' | 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign' | 'manual';
   onChainVerified: boolean;
   onChainTxSignature?: string;
-  offChainSignature?: string;
 }): SavedWalletLoginRecord[] {
   const cleanAddr = params.address.trim();
   if (!isValidAddr(cleanAddr)) return readSavedWalletsLocal();
@@ -310,14 +309,14 @@ function recordSavedWalletLocal(params: {
       authMethod:
         params.authMethod === 'onchain_tx'
           ? 'onchain_tx'
-          : params.authMethod === 'ed25519_sig' || params.authMethod === 'evm_personal_sign'
+          : params.authMethod !== 'manual'
           ? prev.authMethod === 'onchain_tx'
             ? 'onchain_tx'
             : params.authMethod
           : prev.authMethod,
       onChainVerified: prev.onChainVerified || params.onChainVerified,
       onChainTxSignature: params.onChainTxSignature || prev.onChainTxSignature,
-      offChainSignature: params.offChainSignature || prev.offChainSignature,
+      offChainSignature: undefined,
       lastLoginAt: nowIso,
       loginCount: (prev.loginCount || 0) + 1,
     };
@@ -329,7 +328,6 @@ function recordSavedWalletLocal(params: {
       authMethod: params.authMethod,
       onChainVerified: params.onChainVerified,
       onChainTxSignature: params.onChainTxSignature,
-      offChainSignature: params.offChainSignature,
       firstLoginAt: nowIso,
       lastLoginAt: nowIso,
       loginCount: 1,
@@ -353,10 +351,7 @@ function getStaticWalletKey(init?: RequestInit): string {
     saved?.address &&
     (!headerToken || !saved.sessionToken || saved.sessionToken === headerToken)
   ) {
-    const lastAct = saved.lastActivityAt ?? Date.parse(saved.savedAt || '0');
-    if (lastAct > 0 && Date.now() - lastAct <= INACTIVITY_TIMEOUT_MS) {
-      return saved.address;
-    }
+    return saved.address;
   }
   return 'guest';
 }
@@ -1920,15 +1915,15 @@ async function dispatchStaticApiFallback(
       ? `EVM Multi-Chain (${(chainId || 'ethereum').toUpperCase()})`
       : 'Solana Mainnet';
     const message = [
-      `Quenvora — Autentikasi Wallet ${chainLabel}`,
-      '',
-      `Alamat: ${addr}`,
-      `Provider: ${provider || (isEvm ? 'EVM Wallet' : 'Solana Wallet')}`,
+      'QuenvoraSignLogin (v1)',
+      'App: Quenvora',
       `Chain: ${chainLabel}`,
+      `Wallet: ${addr}`,
+      `Provider: ${provider || (isEvm ? 'EVM Wallet' : 'Solana Wallet')}`,
+      'Scope: Private Read-Only Session',
       `Nonce: ${nonce}`,
-      `Waktu: ${new Date().toISOString()}`,
-      '',
-      'Tanda tangan ini hanya memverifikasi kepemilikan wallet (gratis, tanpa biaya gas).',
+      `IssuedAt: ${new Date().toISOString()}`,
+      'Type: authorizeLogin',
     ].join('\n');
     localChallenges.set(isEvm ? addr.toLowerCase() : addr, {
       nonce,
@@ -1938,12 +1933,22 @@ async function dispatchStaticApiFallback(
     return jsonResponse({ nonce, message, expiresAt: Date.now() + 5 * 60 * 1000 });
   }
 
-  // 3. Auth Verify (Ed25519 Solana OR EVM personal_sign)
+  // 3. Auth Verify (Ed25519 Solana, EIP-712 QuenvoraSignLogin, OR EVM personal_sign)
   if (path === '/api/auth/verify' && method === 'POST') {
     const addr = String(body.address ?? '').trim();
     const sig = String(body.signature ?? '').trim();
     const provider = String(body.provider ?? 'phantom') as WalletProviderType;
     const walletChain = typeof body.walletChain === 'string' ? body.walletChain : undefined;
+    const requestedAuthMethod = typeof body.authMethod === 'string' ? body.authMethod : '';
+    const typedData =
+      body.typedData && typeof body.typedData === 'object'
+        ? (body.typedData as {
+            domain?: Record<string, unknown>;
+            message?: Record<string, unknown>;
+            primaryType?: string;
+            types?: Record<string, Array<{ name: string; type: string }>>;
+          })
+        : null;
     const msgParam = typeof body.message === 'string' ? body.message : '';
     const nonceParam = typeof body.nonce === 'string' ? body.nonce : '';
 
@@ -1954,8 +1959,9 @@ async function dispatchStaticApiFallback(
     const isEvm = isValidEvmAddr(addr);
     const chKey = isEvm ? addr.toLowerCase() : addr;
     const ch = localChallenges.get(chKey);
+    const isTypedDataFlow = isEvm && requestedAuthMethod === 'evm_typed_data_v4' && Boolean(typedData);
     const messageToVerify = msgParam || ch?.message || '';
-    if (!messageToVerify) {
+    if (!isTypedDataFlow && !messageToVerify) {
       return jsonResponse({ error: 'Challenge verifikasi tidak ditemukan.' }, 401);
     }
     if (nonceParam && localNonces.has(nonceParam)) {
@@ -1963,10 +1969,43 @@ async function dispatchStaticApiFallback(
     }
     localChallenges.delete(chKey);
 
+    let verifiedAuthMethod: 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign' = isEvm
+      ? 'evm_personal_sign'
+      : 'ed25519_sig';
+
     if (isEvm) {
-      const okHex = /^0x[0-9a-fA-F]{130}$/.test(sig);
-      if (!okHex || /^0+$/.test(sig.slice(2, 66))) {
-        return jsonResponse({ error: 'Format tanda tangan EVM personal_sign tidak valid.' }, 401);
+      try {
+        if (isTypedDataFlow && typedData?.domain && typedData?.message && typedData?.types) {
+          const authFields = typedData.types['QuenvoraAuth:AuthorizeLogin'];
+          const domainName = String(typedData.domain.name ?? '');
+          const msgWallet = String(typedData.message.walletAddress ?? '');
+          if (
+            domainName !== 'QuenvoraSignLogin' ||
+            typedData.primaryType !== 'QuenvoraAuth:AuthorizeLogin' ||
+            msgWallet.toLowerCase() !== addr.toLowerCase() ||
+            !Array.isArray(authFields)
+          ) {
+            return jsonResponse({ error: 'Skema EIP-712 QuenvoraSignLogin tidak valid.' }, 401);
+          }
+          const recovered = verifyTypedData(
+            typedData.domain as Parameters<typeof verifyTypedData>[0],
+            { 'QuenvoraAuth:AuthorizeLogin': authFields },
+            typedData.message,
+            sig
+          );
+          if (recovered.toLowerCase() !== addr.toLowerCase()) {
+            return jsonResponse({ error: 'Verifikasi tanda tangan EIP-712 tidak cocok.' }, 401);
+          }
+          verifiedAuthMethod = 'evm_typed_data_v4';
+        } else {
+          const recovered = verifyMessage(messageToVerify, sig);
+          if (recovered.toLowerCase() !== addr.toLowerCase()) {
+            return jsonResponse({ error: 'Verifikasi tanda tangan EVM personal_sign tidak cocok.' }, 401);
+          }
+          verifiedAuthMethod = 'evm_personal_sign';
+        }
+      } catch {
+        return jsonResponse({ error: 'Format atau verifikasi tanda tangan EVM gagal.' }, 401);
       }
     } else {
       try {
@@ -1976,6 +2015,7 @@ async function dispatchStaticApiFallback(
         if (!nacl.sign.detached.verify(msgBytes, sigBytes, pubBytes)) {
           return jsonResponse({ error: 'Verifikasi tanda tangan Ed25519 tidak cocok.' }, 401);
         }
+        verifiedAuthMethod = 'ed25519_sig';
       } catch {
         return jsonResponse({ error: 'Format tanda tangan Ed25519 Base58 tidak valid.' }, 400);
       }
@@ -1984,7 +2024,6 @@ async function dispatchStaticApiFallback(
     const verifiedAt = new Date().toISOString();
     const nowMs = Date.now();
     const sessionToken = `static-${randomHex(24)}`;
-    const authMethod = isEvm ? 'evm_personal_sign' : 'ed25519_sig';
     const resolvedChain = isEvm ? (walletChain || 'ethereum').toLowerCase() : 'solana';
 
     const meta: SavedWalletSessionMeta & { sessionToken: string } = {
@@ -1993,7 +2032,7 @@ async function dispatchStaticApiFallback(
       walletChain: resolvedChain,
       isEvm,
       verified: true,
-      authMethod,
+      authMethod: verifiedAuthMethod,
       onChainVerified: false,
       signature: sig,
       verifiedAt,
@@ -2006,9 +2045,8 @@ async function dispatchStaticApiFallback(
       address: addr,
       provider,
       walletChain: resolvedChain,
-      authMethod,
+      authMethod: verifiedAuthMethod,
       onChainVerified: false,
-      offChainSignature: sig,
     });
 
     const preWhales = Array.isArray(body.preLoginWhales) ? (body.preLoginWhales as FollowedWhaleProfile[]) : [];
@@ -2020,7 +2058,7 @@ async function dispatchStaticApiFallback(
 
     return jsonResponse({
       verified: true,
-      authMethod,
+      authMethod: verifiedAuthMethod,
       walletChain: resolvedChain,
       isEvm,
       onChainVerified: false,
@@ -2096,7 +2134,7 @@ async function dispatchStaticApiFallback(
     });
   }
 
-  // 5. Auth Session / Heartbeat / Logout
+  // 5. Auth Session / Heartbeat / Logout (Strictly no idle auto-disconnect)
   if (path === '/api/auth/session') {
     if (method === 'GET') {
       const headers = new Headers(init?.headers);
@@ -2106,12 +2144,9 @@ async function dispatchStaticApiFallback(
         null
       );
       if (saved && saved.provider !== 'manual' && (!token || !saved.sessionToken || saved.sessionToken === token)) {
-        const lastAct = saved.lastActivityAt ?? Date.parse(saved.savedAt || '0');
-        if (lastAct > 0 && Date.now() - lastAct <= INACTIVITY_TIMEOUT_MS) {
-          const updated = { ...saved, lastActivityAt: Date.now() };
-          safeWriteJson(STORAGE_KEYS.STATIC_SESSION, updated);
-          return jsonResponse({ session: updated, sessionToken: updated.sessionToken });
-        }
+        const updated = { ...saved, lastActivityAt: Date.now() };
+        safeWriteJson(STORAGE_KEYS.STATIC_SESSION, updated);
+        return jsonResponse({ session: updated, sessionToken: updated.sessionToken });
       }
       return jsonResponse({ session: null, sessionToken: null });
     }
@@ -2119,25 +2154,37 @@ async function dispatchStaticApiFallback(
       const addr = String(body.address ?? '').trim();
       if (!isValidAddr(addr)) return jsonResponse({ error: 'Alamat wallet tidak valid.' }, 400);
       const isEvm = isValidEvmAddr(addr);
-      const provider = String(body.provider ?? 'manual') as WalletProviderType;
+      const existingStatic = safeReadJson<(SavedWalletSessionMeta & { sessionToken?: string }) | null>(
+        STORAGE_KEYS.STATIC_SESSION,
+        null
+      );
+      const headers = new Headers(init?.headers);
+      const token = headers.get('X-SolScope-Session')?.trim();
+      const keepVerified =
+        Boolean(body.verified) &&
+        existingStatic?.verified === true &&
+        existingStatic.address.toLowerCase() === addr.toLowerCase() &&
+        (!token || existingStatic.sessionToken === token);
+      const requestedProvider = String(body.provider ?? 'manual') as WalletProviderType;
+      const provider: WalletProviderType = keepVerified ? requestedProvider : 'manual';
       const walletChain = typeof body.walletChain === 'string' ? body.walletChain : isEvm ? 'base' : 'solana';
       const nowMs = Date.now();
       const nowIso = new Date(nowMs).toISOString();
       const sessionToken = `static-${randomHex(24)}`;
-      const authMethod =
-        (body.authMethod as SavedWalletSessionMeta['authMethod']) ||
-        (provider === 'manual' ? 'manual' : isEvm ? 'evm_personal_sign' : 'ed25519_sig');
+      const authMethod: SavedWalletSessionMeta['authMethod'] = keepVerified
+        ? existingStatic?.authMethod ?? (isEvm ? 'evm_typed_data_v4' : 'ed25519_sig')
+        : 'manual';
       const meta: SavedWalletSessionMeta & { sessionToken: string } = {
         address: addr,
         provider,
         walletChain,
         isEvm,
-        verified: Boolean(body.verified) && provider !== 'manual',
+        verified: keepVerified,
         authMethod,
-        onChainVerified: Boolean(body.onChainVerified),
-        onChainTxSignature: typeof body.onChainTxSignature === 'string' ? body.onChainTxSignature : undefined,
-        signature: typeof body.signature === 'string' ? body.signature : undefined,
-        verifiedAt: typeof body.verifiedAt === 'string' ? body.verifiedAt : undefined,
+        onChainVerified: Boolean(keepVerified && existingStatic?.onChainVerified),
+        onChainTxSignature: keepVerified ? existingStatic?.onChainTxSignature : undefined,
+        signature: keepVerified ? existingStatic?.signature : undefined,
+        verifiedAt: keepVerified ? existingStatic?.verifiedAt : undefined,
         lastActivityAt: nowMs,
         savedAt: nowIso,
         sessionToken,
@@ -2148,9 +2195,8 @@ async function dispatchStaticApiFallback(
         provider,
         walletChain,
         authMethod: authMethod || 'manual',
-        onChainVerified: Boolean(body.onChainVerified),
+        onChainVerified: Boolean(meta.onChainVerified),
         onChainTxSignature: meta.onChainTxSignature,
-        offChainSignature: meta.signature,
       });
       return jsonResponse({ session: meta, sessionToken });
     }

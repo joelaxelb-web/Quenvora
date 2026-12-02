@@ -1,1 +1,72 @@
-[]
+[
+  {
+    "id": "fw-1796197662828",
+    "chainId": "solana",
+    "walletAddress": "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU",
+    "label": "PrivateSecretWhaleA",
+    "tags": [],
+    "active": true,
+    "autoTelegramNotify": true,
+    "lastSeenSignature": "AeWE3dBvLUDMnYkHU6qrxH9EoGJq4dQXJzapvni558yEhTZZtdpKWgADywYGReS4JrJXbn847umWzcX5hTQiL27",
+    "lastActivitySummary": "BELI / SWAP SOL · Delta +0.000 SOL",
+    "recentActivities": [
+      {
+        "signature": "AeWE3dBvLUDMnYkHU6qrxH9EoGJq4dQXJzapvni558yEhTZZtdpKWgADywYGReS4JrJXbn847umWzcX5hTQiL27",
+        "chainId": "solana",
+        "timestamp": "2026-12-02T07:47:14.000Z",
+        "actionLabel": "BELI / SWAP SOL",
+        "tradeSide": "buy",
+        "coinSymbol": "SOL",
+        "coinMint": "So11111111111111111111111111111111111111112",
+        "tokenAmount": 0,
+        "preTradeTokenAmount": 72.027437245,
+        "postTradeTokenAmount": 72.027437245,
+        "isSignificantDump": false,
+        "estimatedUsd": 0,
+        "solDelta": 0,
+        "feeSol": 0.000005,
+        "status": "Success",
+        "explorerUrl": "https://solscan.io/tx/AeWE3dBvLUDMnYkHU6qrxH9EoGJq4dQXJzapvni558yEhTZZtdpKWgADywYGReS4JrJXbn847umWzcX5hTQiL27"
+      },
+      {
+        "signature": "435kp9xDFfCkbAG7kXdeYyS5ZdTPp8a7abxv92n5HpXHcrmnVCPzUpJHJsNnF3RUj6Ys6Zv2pw8YX4j1ivA5LAd3",
+        "chainId": "solana",
+        "timestamp": "2026-12-02T07:45:29.000Z",
+        "actionLabel": "BELI / SWAP SOL",
+        "tradeSide": "buy",
+        "coinSymbol": "SOL",
+        "coinMint": "So11111111111111111111111111111111111111112",
+        "tokenAmount": 0,
+        "preTradeTokenAmount": 72.027437245,
+        "postTradeTokenAmount": 72.027437245,
+        "isSignificantDump": false,
+        "estimatedUsd": 0,
+        "solDelta": 0,
+        "feeSol": 0.000005,
+        "status": "Success",
+        "explorerUrl": "https://solscan.io/tx/435kp9xDFfCkbAG7kXdeYyS5ZdTPp8a7abxv92n5HpXHcrmnVCPzUpJHJsNnF3RUj6Ys6Zv2pw8YX4j1ivA5LAd3"
+      },
+      {
+        "signature": "C4VF7jWHd4LRSDtdC1uNeDdjrcAX6bPAWUF2zmss6n7kDTDSzE9mFpLjoZxaYzD3GfMMmdtCzKvZ7o2jbxYgKoh",
+        "chainId": "solana",
+        "timestamp": "2026-12-02T07:44:21.000Z",
+        "actionLabel": "BELI / SWAP SOL",
+        "tradeSide": "buy",
+        "coinSymbol": "SOL",
+        "coinMint": "So11111111111111111111111111111111111111112",
+        "tokenAmount": 0,
+        "preTradeTokenAmount": 72.027437245,
+        "postTradeTokenAmount": 72.027437245,
+        "isSignificantDump": false,
+        "estimatedUsd": 0,
+        "solDelta": 0,
+        "feeSol": 0.000005,
+        "status": "Success",
+        "explorerUrl": "https://solscan.io/tx/C4VF7jWHd4LRSDtdC1uNeDdjrcAX6bPAWUF2zmss6n7kDTDSzE9mFpLjoZxaYzD3GfMMmdtCzKvZ7o2jbxYgKoh"
+      }
+    ],
+    "lastCheckedAt": "2026-12-02T07:47:42.828Z",
+    "createdAt": "2026-12-02T07:47:42.828Z",
+    "updatedAt": "2026-12-02T07:47:42.828Z"
+  }
+]

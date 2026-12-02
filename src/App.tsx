@@ -58,6 +58,7 @@ import {
   initializeNonPhantomProvidersDeferred,
   isValidEvmAddress,
   isValidSupportedAddress,
+  recordPrivateDeviceWallet,
   safeParseJsonResponse,
   scheduleIdleWork,
   shortenAddress,
@@ -334,8 +335,6 @@ const STORAGE_SAVED_WHALES_KEY = 'solscope_saved_followed_whales_v1';
 const STORAGE_DISMISSED_COINS_KEY = 'solscope_dismissed_entry_coins_v1';
 const STORAGE_PUMPFUN_CHAIN_KEY = 'solscope_pumpfun_chain_v1';
 const STORAGE_REFRESH_RATE_SEC_KEY = 'solscope_refresh_rate_sec_v1';
-const STORAGE_LAST_ACTIVITY_KEY = 'solscope_last_activity_at_v1';
-const WALLET_INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000;
 
 type RefreshRatePresetSec = 3 | 5 | 10 | 20;
 
@@ -432,11 +431,6 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [savedWallets, setSavedWallets] = useState<SavedWalletLoginRecord[]>([]);
   const [nonPhantomBootReady, setNonPhantomBootReady] = useState(false);
-  const [inactivityRemainingMs, setInactivityRemainingMs] = useState<number | null>(null);
-  const [inactivityNotice, setInactivityNotice] = useState<string | null>(null);
-  const lastActivityAtRef = useRef<number>(Date.now());
-  const lastActivityStorageAtRef = useRef<number>(0);
-  const lastHeartbeatSentAtRef = useRef<number>(0);
 
   const [activeView, setActiveView] = useState<ActiveView>('market');
   const activeViewRef = useRef<ActiveView>(activeView);
@@ -831,16 +825,6 @@ export default function App() {
     }
   }, []);
 
-  const markWalletUserActivity = useCallback(() => {
-    const now = Date.now();
-    lastActivityAtRef.current = now;
-    try {
-      localStorage.setItem(STORAGE_LAST_ACTIVITY_KEY, String(now));
-    } catch {
-      // Ignore storage error
-    }
-  }, []);
-
   const fetchWalletOnChain = useCallback(
     async (
       meta: {
@@ -849,7 +833,7 @@ export default function App() {
         walletChain?: string;
         isEvm?: boolean;
         verified: boolean;
-        authMethod?: 'onchain_tx' | 'ed25519_sig' | 'evm_personal_sign' | 'manual';
+        authMethod?: 'onchain_tx' | 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign' | 'manual';
         onChainVerified?: boolean;
         onChainTxSignature?: string;
         signature?: string;
@@ -902,7 +886,7 @@ export default function App() {
             ? 'onchain_tx'
             : meta.verified
             ? isEvm
-              ? 'evm_personal_sign'
+              ? 'evm_typed_data_v4'
               : 'ed25519_sig'
             : 'manual'),
         onChainVerified: Boolean(meta.onChainVerified),
@@ -929,7 +913,7 @@ export default function App() {
         walletChain?: string;
         isEvm?: boolean;
         verified: boolean;
-        authMethod?: 'onchain_tx' | 'ed25519_sig' | 'evm_personal_sign' | 'manual';
+        authMethod?: 'onchain_tx' | 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign' | 'manual';
         onChainVerified?: boolean;
         onChainTxSignature?: string;
         signature?: string;
@@ -946,6 +930,7 @@ export default function App() {
           headers: {
             'Content-Type': 'application/json',
             Accept: 'application/json',
+            ...getSessionAuthHeaders(meta.sessionToken),
           },
           body: JSON.stringify({
             address: meta.address,
@@ -985,7 +970,7 @@ export default function App() {
       walletChain?: string;
       isEvm?: boolean;
       verified: boolean;
-      authMethod?: 'onchain_tx' | 'ed25519_sig' | 'evm_personal_sign' | 'manual';
+      authMethod?: 'onchain_tx' | 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign' | 'manual';
       onChainVerified?: boolean;
       onChainTxSignature?: string;
       signature?: string;
@@ -994,13 +979,20 @@ export default function App() {
       profile?: WalletProfileState;
     }) => {
       setAuthError(null);
-      setInactivityNotice(null);
       setWalletRefreshError(null);
-      markWalletUserActivity();
 
       const isEvm = Boolean(payload.isEvm) || isValidEvmAddress(payload.address);
       const resolvedChain = payload.walletChain || (isEvm ? 'base' : 'solana');
       const chainMeta = getPumpFunChainMeta(resolvedChain, payload.address);
+      const resolvedAuthMethod =
+        payload.authMethod ??
+        (payload.onChainVerified
+          ? 'onchain_tx'
+          : payload.verified
+          ? isEvm
+            ? 'evm_typed_data_v4'
+            : 'ed25519_sig'
+          : 'manual');
 
       let effectiveToken = payload.sessionToken;
       if (effectiveToken) {
@@ -1012,10 +1004,20 @@ export default function App() {
       } else {
         effectiveToken = await persistWalletSessionMeta({
           ...payload,
+          authMethod: resolvedAuthMethod,
           walletChain: resolvedChain,
           isEvm,
         });
       }
+
+      recordPrivateDeviceWallet({
+        address: payload.address,
+        provider: payload.provider,
+        walletChain: resolvedChain,
+        authMethod: resolvedAuthMethod,
+        onChainVerified: Boolean(payload.onChainVerified),
+        onChainTxSignature: payload.onChainTxSignature,
+      });
 
       if (payload.profile) {
         profileSyncReadyRef.current = false;
@@ -1038,15 +1040,7 @@ export default function App() {
         walletChain: resolvedChain,
         isEvm,
         verified: payload.verified,
-        authMethod:
-          payload.authMethod ??
-          (payload.onChainVerified
-            ? 'onchain_tx'
-            : payload.verified
-            ? isEvm
-              ? 'evm_personal_sign'
-              : 'ed25519_sig'
-            : 'manual'),
+        authMethod: resolvedAuthMethod,
         onChainVerified: Boolean(payload.onChainVerified),
         onChainTxSignature: payload.onChainTxSignature,
         signature: payload.signature,
@@ -1096,6 +1090,7 @@ export default function App() {
           }
           await fetchWalletOnChain({
             ...payload,
+            authMethod: resolvedAuthMethod,
             walletChain: resolvedChain,
             isEvm,
           });
@@ -1115,7 +1110,6 @@ export default function App() {
       applyWalletProfileSnapshot,
       fetchWalletOnChain,
       loadWalletProfile,
-      markWalletUserActivity,
       persistWalletSessionMeta,
       refreshSavedWallets,
     ]
@@ -1123,7 +1117,6 @@ export default function App() {
 
   const handleRefreshWallet = async () => {
     if (!walletSession || walletRefreshing) return;
-    markWalletUserActivity();
 
     const maxAttempts = 3;
     const timeoutMs = 12_000;
@@ -1232,7 +1225,6 @@ export default function App() {
   const handleUpgradeAuth = async (provider: 'phantom' | 'solflare' | 'bitget') => {
     setAuthError(null);
     setWalletRefreshError(null);
-    markWalletUserActivity();
     try {
       const preUpgradeWhales = mergeClientFollowedWhales(followedWhales, readLocalSavedWhales());
       const auth = await connectAndAuthenticateWallet(provider, {
@@ -1260,6 +1252,13 @@ export default function App() {
       } else {
         effectiveToken = await persistWalletSessionMeta(nextMeta);
       }
+      recordPrivateDeviceWallet({
+        address: auth.address,
+        provider,
+        walletChain: 'solana',
+        authMethod: 'ed25519_sig',
+        onChainVerified: false,
+      });
       if (auth.profile) {
         profileSyncReadyRef.current = false;
         applyWalletProfileSnapshot(auth.address, auth.profile);
@@ -1307,7 +1306,6 @@ export default function App() {
   const handleUpgradeEvmAuth = async (provider: EvmWalletType) => {
     setAuthError(null);
     setWalletRefreshError(null);
-    markWalletUserActivity();
     const targetChain = (walletSession?.walletChain || 'base') as EvmChainKey;
     try {
       const preUpgradeWhales = mergeClientFollowedWhales(followedWhales, readLocalSavedWhales());
@@ -1321,7 +1319,7 @@ export default function App() {
         walletChain: auth.walletChain,
         isEvm: true,
         verified: auth.verified,
-        authMethod: 'evm_personal_sign' as const,
+        authMethod: auth.authMethod,
         onChainVerified: false,
         signature: auth.signature,
         verifiedAt: auth.verifiedAt,
@@ -1334,6 +1332,13 @@ export default function App() {
           // Ignore storage quota errors
         }
       }
+      recordPrivateDeviceWallet({
+        address: auth.address,
+        provider: auth.provider,
+        walletChain: auth.walletChain,
+        authMethod: auth.authMethod,
+        onChainVerified: false,
+      });
       if (auth.profile) {
         profileSyncReadyRef.current = false;
         applyWalletProfileSnapshot(auth.address, auth.profile);
@@ -1347,7 +1352,7 @@ export default function App() {
               walletChain: auth.walletChain,
               isEvm: true,
               verified: auth.verified,
-              authMethod: 'evm_personal_sign',
+              authMethod: auth.authMethod,
               signature: auth.signature,
               verifiedAt: auth.verifiedAt,
             }
@@ -1357,7 +1362,7 @@ export default function App() {
       await fetchWalletOnChain(nextMeta);
     } catch (err) {
       setWalletRefreshError(
-        err instanceof Error ? err.message : 'Gagal memverifikasi tanda tangan personal_sign EVM.'
+        err instanceof Error ? err.message : 'Gagal memverifikasi tanda tangan EIP-712 EVM.'
       );
     }
   };
@@ -1365,7 +1370,6 @@ export default function App() {
   const handleUpgradeOnChainAuth = async (provider: 'phantom' | 'solflare' | 'bitget') => {
     setAuthError(null);
     setWalletRefreshError(null);
-    markWalletUserActivity();
     setWalletRefreshing(true);
     setWalletRefreshStatus({
       attempt: 1,
@@ -1481,12 +1485,10 @@ export default function App() {
       }
       try {
         localStorage.removeItem(STORAGE_SESSION_TOKEN_KEY);
-        localStorage.removeItem(STORAGE_LAST_ACTIVITY_KEY);
       } catch {
         // Ignore storage failures
       }
       setWalletSession(null);
-      setInactivityRemainingMs(null);
       setWalletRefreshStatus(null);
       setWalletRefreshError(null);
       setWalletTransactions([]);
@@ -1494,7 +1496,6 @@ export default function App() {
       setSentimentResult(null);
       setToastAlert(null);
       if (reasonNotice) {
-        setInactivityNotice(reasonNotice);
         setAuthError(reasonNotice);
       }
       await loadWalletProfile('');
@@ -3252,7 +3253,7 @@ export default function App() {
     };
   }, []);
 
-  // Zero Dummy Auto-Connect on Entry: only restore if explicit client session token exists AND activity < 30 mins
+  // Zero Dummy Auto-Connect on Entry: only restore if explicit client session token exists (stays active until manual disconnect)
   useEffect(() => {
     let active = true;
     let cancelDeferredHydration: (() => void) | null = null;
@@ -3266,13 +3267,10 @@ export default function App() {
     const restoreSession = async () => {
       try {
         let token = '';
-        let lastAct = 0;
         try {
           token = (localStorage.getItem(STORAGE_SESSION_TOKEN_KEY) ?? '').trim();
-          lastAct = Number(localStorage.getItem(STORAGE_LAST_ACTIVITY_KEY) ?? '0');
         } catch {
           token = '';
-          lastAct = 0;
         }
 
         if (!token) {
@@ -3283,26 +3281,6 @@ export default function App() {
             { delayMs: 140, timeoutMs: 450 }
           );
           sessionBootDoneRef.current = true;
-          return;
-        }
-
-        if (lastAct > 0 && Date.now() - lastAct >= WALLET_INACTIVITY_TIMEOUT_MS) {
-          try {
-            localStorage.removeItem(STORAGE_SESSION_TOKEN_KEY);
-            localStorage.removeItem(STORAGE_LAST_ACTIVITY_KEY);
-          } catch {
-            // Ignore storage errors
-          }
-          if (active) {
-            setInactivityNotice(
-              'Sesi wallet sebelumnya telah diputus otomatis karena tidak ada aktivitas selama 30 menit.'
-            );
-            setAuthError(
-              'Sesi wallet sebelumnya diputus otomatis karena inaktif selama 30 menit.'
-            );
-            await loadWalletProfile('');
-            sessionBootDoneRef.current = true;
-          }
           return;
         }
 
@@ -3327,7 +3305,6 @@ export default function App() {
           active
         ) {
           const restoredSession = data.session;
-          markWalletUserActivity();
           if (data.sessionToken) {
             try {
               localStorage.setItem(STORAGE_SESSION_TOKEN_KEY, data.sessionToken);
@@ -3379,108 +3356,7 @@ export default function App() {
       cancelDeferredRegistry();
       cancelDeferredHydration?.();
     };
-  }, [fetchWalletOnChain, loadWalletProfile, markWalletUserActivity, refreshSavedWallets]);
-
-  // Sync countdown immediately when opening Portfolio view so user sees exact remaining time
-  useEffect(() => {
-    if (activeView === 'portfolio' && walletSession) {
-      const remaining = Math.max(
-        0,
-        WALLET_INACTIVITY_TIMEOUT_MS - (Date.now() - lastActivityAtRef.current)
-      );
-      setInactivityRemainingMs(remaining);
-    }
-  }, [activeView, walletSession]);
-
-  // 30-Minute Inactivity Auto-Disconnect Watcher (Client Activity + Server Heartbeat)
-  useEffect(() => {
-    if (!walletSession) {
-      setInactivityRemainingMs(null);
-      return;
-    }
-
-    lastActivityAtRef.current = Date.now();
-    lastActivityStorageAtRef.current = lastActivityAtRef.current;
-    try {
-      localStorage.setItem(STORAGE_LAST_ACTIVITY_KEY, String(lastActivityAtRef.current));
-    } catch {
-      // Ignore storage error
-    }
-    if (activeViewRef.current === 'portfolio') {
-      setInactivityRemainingMs(WALLET_INACTIVITY_TIMEOUT_MS);
-    }
-
-    const onUserActivity = () => {
-      const now = Date.now();
-      lastActivityAtRef.current = now;
-      // Throttle synchronous localStorage writes to at most once every 10s so mousemove/scroll stay zero-cost
-      if (now - lastActivityStorageAtRef.current >= 10_000) {
-        lastActivityStorageAtRef.current = now;
-        try {
-          localStorage.setItem(STORAGE_LAST_ACTIVITY_KEY, String(now));
-        } catch {
-          // Ignore storage errors
-        }
-      }
-      // Throttled server heartbeat every 60 seconds when user is active
-      if (now - lastHeartbeatSentAtRef.current >= 60_000) {
-        lastHeartbeatSentAtRef.current = now;
-        const headers = getSessionAuthHeaders();
-        if (headers['X-SolScope-Session']) {
-          void fetch('/api/auth/heartbeat', {
-            method: 'POST',
-            headers: {
-              Accept: 'application/json',
-              ...headers,
-            },
-          })
-            .then((res) => {
-              if (res.status === 401) {
-                void handleDisconnect(
-                  'Sesi wallet diputus otomatis oleh server karena tidak ada aktivitas selama 30 menit.'
-                );
-              }
-            })
-            .catch(() => {
-              // Non-blocking heartbeat
-            });
-        }
-      }
-    };
-
-    const activityEvents = [
-      'mousemove',
-      'mousedown',
-      'keydown',
-      'touchstart',
-      'scroll',
-      'click',
-    ] as const;
-    for (const ev of activityEvents) {
-      window.addEventListener(ev, onUserActivity, { passive: true });
-    }
-
-    // Check timeout without triggering root <App> React re-renders when user is outside Portfolio view
-    const countdownInterval = window.setInterval(() => {
-      const elapsed = Date.now() - lastActivityAtRef.current;
-      const remaining = WALLET_INACTIVITY_TIMEOUT_MS - elapsed;
-      if (remaining <= 0) {
-        setInactivityRemainingMs(0);
-        void handleDisconnect(
-          'Sesi wallet diputus otomatis karena tidak ada aktivitas selama 30 menit.'
-        );
-      } else if (activeViewRef.current === 'portfolio') {
-        setInactivityRemainingMs(remaining);
-      }
-    }, 1000);
-
-    return () => {
-      for (const ev of activityEvents) {
-        window.removeEventListener(ev, onUserActivity);
-      }
-      window.clearInterval(countdownInterval);
-    };
-  }, [walletSession?.address, handleDisconnect]);
+  }, [fetchWalletOnChain, loadWalletProfile, refreshSavedWallets]);
 
   const isWalletLoginScreen = activeView === 'portfolio' && !walletSession;
 
@@ -4883,31 +4759,6 @@ export default function App() {
         </section>
 
         <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 py-5 sm:py-6 space-y-6">
-          {inactivityNotice && !walletSession && (
-            <div
-              role="status"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-100"
-            >
-              <span>{inactivityNotice}</span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveView('portfolio')}
-                  className="rounded border border-amber-400/40 bg-amber-500/20 px-2.5 py-1 font-semibold text-amber-200 hover:bg-amber-500/30"
-                >
-                  Hubungkan Wallet Lagi
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setInactivityNotice(null)}
-                  className="text-amber-300 hover:text-white"
-                >
-                  Tutup
-                </button>
-              </div>
-            </div>
-          )}
-
           {marketError && (
             <div
               role="alert"
@@ -5220,7 +5071,6 @@ export default function App() {
                   refreshing={walletRefreshing}
                   refreshStatus={walletRefreshStatus}
                   refreshError={walletRefreshError}
-                  inactivityRemainingMs={inactivityRemainingMs}
                   savedWallets={savedWallets}
                   onRefreshSavedWallets={() => void refreshSavedWallets()}
                   weeklyPnl={weeklyPnl}

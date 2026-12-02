@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   BarChart3,
   Check,
-  Clock,
   Copy,
   Download,
   Edit3,
@@ -68,7 +67,6 @@ interface WalletPortfolioViewProps {
     phase: string;
   } | null;
   refreshError?: string | null;
-  inactivityRemainingMs?: number | null;
   savedWallets?: SavedWalletLoginRecord[];
   onRefreshSavedWallets?: () => void;
   weeklyPnl: WeeklyPnlBarPoint[];
@@ -175,7 +173,6 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
   refreshing,
   refreshStatus,
   refreshError,
-  inactivityRemainingMs,
   savedWallets = [],
   onRefreshSavedWallets,
   weeklyPnl,
@@ -213,15 +210,6 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
     typeof session.nativeUsdValue === 'number' ? session.nativeUsdValue : session.solUsdValue;
   const explorerLabel = getChainExplorerLabel(session.walletChain, session.address);
   const accountExplorerUrl = buildChainExplorerAccountUrl(session.address, session.walletChain);
-
-  const formatInactivityCountdown = (ms?: number | null): string | null => {
-    if (typeof ms !== 'number' || !Number.isFinite(ms)) return null;
-    const clampedSec = Math.max(0, Math.floor(ms / 1000));
-    const mins = Math.floor(clampedSec / 60);
-    const secs = clampedSec % 60;
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  };
-  const countdownText = formatInactivityCountdown(inactivityRemainingMs);
 
   const formatPnlYAxis = useCallback(
     (val: number) =>
@@ -447,7 +435,9 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
               ) : session.verified ? (
                 <span className="inline-flex items-center gap-1 font-medium text-cyan-300">
                   <ShieldCheck className="h-3.5 w-3.5" />
-                  {isEvmWallet || session.authMethod === 'evm_personal_sign'
+                  {session.authMethod === 'evm_typed_data_v4'
+                    ? 'EIP-712 QuenvoraSignLogin Terverifikasi'
+                    : isEvmWallet || session.authMethod === 'evm_personal_sign'
                     ? 'EVM personal_sign Terverifikasi'
                     : 'Tanda Tangan Ed25519 Terverifikasi'}
                 </span>
@@ -457,22 +447,13 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                   Read-Only (Belum Ditandatangani)
                 </span>
               )}
-              {countdownText && (
-                <>
-                  <span className="text-slate-600" aria-hidden="true">·</span>
-                  <span
-                    className={`inline-flex items-center gap-1 font-mono text-[11px] tabular-nums ${
-                      typeof inactivityRemainingMs === 'number' && inactivityRemainingMs < 5 * 60 * 1000
-                        ? 'text-amber-300 font-semibold'
-                        : 'text-slate-400'
-                    }`}
-                    title="Wallet akan diputus otomatis apabila tidak ada aktivitas selama 30 menit"
-                  >
-                    <Clock className="h-3 w-3" />
-                    Auto-putus inaktif: {countdownText}
-                  </span>
-                </>
-              )}
+              <span className="text-slate-600" aria-hidden="true">·</span>
+              <span
+                className="inline-flex items-center gap-1 font-mono text-[11px] text-[#2DE2B1]/90"
+                title="Sesi wallet bersifat privat terisolasi dan tetap terhubung hingga Anda putuskan secara manual"
+              >
+                Sesi Privat · Putus Manual
+              </span>
               {session.rpcEndpoint && (
                 <>
                   <span className="text-slate-600" aria-hidden="true">·</span>
@@ -1531,10 +1512,10 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-display text-sm font-semibold text-slate-100">
-              Riwayat Wallet Tersimpan di Web ({savedWallets.length})
+              Wallet Privat di Perangkat Ini ({savedWallets.length})
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Daftar semua alamat wallet yang pernah login · Auto-putus inaktif 30 menit aktif otomatis
+              Hanya terlihat oleh Anda di perangkat ini · Tetap terhubung sampai Anda putuskan secara manual
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -1648,6 +1629,8 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                           <span className="rounded border border-slate-700 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
                             {rec.authMethod === 'ed25519_sig'
                               ? 'Ed25519'
+                              : rec.authMethod === 'evm_typed_data_v4'
+                              ? 'EIP-712'
                               : rec.authMethod === 'evm_personal_sign'
                               ? 'EVM Signed'
                               : 'Read-Only'}

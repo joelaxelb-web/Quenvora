@@ -32,7 +32,7 @@ export interface WalletSession {
   nativePriceUsd?: number;
   nativeUsdValue?: number;
   verified: boolean;
-  authMethod?: 'onchain_tx' | 'ed25519_sig' | 'evm_personal_sign' | 'manual';
+  authMethod?: 'onchain_tx' | 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign' | 'manual';
   onChainVerified?: boolean;
   onChainTxSignature?: string;
   signature?: string;
@@ -50,7 +50,7 @@ export interface SavedWalletLoginRecord {
   address: string;
   provider: WalletProviderType;
   walletChain?: string;
-  authMethod: 'onchain_tx' | 'ed25519_sig' | 'evm_personal_sign' | 'manual';
+  authMethod: 'onchain_tx' | 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign' | 'manual';
   onChainVerified: boolean;
   onChainTxSignature?: string;
   offChainSignature?: string;
@@ -880,7 +880,7 @@ export interface SavedWalletSessionMeta {
   walletChain?: string;
   isEvm?: boolean;
   verified: boolean;
-  authMethod?: 'onchain_tx' | 'ed25519_sig' | 'evm_personal_sign' | 'manual';
+  authMethod?: 'onchain_tx' | 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign' | 'manual';
   onChainVerified?: boolean;
   onChainTxSignature?: string;
   signature?: string;

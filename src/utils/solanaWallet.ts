@@ -1543,10 +1543,13 @@ export async function connectAndAuthenticateWallet(
 
   if (usedNonceEntry) {
     message = [
-      'Quenvora — Verifikasi Off-Chain',
+      'QuenvoraSignLogin (v1)',
+      'App: Quenvora',
+      'Chain: Solana Mainnet',
       `Wallet: ${address}`,
+      'Scope: Private Read-Only Session',
       `Nonce: ${usedNonceEntry.nonce}`,
-      'Gratis, tanpa biaya gas atau izin transaksi.',
+      'Type: authorizeLogin',
     ].join('\n');
     void prefetchAuthNonce();
   } else {
@@ -1955,40 +1958,192 @@ export async function connectAndAuthenticateWalletOnChain(
   };
 }
 
-export async function fetchSavedWalletsRegistry(): Promise<SavedWalletLoginRecord[]> {
-  const res = await fetch('/api/auth/saved-wallets', { headers: { Accept: 'application/json' } });
-  const data = await safeParseJsonResponse<{ wallets?: SavedWalletLoginRecord[] }>(
-    res,
-    'Gagal memuat daftar wallet tersimpan'
+const STORAGE_DEVICE_WALLETS_KEY = 'quenvora_device_wallets_v1';
+
+export function readPrivateDeviceWallets(): SavedWalletLoginRecord[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_DEVICE_WALLETS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (w): w is SavedWalletLoginRecord =>
+          Boolean(w && typeof w.address === 'string' && isValidSupportedAddress(w.address))
+      )
+      .sort((a, b) => new Date(b.lastLoginAt).getTime() - new Date(a.lastLoginAt).getTime());
+  } catch {
+    return [];
+  }
+}
+
+export function recordPrivateDeviceWallet(params: {
+  address: string;
+  provider: WalletProviderType;
+  walletChain?: string;
+  authMethod: SavedWalletLoginRecord['authMethod'];
+  onChainVerified?: boolean;
+  onChainTxSignature?: string;
+}): void {
+  const cleanAddr = params.address?.trim();
+  if (!cleanAddr || !isValidSupportedAddress(cleanAddr)) return;
+  try {
+    const list = readPrivateDeviceWallets();
+    const nowIso = new Date().toISOString();
+    const idx = list.findIndex((item) => item.address.toLowerCase() === cleanAddr.toLowerCase());
+    if (idx >= 0) {
+      const prev = list[idx];
+      list[idx] = {
+        address: prev.address,
+        provider: params.provider,
+        walletChain: params.walletChain || prev.walletChain,
+        authMethod:
+          params.authMethod === 'onchain_tx'
+            ? 'onchain_tx'
+            : params.authMethod !== 'manual'
+            ? prev.authMethod === 'onchain_tx'
+              ? 'onchain_tx'
+              : params.authMethod
+            : prev.authMethod,
+        onChainVerified: Boolean(prev.onChainVerified || params.onChainVerified),
+        onChainTxSignature: params.onChainTxSignature || prev.onChainTxSignature,
+        label: prev.label,
+        firstLoginAt: prev.firstLoginAt,
+        lastLoginAt: nowIso,
+        loginCount: (prev.loginCount || 0) + 1,
+      };
+    } else {
+      list.unshift({
+        address: cleanAddr,
+        provider: params.provider,
+        walletChain: params.walletChain,
+        authMethod: params.authMethod,
+        onChainVerified: Boolean(params.onChainVerified),
+        onChainTxSignature: params.onChainTxSignature,
+        firstLoginAt: nowIso,
+        lastLoginAt: nowIso,
+        loginCount: 1,
+      });
+    }
+    const sorted = list
+      .sort((a, b) => new Date(b.lastLoginAt).getTime() - new Date(a.lastLoginAt).getTime())
+      .slice(0, 30);
+    localStorage.setItem(STORAGE_DEVICE_WALLETS_KEY, JSON.stringify(sorted));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function mergeDeviceAndSessionWallets(
+  serverList: SavedWalletLoginRecord[],
+  deviceList: SavedWalletLoginRecord[]
+): SavedWalletLoginRecord[] {
+  const map = new Map<string, SavedWalletLoginRecord>();
+  for (const item of deviceList) {
+    map.set(item.address.toLowerCase(), item);
+  }
+  for (const item of serverList) {
+    const k = item.address.toLowerCase();
+    const prev = map.get(k);
+    map.set(k, prev ? { ...prev, ...item, label: item.label ?? prev.label } : item);
+  }
+  return Array.from(map.values()).sort(
+    (a, b) => new Date(b.lastLoginAt).getTime() - new Date(a.lastLoginAt).getTime()
   );
-  return Array.isArray(data.wallets) ? data.wallets : [];
+}
+
+export async function fetchSavedWalletsRegistry(): Promise<SavedWalletLoginRecord[]> {
+  const deviceList = readPrivateDeviceWallets();
+  const headers = getSessionAuthHeaders();
+  if (!headers['X-SolScope-Session']) {
+    return deviceList;
+  }
+  try {
+    const res = await fetch('/api/auth/saved-wallets', {
+      headers: { Accept: 'application/json', ...headers },
+    });
+    const data = await safeParseJsonResponse<{ wallets?: SavedWalletLoginRecord[] }>(
+      res,
+      'Gagal memuat daftar wallet tersimpan'
+    );
+    const serverWallets = Array.isArray(data.wallets) ? data.wallets : [];
+    return mergeDeviceAndSessionWallets(serverWallets, deviceList);
+  } catch {
+    return deviceList;
+  }
 }
 
 export async function updateSavedWalletLabel(
   address: string,
   label: string
 ): Promise<SavedWalletLoginRecord[]> {
-  const res = await fetch(`/api/auth/saved-wallets/${encodeURIComponent(address)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ label }),
-  });
-  const data = await safeParseJsonResponse<{ wallets?: SavedWalletLoginRecord[] }>(
-    res,
-    'Gagal memperbarui label wallet'
+  const cleanAddr = address.trim();
+  const cleanLabel = label.trim().slice(0, 48) || undefined;
+  let nextDevice = readPrivateDeviceWallets().map((w) =>
+    w.address.toLowerCase() === cleanAddr.toLowerCase() ? { ...w, label: cleanLabel } : w
   );
-  return Array.isArray(data.wallets) ? data.wallets : [];
+  try {
+    localStorage.setItem(STORAGE_DEVICE_WALLETS_KEY, JSON.stringify(nextDevice));
+  } catch {
+    // Ignore storage error
+  }
+  const headers = getSessionAuthHeaders();
+  if (!headers['X-SolScope-Session']) {
+    return nextDevice;
+  }
+  try {
+    const res = await fetch(`/api/auth/saved-wallets/${encodeURIComponent(cleanAddr)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify({ label }),
+    });
+    if (res.ok) {
+      const data = await safeParseJsonResponse<{ wallets?: SavedWalletLoginRecord[] }>(
+        res,
+        'Gagal memperbarui label wallet'
+      );
+      if (Array.isArray(data.wallets)) {
+        nextDevice = mergeDeviceAndSessionWallets(data.wallets, nextDevice);
+      }
+    }
+  } catch {
+    // Keep device-local label update
+  }
+  return nextDevice;
 }
 
 export async function deleteSavedWalletRecord(address: string): Promise<SavedWalletLoginRecord[]> {
-  const res = await fetch(`/api/auth/saved-wallets/${encodeURIComponent(address)}`, {
-    method: 'DELETE',
-  });
-  const data = await safeParseJsonResponse<{ wallets?: SavedWalletLoginRecord[] }>(
-    res,
-    'Gagal menghapus wallet dari daftar tersimpan'
+  const cleanAddr = address.trim();
+  const nextDevice = readPrivateDeviceWallets().filter(
+    (w) => w.address.toLowerCase() !== cleanAddr.toLowerCase()
   );
-  return Array.isArray(data.wallets) ? data.wallets : [];
+  try {
+    localStorage.setItem(STORAGE_DEVICE_WALLETS_KEY, JSON.stringify(nextDevice));
+  } catch {
+    // Ignore storage error
+  }
+  const headers = getSessionAuthHeaders();
+  if (!headers['X-SolScope-Session']) {
+    return nextDevice;
+  }
+  try {
+    const res = await fetch(`/api/auth/saved-wallets/${encodeURIComponent(cleanAddr)}`, {
+      method: 'DELETE',
+      headers,
+    });
+    if (res.ok) {
+      const data = await safeParseJsonResponse<{ wallets?: SavedWalletLoginRecord[] }>(
+        res,
+        'Gagal menghapus wallet dari daftar tersimpan'
+      );
+      if (Array.isArray(data.wallets)) {
+        return mergeDeviceAndSessionWallets(data.wallets, nextDevice);
+      }
+    }
+  } catch {
+    // Keep device-local deletion
+  }
+  return nextDevice;
 }
 
 export const EVM_NETWORK_PARAMS: Record<
@@ -2090,6 +2245,92 @@ export class EvmWalletPartialConnectError extends Error {
   }
 }
 
+export interface QuenvoraEip712TypedDataPayload {
+  domain: {
+    chainId: number;
+    name: 'QuenvoraSignLogin';
+    verifyingContract: '0x0000000000000000000000000000000000000000';
+    version: '1';
+  };
+  message: {
+    quenvoraChain: string;
+    signatureChainId: string;
+    walletAddress: string;
+    appName: 'Quenvora';
+    sessionScope: 'Private Read-Only Session';
+    nonce: number;
+    type: 'authorizeLogin';
+  };
+  primaryType: 'QuenvoraAuth:AuthorizeLogin';
+  types: {
+    EIP712Domain: Array<{ name: string; type: string }>;
+    'QuenvoraAuth:AuthorizeLogin': Array<{ name: string; type: string }>;
+  };
+}
+
+export function deriveEip712UintNonce(hexNonce: string): number {
+  const cleaned = hexNonce.replace(/[^0-9a-fA-F]/g, '').slice(0, 12);
+  if (cleaned.length >= 6) {
+    const parsed = Number.parseInt(cleaned, 16);
+    if (Number.isSafeInteger(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+  return Date.now();
+}
+
+export function buildQuenvoraEip712LoginPayload(params: {
+  address: string;
+  chainIdHex?: string;
+  chainName?: string;
+  nonceHex: string;
+}): QuenvoraEip712TypedDataPayload {
+  const rawHex = params.chainIdHex && /^0x[0-9a-fA-F]+$/.test(params.chainIdHex)
+    ? params.chainIdHex.toLowerCase()
+    : '0x1';
+  let chainIdNum = Number.parseInt(rawHex, 16);
+  if (!Number.isSafeInteger(chainIdNum) || chainIdNum <= 0) {
+    chainIdNum = 1;
+  }
+  const normalizedHex = `0x${chainIdNum.toString(16)}`;
+  const numericNonce = deriveEip712UintNonce(params.nonceHex);
+
+  return {
+    domain: {
+      chainId: chainIdNum,
+      name: 'QuenvoraSignLogin',
+      verifyingContract: '0x0000000000000000000000000000000000000000',
+      version: '1',
+    },
+    message: {
+      quenvoraChain: chainIdNum === 1 ? 'Mainnet' : params.chainName || 'Mainnet',
+      signatureChainId: normalizedHex,
+      walletAddress: params.address,
+      appName: 'Quenvora',
+      sessionScope: 'Private Read-Only Session',
+      nonce: numericNonce,
+      type: 'authorizeLogin',
+    },
+    primaryType: 'QuenvoraAuth:AuthorizeLogin',
+    types: {
+      EIP712Domain: [
+        { name: 'name', type: 'string' },
+        { name: 'version', type: 'string' },
+        { name: 'chainId', type: 'uint256' },
+        { name: 'verifyingContract', type: 'address' },
+      ],
+      'QuenvoraAuth:AuthorizeLogin': [
+        { name: 'quenvoraChain', type: 'string' },
+        { name: 'walletAddress', type: 'address' },
+        { name: 'appName', type: 'string' },
+        { name: 'sessionScope', type: 'string' },
+        { name: 'nonce', type: 'uint64' },
+        { name: 'type', type: 'string' },
+      ],
+    },
+  };
+}
+
 export async function connectAndAuthenticateEvmWallet(
   providerType: EvmWalletType,
   options?: {
@@ -2102,7 +2343,7 @@ export async function connectAndAuthenticateEvmWallet(
   provider: WalletProviderType;
   walletChain: EvmChainKey;
   signature: string;
-  authMethod: 'evm_personal_sign';
+  authMethod: 'evm_typed_data_v4' | 'evm_personal_sign';
   verified: boolean;
   verifiedAt: string;
   sessionToken?: string;
@@ -2117,14 +2358,14 @@ export async function connectAndAuthenticateEvmWallet(
   }
   if (!ethProv) {
     throw new Error(
-      `Ekstensi wallet EVM (${label}) tidak terdeteksi di browser. Pasang MetaMask, Phantom, Bitget, OKX, atau Coinbase Wallet, lalu klik Refresh & Deteksi Ulang.`
+      `Ekstensi wallet EVM (${label}) tidak terdeteksi di browser. Pasang Phantom, MetaMask, Bitget, OKX, atau Coinbase Wallet, lalu klik Refresh & Deteksi Ulang.`
     );
   }
 
   // Pre-warm nonce concurrently while user approves wallet popup
   const nonceWarmPromise = !cachedAuthNonce ? prefetchAuthNonce() : Promise.resolve(cachedAuthNonce);
 
-  options?.onStep?.(`Menghubungkan ${label} (Multi-Chain EVM)...`);
+  options?.onStep?.(`Menghubungkan ${label} (EIP-712 QuenvoraSignLogin)...`);
   let accounts: string[] = [];
   try {
     accounts = (await withTimeout(
@@ -2159,7 +2400,7 @@ export async function connectAndAuthenticateEvmWallet(
     activeHex = '';
   }
 
-  let resolvedChain: EvmChainKey = options?.targetChain || mapHexChainIdToKey(activeHex);
+  const resolvedChain: EvmChainKey = options?.targetChain || mapHexChainIdToKey(activeHex);
   if (options?.targetChain) {
     const netCfg = EVM_NETWORK_PARAMS[options.targetChain];
     if (netCfg && activeHex !== netCfg.chainIdHex.toLowerCase()) {
@@ -2173,6 +2414,12 @@ export async function connectAndAuthenticateEvmWallet(
           8_000,
           'Timeout switch network'
         );
+        const refreshedHex = String(
+          (await withTimeout(ethProv.request({ method: 'eth_chainId' }), 2_000, 'Timeout chainId')) || ''
+        ).toLowerCase();
+        if (/^0x[0-9a-f]+$/.test(refreshedHex)) {
+          activeHex = refreshedHex;
+        }
       } catch (switchErr) {
         const code = (switchErr as { code?: number })?.code;
         if (code === 4902) {
@@ -2185,6 +2432,12 @@ export async function connectAndAuthenticateEvmWallet(
               8_000,
               'Timeout add network'
             );
+            const refreshedHex = String(
+              (await withTimeout(ethProv.request({ method: 'eth_chainId' }), 2_000, 'Timeout chainId')) || ''
+            ).toLowerCase();
+            if (/^0x[0-9a-f]+$/.test(refreshedHex)) {
+              activeHex = refreshedHex;
+            }
           } catch {
             // Keep current wallet chain if user declines adding custom network
           }
@@ -2192,6 +2445,12 @@ export async function connectAndAuthenticateEvmWallet(
       }
     }
   }
+
+  // Ensure EIP-712 domain.chainId matches the wallet's active chainId so Phantom/MetaMask never reject it
+  const signingChainIdHex =
+    /^0x[0-9a-f]+$/i.test(activeHex) && activeHex !== '0x0'
+      ? activeHex
+      : EVM_NETWORK_PARAMS[resolvedChain]?.chainIdHex || '0x1';
 
   // Consume pre-warmed nonce (0ms wait) or fall back to server challenge
   let usedNonceEntry = takeValidCachedNonce();
@@ -2205,23 +2464,23 @@ export async function connectAndAuthenticateEvmWallet(
     }
   }
 
-  let signMessage = '';
   let challengeNonce = '';
   let nonceToken: string | undefined;
+  let fallbackSignMessage = '';
 
   if (usedNonceEntry) {
     challengeNonce = usedNonceEntry.nonce;
     nonceToken = usedNonceEntry.nonceToken;
-    signMessage = [
-      `Quenvora — Verifikasi EVM Multi-Chain (${resolvedChain.toUpperCase()})`,
+    fallbackSignMessage = [
+      `QuenvoraSignLogin — EVM (${resolvedChain.toUpperCase()})`,
       `Wallet: ${address}`,
       `Provider: ${label}`,
       `Nonce: ${challengeNonce}`,
-      'Gratis, tanpa biaya gas atau izin transaksi.',
+      'Type: authorizeLogin (Gratis, tanpa biaya gas)',
     ].join('\n');
     void prefetchAuthNonce();
   } else {
-    options?.onStep?.(`Membuat challenge autentikasi Multi-Chain (${resolvedChain.toUpperCase()})...`);
+    options?.onStep?.(`Membuat challenge autentikasi EIP-712 (${resolvedChain.toUpperCase()})...`);
     const challengeRes = await fetch('/api/auth/challenge', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -2236,62 +2495,94 @@ export async function connectAndAuthenticateEvmWallet(
       'Gagal membuat challenge autentikasi EVM'
     );
     challengeNonce = challengeData.nonce;
-    signMessage = challengeData.message;
+    fallbackSignMessage = challengeData.message;
   }
 
-  options?.onStep?.(`Setujui tanda tangan personal_sign di ${label} (gratis, tanpa biaya gas)...`);
+  const typedData = buildQuenvoraEip712LoginPayload({
+    address,
+    chainIdHex: signingChainIdHex,
+    chainName: EVM_NETWORK_PARAMS[resolvedChain]?.chainName || resolvedChain.toUpperCase(),
+    nonceHex: challengeNonce,
+  });
+
+  options?.onStep?.(`Setujui QuenvoraSignLogin (EIP-712) di ${label} — gratis, tanpa gas...`);
   let signature = '';
+  let usedAuthMethod: 'evm_typed_data_v4' | 'evm_personal_sign' = 'evm_typed_data_v4';
+
   try {
-    const sigRes = await withTimeout(
+    const typedSigRes = await withTimeout(
       ethProv.request({
-        method: 'personal_sign',
-        params: [utf8ToHex(signMessage), address],
+        method: 'eth_signTypedData_v4',
+        params: [address, JSON.stringify(typedData)],
       }),
       30_000,
-      `Tanda tangan personal_sign di ${label} melebihi batas waktu.`
+      `Tanda tangan QuenvoraSignLogin di ${label} melebihi batas waktu.`
     );
-    signature = typeof sigRes === 'string' ? sigRes.trim() : '';
-  } catch (signErr) {
-    if (isUserRejectedError(signErr)) {
+    signature = typeof typedSigRes === 'string' ? typedSigRes.trim() : '';
+  } catch (typedErr) {
+    if (isUserRejectedError(typedErr)) {
       throw new EvmWalletPartialConnectError(
-        `Tanda tangan EVM dibatalkan di ${label}. Anda tetap dapat masuk dalam mode pantau menggunakan alamat ${shortenAddress(address, 5)}.`,
+        `Tanda tangan login di ${label} dibatalkan. Anda tetap dapat masuk dalam mode pantau menggunakan alamat ${shortenAddress(address, 5)}.`,
         providerType,
         resolvedChain,
         address
       );
     }
+    // Technical fallback to personal_sign if a wallet extension lacks eth_signTypedData_v4
+    usedAuthMethod = 'evm_personal_sign';
+    options?.onStep?.(`Melanjutkan tanda tangan personal_sign di ${label}...`);
     try {
-      const fallbackSig = await withTimeout(
+      const sigRes = await withTimeout(
         ethProv.request({
           method: 'personal_sign',
-          params: [signMessage, address],
+          params: [utf8ToHex(fallbackSignMessage), address],
         }),
         30_000,
-        `Tanda tangan personal_sign di ${label} timeout.`
+        `Tanda tangan personal_sign di ${label} melebihi batas waktu.`
       );
-      signature = typeof fallbackSig === 'string' ? fallbackSig.trim() : '';
-    } catch (innerErr) {
-      throw new EvmWalletPartialConnectError(
-        `Wallet ${label} terhubung (${shortenAddress(address, 5)}), tetapi personal_sign gagal: ${
-          innerErr instanceof Error ? innerErr.message : 'Gagal tanda tangan'
-        }`,
-        providerType,
-        resolvedChain,
-        address
-      );
+      signature = typeof sigRes === 'string' ? sigRes.trim() : '';
+    } catch (signErr) {
+      if (isUserRejectedError(signErr)) {
+        throw new EvmWalletPartialConnectError(
+          `Tanda tangan EVM dibatalkan di ${label}. Anda tetap dapat masuk dalam mode pantau menggunakan alamat ${shortenAddress(address, 5)}.`,
+          providerType,
+          resolvedChain,
+          address
+        );
+      }
+      try {
+        const fallbackSig = await withTimeout(
+          ethProv.request({
+            method: 'personal_sign',
+            params: [fallbackSignMessage, address],
+          }),
+          30_000,
+          `Tanda tangan personal_sign di ${label} timeout.`
+        );
+        signature = typeof fallbackSig === 'string' ? fallbackSig.trim() : '';
+      } catch (innerErr) {
+        throw new EvmWalletPartialConnectError(
+          `Wallet ${label} terhubung (${shortenAddress(address, 5)}), tetapi tanda tangan login gagal: ${
+            innerErr instanceof Error ? innerErr.message : 'Gagal tanda tangan'
+          }`,
+          providerType,
+          resolvedChain,
+          address
+        );
+      }
     }
   }
 
   if (!/^0x[0-9a-fA-F]{130}$/.test(signature)) {
     throw new EvmWalletPartialConnectError(
-      `Wallet ${label} terhubung (${shortenAddress(address, 5)}), namun ekstensi tidak mengembalikan tanda tangan EIP-191 yang valid.`,
+      `Wallet ${label} terhubung (${shortenAddress(address, 5)}), namun ekstensi tidak mengembalikan tanda tangan kriptografis yang valid.`,
       providerType,
       resolvedChain,
       address
     );
   }
 
-  options?.onStep?.('Memverifikasi kepemilikan wallet Multi-Chain...');
+  options?.onStep?.('Memverifikasi tanda tangan EIP-712 & mengisolasi sesi privat...');
   const verifyRes = await fetch('/api/auth/verify', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -2300,7 +2591,9 @@ export async function connectAndAuthenticateEvmWallet(
       signature,
       provider: providerType,
       walletChain: resolvedChain,
-      message: signMessage,
+      authMethod: usedAuthMethod,
+      typedData: usedAuthMethod === 'evm_typed_data_v4' ? typedData : undefined,
+      message: usedAuthMethod === 'evm_personal_sign' ? fallbackSignMessage : undefined,
       nonce: challengeNonce,
       nonceToken,
       preLoginWhales: options?.preLoginWhales,
@@ -2311,6 +2604,7 @@ export async function connectAndAuthenticateEvmWallet(
     verified: boolean;
     address: string;
     walletChain?: string;
+    authMethod?: 'evm_typed_data_v4' | 'evm_personal_sign';
     verifiedAt: string;
     sessionToken?: string;
     profile?: WalletProfileState;
@@ -2321,7 +2615,7 @@ export async function connectAndAuthenticateEvmWallet(
     provider: providerType,
     walletChain: (verifiedPayload.walletChain as EvmChainKey) || resolvedChain,
     signature,
-    authMethod: 'evm_personal_sign',
+    authMethod: verifiedPayload.authMethod || usedAuthMethod,
     verified: verifiedPayload.verified,
     verifiedAt: verifiedPayload.verifiedAt,
     sessionToken: verifiedPayload.sessionToken,

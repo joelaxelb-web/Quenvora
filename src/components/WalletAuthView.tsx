@@ -59,7 +59,7 @@ interface WalletAuthViewProps {
     walletChain?: string;
     isEvm?: boolean;
     verified: boolean;
-    authMethod?: 'onchain_tx' | 'ed25519_sig' | 'evm_personal_sign' | 'manual';
+    authMethod?: 'onchain_tx' | 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign' | 'manual';
     onChainVerified?: boolean;
     onChainTxSignature?: string;
     signature?: string;
@@ -333,7 +333,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
     setLoadingProvider(provider);
 
     const netLabel = EVM_NETWORK_PARAMS[chainToUse]?.chainName || chainToUse.toUpperCase();
-    setAuthStepText(`Menghubungkan wallet EVM (${netLabel}) & menyiapkan personal_sign...`);
+    setAuthStepText(`Menghubungkan wallet EVM (${netLabel}) & menyiapkan EIP-712 QuenvoraSignLogin...`);
 
     try {
       const auth = await connectAndAuthenticateEvmWallet(provider, {
@@ -348,7 +348,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
         walletChain: auth.walletChain,
         isEvm: true,
         verified: auth.verified,
-        authMethod: 'evm_personal_sign',
+        authMethod: auth.authMethod,
         onChainVerified: false,
         signature: auth.signature,
         verifiedAt: auth.verifiedAt,
@@ -553,27 +553,27 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
               <div className="flex items-start gap-3">
                 <Link2 className="mt-0.5 h-4 w-4 shrink-0 text-[#2DE2B1]" />
                 <div>
-                  <p className="font-medium text-slate-200">1. Multi-Chain Sign-In (Memo / Ed25519 / EIP-191)</p>
+                  <p className="font-medium text-slate-200">1. QuenvoraSignLogin (EIP-712 &amp; Ed25519)</p>
                   <p className="text-xs leading-relaxed text-slate-400">
-                    Mendukung Solana Memo On-Chain, Ed25519 off-chain, dan <span className="font-mono text-slate-300">personal_sign</span> EVM lintas Base, Ethereum, BSC, HyperEVM, Ink &amp; Arc.
+                    Mendukung login Phantom via tanda tangan terstruktur <span className="font-mono text-slate-300">EIP-712 (eth_signTypedData_v4)</span>, Solana Ed25519 / Memo On-Chain, serta <span className="font-mono text-slate-300">personal_sign</span> lintas Base, Ethereum, BSC, HyperEVM &amp; Ink — gratis tanpa gas.
                   </p>
                 </div>
               </div>
               <div className="flex items-start gap-3">
                 <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#7C5CFF]" />
                 <div>
-                  <p className="font-medium text-slate-200">2. Auto-Disconnect Inaktif 30 Menit</p>
+                  <p className="font-medium text-slate-200">2. Sesi Tetap Aktif (Tanpa Auto-Disconnect)</p>
                   <p className="text-xs leading-relaxed text-slate-400">
-                    Sesi wallet akan diputus otomatis oleh browser &amp; server apabila tidak ada aktivitas selama 30 menit demi keamanan aset Anda.
+                    Koneksi wallet tidak akan pernah diputus otomatis saat inaktif. Wallet tetap terhubung dengan aman sampai Anda menekan tombol <span className="text-slate-200 font-medium">Putuskan Wallet</span> secara manual.
                   </p>
                 </div>
               </div>
               <div className="flex items-start gap-3">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#2DE2B1]" />
                 <div>
-                  <p className="font-medium text-slate-200">3. Sistem Penyimpanan Alamat Login</p>
+                  <p className="font-medium text-slate-200">3. Privasi Terisolasi Ketat Antar-Pengguna</p>
                   <p className="text-xs leading-relaxed text-slate-400">
-                    Setiap wallet yang pernah login tercatat pada registry dengan label khusus untuk koneksi ulang cepat tanpa menghubungkan wallet otomatis.
+                    Setiap sesi login terenkripsi &amp; terisolasi penuh. Alamat wallet, aktivitas, dan riwayat login Anda bersifat privat hanya untuk perangkat &amp; sesi Anda—tidak pernah terlihat oleh pengunjung lain.
                   </p>
                 </div>
               </div>
@@ -603,7 +603,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
               </button>
             </div>
 
-            {/* Primary Wallet Spotlight: Phantom (Solana + EVM Multi-Chain) */}
+            {/* Primary Wallet Spotlight: Phantom (EIP-712 QuenvoraSignLogin + Solana Ed25519) */}
             <div className="rounded-xl border border-[#7C5CFF]/45 bg-[#121931] p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#7C5CFF]/20 border border-[#7C5CFF]/40">
@@ -620,7 +620,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       Phantom Wallet
                     </h3>
                     <span className="font-mono text-[11px] font-medium text-[#2DE2B1]">
-                      · Utama Multi-Chain
+                      · QuenvoraSignLogin EIP-712
                     </span>
                     {(installed.phantom || installed.phantomEvm) && (
                       <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[#2DE2B1]">
@@ -630,7 +630,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                     )}
                   </div>
                   <p className="text-xs text-slate-300 mt-0.5">
-                    Login instan tanpa lag &amp; gratis gas (Ed25519 Solana atau EVM {selectedEvmChain.toUpperCase()}).
+                    Login privat terverifikasi EIP-712 (<span className="font-mono text-[#2DE2B1]">QuenvoraSignLogin</span>) atau Solana Ed25519 tanpa gas &amp; tanpa auto-putus.
                   </p>
                 </div>
               </div>
@@ -640,15 +640,15 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                   disabled={loadingProvider !== null}
                   onMouseEnter={() => void prefetchAuthNonce()}
                   onClick={() => {
-                    setNetworkFamily('solana');
-                    void handleExtensionAuth('phantom', 'ed25519_sig');
+                    setNetworkFamily('evm');
+                    void handleEvmExtensionAuth('phantom', selectedEvmChain);
                   }}
                   className="btn-primary inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs disabled:opacity-50 whitespace-nowrap"
                 >
                   <span>
-                    {loadingProvider === 'phantom' && networkFamily === 'solana'
+                    {loadingProvider === 'phantom' && networkFamily === 'evm'
                       ? 'Menghubungkan...'
-                      : 'Masuk Phantom (Solana)'}
+                      : `Phantom EIP-712 (${selectedEvmChain.toUpperCase()})`}
                   </span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
@@ -657,15 +657,15 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                   disabled={loadingProvider !== null}
                   onMouseEnter={() => void prefetchAuthNonce()}
                   onClick={() => {
-                    setNetworkFamily('evm');
-                    void handleEvmExtensionAuth('phantom', selectedEvmChain);
+                    setNetworkFamily('solana');
+                    void handleExtensionAuth('phantom', 'ed25519_sig');
                   }}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-cyan-400/50 bg-cyan-500/15 px-3.5 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#7C5CFF]/50 bg-[#7C5CFF]/15 px-3.5 py-2 text-xs font-semibold text-violet-100 hover:bg-[#7C5CFF]/25 disabled:opacity-50 transition-colors whitespace-nowrap"
                 >
                   <span>
-                    {loadingProvider === 'phantom' && networkFamily === 'evm'
+                    {loadingProvider === 'phantom' && networkFamily === 'solana'
                       ? 'Menghubungkan...'
-                      : `Phantom EVM (${selectedEvmChain.toUpperCase()})`}
+                      : 'Phantom Solana'}
                   </span>
                 </button>
               </div>
@@ -712,7 +712,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                   <div>
                     <p className="text-xs font-semibold">Jaringan EVM Multi-Chain (0x...)</p>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      MetaMask · Phantom EVM · Bitget · OKX · Coinbase (EIP-191)
+                      Phantom EIP-712 · MetaMask · Bitget · OKX · Coinbase
                     </p>
                   </div>
                   <span className="font-mono text-[10px] font-semibold text-cyan-300">MULTI EVM</span>
@@ -726,7 +726,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       Pilih Chain EVM Tujuan:
                     </span>
                     <span className="font-mono text-[11px] text-cyan-300">
-                      {EVM_NETWORK_PARAMS[selectedEvmChain]?.chainName} · personal_sign Gratis
+                      {EVM_NETWORK_PARAMS[selectedEvmChain]?.chainName} · EIP-712 QuenvoraSignLogin Gratis
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -1339,18 +1339,18 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
             </form>
           </div>
 
-          {/* Dedicated Saved Wallets Registry Panel (All previously logged-in wallets, never auto-connected) */}
+          {/* Private Per-Device Saved Wallets Panel (strictly invisible to other users/browsers) */}
           <section
-            aria-label="Daftar Wallet Tersimpan yang Pernah Login"
+            aria-label="Daftar Wallet Tersimpan di Perangkat Ini"
             className="rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
               <div>
                 <h3 className="font-display text-sm font-semibold text-slate-100">
-                  Wallet Tersimpan di Web ({savedWallets.length})
+                  Wallet Privat Perangkat Ini ({savedWallets.length})
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Menyimpan alamat wallet yang pernah login agar mudah dihubungkan ulang secara manual (tidak pernah auto-connect saat masuk web)
+                  Tersimpan privat hanya di browser perangkat Anda untuk koneksi ulang manual cepat (tidak pernah terlihat oleh pengguna lain)
                 </p>
               </div>
               <button
@@ -1368,7 +1368,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
               <div className="h-16 animate-pulse rounded-lg border border-slate-800 bg-[#090D16]" />
             ) : savedWallets.length === 0 ? (
               <p className="text-xs text-slate-400">
-                Belum ada riwayat alamat wallet tersimpan. Wallet yang login menggunakan tanda tangan on-chain, Ed25519, maupun mode pantau akan tercatat otomatis di sini.
+                Belum ada riwayat wallet pada perangkat ini. Setiap wallet yang login menggunakan EIP-712 QuenvoraSignLogin, Ed25519, atau on-chain tetap privat hanya milik sesi Anda.
               </p>
             ) : (
               <div className="space-y-2.5">
@@ -1448,6 +1448,10 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                           ) : rec.authMethod === 'ed25519_sig' ? (
                             <span className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-300">
                               Ed25519
+                            </span>
+                          ) : rec.authMethod === 'evm_typed_data_v4' ? (
+                            <span className="inline-flex items-center gap-1 rounded border border-[#2DE2B1]/45 bg-[#2DE2B1]/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#2DE2B1]">
+                              EIP-712
                             </span>
                           ) : rec.authMethod === 'evm_personal_sign' ? (
                             <span className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-300">

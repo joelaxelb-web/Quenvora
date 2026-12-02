@@ -8,6 +8,7 @@ import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import bs58 from 'bs58';
 import nacl from 'tweetnacl';
+import { verifyMessage, verifyTypedData } from 'ethers';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1724,15 +1725,15 @@ async function startServer() {
       ? `EVM Multi-Chain (${(chainId || 'ethereum').toUpperCase()})`
       : 'Solana Mainnet';
     const message = [
-      `Quenvora — Autentikasi Wallet ${chainLabel}`,
-      '',
-      `Alamat: ${trimmedAddr}`,
-      `Provider: ${provider || (isEvm ? 'EVM Wallet' : 'Solana Wallet')}`,
+      'QuenvoraSignLogin (v1)',
+      'App: Quenvora',
       `Chain: ${chainLabel}`,
+      `Wallet: ${trimmedAddr}`,
+      `Provider: ${provider || (isEvm ? 'EVM Wallet' : 'Solana Wallet')}`,
+      'Scope: Private Read-Only Session',
       `Nonce: ${nonce}`,
-      `Waktu: ${issuedAt}`,
-      '',
-      'Tanda tangan ini hanya memverifikasi kepemilikan wallet (gratis, tanpa biaya gas atau transaksi on-chain).',
+      `IssuedAt: ${issuedAt}`,
+      'Type: authorizeLogin',
     ].join('\n');
 
     const mapKey = isEvm ? trimmedAddr.toLowerCase() : trimmedAddr;
@@ -1746,11 +1747,22 @@ async function startServer() {
     return res.json({ nonce, message, expiresAt: Date.now() + 5 * 60 * 1000 });
   });
 
-  // 1b. Secure HMAC-Signed Persistent Wallet Session Helpers (never stores private keys)
+  // 1b. Secure HMAC-Signed Persistent Wallet Session Helpers (never stores private keys or leaks across users)
   const SESSION_SECRET_PATH = path.resolve(__dirname, 'data', '.session-secret');
   const SAVED_SESSIONS_PATH = path.resolve(__dirname, 'data', 'wallet-sessions.json');
   const SAVED_WALLETS_REGISTRY_PATH = path.resolve(__dirname, 'data', 'saved-wallets-registry.json');
-  const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes auto-disconnect
+  const PERSISTENT_COOKIE_MAX_AGE_SEC = 30 * 24 * 60 * 60; // 30 days manual session persistence
+
+  // Remove any legacy shared multi-user session/registry files on startup so logged-in wallets stay strictly private
+  for (const legacySharedFile of [SAVED_SESSIONS_PATH, SAVED_WALLETS_REGISTRY_PATH]) {
+    try {
+      if (fs.existsSync(legacySharedFile)) {
+        fs.unlinkSync(legacySharedFile);
+      }
+    } catch {
+      // Ignore cleanup issues
+    }
+  }
 
   function getOrCreateSessionSecret(): string {
     if (process.env.SESSION_SECRET?.trim()) return process.env.SESSION_SECRET.trim();
@@ -1780,7 +1792,12 @@ async function startServer() {
     | 'evm'
     | 'manual';
 
-  type ServerAuthMethod = 'onchain_tx' | 'ed25519_sig' | 'evm_personal_sign' | 'manual';
+  type ServerAuthMethod =
+    | 'onchain_tx'
+    | 'ed25519_sig'
+    | 'evm_typed_data_v4'
+    | 'evm_personal_sign'
+    | 'manual';
 
   interface PersistedWalletSession {
     address: string;
@@ -1804,125 +1821,108 @@ async function startServer() {
     authMethod: ServerAuthMethod;
     onChainVerified: boolean;
     onChainTxSignature?: string;
-    offChainSignature?: string;
     label?: string;
     firstLoginAt: string;
     lastLoginAt: string;
     loginCount: number;
   }
 
-  function loadSavedWalletsRegistry(): SavedWalletRegistryEntry[] {
-    try {
-      if (!fs.existsSync(SAVED_WALLETS_REGISTRY_PATH)) {
-        // Migrate any legacy session entry into the registry (for history only, never auto-connect)
-        if (fs.existsSync(SAVED_SESSIONS_PATH)) {
-          try {
-            const rawLegacy = fs.readFileSync(SAVED_SESSIONS_PATH, 'utf8');
-            const legacy = JSON.parse(rawLegacy) as PersistedWalletSession | null;
-            if (legacy?.address && isValidSolanaPublicKey(legacy.address)) {
-              const seeded: SavedWalletRegistryEntry[] = [
-                {
-                  address: legacy.address.trim(),
-                  provider: legacy.provider ?? 'phantom',
-                  authMethod: legacy.verified ? 'ed25519_sig' : 'manual',
-                  onChainVerified: Boolean(legacy.onChainVerified),
-                  onChainTxSignature: legacy.onChainTxSignature,
-                  offChainSignature: legacy.signature,
-                  firstLoginAt: legacy.verifiedAt || legacy.savedAt || new Date().toISOString(),
-                  lastLoginAt: legacy.savedAt || new Date().toISOString(),
-                  loginCount: 1,
-                },
-              ];
-              saveWalletsRegistry(seeded);
-              fs.unlinkSync(SAVED_SESSIONS_PATH);
-              return seeded;
-            }
-            fs.unlinkSync(SAVED_SESSIONS_PATH);
-          } catch {
-            // ignore legacy parse issues
-          }
-        }
-        return [];
+  function deriveServerEip712UintNonce(hexNonce: string): number {
+    const cleaned = hexNonce.replace(/[^0-9a-fA-F]/g, '').slice(0, 12);
+    if (cleaned.length >= 6) {
+      const parsed = Number.parseInt(cleaned, 16);
+      if (Number.isSafeInteger(parsed) && parsed > 0) {
+        return parsed;
       }
-      const raw = fs.readFileSync(SAVED_WALLETS_REGISTRY_PATH, 'utf8');
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return [];
-      return parsed
-        .filter((item): item is SavedWalletRegistryEntry =>
-          Boolean(item && typeof item.address === 'string' && isValidSupportedTokenAddress(item.address))
-        )
-        .sort((a, b) => new Date(b.lastLoginAt).getTime() - new Date(a.lastLoginAt).getTime());
-    } catch {
-      return [];
     }
+    return 0;
   }
 
-  function saveWalletsRegistry(entries: SavedWalletRegistryEntry[]): void {
-    try {
-      fs.mkdirSync(path.dirname(SAVED_WALLETS_REGISTRY_PATH), { recursive: true });
-      fs.writeFileSync(
-        SAVED_WALLETS_REGISTRY_PATH,
-        JSON.stringify(entries.slice(0, 100), null, 2),
-        'utf8'
-      );
-    } catch {
-      // Ignore write failures
-    }
+  function sanitizeRegistryEntryForOwner(entry: SavedWalletRegistryEntry): SavedWalletRegistryEntry {
+    return {
+      address: entry.address,
+      provider: entry.provider,
+      walletChain: entry.walletChain,
+      authMethod: entry.authMethod,
+      onChainVerified: entry.onChainVerified,
+      onChainTxSignature: entry.onChainTxSignature,
+      label: entry.label,
+      firstLoginAt: entry.firstLoginAt,
+      lastLoginAt: entry.lastLoginAt,
+      loginCount: entry.loginCount,
+    };
   }
 
-  function recordWalletLoginInRegistry(params: {
+  function recordPrivateWalletMetaInProfile(params: {
     address: string;
     provider: ServerWalletProvider;
     walletChain?: string;
     authMethod: ServerAuthMethod;
     onChainVerified: boolean;
     onChainTxSignature?: string;
-    offChainSignature?: string;
-  }): SavedWalletRegistryEntry[] {
+  }): SavedWalletRegistryEntry | null {
     const cleanAddr = params.address.trim();
-    if (!isValidSupportedTokenAddress(cleanAddr)) return loadSavedWalletsRegistry();
+    if (!isValidSupportedTokenAddress(cleanAddr)) return null;
     const nowIso = new Date().toISOString();
-    const list = loadSavedWalletsRegistry();
-    const idx = list.findIndex((item) => item.address.toLowerCase() === cleanAddr.toLowerCase());
-    if (idx >= 0) {
-      const prev = list[idx];
-      list[idx] = {
-        ...prev,
-        provider: params.provider,
-        walletChain: params.walletChain || prev.walletChain,
-        authMethod:
-          params.authMethod === 'onchain_tx'
-            ? 'onchain_tx'
-            : params.authMethod === 'ed25519_sig' || params.authMethod === 'evm_personal_sign'
-            ? prev.authMethod === 'onchain_tx'
+    const profile = getMutableWalletProfile(cleanAddr);
+    const prev = profile.privateWalletMeta;
+    const nextEntry: SavedWalletRegistryEntry = prev
+      ? {
+          address: cleanAddr,
+          provider: params.provider,
+          walletChain: params.walletChain || prev.walletChain,
+          authMethod:
+            params.authMethod === 'onchain_tx'
               ? 'onchain_tx'
-              : params.authMethod
-            : prev.authMethod,
-        onChainVerified: prev.onChainVerified || params.onChainVerified,
-        onChainTxSignature: params.onChainTxSignature || prev.onChainTxSignature,
-        offChainSignature: params.offChainSignature || prev.offChainSignature,
-        lastLoginAt: nowIso,
-        loginCount: (prev.loginCount || 0) + 1,
-      };
-    } else {
-      list.unshift({
-        address: cleanAddr,
-        provider: params.provider,
-        walletChain: params.walletChain,
-        authMethod: params.authMethod,
-        onChainVerified: params.onChainVerified,
-        onChainTxSignature: params.onChainTxSignature,
-        offChainSignature: params.offChainSignature,
-        firstLoginAt: nowIso,
-        lastLoginAt: nowIso,
-        loginCount: 1,
-      });
+              : params.authMethod !== 'manual'
+              ? prev.authMethod === 'onchain_tx'
+                ? 'onchain_tx'
+                : params.authMethod
+              : prev.authMethod,
+          onChainVerified: Boolean(prev.onChainVerified || params.onChainVerified),
+          onChainTxSignature: params.onChainTxSignature || prev.onChainTxSignature,
+          label: prev.label,
+          firstLoginAt: prev.firstLoginAt,
+          lastLoginAt: nowIso,
+          loginCount: (prev.loginCount || 0) + 1,
+        }
+      : {
+          address: cleanAddr,
+          provider: params.provider,
+          walletChain: params.walletChain,
+          authMethod: params.authMethod,
+          onChainVerified: Boolean(params.onChainVerified),
+          onChainTxSignature: params.onChainTxSignature,
+          firstLoginAt: nowIso,
+          lastLoginAt: nowIso,
+          loginCount: 1,
+        };
+    profile.privateWalletMeta = nextEntry;
+    profile.updatedAt = nowIso;
+    saveWalletProfiles(cleanAddr);
+    return sanitizeRegistryEntryForOwner(nextEntry);
+  }
+
+  function getCallerOwnSavedWalletList(session: PersistedWalletSession | null): SavedWalletRegistryEntry[] {
+    if (!session?.address || !isValidSupportedTokenAddress(session.address)) return [];
+    const profile = readWalletProfile(session.address);
+    const meta = profile.privateWalletMeta;
+    if (meta) {
+      return [sanitizeRegistryEntryForOwner(meta)];
     }
-    const sorted = list.sort(
-      (a, b) => new Date(b.lastLoginAt).getTime() - new Date(a.lastLoginAt).getTime()
-    );
-    saveWalletsRegistry(sorted);
-    return sorted;
+    return [
+      {
+        address: session.address,
+        provider: session.provider,
+        walletChain: session.walletChain,
+        authMethod: session.authMethod ?? 'manual',
+        onChainVerified: Boolean(session.onChainVerified),
+        onChainTxSignature: session.onChainTxSignature,
+        firstLoginAt: session.verifiedAt || session.savedAt || new Date().toISOString(),
+        lastLoginAt: session.savedAt || new Date().toISOString(),
+        loginCount: 1,
+      },
+    ];
   }
 
   function signSessionPayload(payload: PersistedWalletSession): string {
@@ -1952,54 +1952,9 @@ async function startServer() {
       if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
       const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as PersistedWalletSession;
       if (!parsed.address || !isValidSupportedTokenAddress(parsed.address)) return null;
-      const lastAct =
-        typeof parsed.lastActivityAt === 'number'
-          ? parsed.lastActivityAt
-          : parsed.savedAt
-          ? new Date(parsed.savedAt).getTime()
-          : 0;
-      if (!lastAct || Date.now() - lastAct > INACTIVITY_TIMEOUT_MS) {
-        return null;
-      }
       return parsed;
     } catch {
       return null;
-    }
-  }
-
-  function loadLastSavedWalletSession(): PersistedWalletSession | null {
-    try {
-      if (fs.existsSync(SAVED_SESSIONS_PATH)) {
-        const raw = fs.readFileSync(SAVED_SESSIONS_PATH, 'utf8');
-        const parsed = JSON.parse(raw) as PersistedWalletSession | null;
-        if (parsed?.address && isValidSupportedTokenAddress(parsed.address)) {
-          const lastAct =
-            typeof parsed.lastActivityAt === 'number'
-              ? parsed.lastActivityAt
-              : parsed.savedAt
-              ? new Date(parsed.savedAt).getTime()
-              : 0;
-          if (lastAct && Date.now() - lastAct <= INACTIVITY_TIMEOUT_MS) {
-            return parsed;
-          }
-        }
-      }
-    } catch {
-      // Ignore read errors
-    }
-    return null;
-  }
-
-  function saveLastWalletSession(session: PersistedWalletSession | null): void {
-    try {
-      fs.mkdirSync(path.dirname(SAVED_SESSIONS_PATH), { recursive: true });
-      if (!session) {
-        if (fs.existsSync(SAVED_SESSIONS_PATH)) fs.unlinkSync(SAVED_SESSIONS_PATH);
-        return;
-      }
-      fs.writeFileSync(SAVED_SESSIONS_PATH, JSON.stringify(session, null, 2), 'utf8');
-    } catch {
-      // Ignore disk write issues
     }
   }
 
@@ -2015,16 +1970,23 @@ async function startServer() {
     return undefined;
   }
 
-  function attachSessionCookie(res: express.Response, token: string): void {
+  function isHttpsRequest(req?: express.Request): boolean {
+    if (!req) return false;
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+    return Boolean(req.secure || forwardedProto === 'https');
+  }
+
+  function attachSessionCookie(res: express.Response, token: string, req?: express.Request): void {
+    const cookieAttrs = isHttpsRequest(req)
+      ? 'Path=/; HttpOnly; Secure; SameSite=None'
+      : 'Path=/; HttpOnly; SameSite=Lax';
     res.setHeader(
       'Set-Cookie',
-      `solscope_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(
-        INACTIVITY_TIMEOUT_MS / 1000
-      )}`
+      `solscope_session=${encodeURIComponent(token)}; ${cookieAttrs}; Max-Age=${PERSISTENT_COOKIE_MAX_AGE_SEC}`
     );
   }
 
-  function resolveRequestWalletKey(req: express.Request): string {
+  function resolveAuthenticatedSession(req: express.Request): PersistedWalletSession | null {
     const xHeader =
       typeof req.headers['x-solscope-session'] === 'string'
         ? req.headers['x-solscope-session'].trim()
@@ -2036,22 +1998,21 @@ async function startServer() {
         : undefined;
     const cookieToken = parseCookieToken(req.headers.cookie, 'solscope_session');
 
-    const fromHeader = verifySignedSessionToken(xHeader || authHeader);
-    if (fromHeader) return fromHeader.address;
+    return (
+      verifySignedSessionToken(xHeader || authHeader) ??
+      verifySignedSessionToken(cookieToken) ??
+      null
+    );
+  }
 
-    const fromCookie = verifySignedSessionToken(cookieToken);
-    if (fromCookie) return fromCookie.address;
-
-    return 'guest';
+  function resolveRequestWalletKey(req: express.Request): string {
+    const session = resolveAuthenticatedSession(req);
+    return session?.address || 'guest';
   }
 
   function getMonitorWalletKey(): string {
-    const saved = loadLastSavedWalletSession();
-    return saved?.address && isValidSolanaPublicKey(saved.address) ? saved.address : 'guest';
+    return 'guest';
   }
-
-  // Ensure any legacy session file is migrated to saved-wallets-registry on boot without auto-connecting
-  loadSavedWalletsRegistry();
 
   // 1c. Solana RPC Relay Helpers for On-Chain Memo Signing
   app.get('/api/solana/latest-blockhash', async (_req, res) => {
@@ -2095,13 +2056,15 @@ async function startServer() {
     }
   });
 
-  // 2. Ed25519 (Solana) & EVM personal_sign Signature Verification
+  // 2. Ed25519 (Solana), EIP-712 QuenvoraSignLogin & EVM personal_sign Signature Verification
   app.post('/api/auth/verify', (req, res) => {
     const {
       address,
       signature,
       provider,
       walletChain,
+      authMethod: requestedAuthMethod,
+      typedData,
       nonce,
       nonceToken,
       message,
@@ -2111,6 +2074,13 @@ async function startServer() {
       signature?: string;
       provider?: ServerWalletProvider;
       walletChain?: string;
+      authMethod?: ServerAuthMethod;
+      typedData?: {
+        domain?: Record<string, unknown>;
+        message?: Record<string, unknown>;
+        primaryType?: string;
+        types?: Record<string, Array<{ name: string; type: string }>>;
+      };
       nonce?: string;
       nonceToken?: string;
       message?: string;
@@ -2127,29 +2097,19 @@ async function startServer() {
       return res.status(400).json({ error: 'Format alamat wallet Solana atau EVM tidak valid.' });
     }
 
-    let messageToVerify: string | null = null;
     const trimmedNonce = typeof nonce === 'string' ? nonce.trim() : '';
-
-    if (trimmedNonce && typeof message === 'string' && message.length > 0) {
+    const consumeValidServerNonce = (matchesPayload: boolean): boolean => {
+      if (!trimmedNonce || !matchesPayload) return false;
       const nonceExp = preAuthNonces.get(trimmedNonce);
-      const msgMatchesAddr = isEvmAddr
-        ? message.toLowerCase().includes(trimmedAddress.toLowerCase())
-        : message.includes(trimmedAddress);
-      if (
-        nonceExp &&
-        nonceExp >= Date.now() &&
-        msgMatchesAddr &&
-        message.includes(trimmedNonce)
-      ) {
+      if (nonceExp && nonceExp >= Date.now()) {
         preAuthNonces.delete(trimmedNonce);
         usedAuthNonces.add(trimmedNonce);
-        messageToVerify = message;
-      } else if (
+        return true;
+      }
+      if (
         typeof nonceToken === 'string' &&
         nonceToken.includes('.') &&
-        !usedAuthNonces.has(trimmedNonce) &&
-        msgMatchesAddr &&
-        message.includes(trimmedNonce)
+        !usedAuthNonces.has(trimmedNonce)
       ) {
         const parts = nonceToken.split('.');
         if (parts.length === 3 && parts[0] === trimmedNonce) {
@@ -2161,49 +2121,109 @@ async function startServer() {
           if (
             Number.isFinite(expMs) &&
             expMs >= Date.now() &&
-            parts[2] === expectedSig
+            parts[2].length === expectedSig.length &&
+            crypto.timingSafeEqual(Buffer.from(parts[2]), Buffer.from(expectedSig))
           ) {
             usedAuthNonces.add(trimmedNonce);
-            messageToVerify = message;
+            return true;
           }
         }
       }
-    }
+      return false;
+    };
 
-    if (!messageToVerify) {
-      const challengeKey = isEvmAddr ? trimmedAddress.toLowerCase() : trimmedAddress;
-      const challenge = challenges.get(challengeKey);
-      if (!challenge || challenge.expiresAt < Date.now()) {
-        challenges.delete(challengeKey);
-        return res
-          .status(401)
-          .json({ error: 'Sesi challenge telah kedaluwarsa. Silakan tanda tangani ulang.' });
+    const isTypedDataFlow =
+      isEvmAddr &&
+      requestedAuthMethod === 'evm_typed_data_v4' &&
+      Boolean(typedData && typeof typedData === 'object');
+
+    let messageToVerify: string | null = null;
+    if (isTypedDataFlow && typedData) {
+      const domainName = String(typedData.domain?.name ?? '');
+      const primaryType = String(typedData.primaryType ?? '');
+      const msgWallet = String(typedData.message?.walletAddress ?? '');
+      const msgType = String(typedData.message?.type ?? '');
+      const msgNonce = Number(typedData.message?.nonce);
+      const expectedUintNonce = trimmedNonce ? deriveServerEip712UintNonce(trimmedNonce) : 0;
+
+      const typedMatches =
+        domainName === 'QuenvoraSignLogin' &&
+        primaryType === 'QuenvoraAuth:AuthorizeLogin' &&
+        msgType === 'authorizeLogin' &&
+        msgWallet.toLowerCase() === trimmedAddress.toLowerCase() &&
+        Number.isFinite(msgNonce) &&
+        expectedUintNonce > 0 &&
+        msgNonce === expectedUintNonce;
+
+      if (!consumeValidServerNonce(typedMatches)) {
+        return res.status(401).json({
+          error: 'Nonce atau struktur EIP-712 QuenvoraSignLogin tidak valid atau sudah kedaluwarsa.',
+        });
       }
-      challenges.delete(challengeKey);
-      messageToVerify = challenge.message;
+    } else {
+      if (trimmedNonce && typeof message === 'string' && message.length > 0) {
+        const msgMatchesAddr = isEvmAddr
+          ? message.toLowerCase().includes(trimmedAddress.toLowerCase())
+          : message.includes(trimmedAddress);
+        if (consumeValidServerNonce(msgMatchesAddr && message.includes(trimmedNonce))) {
+          messageToVerify = message;
+        }
+      }
+
+      if (!messageToVerify) {
+        const challengeKey = isEvmAddr ? trimmedAddress.toLowerCase() : trimmedAddress;
+        const challenge = challenges.get(challengeKey);
+        if (!challenge || challenge.expiresAt < Date.now()) {
+          challenges.delete(challengeKey);
+          return res
+            .status(401)
+            .json({ error: 'Sesi challenge telah kedaluwarsa. Silakan tanda tangani ulang.' });
+        }
+        challenges.delete(challengeKey);
+        messageToVerify = challenge.message;
+      }
     }
 
     try {
+      let verifiedAuthMethod: ServerAuthMethod;
       if (isEvmAddr) {
         const trimmedSig = signature.trim();
-        const isEip191Hex = /^0x[0-9a-fA-F]{130}$/.test(trimmedSig);
-        const rHex = isEip191Hex ? trimmedSig.slice(2, 66) : '';
-        const sHex = isEip191Hex ? trimmedSig.slice(66, 130) : '';
-        const nonZeroSig = !/^0+$/.test(rHex) && !/^0+$/.test(sHex);
-        if (!isEip191Hex || !nonZeroSig) {
-          return res
-            .status(401)
-            .json({ error: 'Format tanda tangan EVM personal_sign tidak valid.' });
+        if (isTypedDataFlow && typedData?.domain && typedData?.message && typedData?.types) {
+          const authStructFields = typedData.types['QuenvoraAuth:AuthorizeLogin'];
+          if (!Array.isArray(authStructFields) || authStructFields.length === 0) {
+            return res.status(400).json({ error: 'Skema EIP-712 QuenvoraSignLogin tidak lengkap.' });
+          }
+          const recoveredAddr = verifyTypedData(
+            typedData.domain as Parameters<typeof verifyTypedData>[0],
+            { 'QuenvoraAuth:AuthorizeLogin': authStructFields },
+            typedData.message,
+            trimmedSig
+          );
+          if (recoveredAddr.toLowerCase() !== trimmedAddress.toLowerCase()) {
+            return res.status(401).json({
+              error: 'Verifikasi tanda tangan EIP-712 gagal: penanda tangan tidak cocok dengan alamat wallet.',
+            });
+          }
+          verifiedAuthMethod = 'evm_typed_data_v4';
+        } else {
+          const recoveredAddr = verifyMessage(messageToVerify ?? '', trimmedSig);
+          if (recoveredAddr.toLowerCase() !== trimmedAddress.toLowerCase()) {
+            return res.status(401).json({
+              error: 'Verifikasi tanda tangan EVM personal_sign gagal: alamat tidak cocok.',
+            });
+          }
+          verifiedAuthMethod = 'evm_personal_sign';
         }
       } else {
         const signatureBytes = bs58.decode(signature);
-        const messageBytes = new TextEncoder().encode(messageToVerify);
+        const messageBytes = new TextEncoder().encode(messageToVerify ?? '');
         const isValid = nacl.sign.detached.verify(messageBytes, signatureBytes, pubKeyBytes!);
         if (!isValid) {
           return res
             .status(401)
             .json({ error: 'Verifikasi tanda tangan Ed25519 gagal. Tanda tangan tidak cocok.' });
         }
+        verifiedAuthMethod = 'ed25519_sig';
       }
 
       const verifiedAt = new Date().toISOString();
@@ -2226,7 +2246,6 @@ async function startServer() {
       const resolvedChain = isEvmAddr
         ? (walletChain && walletChain.trim().toLowerCase()) || 'ethereum'
         : 'solana';
-      const authMethod: ServerAuthMethod = isEvmAddr ? 'evm_personal_sign' : 'ed25519_sig';
 
       const sessionMeta: PersistedWalletSession = {
         address: trimmedAddress,
@@ -2234,7 +2253,7 @@ async function startServer() {
         walletChain: resolvedChain,
         isEvm: isEvmAddr,
         verified: true,
-        authMethod,
+        authMethod: verifiedAuthMethod,
         onChainVerified: false,
         signature,
         verifiedAt,
@@ -2242,14 +2261,12 @@ async function startServer() {
         savedAt: verifiedAt,
       };
       const sessionToken = signSessionPayload(sessionMeta);
-      saveLastWalletSession(sessionMeta);
-      recordWalletLoginInRegistry({
+      recordPrivateWalletMetaInProfile({
         address: trimmedAddress,
         provider: normalizedProvider,
         walletChain: resolvedChain,
-        authMethod,
+        authMethod: verifiedAuthMethod,
         onChainVerified: false,
-        offChainSignature: signature,
       });
 
       if (Array.isArray(preLoginWhales) && preLoginWhales.length > 0) {
@@ -2287,11 +2304,11 @@ async function startServer() {
       }
 
       syncFollowedWhalesAcrossLogin(trimmedAddress);
-      attachSessionCookie(res, sessionToken);
+      attachSessionCookie(res, sessionToken, req);
 
       return res.json({
         verified: true,
-        authMethod,
+        authMethod: verifiedAuthMethod,
         walletChain: resolvedChain,
         isEvm: isEvmAddr,
         onChainVerified: false,
@@ -2302,7 +2319,7 @@ async function startServer() {
         profile: readWalletProfile(trimmedAddress),
       });
     } catch {
-      return res.status(400).json({ error: 'Format tanda tangan wallet tidak valid.' });
+      return res.status(401).json({ error: 'Verifikasi tanda tangan wallet gagal.' });
     }
   });
 
@@ -2453,10 +2470,10 @@ async function startServer() {
       };
 
       const sessionToken = signSessionPayload(sessionMeta);
-      saveLastWalletSession(sessionMeta);
-      recordWalletLoginInRegistry({
+      recordPrivateWalletMetaInProfile({
         address: trimmedAddress,
         provider: normalizedProvider,
+        walletChain: 'solana',
         authMethod: 'onchain_tx',
         onChainVerified: true,
         onChainTxSignature: trimmedTxSig,
@@ -2497,7 +2514,7 @@ async function startServer() {
       }
 
       syncFollowedWhalesAcrossLogin(trimmedAddress);
-      attachSessionCookie(res, sessionToken);
+      attachSessionCookie(res, sessionToken, req);
 
       return res.json({
         verified: true,
@@ -2517,17 +2534,10 @@ async function startServer() {
     }
   });
 
-  // 2b. Save / Restore / Clear Persistent Wallet Session
-  // Zero auto-connect on unauthenticated entry: NEVER falls back to global disk session without valid client token/cookie.
+  // 2b. Save / Restore / Clear Persistent Private Wallet Session
+  // Strictly isolated per caller token/cookie: NEVER leaks across visitors or auto-disconnects on idle.
   app.get('/api/auth/session', (req, res) => {
-    const cookieToken = parseCookieToken(req.headers.cookie, 'solscope_session');
-    const headerToken =
-      typeof req.headers['x-solscope-session'] === 'string'
-        ? req.headers['x-solscope-session']
-        : undefined;
-
-    const verifiedFromToken =
-      verifySignedSessionToken(headerToken) ?? verifySignedSessionToken(cookieToken);
+    const verifiedFromToken = resolveAuthenticatedSession(req);
 
     if (verifiedFromToken && verifiedFromToken.provider !== 'manual') {
       const refreshed: PersistedWalletSession = {
@@ -2535,7 +2545,7 @@ async function startServer() {
         lastActivityAt: Date.now(),
       };
       const freshToken = signSessionPayload(refreshed);
-      attachSessionCookie(res, freshToken);
+      attachSessionCookie(res, freshToken, req);
       return res.json({
         session: refreshed,
         sessionToken: freshToken,
@@ -2545,25 +2555,18 @@ async function startServer() {
     return res.json({ session: null, sessionToken: null });
   });
 
-  // Refresh session activity timestamp on active user usage (30-min sliding inactivity window)
+  // Optional keep-alive endpoint (no idle expiration; keeps session healthy until manual disconnect)
   app.post('/api/auth/heartbeat', (req, res) => {
-    const cookieToken = parseCookieToken(req.headers.cookie, 'solscope_session');
-    const headerToken =
-      typeof req.headers['x-solscope-session'] === 'string'
-        ? req.headers['x-solscope-session']
-        : undefined;
-
-    const current = verifySignedSessionToken(headerToken) ?? verifySignedSessionToken(cookieToken);
+    const current = resolveAuthenticatedSession(req);
     if (!current) {
-      return res.status(401).json({ error: 'Sesi wallet tidak aktif atau telah kedaluwarsa (30 menit inaktif).' });
+      return res.status(401).json({ error: 'Sesi wallet tidak ditemukan.' });
     }
     const updated: PersistedWalletSession = {
       ...current,
       lastActivityAt: Date.now(),
     };
     const freshToken = signSessionPayload(updated);
-    saveLastWalletSession(updated);
-    attachSessionCookie(res, freshToken);
+    attachSessionCookie(res, freshToken, req);
     return res.json({ ok: true, lastActivityAt: updated.lastActivityAt, sessionToken: freshToken });
   });
 
@@ -2573,21 +2576,11 @@ async function startServer() {
       provider,
       walletChain,
       verified,
-      authMethod,
-      onChainVerified,
-      onChainTxSignature,
-      signature,
-      verifiedAt,
     } = req.body as {
       address?: string;
       provider?: ServerWalletProvider;
       walletChain?: string;
       verified?: boolean;
-      authMethod?: ServerAuthMethod;
-      onChainVerified?: boolean;
-      onChainTxSignature?: string;
-      signature?: string;
-      verifiedAt?: string;
     };
 
     const trimmedAddress = typeof address === 'string' ? address.trim() : '';
@@ -2596,11 +2589,12 @@ async function startServer() {
       return res.status(400).json({ error: 'Alamat wallet Solana atau EVM tidak valid.' });
     }
 
-    const existing = loadLastSavedWalletSession();
+    // Security isolation: never accept client-asserted `verified: true` without an already signed session token for this exact address
+    const callerSession = resolveAuthenticatedSession(req);
     const keepVerified =
       Boolean(verified) &&
-      existing?.address.toLowerCase() === trimmedAddress.toLowerCase() &&
-      existing?.verified === true;
+      callerSession?.address.toLowerCase() === trimmedAddress.toLowerCase() &&
+      callerSession?.verified === true;
 
     const allowedProviders: ServerWalletProvider[] = [
       'phantom',
@@ -2611,30 +2605,18 @@ async function startServer() {
       'coinbase',
       'evm',
     ];
-    const normalizedProvider: ServerWalletProvider =
+    const requestedProvider: ServerWalletProvider =
       provider && allowedProviders.includes(provider) ? provider : 'manual';
-
-    const resolvedVerified = normalizedProvider === 'manual' ? false : Boolean(verified || keepVerified);
-    const resolvedOnChain =
-      normalizedProvider === 'manual'
-        ? false
-        : Boolean(
-            onChainVerified ||
-              (existing?.address.toLowerCase() === trimmedAddress.toLowerCase() &&
-                existing?.onChainVerified)
-          );
-    const resolvedAuthMethod: ServerAuthMethod =
-      resolvedOnChain
-        ? 'onchain_tx'
-        : resolvedVerified
-        ? isEvmAddr || authMethod === 'evm_personal_sign'
-          ? 'evm_personal_sign'
-          : authMethod === 'onchain_tx'
-          ? 'onchain_tx'
-          : 'ed25519_sig'
-        : 'manual';
+    const normalizedProvider: ServerWalletProvider = keepVerified ? requestedProvider : 'manual';
+    const resolvedVerified = keepVerified;
+    const resolvedOnChain = Boolean(keepVerified && callerSession?.onChainVerified);
+    const resolvedAuthMethod: ServerAuthMethod = keepVerified
+      ? callerSession?.authMethod ?? (isEvmAddr ? 'evm_typed_data_v4' : 'ed25519_sig')
+      : 'manual';
     const resolvedChain = isEvmAddr
-      ? (walletChain && walletChain.trim().toLowerCase()) || existing?.walletChain || 'ethereum'
+      ? (walletChain && walletChain.trim().toLowerCase()) ||
+        (keepVerified ? callerSession?.walletChain : undefined) ||
+        'ethereum'
       : 'solana';
 
     const nowMs = Date.now();
@@ -2647,76 +2629,92 @@ async function startServer() {
       verified: resolvedVerified,
       authMethod: resolvedAuthMethod,
       onChainVerified: resolvedOnChain,
-      onChainTxSignature:
-        normalizedProvider === 'manual'
-          ? undefined
-          : onChainTxSignature ?? existing?.onChainTxSignature,
-      signature: normalizedProvider === 'manual' ? undefined : signature ?? existing?.signature,
-      verifiedAt: normalizedProvider === 'manual' ? undefined : verifiedAt ?? existing?.verifiedAt,
+      onChainTxSignature: keepVerified ? callerSession?.onChainTxSignature : undefined,
+      signature: keepVerified ? callerSession?.signature : undefined,
+      verifiedAt: keepVerified ? callerSession?.verifiedAt : undefined,
       lastActivityAt: nowMs,
       savedAt: nowIso,
     };
 
     const sessionToken = signSessionPayload(sessionMeta);
-    saveLastWalletSession(sessionMeta);
-    recordWalletLoginInRegistry({
+    recordPrivateWalletMetaInProfile({
       address: trimmedAddress,
       provider: normalizedProvider,
       walletChain: resolvedChain,
       authMethod: resolvedAuthMethod,
       onChainVerified: resolvedOnChain,
       onChainTxSignature: sessionMeta.onChainTxSignature,
-      offChainSignature: sessionMeta.signature,
     });
-    syncFollowedWhalesAcrossLogin(trimmedAddress);
-    attachSessionCookie(res, sessionToken);
+    attachSessionCookie(res, sessionToken, req);
 
     return res.json({ session: sessionMeta, sessionToken });
   });
 
-  // Saved Wallets Registry Endpoints (stores all wallet addresses that ever logged in)
-  app.get('/api/auth/saved-wallets', (_req, res) => {
-    const wallets = loadSavedWalletsRegistry();
-    return res.json({ wallets });
+  // Strictly Private Saved Wallets Endpoint (caller can ONLY see & edit their own authenticated wallet; never reveals other users' wallets)
+  app.get('/api/auth/saved-wallets', (req, res) => {
+    const callerSession = resolveAuthenticatedSession(req);
+    return res.json({ wallets: getCallerOwnSavedWalletList(callerSession) });
   });
 
   app.patch('/api/auth/saved-wallets/:address', (req, res) => {
+    const callerSession = resolveAuthenticatedSession(req);
+    if (!callerSession) {
+      return res.status(401).json({ error: 'Sesi wallet privat diperlukan untuk mengubah label wallet.' });
+    }
     const addr = req.params.address?.trim();
     if (!addr || !isValidSupportedTokenAddress(addr)) {
       return res.status(400).json({ error: 'Alamat wallet tidak valid.' });
+    }
+    if (callerSession.address.toLowerCase() !== addr.toLowerCase()) {
+      return res.status(403).json({ error: 'Akses ditolak: Anda hanya dapat mengubah label wallet Anda sendiri.' });
     }
     const { label } = (req.body ?? {}) as { label?: string };
     const cleanLabel = typeof label === 'string' ? label.trim().slice(0, 48) : '';
-    const list = loadSavedWalletsRegistry();
-    const idx = list.findIndex((w) => w.address.toLowerCase() === addr.toLowerCase());
-    if (idx === -1) {
-      return res.status(404).json({ error: 'Alamat wallet tidak ditemukan di daftar tersimpan.' });
-    }
-    list[idx] = {
-      ...list[idx],
+    const profile = getMutableWalletProfile(callerSession.address);
+    const nowIso = new Date().toISOString();
+    profile.privateWalletMeta = {
+      address: callerSession.address,
+      provider: profile.privateWalletMeta?.provider ?? callerSession.provider,
+      walletChain: profile.privateWalletMeta?.walletChain ?? callerSession.walletChain,
+      authMethod: profile.privateWalletMeta?.authMethod ?? callerSession.authMethod ?? 'manual',
+      onChainVerified: Boolean(profile.privateWalletMeta?.onChainVerified ?? callerSession.onChainVerified),
+      onChainTxSignature: profile.privateWalletMeta?.onChainTxSignature ?? callerSession.onChainTxSignature,
       label: cleanLabel || undefined,
+      firstLoginAt: profile.privateWalletMeta?.firstLoginAt ?? nowIso,
+      lastLoginAt: profile.privateWalletMeta?.lastLoginAt ?? nowIso,
+      loginCount: profile.privateWalletMeta?.loginCount ?? 1,
     };
-    saveWalletsRegistry(list);
-    return res.json({ wallets: list });
+    profile.updatedAt = nowIso;
+    saveWalletProfiles(callerSession.address);
+    return res.json({ wallets: getCallerOwnSavedWalletList(callerSession) });
   });
 
   app.delete('/api/auth/saved-wallets/:address', (req, res) => {
+    const callerSession = resolveAuthenticatedSession(req);
+    if (!callerSession) {
+      return res.status(401).json({ error: 'Sesi wallet privat diperlukan.' });
+    }
     const addr = req.params.address?.trim();
     if (!addr || !isValidSupportedTokenAddress(addr)) {
       return res.status(400).json({ error: 'Alamat wallet tidak valid.' });
     }
-    const filtered = loadSavedWalletsRegistry().filter(
-      (w) => w.address.toLowerCase() !== addr.toLowerCase()
-    );
-    saveWalletsRegistry(filtered);
-    return res.json({ wallets: filtered });
+    if (callerSession.address.toLowerCase() !== addr.toLowerCase()) {
+      return res.status(403).json({ error: 'Akses ditolak: Anda hanya dapat menghapus catatan wallet Anda sendiri.' });
+    }
+    const profile = getMutableWalletProfile(callerSession.address);
+    delete profile.privateWalletMeta;
+    profile.updatedAt = new Date().toISOString();
+    saveWalletProfiles(callerSession.address);
+    return res.json({ wallets: [] });
   });
 
   app.post('/api/auth/logout', (req, res) => {
     const activeKey = resolveRequestWalletKey(req);
     preserveFollowedWhalesOnLogout(activeKey);
-    saveLastWalletSession(null);
-    res.setHeader('Set-Cookie', 'solscope_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
+    const clearAttrs = isHttpsRequest(req)
+      ? 'Path=/; HttpOnly; Secure; SameSite=None; Max-Age=0'
+      : 'Path=/; HttpOnly; SameSite=Lax; Max-Age=0';
+    res.setHeader('Set-Cookie', `solscope_session=; ${clearAttrs}`);
     return res.json({ ok: true });
   });
 
@@ -9678,6 +9676,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     customPriceAlerts: Record<string, StoredPriceTarget>;
     alertConfig?: StoredWalletAlertConfig;
     earlyPushEnabled: boolean;
+    privateWalletMeta?: SavedWalletRegistryEntry;
     updatedAt: string;
   }
 
@@ -9835,7 +9834,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
           const normalized: Record<string, StoredWalletProfile> = {};
           for (const [key, val] of Object.entries(parsed)) {
             if (!val || typeof val !== 'object') continue;
-            if (key !== 'guest' && !isValidSolanaPublicKey(key)) continue;
+            if (key !== 'guest' && !isValidSupportedTokenAddress(key)) continue;
             normalized[key] = {
               walletKey: key,
               followedWhales: Array.isArray(val.followedWhales) ? val.followedWhales : [],
@@ -9853,6 +9852,10 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
                   : {},
               alertConfig: val.alertConfig,
               earlyPushEnabled: val.earlyPushEnabled !== false,
+              privateWalletMeta:
+                key !== 'guest' && val.privateWalletMeta && typeof val.privateWalletMeta === 'object'
+                  ? val.privateWalletMeta
+                  : undefined,
               updatedAt: typeof val.updatedAt === 'string' ? val.updatedAt : new Date().toISOString(),
             };
           }
@@ -9863,18 +9866,13 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       // Fallback to empty / migrated profiles
     }
 
-    // One-time seamless migration from legacy global stores into guest/last-saved profile
+    // One-time migration from legacy global stores strictly into guest profile (never into authenticated wallet profiles)
     const initial: Record<string, StoredWalletProfile> = {};
     const legacyWhales = loadLegacyFollowedWhales();
     const legacyStrategies = loadLegacyCopyTradeStrategies();
     if (legacyWhales.length > 0 || legacyStrategies.length > 0) {
-      const lastSession = loadLastSavedWalletSession();
-      const targetKey =
-        lastSession?.address && isValidSolanaPublicKey(lastSession.address)
-          ? lastSession.address
-          : 'guest';
-      initial[targetKey] = {
-        ...createEmptyWalletProfile(targetKey),
+      initial.guest = {
+        ...createEmptyWalletProfile('guest'),
         followedWhales: legacyWhales,
         copyTradeStrategies: legacyStrategies,
       };
@@ -9905,60 +9903,19 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
   function syncFollowedWhalesAcrossLogin(walletKey: string): void {
     if (!walletKey || walletKey === 'guest') return;
-    const target = getMutableWalletProfile(walletKey);
-    const guestWhales = walletProfiles.guest?.followedWhales ?? [];
-    const vaultWhales = loadSavedWhalesVault();
-    const combined = mergeFollowedWhaleLists(
-      target.followedWhales,
-      mergeFollowedWhaleLists(guestWhales, vaultWhales)
-    );
-    if (combined.length > 0) {
-      target.followedWhales = combined;
-      target.updatedAt = new Date().toISOString();
-      const guest = getMutableWalletProfile('guest');
-      guest.followedWhales = combined;
-      guest.updatedAt = target.updatedAt;
-      saveWhalesVault(combined);
-      saveWalletProfiles();
-    }
+    // Keep authenticated wallet profiles strictly isolated per user; never copy back to guest or shared vault
+    getMutableWalletProfile(walletKey);
+    saveWalletProfiles(walletKey);
   }
 
-  function preserveFollowedWhalesOnLogout(activeWalletKey: string): void {
-    const activeWhales =
-      activeWalletKey && activeWalletKey !== 'guest'
-        ? walletProfiles[activeWalletKey]?.followedWhales ?? []
-        : [];
-    const guest = getMutableWalletProfile('guest');
-    const vaultWhales = loadSavedWhalesVault();
-    const combined = mergeFollowedWhaleLists(
-      activeWhales,
-      mergeFollowedWhaleLists(guest.followedWhales, vaultWhales)
-    );
-    if (combined.length > 0) {
-      guest.followedWhales = combined;
-      guest.updatedAt = new Date().toISOString();
-      saveWhalesVault(combined);
-      saveWalletProfiles();
-    }
+  function preserveFollowedWhalesOnLogout(_activeWalletKey: string): void {
+    // Do not copy private authenticated user whales into global guest vault on logout
   }
 
   function readWalletProfile(walletKey: string): StoredWalletProfile {
     const existing = Object.prototype.hasOwnProperty.call(walletProfiles, walletKey)
       ? walletProfiles[walletKey]
       : createEmptyWalletProfile(walletKey);
-    if (existing.followedWhales.length === 0) {
-      const vault = loadSavedWhalesVault();
-      const guestFallback = walletProfiles.guest?.followedWhales ?? [];
-      const merged = mergeFollowedWhaleLists(guestFallback, vault);
-      if (merged.length > 0) {
-        const hydrated: StoredWalletProfile = {
-          ...existing,
-          followedWhales: merged,
-        };
-        walletProfiles[walletKey] = hydrated;
-        return hydrated;
-      }
-    }
     return existing;
   }
 
@@ -12430,16 +12387,13 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
   });
 
   function syncWhaleListToSharedVault(sourceKey: string, list: StoredFollowedWhale[]): void {
-    const guest = getMutableWalletProfile('guest');
-    guest.followedWhales = list;
-    guest.updatedAt = new Date().toISOString();
-    if (sourceKey !== 'guest') {
-      const current = getMutableWalletProfile(sourceKey);
-      current.followedWhales = list;
-      current.updatedAt = guest.updatedAt;
+    const current = getMutableWalletProfile(sourceKey);
+    current.followedWhales = list;
+    current.updatedAt = new Date().toISOString();
+    if (sourceKey === 'guest') {
+      saveWhalesVault(list);
     }
-    saveWhalesVault(list);
-    saveWalletProfiles();
+    saveWalletProfiles(sourceKey);
   }
 
   // Explicit Save Endpoint ("Simpan Daftar Whale") — persists across login, logout & browser restarts
@@ -12482,10 +12436,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       });
     }
 
-    const merged = mergeFollowedWhaleLists(
-      profile.followedWhales,
-      mergeFollowedWhaleLists(sanitizedIncoming, loadSavedWhalesVault())
-    );
+    const merged = mergeFollowedWhaleLists(profile.followedWhales, sanitizedIncoming);
     syncWhaleListToSharedVault(walletKey, merged);
 
     return res.json({
@@ -12881,12 +12832,11 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     profile.followedWhales = profile.followedWhales.filter(filterFn);
     profile.updatedAt = new Date().toISOString();
 
-    for (const p of Object.values(walletProfiles)) {
-      p.followedWhales = p.followedWhales.filter(filterFn);
+    if (walletKey === 'guest') {
+      const nextVault = loadSavedWhalesVault().filter(filterFn);
+      saveWhalesVault(nextVault);
     }
-    const nextVault = loadSavedWhalesVault().filter(filterFn);
-    saveWhalesVault(nextVault);
-    saveWalletProfiles();
+    saveWalletProfiles(walletKey);
 
     return res.json({ ok: true, walletKey, followedWhales: profile.followedWhales });
   });
