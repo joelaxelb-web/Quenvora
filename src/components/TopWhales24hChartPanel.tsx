@@ -675,7 +675,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
           }`}
         >
           <span>{autoCopyFeedback.text}</span>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             {autoCopyFeedback.type === 'ok' && onOpenCopyTrade && (
               <button
                 type="button"
@@ -773,7 +773,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
                     <button
                       type="button"
                       disabled={isCopied || copyingAddr === w.walletAddress || autoCopyingAll}

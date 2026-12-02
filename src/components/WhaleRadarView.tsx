@@ -699,7 +699,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                   aria-label="Batas Market Cap"
                   value={maxMcap}
                   onChange={(e) => setMaxMcap(Number(e.target.value))}
-                  className="rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+                  className="max-w-full min-w-0 rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
                 >
                   <option value={15_000_000}>MCap &lt; $15M</option>
                   <option value={40_000_000}>MCap &lt; $40M</option>

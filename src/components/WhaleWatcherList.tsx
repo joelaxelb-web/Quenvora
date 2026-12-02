@@ -647,20 +647,20 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
         onSubmit={(e) => void handleQuickAdd(e)}
         className="border-b border-slate-800/80 bg-[#090D16] px-5 py-3.5 space-y-2.5"
       >
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center min-w-0">
           <input
             type="text"
             value={walletInput}
             onChange={(e) => setWalletInput(e.target.value)}
             placeholder="Tempel alamat wallet whale (Solana Base58 atau EVM 0x...)..."
-            className="flex-1 rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+            className="flex-1 min-w-0 max-w-full rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
           />
           {isValidEvmAddress(walletInput) && (
             <select
               aria-label="Pilih chain wallet EVM"
               value={chainInput}
               onChange={(e) => setChainInput(e.target.value)}
-              className="rounded-lg border border-cyan-500/40 bg-[#0F1623] px-2.5 py-1.5 font-mono text-xs text-cyan-200 focus:border-cyan-400 focus:outline-none"
+              className="w-full sm:w-auto max-w-full min-w-0 rounded-lg border border-cyan-500/40 bg-[#0F1623] px-2.5 py-1.5 font-mono text-xs text-cyan-200 focus:border-cyan-400 focus:outline-none"
             >
               {PUMPFUN_CHAIN_LIST.filter((c) => c.id !== 'all' && c.id !== 'solana').map((c) => (
                 <option key={c.id} value={c.id}>

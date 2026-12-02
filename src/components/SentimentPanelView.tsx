@@ -478,9 +478,9 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Selector & Trigger Header */}
-      <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+      <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4 sm:p-5 overflow-hidden">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between min-w-0">
+          <div className="min-w-0 flex-1">
             <h2 className="font-display text-lg font-semibold text-slate-100">
               Analisa Sentimen Pasar On-Chain &amp; AI
             </h2>
@@ -489,7 +489,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto min-w-0">
             <select
               aria-label="Pilih altcoin untuk analisa sentimen"
               value={active?.mint ?? ''}
@@ -497,7 +497,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
                 const found = tokens.find((t) => t.mint === e.target.value);
                 if (found) onSelectToken(found);
               }}
-              className="rounded-lg border border-slate-700 bg-[#090D16] px-3 py-2 text-xs font-medium text-slate-100 focus:border-emerald-500 focus:outline-none"
+              className="w-full sm:w-auto sm:max-w-[290px] max-w-full min-w-0 truncate rounded-lg border border-slate-700 bg-[#090D16] px-3 py-2 text-xs font-medium text-slate-100 focus:border-emerald-500 focus:outline-none"
             >
               {tokens.map((t) => (
                 <option key={t.mint} value={t.mint}>
@@ -510,7 +510,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
               type="button"
               disabled={!active || analyzing}
               onClick={() => active && onRunAnalysis(active)}
-              className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors whitespace-nowrap"
+              className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
             >
               {analyzing ? (
                 <RefreshCw className="h-3.5 w-3.5 animate-spin" />

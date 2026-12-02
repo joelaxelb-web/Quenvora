@@ -399,10 +399,10 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
       {/* Main Workspace Split */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         {/* Left: Mint Audit Input & Candidate List (5 cols) */}
-        <div className="lg:col-span-5 rounded-xl border border-slate-800 bg-[#0F1623]">
+        <div className="lg:col-span-5 rounded-xl border border-slate-800 bg-[#0F1623] min-w-0 overflow-hidden">
           <div className="border-b border-slate-800 p-4 space-y-3">
-            <div className="flex items-start justify-between gap-2">
-              <div>
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
                 <h2 className="font-display text-base font-semibold text-slate-100">
                   Periksa Tekanan Beli/Jual &amp; Anti-Rug
                 </h2>
@@ -410,13 +410,13 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                   Saring koin aman &amp; ber-EV positif untuk target profit +25% s/d +50%
                 </p>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:shrink-0">
                 {onDismissCoin && onRestoreCoin && onClearDismissedCoins && (
                   <button
                     type="button"
                     aria-expanded={showDismissedManager}
                     onClick={() => setShowDismissedManager((prev) => !prev)}
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                       showDismissedManager || dismissedCoins.length > 0
                         ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
                         : 'border-slate-700 bg-[#090D16] text-slate-300 hover:border-amber-500/40'
@@ -429,7 +429,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                 <button
                   type="button"
                   onClick={onRefresh}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 shrink-0"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
                   Pindai

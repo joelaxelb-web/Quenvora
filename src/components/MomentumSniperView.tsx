@@ -626,7 +626,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                   aria-label="Batas Maksimal Market Cap"
                   value={maxMcap}
                   onChange={(e) => setMaxMcap(Number(e.target.value))}
-                  className="rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+                  className="max-w-full min-w-0 rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
                 >
                   <option value={5_000_000}>MCap &lt; $5M</option>
                   <option value={25_000_000}>MCap &lt; $25M</option>
@@ -638,7 +638,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                   aria-label="Likuiditas Minimum"
                   value={minLiquidity}
                   onChange={(e) => setMinLiquidity(Number(e.target.value))}
-                  className="rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+                  className="max-w-full min-w-0 rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
                 >
                   <option value={10000}>Liq &ge; $10K</option>
                   <option value={15000}>Liq &ge; $15K</option>

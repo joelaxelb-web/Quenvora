@@ -2814,7 +2814,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   ))}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
                   <label htmlFor="swing-sort-mode" className="text-[11px] text-slate-400">
                     Urutkan:
                   </label>
@@ -2822,7 +2822,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                     id="swing-sort-mode"
                     value={sortMode}
                     onChange={(e) => setSortMode(e.target.value as SwingSortMode)}
-                    className="rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-[11px] font-medium text-slate-200 focus:border-cyan-500/50 focus:outline-none"
+                    className="w-full sm:w-auto max-w-full min-w-0 rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-[11px] font-medium text-slate-200 focus:border-cyan-500/50 focus:outline-none"
                   >
                     <option value="score">Skor Swing Tertinggi</option>
                     <option value="oversold">Paling Oversold (Stoch %K)</option>
@@ -4220,7 +4220,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 </span>
                 <div className="space-y-1.5">
                   <label className="block text-[11px] text-slate-400">Mode Take Profit</label>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
                     <select
                       aria-label="Mode Take Profit Backtest"
                       value={btParams.tpMode}
@@ -4230,7 +4230,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                           tpMode: e.target.value as SwingBacktestTpMode,
                         }))
                       }
-                      className="flex-1 rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-xs text-slate-100"
+                      className="flex-1 min-w-0 max-w-full rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-xs text-slate-100"
                     >
                       <option value="fib_0382">Fib 0.382 (Konservatif)</option>
                       <option value="swing_high">Swing High (Penuh)</option>
@@ -4248,14 +4248,14 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                             fixedTpPct: Number(e.target.value) || 12,
                           }))
                         }
-                        className="w-16 rounded border border-slate-700 bg-[#0F1623] px-2 py-1 font-mono text-xs text-emerald-300"
+                        className="w-16 shrink-0 rounded border border-slate-700 bg-[#0F1623] px-2 py-1 font-mono text-xs text-emerald-300"
                       />
                     )}
                   </div>
                 </div>
                 <div className="space-y-1.5">
                   <label className="block text-[11px] text-slate-400">Mode Stop Loss</label>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
                     <select
                       aria-label="Mode Stop Loss Backtest"
                       value={btParams.slMode}
@@ -4265,7 +4265,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                           slMode: e.target.value as SwingBacktestSlMode,
                         }))
                       }
-                      className="flex-1 rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-xs text-slate-100"
+                      className="flex-1 min-w-0 max-w-full rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-xs text-slate-100"
                     >
                       <option value="below_fib_786">Di bawah Fib 0.786 (-2.5%)</option>
                       <option value="fixed_pct">Fixed Stop Loss %</option>

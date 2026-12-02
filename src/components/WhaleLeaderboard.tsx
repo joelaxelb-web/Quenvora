@@ -279,10 +279,10 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
               return (
               <div
                 key={`${asset.chainId || 'sol'}-${asset.mint}`}
-                className="flex items-center justify-between gap-3 rounded-lg border border-slate-800/90 bg-[#0F1623] px-3.5 py-2.5 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-slate-800/90 bg-[#0F1623] px-3.5 py-2.5 text-xs min-w-0"
               >
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-semibold text-slate-100">{asset.symbol}</span>
                     <span
                       className={`rounded border px-1 py-0.5 font-mono text-[9px] font-semibold ${assetChainMeta.badgeClass}`}
@@ -307,7 +307,7 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
                   </p>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex flex-wrap items-center gap-1 shrink-0">
                   <button
                     type="button"
                     onClick={() =>

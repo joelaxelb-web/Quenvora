@@ -603,8 +603,8 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto min-w-0 max-w-full">
             <label
               htmlFor={`strategy-preset-${mint}`}
               className="text-[11px] font-medium text-slate-400 whitespace-nowrap"
@@ -618,7 +618,7 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
                 presetChangedByUserRef.current = true;
                 setStrategyPreset(e.target.value as SmartStrategyPresetId);
               }}
-              className="rounded-lg border border-sky-500/40 bg-[#0F1623] px-2.5 py-1.5 font-mono text-[11px] font-medium text-sky-200 focus:border-sky-400 focus:outline-none"
+              className="w-full sm:w-auto max-w-full min-w-0 truncate rounded-lg border border-sky-500/40 bg-[#0F1623] px-2.5 py-1.5 font-mono text-[11px] font-medium text-sky-200 focus:border-sky-400 focus:outline-none"
             >
               <option value="balanced">Balanced AI (ATR 1.5x · TP 25%-50%)</option>
               <option value="conservative">Konservatif (Support Ketat · TP 25%-38%)</option>

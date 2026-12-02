@@ -237,17 +237,17 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
 
       {/* Empty Watchlist State */}
       {watchlistMints.length === 0 ? (
-        <div className="rounded-lg border border-slate-800 bg-[#090D16] p-4 space-y-3">
+        <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 sm:p-4 space-y-3 overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs text-slate-300">
-              <Bookmark className="h-4 w-4 text-amber-400 shrink-0" />
-              <span>
+            <div className="flex items-start gap-2 text-xs text-slate-300 min-w-0">
+              <Bookmark className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+              <span className="min-w-0">
                 Watchlist Anda masih kosong. Tandai koin dari tabel scanner di bawah atau klik cepat koin aktif untuk mulai analisa AI dari X &amp; media kripto:
               </span>
             </div>
           </div>
           {quickSuggestTokens.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 max-w-full">
               {quickSuggestTokens.map((tok) => {
                 const chainMeta = getPumpFunChainMeta(tok.chainId, tok.mint);
                 return (
@@ -255,11 +255,11 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
                     key={tok.mint}
                     type="button"
                     onClick={() => onToggleWatchlist(tok.mint)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-1.5 font-mono text-xs text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0F1623] px-2.5 sm:px-3 py-1.5 font-mono text-[11px] sm:text-xs text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors"
                   >
-                    <Bookmark className="h-3 w-3 text-amber-400" />
-                    <span>Pantau &amp; Analisa AI · {tok.symbol}</span>
-                    <span className="text-[10px] text-slate-400">({chainMeta.shortLabel})</span>
+                    <Bookmark className="h-3 w-3 text-amber-400 shrink-0" />
+                    <span className="truncate">Pantau &amp; Analisa AI · {tok.symbol}</span>
+                    <span className="text-[10px] text-slate-400 shrink-0">({chainMeta.shortLabel})</span>
                   </button>
                 );
               })}

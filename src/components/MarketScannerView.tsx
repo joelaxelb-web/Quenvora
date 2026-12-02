@@ -3215,7 +3215,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                       </span>
                       <span className="font-mono text-[10px] text-slate-400">Eksekusi Manual</span>
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <a
                         href={buildChainDexTradeUrl({
                           action: 'buy',
@@ -3226,10 +3226,10 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                         })}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 transition-colors whitespace-nowrap"
+                        className="inline-flex flex-1 min-w-[100px] items-center justify-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 transition-colors whitespace-nowrap"
                       >
                         <span>Beli {chainMeta.id === 'solana' ? 'Jupiter' : dexLabel.split(' ')[0]}</span>
-                        <ExternalLink className="h-3 w-3" />
+                        <ExternalLink className="h-3 w-3 shrink-0" />
                       </a>
                       <a
                         href={buildChainDexTradeUrl({
@@ -3241,19 +3241,19 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                         })}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-1 rounded-lg border border-red-500/40 bg-red-500/15 px-2.5 py-2 text-xs font-semibold text-red-300 hover:bg-red-500/25 transition-colors whitespace-nowrap"
+                        className="inline-flex flex-1 min-w-[100px] items-center justify-center gap-1 rounded-lg border border-red-500/40 bg-red-500/15 px-2.5 py-2 text-xs font-semibold text-red-300 hover:bg-red-500/25 transition-colors whitespace-nowrap"
                       >
                         <span>Jual {chainMeta.id === 'solana' ? 'Jupiter' : dexLabel.split(' ')[0]}</span>
-                        <ExternalLink className="h-3 w-3" />
+                        <ExternalLink className="h-3 w-3 shrink-0" />
                       </a>
                       <a
                         href={buildPumpFunTradeUrl(activeToken.mint, activeToken.chainId)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 transition-colors whitespace-nowrap"
+                        className="inline-flex flex-1 min-w-[100px] items-center justify-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 transition-colors whitespace-nowrap"
                       >
                         <span>Pump.fun</span>
-                        <ExternalLink className="h-3 w-3" />
+                        <ExternalLink className="h-3 w-3 shrink-0" />
                       </a>
                     </div>
                     <p className="text-[11px] leading-relaxed text-slate-400">

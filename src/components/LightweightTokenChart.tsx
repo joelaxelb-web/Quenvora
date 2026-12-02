@@ -22,6 +22,7 @@ import type { OhlcvCandle, OhlcvTimeframe, PoolRecentTrade } from '../types/sola
 import { computeShortTermTrendlines } from '../utils/chartTrendlines';
 import type { PivotPointLevels } from '../utils/pivotPoints';
 import { formatCompactUsd, formatPrice } from '../utils/solanaWallet';
+import { shouldUseRealtimeSseStream } from '../utils/staticApiFallback';
 
 export interface SmartEntryChartLevels {
   entryRef?: number;
@@ -569,12 +570,14 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
     [pairAddress, chainId, symbol]
   );
 
-  // Adaptive visibility awareness: falls back cleanly when parent doesn't pass isTabVisible
+  const useRealtimeSse = shouldUseRealtimeSseStream();
+
+  // Adaptive visibility awareness: slower cadence in static GitHub Pages mode to avoid GeckoTerminal 429 rate-limits
   const internalVisibility = useAdaptiveVisibilityPolling({
     enabled: externalIsTabVisible === undefined,
-    activeIntervalMs: 1000,
-    unfocusedIntervalMs: 1800,
-    hiddenIntervalMs: 10_000,
+    activeIntervalMs: useRealtimeSse ? 1000 : 15_000,
+    unfocusedIntervalMs: useRealtimeSse ? 1800 : 28_000,
+    hiddenIntervalMs: useRealtimeSse ? 10_000 : 60_000,
     onResumeVisible: () => {
       void fetchCandles(timeframe, true);
     },
@@ -617,12 +620,18 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
     setRawCandles([]);
     void fetchCandles(timeframe, false);
     if (streamConnected) return;
-    const pollMs = effectiveTabVisible ? 1000 : 10_000;
+    const pollMs = useRealtimeSse
+      ? effectiveTabVisible
+        ? 1000
+        : 10_000
+      : effectiveTabVisible
+      ? 15_000
+      : 45_000;
     const interval = window.setInterval(() => {
       void fetchCandles(timeframe, true);
     }, pollMs);
     return () => window.clearInterval(interval);
-  }, [fetchCandles, timeframe, streamConnected, effectiveTabVisible]);
+  }, [fetchCandles, timeframe, streamConnected, effectiveTabVisible, useRealtimeSse]);
 
   // Real-time clock tick (250ms when visible, 2000ms throttled when tab is hidden)
   useEffect(() => {
@@ -1988,15 +1997,15 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
       : 0;
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-[#131722] p-4 space-y-3">
+    <div className="rounded-xl border border-slate-800 bg-[#131722] p-3.5 sm:p-4 space-y-3 min-w-0 overflow-hidden">
       {/* Top TradingView Toolbar: Basis, Timeframes, Style, Scale & Technical Indicator Toggles */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-[11px] font-semibold text-sky-300 whitespace-nowrap">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 w-full">
+          <span className="font-mono text-[11px] font-semibold text-sky-300 max-w-full truncate">
             TradingView Chart · {symbol}/USD{name ? ` (${name})` : ''}
           </span>
 
-          <div className="inline-flex items-center gap-1 rounded-lg border border-[#2A2E39] bg-[#0B0E17] p-0.5">
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#2A2E39] bg-[#0B0E17] p-0.5 max-w-full">
             {TIMEFRAMES.map((tf) => (
               <button
                 key={tf.id}

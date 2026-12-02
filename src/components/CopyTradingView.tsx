@@ -740,10 +740,10 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               {followedWhales.map((fw) => (
                 <div
                   key={fw.id}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-[#090D16] px-3.5 py-2.5 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-slate-800 bg-[#090D16] px-3.5 py-2.5 text-xs min-w-0"
                 >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-slate-100 truncate">{fw.label}</span>
                       <span className="font-mono text-[11px] text-slate-400">
                         {shortenAddress(fw.walletAddress, 4)}
@@ -756,7 +756,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                       {fw.lastActivitySummary || 'Menunggu aktivitas transaksi baru...'}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1 shrink-0">
                     <button
                       type="button"
                       onClick={() =>
@@ -1400,7 +1400,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                 ))}
               </div>
 
-              <div className="flex items-center gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2 text-xs w-full sm:w-auto min-w-0">
                 <label htmlFor="copy-default-sol" className="text-slate-400 whitespace-nowrap">
                   Modal 1-Klik:
                 </label>
@@ -1408,7 +1408,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                   id="copy-default-sol"
                   value={defaultSolAllocation}
                   onChange={(e) => setDefaultSolAllocation(Number(e.target.value))}
-                  className="rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1 font-mono text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
+                  className="max-w-full min-w-0 rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1 font-mono text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
                 >
                   <option value={0.01}>0.01 SOL</option>
                   <option value={0.05}>0.05 SOL</option>
@@ -1506,7 +1506,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
                         <a
                           href={`https://solscan.io/account/${whale.walletAddress}`}
                           target="_blank"
@@ -1582,10 +1582,10 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                         {whale.activeTokens.slice(0, 4).map((tok) => (
                           <div
                             key={`${whale.walletAddress}-${tok.mint}`}
-                            className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#090D16] px-3 py-2 text-xs"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#090D16] px-3 py-2 text-xs min-w-0"
                           >
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="font-semibold text-slate-100">{tok.symbol}</span>
                                 <span className="text-slate-600" aria-hidden="true">·</span>
                                 <span className="font-mono text-slate-300 tabular-nums">
@@ -1598,7 +1598,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                                   />
                                 )}
                               </div>
-                              <p className="font-mono text-[11px] text-slate-400 tabular-nums">
+                              <p className="font-mono text-[11px] text-slate-400 tabular-nums truncate">
                                 {tok.buyCount}x beli · Net {formatCompactUsd(tok.netBuyUsd)} ·{' '}
                                 <span className={tok.priceChange1h >= 0 ? 'text-emerald-400' : 'text-red-400'}>
                                   {formatSignedPct(tok.priceChange1h)} 1j
@@ -1606,7 +1606,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                               </p>
                             </div>
 
-                            <div className="flex items-center gap-1.5 shrink-0">
+                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                               <button
                                 type="button"
                                 onClick={() =>

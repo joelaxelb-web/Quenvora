@@ -641,14 +641,14 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                 />
               </label>
 
-              <label className="inline-flex items-center gap-2">
+              <label className="inline-flex flex-wrap items-center gap-2 max-w-full">
                 <span>Min Order Beli Whale:</span>
                 <select
                   value={draft.minWhaleBuyCount}
                   onChange={(e) =>
                     setDraft((p) => ({ ...p, minWhaleBuyCount: Number(e.target.value) }))
                   }
-                  className="rounded border border-slate-700 bg-[#0F1623] px-2 py-1 font-mono text-slate-200"
+                  className="max-w-full min-w-0 rounded border border-slate-700 bg-[#0F1623] px-2 py-1 font-mono text-slate-200"
                 >
                   <option value={1}>1x Beli</option>
                   <option value={2}>2x Beli (Rutin)</option>
@@ -656,14 +656,14 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                 </select>
               </label>
 
-              <label className="inline-flex items-center gap-2">
+              <label className="inline-flex flex-wrap items-center gap-2 max-w-full">
                 <span>Tekanan Beli Min:</span>
                 <select
                   value={draft.minBuyPressurePct}
                   onChange={(e) =>
                     setDraft((p) => ({ ...p, minBuyPressurePct: Number(e.target.value) }))
                   }
-                  className="rounded border border-slate-700 bg-[#0F1623] px-2 py-1 font-mono text-slate-200"
+                  className="max-w-full min-w-0 rounded border border-slate-700 bg-[#0F1623] px-2 py-1 font-mono text-slate-200"
                 >
                   <option value={50}>50%</option>
                   <option value={55}>55%</option>

@@ -1004,13 +1004,13 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
               </button>
             </div>
 
-            <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs text-slate-300 shrink-0">
+            <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs text-slate-300 max-w-full min-w-0">
               <span className="text-[11px] text-slate-400 whitespace-nowrap">Urutkan:</span>
               <select
                 aria-label="Urutkan sinyal Early Whale Entry"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as EarlySortMode)}
-                className="bg-transparent font-medium text-emerald-300 focus:outline-none"
+                className="bg-transparent font-medium text-emerald-300 focus:outline-none max-w-full min-w-0 truncate"
               >
                 <option value="trust_score" className="bg-[#0F1623] text-slate-100">
                   Whale Trust Score

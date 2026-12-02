@@ -921,7 +921,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
               <button
                 type="button"
                 onClick={handleExportLast24hData}
@@ -929,7 +929,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 title="Unduh riwayat notifikasi 24 jam terakhir dalam format CSV"
                 className="inline-flex items-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 disabled:opacity-40 transition-colors whitespace-nowrap"
               >
-                <Download className="h-3.5 w-3.5" />
+                <Download className="h-3.5 w-3.5 shrink-0" />
                 Ekspor Data (24j · {alertsLast24h.length})
               </button>
 
@@ -937,7 +937,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 aria-label="Cakupan ekspor CSV"
                 value={exportScope}
                 onChange={(e) => setExportScope(e.target.value as CsvExportScope)}
-                className="rounded-md border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+                className="max-w-full min-w-0 rounded-md border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
               >
                 <option value="all">Semua (Tx + Alert)</option>
                 <option value="alerts">Log Alert Saja</option>
@@ -950,7 +950,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 disabled={!canExport}
                 className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-40 transition-colors whitespace-nowrap"
               >
-                <Download className="h-3.5 w-3.5" />
+                <Download className="h-3.5 w-3.5 shrink-0" />
                 Download CSV
               </button>
             </div>

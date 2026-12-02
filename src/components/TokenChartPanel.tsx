@@ -107,10 +107,10 @@ export const TokenChartPanel: React.FC<TokenChartPanelProps> = ({
   const chainMeta = getPumpFunChainMeta(chainId, mint);
   const dexLabel = getChainDexLabel(chainId, mint);
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 min-w-0">
       {mint && (
-        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-slate-800 bg-[#0F1623] px-3 py-2">
-          <div className="flex items-center gap-2 text-[11px] text-slate-300 min-w-0">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between rounded-lg border border-slate-800 bg-[#0F1623] px-3 py-2.5 min-w-0 overflow-hidden">
+          <div className="flex items-center gap-2 text-[11px] text-slate-300 min-w-0 w-full sm:w-auto sm:flex-1">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
             <span
               className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold shrink-0 ${chainMeta.badgeClass}`}
@@ -121,43 +121,43 @@ export const TokenChartPanel: React.FC<TokenChartPanelProps> = ({
               Chart Basis TradingView untuk <strong className="text-slate-100">{symbol}</strong> · Eksekusi beli/jual tetap manual agar aman
             </span>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto max-w-full min-w-0">
             <a
               href={buildChainDexTradeUrl({ action: 'buy', mint, pairAddress, chainId, dexUrl })}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25 transition-colors max-w-full min-w-0"
             >
-              <span>Beli {symbol} di {dexLabel}</span>
-              <ExternalLink className="h-3 w-3" />
+              <span className="truncate">Beli {symbol} di {dexLabel}</span>
+              <ExternalLink className="h-3 w-3 shrink-0" />
             </a>
             <a
               href={buildChainDexTradeUrl({ action: 'sell', mint, pairAddress, chainId, dexUrl })}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-md border border-red-500/40 bg-red-500/15 px-2.5 py-1 text-[11px] font-semibold text-red-300 hover:bg-red-500/25 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1 rounded-md border border-red-500/40 bg-red-500/15 px-2.5 py-1 text-[11px] font-semibold text-red-300 hover:bg-red-500/25 transition-colors max-w-full min-w-0"
             >
-              <span>Jual {symbol} di {dexLabel}</span>
-              <ExternalLink className="h-3 w-3" />
+              <span className="truncate">Jual {symbol} di {dexLabel}</span>
+              <ExternalLink className="h-3 w-3 shrink-0" />
             </a>
             <a
               href={buildPumpFunTradeUrl(mint, chainId)}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25 transition-colors max-w-full min-w-0"
             >
-              <span>Trade {symbol} di Pump.fun</span>
-              <ExternalLink className="h-3 w-3" />
+              <span className="truncate">Trade {symbol} di Pump.fun</span>
+              <ExternalLink className="h-3 w-3 shrink-0" />
             </a>
             {dexUrl && (
               <a
                 href={dexUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#090D16] px-2 py-1 text-[11px] text-slate-300 hover:text-white whitespace-nowrap"
+                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#090D16] px-2 py-1 text-[11px] text-slate-300 hover:text-white whitespace-nowrap shrink-0"
               >
                 <span>DEX</span>
-                <ExternalLink className="h-3 w-3" />
+                <ExternalLink className="h-3 w-3 shrink-0" />
               </a>
             )}
           </div>
@@ -436,12 +436,14 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
   const tradesSectionRef = useRef<HTMLDivElement | null>(null);
   const resumeSyncCallbackRef = useRef<() => void>(() => {});
 
-  // Dynamic browser-tab visibility adaptive polling hook (fast active sync, throttled background, instant catch-up on tab focus)
+  const useSseStream = shouldUseRealtimeSseStream();
+
+  // Dynamic browser-tab visibility adaptive polling hook (lighter cadence in static GitHub Pages mode to avoid GeckoTerminal 429)
   const visibilityPolling = useAdaptiveVisibilityPolling({
     enabled: open && Boolean(pairAddress),
-    activeIntervalMs: 900,
-    unfocusedIntervalMs: 1600,
-    hiddenIntervalMs: 10_000,
+    activeIntervalMs: useSseStream ? 900 : 12_000,
+    unfocusedIntervalMs: useSseStream ? 1600 : 24_000,
+    hiddenIntervalMs: useSseStream ? 10_000 : 60_000,
     onResumeVisible: () => {
       resumeSyncCallbackRef.current();
     },
@@ -782,8 +784,8 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
   };
 
   // Unified real-time SSE stream per pair & timeframe with dynamic visibility-adaptive fallback polling
-  const fallbackPollMsRef = useRef<number>(visibilityPolling.pollingIntervalMs ?? 900);
-  fallbackPollMsRef.current = visibilityPolling.pollingIntervalMs ?? 900;
+  const fallbackPollMsRef = useRef<number>(visibilityPolling.pollingIntervalMs ?? (useSseStream ? 900 : 12_000));
+  fallbackPollMsRef.current = visibilityPolling.pollingIntervalMs ?? (useSseStream ? 900 : 12_000);
 
   useEffect(() => {
     if (!open || !pairAddress) {
@@ -874,22 +876,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
       setStreamConnected(false);
       stopFallbackPoll();
     };
-  }, [open, pairAddress, timeframe, chainMeta.id, applyIncomingTradesBatch, fetchRecentTrades]);
-
-  // Adjust fallback trades polling cadence dynamically when browser tab visibility changes while SSE is offline
-  useEffect(() => {
-    if (!open || !pairAddress || streamConnected || !visibilityPolling.pollingIntervalMs) return;
-    const dynamicFallback = window.setInterval(() => {
-      void fetchRecentTrades(false);
-    }, visibilityPolling.pollingIntervalMs);
-    return () => window.clearInterval(dynamicFallback);
-  }, [
-    open,
-    pairAddress,
-    streamConnected,
-    visibilityPolling.pollingIntervalMs,
-    fetchRecentTrades,
-  ]);
+  }, [open, pairAddress, timeframe, chainMeta.id, applyIncomingTradesBatch, fetchRecentTrades, visibilityPolling.pollingIntervalMs]);
 
   useEffect(() => {
     if (!open || !pairAddress) return;
@@ -1356,7 +1343,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                 Basis Chart TradingView ({timeframe}) · 60fps Real-Time · Volume, EMA, BB, VWAP, RSI, MACD &amp; Live Tape Whale
               </p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto max-w-full">
               <a
                 href={
                   directRoute?.optimalSwapUrl ||
@@ -1371,20 +1358,20 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                 }
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors max-w-full min-w-0"
               >
-                <Wallet className="h-3.5 w-3.5" />
-                <span>
+                <Wallet className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
                   Beli {isSolanaChain && quickBuySol > 0 ? `${quickBuySol} SOL ` : ''}via{' '}
                   {directRoute?.optimalDexLabel ?? dexLabel}
                 </span>
-                <ExternalLink className="h-3.5 w-3.5" />
+                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
               </a>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Tutup modal chart"
-                className="rounded-lg border border-slate-700 bg-slate-800 p-1.5 text-slate-300 hover:text-white shrink-0"
+                className="rounded-lg border border-slate-700 bg-slate-800 p-1.5 text-slate-300 hover:text-white shrink-0 ml-auto sm:ml-0"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1652,12 +1639,12 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
         </div>
 
         {/* TradingView Chart Basis Switcher & Main Chart Overlay Checkboxes */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1 w-full sm:w-auto max-w-full">
             <button
               type="button"
               onClick={() => setChartEngine('tv_dex')}
-              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors text-left sm:text-center max-w-full ${
                 chartEngine === 'tv_dex'
                   ? 'bg-[#2962FF]/25 text-sky-200'
                   : 'text-slate-400 hover:text-slate-200'
@@ -1668,7 +1655,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
             <button
               type="button"
               onClick={() => setChartEngine('tv_widget')}
-              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors max-w-full ${
                 chartEngine === 'tv_widget'
                   ? 'bg-[#2962FF]/25 text-sky-200'
                   : 'text-slate-400 hover:text-slate-200'

@@ -351,7 +351,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
           </div>
 
           {/* Quick-Toggle Default SOL Allocation */}
-          <div className="flex items-center gap-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs min-w-0 max-w-full">
             <label htmlFor="pnl-lb-sol" className="text-slate-400 whitespace-nowrap">
               Alokasi Quick-Copy:
             </label>
@@ -359,7 +359,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
               id="pnl-lb-sol"
               value={quickSolSize}
               onChange={(e) => setQuickSolSize(Number(e.target.value))}
-              className="rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 font-mono text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
+              className="max-w-full min-w-0 rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 font-mono text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
             >
               <option value={0.5}>0.50 SOL</option>
               <option value={1}>1.00 SOL</option>
