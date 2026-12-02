@@ -1543,7 +1543,7 @@ export async function connectAndAuthenticateWallet(
 
   if (usedNonceEntry) {
     message = [
-      'SolScope — Verifikasi Off-Chain',
+      'Quenvora — Verifikasi Off-Chain',
       `Wallet: ${address}`,
       `Nonce: ${usedNonceEntry.nonce}`,
       'Gratis, tanpa biaya gas atau izin transaksi.',
@@ -1827,7 +1827,7 @@ export async function connectAndAuthenticateWalletOnChain(
   const { PublicKey, Transaction, TransactionInstruction } = await import('@solana/web3.js');
   const payerPubKey = new PublicKey(address);
   const memoProgramId = new PublicKey(SOLANA_MEMO_PROGRAM_ID_STR);
-  const memoPayload = `SolScope-OnChain-Auth|wallet=${address}|nonce=${activeNonce.nonce}`;
+  const memoPayload = `Quenvora-OnChain-Auth|wallet=${address}|nonce=${activeNonce.nonce}`;
   const tx = new Transaction();
   tx.recentBlockhash = bhJson.blockhash as import('@solana/web3.js').Transaction['recentBlockhash'];
   tx.feePayer = payerPubKey;
@@ -2213,7 +2213,7 @@ export async function connectAndAuthenticateEvmWallet(
     challengeNonce = usedNonceEntry.nonce;
     nonceToken = usedNonceEntry.nonceToken;
     signMessage = [
-      `SolScope — Verifikasi EVM Multi-Chain (${resolvedChain.toUpperCase()})`,
+      `Quenvora — Verifikasi EVM Multi-Chain (${resolvedChain.toUpperCase()})`,
       `Wallet: ${address}`,
       `Provider: ${label}`,
       `Nonce: ${challengeNonce}`,

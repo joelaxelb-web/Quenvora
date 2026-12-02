@@ -567,7 +567,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
       }
 
       const dateStamp = new Date().toISOString().slice(0, 10);
-      downloadCsvFile(`solscope-aktivitas-whale-${dateStamp}.csv`, header, rows);
+      downloadCsvFile(`quenvora-aktivitas-whale-${dateStamp}.csv`, header, rows);
 
       setAutoCopyFeedback({
         type: 'ok',

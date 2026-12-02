@@ -605,8 +605,8 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
       {/* Historical Sentiment Score Fluctuation Chart */}
       {active && (
         <section className="rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-3.5">
-            <div className="min-w-0 flex-1">
+          <div className="flex flex-col gap-3 border-b border-slate-800 pb-3.5 lg:flex-row lg:items-start lg:justify-between">
+            <div className="w-full min-w-0 lg:flex-1">
               <div className="flex items-center gap-2">
                 <Activity className="h-4 w-4 text-emerald-400 shrink-0" />
                 <h3 className="font-display text-sm font-semibold text-slate-100">
@@ -618,7 +618,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
                 {(
                   [

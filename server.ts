@@ -1724,7 +1724,7 @@ async function startServer() {
       ? `EVM Multi-Chain (${(chainId || 'ethereum').toUpperCase()})`
       : 'Solana Mainnet';
     const message = [
-      `SolScope — Autentikasi Wallet ${chainLabel}`,
+      `Quenvora — Autentikasi Wallet ${chainLabel}`,
       '',
       `Alamat: ${trimmedAddr}`,
       `Provider: ${provider || (isEvm ? 'EVM Wallet' : 'Solana Wallet')}`,
@@ -14312,7 +14312,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
                 `💵 Harga: <b>${formatUsdTelegram(tok.priceUsd)}</b> (${tok.priceChange5m >= 0 ? '+' : ''}${tok.priceChange5m.toFixed(2)}% 5m) · Dominasi Beli 1j: ${tok.buyRatio1h.toFixed(0)}%`,
                 `📐 <b>Validasi Expectancy:</b> ${escapeTelegramHtml(evNote)}`,
                 buildWatchlistSummaryLine(inWatchlist ? undefined : tok.mint),
-                `<a href="${escapeTelegramHtml(tok.url)}">DexScreener</a> · <a href="https://solscan.io/token/${tok.mint}">Solscan</a>${appLink ? ` · <a href="${escapeTelegramHtml(appLink)}">Buka SolScope</a>` : ''}`,
+                `<a href="${escapeTelegramHtml(tok.url)}">DexScreener</a> · <a href="https://solscan.io/token/${tok.mint}">Solscan</a>${appLink ? ` · <a href="${escapeTelegramHtml(appLink)}">Buka Quenvora</a>` : ''}`,
               ].join('\n');
 
               await sendTelegramHtmlPush({
@@ -19178,11 +19178,11 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SolScope server berjalan di http://0.0.0.0:${PORT}`);
+    console.log(`Quenvora server berjalan di http://0.0.0.0:${PORT}`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('Gagal memulai server SolScope:', err);
+  console.error('Gagal memulai server Quenvora:', err);
   process.exit(1);
 });

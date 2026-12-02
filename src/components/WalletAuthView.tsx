@@ -534,10 +534,10 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
         {/* Left Column: Value Proposition & Multi-Chain / Auto-Disconnect Security */}
         <div className="lg:col-span-4 space-y-6">
           <div className="space-y-3">
-            <p className="text-xs font-medium tracking-wide text-emerald-400">
+            <p className="text-xs font-medium tracking-wide text-[#2DE2B1]">
               Multi-Chain (Solana, Base, ETH, BSC, HyperEVM)
             </p>
-            <h1 className="font-display text-3xl font-bold tracking-tight text-slate-50 [text-wrap:balance]">
+            <h1 className="font-editorial text-3xl sm:text-4xl font-medium tracking-tight text-[#F2F6FC] [text-wrap:balance]">
               Hubungkan Wallet Multi-Chain Secara Sadar &amp; Terverifikasi
             </h1>
             <p className="text-sm leading-relaxed text-slate-400">
@@ -545,13 +545,13 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
             </p>
           </div>
 
-          <div className="border-t border-slate-800/90 pt-5 space-y-4">
+          <div className="border-t border-white/10 pt-5 space-y-4">
             <h2 className="text-xs font-semibold tracking-wide text-slate-300">
               Keamanan &amp; Penyimpanan Wallet
             </h2>
             <div className="space-y-3.5 text-sm">
               <div className="flex items-start gap-3">
-                <Link2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                <Link2 className="mt-0.5 h-4 w-4 shrink-0 text-[#2DE2B1]" />
                 <div>
                   <p className="font-medium text-slate-200">1. Multi-Chain Sign-In (Memo / Ed25519 / EIP-191)</p>
                   <p className="text-xs leading-relaxed text-slate-400">
@@ -560,7 +560,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                 </div>
               </div>
               <div className="flex items-start gap-3">
-                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" />
+                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#7C5CFF]" />
                 <div>
                   <p className="font-medium text-slate-200">2. Auto-Disconnect Inaktif 30 Menit</p>
                   <p className="text-xs leading-relaxed text-slate-400">
@@ -569,7 +569,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                 </div>
               </div>
               <div className="flex items-start gap-3">
-                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#2DE2B1]" />
                 <div>
                   <p className="font-medium text-slate-200">3. Sistem Penyimpanan Alamat Login</p>
                   <p className="text-xs leading-relaxed text-slate-400">
@@ -583,10 +583,10 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
 
         {/* Right Column: Multi-Chain Wallet Connect Cards */}
         <div className="lg:col-span-8 space-y-6">
-          <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-5 sm:p-7 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/90 pb-4">
+          <div className="rounded-xl border border-white/[0.10] bg-[#10192B] p-5 sm:p-7 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
               <div>
-                <h2 className="font-display text-lg font-semibold text-slate-100">
+                <h2 className="font-display text-lg font-semibold text-[#F2F6FC]">
                   Pilih Jaringan, Ekstensi &amp; Tanda Tangan Wallet
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
@@ -604,9 +604,9 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
             </div>
 
             {/* Primary Wallet Spotlight: Phantom (Solana + EVM Multi-Chain) */}
-            <div className="rounded-xl border border-[#AB9FF2]/45 bg-[#121324] p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="rounded-xl border border-[#7C5CFF]/45 bg-[#121931] p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#AB9FF2]/20 border border-[#AB9FF2]/40">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#7C5CFF]/20 border border-[#7C5CFF]/40">
                   <svg viewBox="0 0 32 32" className="h-6 w-6" aria-hidden="true">
                     <path
                       fill="#AB9FF2"
@@ -616,14 +616,14 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                 </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-display text-sm font-bold text-slate-50">
+                    <h3 className="font-display text-sm font-bold text-[#F2F6FC]">
                       Phantom Wallet
                     </h3>
-                    <span className="rounded border border-[#AB9FF2]/40 bg-[#AB9FF2]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#C9C0FA]">
-                      Utama · Multi-Chain
+                    <span className="font-mono text-[11px] font-medium text-[#2DE2B1]">
+                      · Utama Multi-Chain
                     </span>
                     {(installed.phantom || installed.phantomEvm) && (
-                      <span className="inline-flex items-center gap-1 font-mono text-[10px] text-emerald-400">
+                      <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[#2DE2B1]">
                         <CheckCircle2 className="h-3 w-3" />
                         Terdeteksi
                       </span>
@@ -643,7 +643,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                     setNetworkFamily('solana');
                     void handleExtensionAuth('phantom', 'ed25519_sig');
                   }}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#AB9FF2] px-4 py-2 text-xs font-bold text-slate-950 hover:bg-[#BDB3F6] disabled:opacity-50 transition-colors whitespace-nowrap"
+                  className="btn-primary inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs disabled:opacity-50 whitespace-nowrap"
                 >
                   <span>
                     {loadingProvider === 'phantom' && networkFamily === 'solana'

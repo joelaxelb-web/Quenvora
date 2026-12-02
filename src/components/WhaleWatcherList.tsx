@@ -432,7 +432,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `solscope-followed-whales-${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = `quenvora-followed-whales-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -625,7 +625,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
             rows={3}
             value={importRawInput}
             onChange={(e) => setImportRawInput(e.target.value)}
-            placeholder="Tempel isi file JSON ekspor SolScope atau daftar alamat wallet Solana/EVM (0x...) dipisahkan baris baru / koma..."
+            placeholder="Tempel isi file JSON ekspor Quenvora atau daftar alamat wallet Solana/EVM (0x...) dipisahkan baris baru / koma..."
             className="w-full rounded-lg border border-slate-700 bg-[#090D16] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
           />
           <div className="flex justify-end">

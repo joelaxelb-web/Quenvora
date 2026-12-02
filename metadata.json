@@ -1,6 +1,6 @@
 {
-  "name": "SolScope",
-  "description": "Analisa altcoin Solana real-time, sentimen pasar AI, deteksi lonjakan volume otomatis, serta integrasi autentikasi Phantom dan Solflare.",
+  "name": "Quenvora",
+  "description": "Analisa altcoin multi-chain real-time, sentimen pasar AI, radar aktivitas whale, swing Fibonacci, dan autentikasi wallet Phantom serta EVM.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

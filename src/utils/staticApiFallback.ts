@@ -1555,7 +1555,7 @@ async function dispatchStaticApiFallback(
       ? `EVM Multi-Chain (${(chainId || 'ethereum').toUpperCase()})`
       : 'Solana Mainnet';
     const message = [
-      `SolScope — Autentikasi Wallet ${chainLabel}`,
+      `Quenvora — Autentikasi Wallet ${chainLabel}`,
       '',
       `Alamat: ${addr}`,
       `Provider: ${provider || (isEvm ? 'EVM Wallet' : 'Solana Wallet')}`,

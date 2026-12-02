@@ -332,7 +332,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
     ]);
 
     const dateStamp = new Date().toISOString().slice(0, 10);
-    downloadCsvFile(`solscope-notifikasi-24j-${dateStamp}.csv`, header, rows);
+    downloadCsvFile(`quenvora-notifikasi-24j-${dateStamp}.csv`, header, rows);
   };
 
   const runCsvExportByScope = (scope: CsvExportScope) => {
@@ -397,7 +397,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
     if (rows.length === 0) return;
 
     const dateStamp = new Date().toISOString().slice(0, 10);
-    downloadCsvFile(`solscope-${scope}-${dateStamp}.csv`, header, rows);
+    downloadCsvFile(`quenvora-${scope}-${dateStamp}.csv`, header, rows);
   };
 
   const handleDownloadCsv = () => runCsvExportByScope(exportScope);

@@ -2553,8 +2553,8 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
     <div className="space-y-6">
       {/* Top Swing Trade Header + Dedicated Workspace Sub-Tabs */}
       <section className="rounded-xl border border-slate-800 bg-[#0F1623] p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800/80 pb-3.5">
-          <div className="space-y-1 min-w-0 flex-1">
+        <div className="flex flex-col gap-3.5 border-b border-slate-800/80 pb-3.5 xl:flex-row xl:items-start xl:justify-between">
+          <div className="space-y-1 w-full min-w-0 xl:flex-1">
             <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-100">
               <Target className="h-4 w-4 text-emerald-400 shrink-0" />
               <span>Swing Trade Jangka Menengah &amp; Panjang · Semua Koin Terverifikasi ≥1 Platform</span>
@@ -2567,7 +2567,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {subTab === 'screener' && (
               <>
                 <div className="inline-flex items-center rounded-lg border border-slate-800 bg-[#090D16] p-0.5">
@@ -2850,8 +2850,8 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
             aria-label="Detektor Alert Golden Pocket 0.618 dan Lonjakan Volume"
             className="rounded-xl border border-yellow-500/35 bg-[#0F1623] p-4 space-y-3"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-0.5 min-w-0 flex-1">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div className="space-y-0.5 w-full min-w-0 lg:flex-1">
                 <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-100">
                   <Zap className="h-4 w-4 text-yellow-400 shrink-0" />
                   <span>Detektor Golden Pocket (Fib 0.618 + Lonjakan Volume)</span>

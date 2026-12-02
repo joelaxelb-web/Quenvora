@@ -375,7 +375,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
     }
 
     downloadCsvFile(
-      `solscope-pembukuan-pnl-tx-${session.address.slice(0, 6)}.csv`,
+      `quenvora-pembukuan-pnl-tx-${session.address.slice(0, 6)}.csv`,
       header,
       rows
     );
@@ -416,7 +416,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
     });
 
     downloadCsvFile(
-      `solscope-laporan-transaksi-${session.address.slice(0, 6)}.csv`,
+      `quenvora-laporan-transaksi-${session.address.slice(0, 6)}.csv`,
       header,
       rows
     );
@@ -425,7 +425,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Wallet Connection & Cryptographic Verification Card */}
-      <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4 sm:p-6">
+      <div className="rounded-xl border border-white/[0.10] bg-[#10192B] p-4 sm:p-6">
         <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2 text-xs">

@@ -1429,19 +1429,20 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
     ];
 
     const dateStamp = new Date().toISOString().slice(0, 10);
-    downloadCsvFile(`solscope-watchlist-${dateStamp}.csv`, header, rows);
+    downloadCsvFile(`quenvora-watchlist-${dateStamp}.csv`, header, rows);
   }, [watchlistMints, tokens, newListingsData, coinActivities, antiRugRiskByMint]);
 
   return (
     <div className="space-y-6">
-      {/* Contextual Mode Banner: Trade Harian DEX (+25%–50%) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/25 bg-[#0F1623] px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2.5 text-xs">
-          <span className="inline-flex items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-300">
-            <TrendingUp className="h-3.5 w-3.5" />
+      {/* Contextual Mode Strip: Trade Harian DEX (+25%–50%) */}
+      <div className="flex flex-col items-start gap-1.5 lg:flex-row lg:items-center lg:justify-between lg:gap-3 rounded-lg border border-white/[0.10] bg-[#10192B]/90 px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#2DE2B1] whitespace-nowrap">
+            <TrendingUp className="h-3.5 w-3.5 shrink-0" />
             <span>MODE TRADE HARIAN DEX</span>
           </span>
-          <span className="text-slate-200 font-medium">
+          <span className="hidden sm:inline text-slate-600" aria-hidden="true">/</span>
+          <span className="text-[#F2F6FC]/90 font-medium">
             Target Profit +25% s/d +50% · Multi-Chain Pump.fun, Raydium &amp; New Listings Real-Time
           </span>
         </div>
@@ -1479,15 +1480,15 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
         onOpenChart={onOpenChart}
       />
 
-      {/* 4-Column Market KPI Summary Strip */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
+      {/* 4-Column Market KPI Summary Strip (Clean Hairline Metric Grid) */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 rounded-xl border border-white/[0.10] bg-[#10192B]/80 p-4 sm:p-5">
+        <div className="border-t border-white/15 pt-3">
           <p className="text-xs text-slate-400">
             {activeChain === 'all'
               ? 'Pair Multi-Chain Pump.fun'
               : `Altcoin ${activeChainMeta.label} Dipantau`}
           </p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
+          <p className="mt-1.5 font-mono text-2xl font-semibold text-[#F2F6FC] tabular-nums">
             {summary.totalTracked}
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -1497,17 +1498,17 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
+        <div className="border-t border-white/15 pt-3">
           <p className="text-xs text-slate-400">Lonjakan Volume (&ge;{spikeMultiplierThreshold}x)</p>
           <div className="mt-1.5 flex items-baseline gap-2">
             <span
               className={`font-mono text-2xl font-semibold tabular-nums ${
-                summary.spikeCount > 0 ? 'text-amber-400' : 'text-slate-50'
+                summary.spikeCount > 0 ? 'text-[#2DE2B1]' : 'text-[#F2F6FC]'
               }`}
             >
               {summary.spikeCount}
             </span>
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-400">
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-[#2DE2B1]">
               <Flame className="h-3.5 w-3.5" />
               {summary.spikeCount > 0 ? 'Aktif' : 'Normal'}
             </span>
@@ -1517,12 +1518,12 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
+        <div className="border-t border-white/15 pt-3">
           <p className="text-xs text-slate-400">Rasio Beli Pasar (1 Jam)</p>
           <div className="mt-1.5 flex items-baseline gap-2">
             <span
               className={`font-mono text-2xl font-semibold tabular-nums ${
-                summary.avgBuyRatio >= 50 ? 'text-emerald-400' : 'text-red-400'
+                summary.avgBuyRatio >= 50 ? 'text-[#2DE2B1]' : 'text-rose-400'
               }`}
             >
               {summary.avgBuyRatio.toFixed(1)}%
@@ -1536,14 +1537,14 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
+        <div className="border-t border-white/15 pt-3">
           <p className="text-xs text-slate-400">Total Volume 24 Jam</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
+          <p className="mt-1.5 font-mono text-2xl font-semibold text-[#F2F6FC] tabular-nums">
             {formatCompactUsd(summary.totalVolume24h)}
           </p>
           <p className="mt-1 font-mono text-xs text-slate-500 tabular-nums">
             {lastUpdated
-              ? `Auto-refresh 1d · ${new Date(lastUpdated).toLocaleTimeString('id-ID')}`
+              ? `Sync · ${new Date(lastUpdated).toLocaleTimeString('id-ID')}`
               : 'Menunggu sinkronisasi...'}
           </p>
         </div>
@@ -1552,25 +1553,25 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
       {/* Smart Entry Technical Scanner Strip (Oversold / Sentuh Support & Demand · Non-Whale) */}
       <section
         aria-label="Scanner Syarat Entry Cerdas Oversold dan Support Demand"
-        className="rounded-xl border border-slate-800 bg-[#0F1623] p-4 space-y-3"
+        className="rounded-xl border border-white/[0.10] bg-[#10192B] p-4 space-y-3"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-800/80 pb-2.5">
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-cyan-300">
-              <Target className="h-4 w-4 shrink-0" />
+        <div className="flex flex-col gap-3 border-b border-slate-800/80 pb-3 xl:flex-row xl:items-center xl:justify-between">
+          <div className="w-full min-w-0 space-y-1 xl:flex-1">
+            <div className="flex items-start sm:items-center gap-2 text-xs font-semibold text-cyan-300">
+              <Target className="h-4 w-4 shrink-0 mt-0.5 sm:mt-0" />
               <span>
                 Syarat Entry Cerdas · Koin Oversold (RSI &lt; 30) &amp; At Support/Demand (&le;2%)
               </span>
             </div>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] leading-relaxed text-slate-400">
               Pemindai otomatis menandai token <strong className="text-emerald-300">Oversold (RSI &lt; 30)</strong> atau <strong className="text-cyan-300">At Support/Demand (&le;2% dari support)</strong> lengkap dengan harga Entry ideal, Stop-Loss &amp; Take Profit.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] w-full xl:w-auto xl:shrink-0">
             <button
               type="button"
               onClick={() => setFilter(filter === 'smart_entry' ? 'all' : 'smart_entry')}
-              className={`rounded-md border px-2.5 py-1 font-medium transition-colors ${
+              className={`rounded-md border px-2.5 py-1 font-medium transition-colors whitespace-nowrap ${
                 filter === 'smart_entry'
                   ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200'
                   : 'border-slate-700 bg-[#090D16] text-slate-300 hover:border-cyan-500/40'
@@ -1581,7 +1582,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
             <button
               type="button"
               onClick={() => setFilter(filter === 'oversold' ? 'all' : 'oversold')}
-              className={`rounded-md border px-2.5 py-1 font-medium transition-colors ${
+              className={`rounded-md border px-2.5 py-1 font-medium transition-colors whitespace-nowrap ${
                 filter === 'oversold'
                   ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
                   : 'border-slate-700 bg-[#090D16] text-slate-300 hover:border-emerald-500/40'
@@ -1592,7 +1593,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
             <button
               type="button"
               onClick={() => setFilter(filter === 'support_demand' ? 'all' : 'support_demand')}
-              className={`rounded-md border px-2.5 py-1 font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`rounded-md border px-2.5 py-1 font-medium transition-colors whitespace-nowrap ${
                 filter === 'support_demand'
                   ? 'border-sky-500/50 bg-sky-500/15 text-sky-200'
                   : 'border-slate-700 bg-[#090D16] text-slate-300 hover:border-sky-500/40'
@@ -1611,7 +1612,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                 type="button"
                 aria-expanded={showDismissedManager}
                 onClick={() => setShowDismissedManager((prev) => !prev)}
-                className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-sans font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-sans font-medium transition-colors whitespace-nowrap ${
                   showDismissedManager || dismissedCoins.length > 0
                     ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
                     : 'border-slate-700 bg-[#090D16] text-slate-300 hover:border-amber-500/40'
@@ -1788,12 +1789,12 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
       {/* Main Split Workspace: Left Data Grid (8 cols) + Right Token Inspector (4 cols) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         {/* Left: Search, Filter Tabs, and High-Density Table */}
-        <div className="lg:col-span-8 rounded-xl border border-slate-800 bg-[#0F1623]">
+        <div className="lg:col-span-8 rounded-xl border border-white/[0.10] bg-[#10192B]">
           <div className="space-y-3 border-b border-slate-800 p-4">
             {/* Row 1: Search + Safety & View Controls */}
-            <form onSubmit={handleRemoteSearch} className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-1 min-w-[240px] items-center gap-2">
-                <div className="relative flex-1 max-w-xs">
+            <form onSubmit={handleRemoteSearch} className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              <div className="flex w-full sm:w-auto sm:flex-1 sm:min-w-[240px] items-center gap-2">
+                <div className="relative flex-1 sm:max-w-xs">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
                   <input
                     type="text"
@@ -2267,8 +2268,182 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
             </div>
           )}
 
-          {/* High-Density Altcoin Market Table */}
-          <div className="overflow-x-auto">
+          {/* Mobile Card Feed (< 768px) — Dedicated Phone Layout */}
+          <div className="md:hidden divide-y divide-slate-800/70">
+            {(filter === 'new_listings' ? newListingsLoading && newListingsItems.length === 0 : loading && tokens.length === 0) ? (
+              <div className="p-3.5 space-y-2.5">
+                {Array.from({ length: 5 }).map((_, idx) => (
+                  <div key={idx} className="h-20 w-full rounded-lg bg-slate-800/45" />
+                ))}
+              </div>
+            ) : filteredTokens.length === 0 ? (
+              <div className="px-4 py-8 text-center text-xs text-slate-400 space-y-2">
+                <p>
+                  {filter === 'new_listings'
+                    ? 'Belum ada pair baru yang lolos filter saat ini.'
+                    : `Tidak ada pair ${activeChainMeta.label} yang sesuai filter saat ini.`}
+                </p>
+                {hideHighRisk && hiddenByRiskCount > 0 && filter !== 'new_listings' && (
+                  <button
+                    type="button"
+                    onClick={toggleHideHighRisk}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200"
+                  >
+                    Tampilkan Koin High-Risk
+                  </button>
+                )}
+              </div>
+            ) : (
+              displayedTokens.map((token) => {
+                const chainMeta = getPumpFunChainMeta(token.chainId, token.mint);
+                const isSelected = activeToken?.mint === token.mint;
+                const isWatched = watchlistMintSet.has(token.mint);
+                const hasSpike =
+                  token.volumeSpikeRatio >= spikeMultiplierThreshold &&
+                  token.liquidityUsd >= 25000;
+                const trend = getTokenTrend(token);
+                const smartSig = token.smartEntrySignal;
+                const mobileTrendLabel =
+                  smartSig?.isOversold
+                    ? 'Oversold'
+                    : smartSig?.atSupportDemand
+                    ? 'At Support'
+                    : trend?.label ?? 'Netral';
+                const mobileTrendClass =
+                  mobileTrendLabel === 'Oversold' || mobileTrendLabel === 'Trending'
+                    ? 'text-[#2DE2B1]'
+                    : mobileTrendLabel === 'At Support'
+                    ? 'text-cyan-300'
+                    : mobileTrendLabel === 'Overbought'
+                    ? 'text-amber-400'
+                    : 'text-slate-300';
+                const pct1hPos = token.priceChange1h >= 0;
+                const pct5mPos = token.priceChange5m >= 0;
+                return (
+                  <div
+                    key={token.mint}
+                    onClick={() => onSelectToken(token)}
+                    className={`p-3.5 space-y-2.5 transition-colors cursor-pointer ${
+                      isSelected ? 'bg-[#15223B]' : 'hover:bg-[#131D33]/70'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {token.logoUri ? (
+                          <img
+                            src={token.logoUri}
+                            alt={token.symbol}
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            className="h-8 w-8 rounded-full bg-slate-800 object-cover shrink-0"
+                          />
+                        ) : (
+                          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 font-mono text-[11px] font-bold text-slate-200 shrink-0">
+                            {token.symbol.slice(0, 2)}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-display text-sm font-bold text-[#F2F6FC] truncate">
+                              {token.symbol}
+                            </span>
+                            <span
+                              className={`rounded border px-1 py-0.5 font-mono text-[9px] font-semibold shrink-0 ${chainMeta.badgeClass}`}
+                            >
+                              {chainMeta.shortLabel}
+                            </span>
+                            {hasSpike && (
+                              <span className="inline-flex items-center gap-0.5 rounded bg-[#2DE2B1]/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#2DE2B1] shrink-0">
+                                {token.volumeSpikeRatio.toFixed(1)}x
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-400 truncate">
+                            {token.name} · {token.dexId}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <p className="font-mono text-xs font-semibold text-[#F2F6FC] tabular-nums">
+                          {formatPrice(token.priceUsd)}
+                        </p>
+                        <p
+                          className={`font-mono text-[11px] font-semibold tabular-nums ${
+                            pct1hPos ? 'text-[#2DE2B1]' : 'text-rose-400'
+                          }`}
+                        >
+                          {formatSignedPct(token.priceChange1h)} (1j)
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 rounded-lg border border-white/[0.06] bg-[#0B1220] px-2.5 py-1.5 font-mono text-[10px] tabular-nums">
+                      <div>
+                        <span className="text-slate-500 block">5m</span>
+                        <span className={pct5mPos ? 'text-[#2DE2B1]' : 'text-rose-400'}>
+                          {formatSignedPct(token.priceChange5m)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block">Likuiditas</span>
+                        <span className="text-slate-200">{formatCompactUsd(token.liquidityUsd)}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block">AI Tren</span>
+                        <span className={mobileTrendClass}>{mobileTrendLabel}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenChart(token);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#2DE2B1]/35 bg-[#2DE2B1]/10 px-2.5 py-1 text-[11px] font-semibold text-[#2DE2B1]"
+                      >
+                        <BarChart2 className="h-3 w-3" />
+                        <span>Buka Chart</span>
+                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onAnalyzeSentiment(token);
+                          }}
+                          className="rounded-md border border-slate-700 bg-slate-800/80 px-2 py-1 text-[11px] font-medium text-slate-200"
+                        >
+                          Sentimen
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={isWatched ? 'Hapus dari watchlist' : 'Tambah ke watchlist'}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleWatchlist(token.mint);
+                          }}
+                          className={`rounded-md border p-1 ${
+                            isWatched
+                              ? 'border-amber-400/50 bg-amber-500/15 text-amber-300'
+                              : 'border-slate-700 bg-slate-800/70 text-slate-400'
+                          }`}
+                        >
+                          <Bookmark className={`h-3.5 w-3.5 ${isWatched ? 'fill-amber-300' : ''}`} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* High-Density Altcoin Market Table (Tablet & Laptop >= 768px) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr className="border-b border-slate-800 text-[11px] font-medium text-slate-400">
@@ -3106,9 +3281,9 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
       </div>
 
       {/* Watchlist Favorit & Portfolio Coins Recent Activity (Even During Drops / Consolidation) */}
-      <section className="rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3.5">
-          <div className="min-w-0 flex-1">
+      <section className="rounded-xl border border-slate-800 bg-[#0F1623] p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col gap-3 border-b border-slate-800 pb-3.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="w-full min-w-0 lg:flex-1">
             <h3 className="font-display text-sm font-semibold text-slate-100">
               Aktivitas Terbaru Koin Watchlist Favorit &amp; Portofolio ({coinActivities.length})
             </h3>
@@ -3117,7 +3292,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleExportWatchlistCsv}

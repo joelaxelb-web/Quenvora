@@ -1,5 +1,4 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   Bell,
@@ -127,9 +126,73 @@ const TokenChartModal = React.lazy(() =>
 const ViewLoadingFallback: React.FC<{ heightClass?: string }> = ({ heightClass = 'h-72' }) => (
   <div
     aria-hidden="true"
-    className={`w-full ${heightClass} animate-pulse rounded-xl border border-slate-800/80 bg-[#0F1623]/75`}
+    className={`w-full ${heightClass} animate-pulse rounded-xl border border-white/[0.08] bg-[#10192B]/75`}
   />
 );
+
+const HERO_VIEW_COPY: Record<
+  ActiveView,
+  {
+    upright: string;
+    italic: string;
+    subtitle: string;
+  }
+> = {
+  market: {
+    upright: 'Analisa',
+    italic: 'pasar',
+    subtitle:
+      'Pantau pergerakan altcoin multi-chain, lonjakan volume, sentimen X, serta jejak akumulasi whale secara real-time.',
+  },
+  portfolio: {
+    upright: 'Portofolio',
+    italic: 'multi-chain',
+    subtitle:
+      'Saldo wallet, riwayat transaksi on-chain, PNL mingguan, dan verifikasi tanda tangan Solana serta EVM.',
+  },
+  snipe: {
+    upright: 'Momentum',
+    italic: 'sniper',
+    subtitle:
+      'Pemindaian entry presisi target +25% hingga +50% lengkap dengan rasio beli, likuiditas, dan skor risiko.',
+  },
+  copytrade: {
+    upright: 'Copy-trade',
+    italic: 'smart money',
+    subtitle:
+      'Otomatisasi konfigurasi copy-trading berdasarkan track record whale profitabel, take-profit, dan stop-loss.',
+  },
+  antirug: {
+    upright: 'Audit',
+    italic: 'anti-rugpull',
+    subtitle:
+      'Pemeriksaan otoritas mint, freeze, konsentrasi holder, dan perilaku dev dump sebelum masuk posisi.',
+  },
+  whales: {
+    upright: 'Radar',
+    italic: 'aktivitas whale',
+    subtitle:
+      'Lacak wallet whale berwinrate tinggi, riwayat beli/jual terbaru, dan sinkronisasi alert 24/7.',
+  },
+  swing: {
+    upright: 'Swing',
+    italic: 'Fibonacci & Stoch',
+    subtitle:
+      'Sinyal swing terisolasi pada zona retracement 0.618–0.786 dan konfirmasi oversold Stochastic.',
+  },
+  sentiment: {
+    upright: 'Sentimen',
+    italic: 'pasar cerdas',
+    subtitle:
+      'Evaluasi sentimen komunitas X, momentum teknikal, dan tingkat keyakinan arah pasar per token.',
+  },
+  alerts: {
+    upright: 'Notifikasi',
+    italic: 'real-time',
+    subtitle:
+      'Atur target harga kustom, lonjakan volume, peringatan dump whale, serta integrasi push Telegram 24/7.',
+  },
+};
 
 const DeferredMarketSection: React.FC<{
   delayMs: number;
@@ -184,7 +247,7 @@ const DeferredMarketSection: React.FC<{
       <div
         ref={holderRef}
         aria-hidden="true"
-        className={`w-full rounded-xl border border-slate-800/70 bg-[#0F1623]/60 ${minHeightClass}`}
+        className={`w-full rounded-xl border border-white/[0.08] bg-[#10192B]/60 ${minHeightClass}`}
       />
     );
   }
@@ -3828,7 +3891,15 @@ export default function App() {
     [alerts]
   );
 
+  const [logoImgFailed, setLogoImgFailed] = useState(false);
+
   const isSwingWorkspace = activeView === 'swing';
+  const customPriceAlertsCount = useMemo(
+    () => Object.keys(customPriceAlerts).length,
+    [customPriceAlerts]
+  );
+  const tickerTokens = useMemo(() => tokens.slice(0, 12), [tokens]);
+  const heroCopy = HERO_VIEW_COPY[activeView];
   const showDailyToastStack =
     !isSwingWorkspace &&
     (whaleSellAlerts.length > 0 ||
@@ -3838,303 +3909,210 @@ export default function App() {
       earlyWhaleToast !== null);
 
   return (
-    <div className="min-h-screen bg-[#090D16] text-slate-100 flex flex-col">
-      {/* 3-Zone Top Bar Contract with Clean Trade Harian (25%-50%) vs Swing Trade Separation */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#090D16]/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 xl:gap-5 px-4 sm:px-6 py-3">
-          {/* Zone 1: Brand + Clean 2-Mode Trading Workspace Switcher */}
-          <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
-            <a
-              href="#top"
-              onClick={(e) => {
-                e.preventDefault();
-                setActiveView('market');
-              }}
-              className="font-display text-lg font-bold tracking-tight text-slate-50 whitespace-nowrap shrink-0"
-            >
-              SolScope
-            </a>
+    <div id="top" className="min-h-screen bg-[#0B1220] text-[#F2F6FC] flex flex-col">
+      {/* Montra-Inspired Clean 3-Zone Header with Quenvora Logo */}
+      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#0B1220]/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 sm:gap-6 xl:gap-8 px-3.5 sm:px-6 py-2.5 sm:py-3">
+          {/* Zone 1: Quenvora Brand Mark */}
+          <a
+            href="#top"
+            onClick={(e) => {
+              e.preventDefault();
+              setActiveView('market');
+            }}
+            className="inline-flex items-center whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2DE2B1] rounded"
+            aria-label="Quenvora Beranda"
+          >
+            {!logoImgFailed ? (
+              <img
+                src={`${import.meta.env.BASE_URL}assets/aistudio/quenvora-logo-on-dark_286bd36f.png`}
+                alt="Quenvora"
+                className="h-6 sm:h-7 w-auto object-contain select-none"
+                decoding="async"
+                onError={() => setLogoImgFailed(true)}
+              />
+            ) : (
+              <span className="font-display text-base sm:text-lg font-bold tracking-tight text-[#F2F6FC]">
+                Quenvora
+              </span>
+            )}
+          </a>
 
-            <div
-              role="tablist"
-              aria-label="Pilih Mode Trading"
-              className="hidden sm:inline-flex items-center rounded-lg border border-slate-800 bg-[#0F1623] p-0.5 shrink-0"
-            >
+          {/* Zone 2: Clean Single-Line Editorial Navigation Links (Laptop/Desktop) */}
+          <nav
+            aria-label="Navigasi Utama Quenvora"
+            className="hidden lg:flex items-center gap-5 xl:gap-7 text-[13px] font-medium"
+          >
+            {(
+              [
+                { id: 'market', label: 'Pasar', isActive: activeView === 'market' || activeView === 'sentiment' },
+                { id: 'snipe', label: 'Snipe 25–50%', isActive: activeView === 'snipe' },
+                {
+                  id: 'copytrade',
+                  label: copyStrategies.length > 0 ? `Copy-Trade (${copyStrategies.length})` : 'Copy-Trade',
+                  isActive: activeView === 'copytrade',
+                },
+                { id: 'antirug', label: 'Anti-Rug', isActive: activeView === 'antirug' },
+                { id: 'whales', label: 'Whale', isActive: activeView === 'whales' },
+                { id: 'swing', label: 'Swing Fib', isActive: activeView === 'swing' },
+                {
+                  id: 'alerts',
+                  label:
+                    dailyUnreadCount > 0
+                      ? `Notifikasi (${dailyUnreadCount})`
+                      : unreadAlertsCount > 0
+                      ? `Notifikasi (${unreadAlertsCount})`
+                      : 'Notifikasi',
+                  isActive: activeView === 'alerts',
+                },
+              ] as Array<{ id: ActiveView; label: string; isActive: boolean }>
+            ).map((navItem) => (
               <button
+                key={navItem.id}
                 type="button"
-                role="tab"
-                aria-selected={!isSwingWorkspace}
-                onClick={() => {
-                  if (activeView === 'swing') setActiveView('market');
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  !isSwingWorkspace
-                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                    : 'text-slate-400 hover:text-slate-100'
+                onClick={() => setActiveView(navItem.id)}
+                className={`relative py-1 transition-colors whitespace-nowrap shrink-0 ${
+                  navItem.isActive
+                    ? 'text-[#F2F6FC] font-semibold'
+                    : 'text-slate-400 hover:text-[#F2F6FC]'
                 }`}
               >
-                <TrendingUp className="h-3.5 w-3.5 shrink-0" />
-                <span>Trade Harian (25%–50%)</span>
+                {navItem.label}
+                {navItem.isActive && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 -bottom-[13px] h-[2px] bg-[#2DE2B1]"
+                  />
+                )}
               </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={isSwingWorkspace}
-                onClick={() => setActiveView('swing')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  isSwingWorkspace
-                    ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/45'
-                    : 'text-slate-400 hover:text-slate-100'
-                }`}
-              >
-                <Target className="h-3.5 w-3.5 shrink-0" />
-                <span>Swing Trade (Fib &amp; Stoch)</span>
-              </button>
-            </div>
-          </div>
+            ))}
+          </nav>
 
-          {/* Zone 2: Mode-Specific Single-Line Navigation with Smooth Transition */}
-          <div className="hidden lg:flex flex-1 min-w-0 items-center justify-center overflow-hidden">
-            <AnimatePresence mode="wait" initial={false}>
-              {!isSwingWorkspace ? (
-                <motion.nav
-                  key="daily-nav"
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                  className="flex items-center gap-2.5 xl:gap-4 text-xs xl:text-sm font-medium overflow-x-auto"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setActiveView('market')}
-                    className={`transition-colors whitespace-nowrap shrink-0 ${
-                      activeView === 'market' || activeView === 'sentiment'
-                        ? 'text-emerald-400 underline underline-offset-8'
-                        : 'text-slate-400 hover:text-slate-100'
-                    }`}
-                  >
-                    Pasar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveView('snipe')}
-                    className={`transition-colors whitespace-nowrap shrink-0 ${
-                      activeView === 'snipe'
-                        ? 'text-emerald-400 underline underline-offset-8'
-                        : 'text-slate-400 hover:text-slate-100'
-                    }`}
-                  >
-                    Snipe 25–50%
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveView('copytrade')}
-                    className={`transition-colors whitespace-nowrap shrink-0 ${
-                      activeView === 'copytrade'
-                        ? 'text-emerald-400 underline underline-offset-8'
-                        : 'text-slate-400 hover:text-slate-100'
-                    }`}
-                  >
-                    Copy-Trade{copyStrategies.length > 0 ? ` (${copyStrategies.length})` : ''}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveView('antirug')}
-                    className={`transition-colors whitespace-nowrap shrink-0 ${
-                      activeView === 'antirug'
-                        ? 'text-emerald-400 underline underline-offset-8'
-                        : 'text-slate-400 hover:text-slate-100'
-                    }`}
-                  >
-                    Anti-Rug
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveView('whales')}
-                    className={`transition-colors whitespace-nowrap shrink-0 ${
-                      activeView === 'whales'
-                        ? 'text-emerald-400 underline underline-offset-8'
-                        : 'text-slate-400 hover:text-slate-100'
-                    }`}
-                  >
-                    Whale
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveView('alerts')}
-                    className={`transition-colors whitespace-nowrap shrink-0 ${
-                      activeView === 'alerts'
-                        ? 'text-emerald-400 underline underline-offset-8'
-                        : 'text-slate-400 hover:text-slate-100'
-                    }`}
-                  >
-                    Notifikasi{dailyUnreadCount > 0 ? ` (${dailyUnreadCount})` : unreadAlertsCount > 0 ? ` (${unreadAlertsCount})` : ''}
-                  </button>
-                </motion.nav>
-              ) : (
-                <motion.div
-                  key="swing-nav"
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                  className="flex min-w-0 items-center justify-center gap-3 text-xs font-medium text-slate-300"
-                >
-                  <span className="hidden xl:inline-block truncate font-mono text-[11px] text-cyan-300">
-                    Mode Swing Terisolasi · ≥1 Platform Verified · Fib 0.618–0.786
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setActiveView('alerts')}
-                    className="rounded-md border border-slate-700 bg-[#0F1623] px-2.5 py-1 text-xs text-slate-300 hover:border-cyan-500/40 hover:text-cyan-200 whitespace-nowrap shrink-0"
-                  >
-                    Log Notifikasi{swingAlertsCount > 0 ? ` (${swingAlertsCount} Swing)` : ''}
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* Zone 3: Primary Wallet Action */}
-          <div className="shrink-0">
+          {/* Zone 3: Single Primary Wallet Action (Top-Right Corner Only) */}
+          <div className="shrink-0 flex items-center gap-2 sm:gap-3">
             {walletSession ? (
               <button
                 type="button"
                 onClick={() => setActiveView('portfolio')}
-                className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 font-mono text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-1.5 sm:gap-2 rounded-md border px-2.5 sm:px-3.5 py-1.5 sm:py-2 font-mono text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   activeView === 'portfolio'
-                    ? 'border-emerald-500 bg-emerald-500/10 text-emerald-300'
-                    : 'border-slate-700 bg-[#0F1623] text-slate-100 hover:border-emerald-500/60'
+                    ? 'border-[#2DE2B1]/70 bg-[#111D33] text-[#F2F6FC]'
+                    : 'border-white/15 bg-[#10192B] text-[#F2F6FC] hover:border-[#2DE2B1]/50'
                 }`}
               >
                 {walletSession.verified ? (
-                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#2DE2B1]" />
                 ) : (
                   <Wallet className="h-3.5 w-3.5 text-slate-400" />
                 )}
-                <span>Wallet · {shortenAddress(walletSession.address, 4)}</span>
+                <span>{shortenAddress(walletSession.address, 4)}</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => setActiveView('portfolio')}
-                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  activeView === 'portfolio'
-                    ? 'bg-emerald-400 text-slate-950'
-                    : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
-                }`}
+                className="btn-primary inline-flex items-center gap-1.5 sm:gap-2 rounded-md px-3 sm:px-4 py-1.5 sm:py-2 text-[11px] sm:text-xs whitespace-nowrap shrink-0"
               >
-                <Wallet className="h-3.5 w-3.5" />
+                <Wallet className="h-3.5 w-3.5 shrink-0" />
                 <span>Hubungkan Wallet</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Tablet/Mobile Mode Switcher + Navigation Row */}
-        <div className="flex lg:hidden items-center gap-3 overflow-x-auto border-t border-slate-800/80 px-4 py-2 text-xs font-medium">
-          <button
-            type="button"
-            onClick={() => setActiveView('market')}
-            className={`rounded px-2 py-1 whitespace-nowrap shrink-0 ${
-              !isSwingWorkspace
-                ? 'bg-emerald-500/20 text-emerald-300 font-semibold'
-                : 'text-slate-400'
-            }`}
-          >
-            Trade Harian (25–50%)
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveView('swing')}
-            className={`rounded px-2 py-1 whitespace-nowrap shrink-0 ${
-              isSwingWorkspace
-                ? 'bg-cyan-500/20 text-cyan-200 font-semibold'
-                : 'text-slate-400'
-            }`}
-          >
-            Swing Trade (Fib)
-          </button>
-          <span className="text-slate-700">|</span>
-          {!isSwingWorkspace && (
-            <>
-              <button
-                type="button"
-                onClick={() => setActiveView('market')}
-                className={`whitespace-nowrap shrink-0 ${
-                  activeView === 'market' ? 'text-emerald-400' : 'text-slate-400'
-                }`}
-              >
-                Pasar
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveView('snipe')}
-                className={`whitespace-nowrap shrink-0 ${
-                  activeView === 'snipe' ? 'text-emerald-400' : 'text-slate-400'
-                }`}
-              >
-                Snipe
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveView('copytrade')}
-                className={`whitespace-nowrap shrink-0 ${
-                  activeView === 'copytrade' ? 'text-emerald-400' : 'text-slate-400'
-                }`}
-              >
-                Copy-Trade{copyStrategies.length > 0 ? ` (${copyStrategies.length})` : ''}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveView('antirug')}
-                className={`whitespace-nowrap shrink-0 ${
-                  activeView === 'antirug' ? 'text-emerald-400' : 'text-slate-400'
-                }`}
-              >
-                Anti-Rug
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveView('whales')}
-                className={`whitespace-nowrap shrink-0 ${
-                  activeView === 'whales' ? 'text-emerald-400' : 'text-slate-400'
-                }`}
-              >
-                Whale
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveView('sentiment')}
-                className={`whitespace-nowrap shrink-0 ${
-                  activeView === 'sentiment' ? 'text-emerald-400' : 'text-slate-400'
-                }`}
-              >
-                Sentimen
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => setActiveView('portfolio')}
-            className={`whitespace-nowrap shrink-0 ${
-              activeView === 'portfolio' ? 'text-emerald-400' : 'text-slate-400'
-            }`}
-          >
-            Portofolio
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveView('alerts')}
-            className={`whitespace-nowrap shrink-0 ${
-              activeView === 'alerts' ? 'text-emerald-400' : 'text-slate-400'
-            }`}
-          >
-            Notifikasi{unreadAlertsCount > 0 ? ` (${unreadAlertsCount})` : ''}
-          </button>
+        {/* Tablet/Mobile Single-Line Horizontal Scroll Navigation */}
+        <div className="flex lg:hidden items-center gap-4 overflow-x-auto border-t border-white/[0.06] px-3.5 sm:px-6 py-2 text-xs font-medium">
+          {(
+            [
+              { id: 'market', label: 'Pasar' },
+              { id: 'snipe', label: 'Snipe' },
+              {
+                id: 'copytrade',
+                label: copyStrategies.length > 0 ? `Copy-Trade (${copyStrategies.length})` : 'Copy-Trade',
+              },
+              { id: 'antirug', label: 'Anti-Rug' },
+              { id: 'whales', label: 'Whale' },
+              { id: 'swing', label: 'Swing' },
+              { id: 'sentiment', label: 'Sentimen' },
+              { id: 'portfolio', label: 'Portofolio' },
+              {
+                id: 'alerts',
+                label: unreadAlertsCount > 0 ? `Notifikasi (${unreadAlertsCount})` : 'Notifikasi',
+              },
+            ] as Array<{ id: ActiveView; label: string }>
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveView(item.id)}
+              className={`relative py-0.5 whitespace-nowrap shrink-0 transition-colors ${
+                activeView === item.id
+                  ? 'text-[#2DE2B1] font-semibold'
+                  : 'text-slate-400 hover:text-[#F2F6FC]'
+              }`}
+            >
+              {item.label}
+              {activeView === item.id && (
+                <span aria-hidden="true" className="absolute inset-x-0 -bottom-[9px] h-[2px] bg-[#2DE2B1]" />
+              )}
+            </button>
+          ))}
         </div>
       </header>
+
+      {/* Montra-Style Live Market Ticker Bar + Context Strip (Non-Sticky) */}
+      {tickerTokens.length > 0 && (
+        <div className="border-b border-white/[0.08] bg-[#090F1C]">
+          <div className="mx-auto flex max-w-[1440px] items-center gap-6 overflow-x-auto px-4 sm:px-6 py-2 text-xs">
+            {tickerTokens.map((tok) => {
+              const pct = tok.priceChange5m;
+              const isPos = pct >= 0;
+              return (
+                <button
+                  key={tok.mint}
+                  type="button"
+                  onClick={() => handleOpenMarketChart(tok)}
+                  className="inline-flex items-baseline gap-2 whitespace-nowrap shrink-0 text-left hover:opacity-85 transition-opacity"
+                  title={`Buka chart ${tok.symbol}`}
+                >
+                  <span className="font-display font-semibold tracking-tight text-[#F2F6FC]">
+                    {tok.symbol}
+                  </span>
+                  <span className="font-mono text-slate-400 tabular-nums">
+                    {formatCompactUsd(tok.marketCap > 0 ? tok.marketCap : tok.liquidityUsd)}
+                  </span>
+                  <span
+                    className={`font-mono font-medium tabular-nums ${
+                      isPos ? 'text-[#2DE2B1]' : 'text-rose-400'
+                    }`}
+                  >
+                    {formatSignedPct(pct)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="border-t border-white/[0.06] bg-[#0B1220]">
+            <div className="mx-auto flex max-w-[1440px] flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3 px-3.5 sm:px-6 py-1.5 text-[11px] text-slate-400">
+              <div className="flex items-center gap-2.5 min-w-0 max-w-full">
+                <span className="font-semibold text-[#F2F6FC] whitespace-nowrap shrink-0">
+                  {isSwingWorkspace ? 'Mode Swing' : 'Mode Harian'}
+                </span>
+                <span className="truncate font-mono">
+                  {isSwingWorkspace
+                    ? 'Fib 0.618–0.786 + Konfirmasi Oversold Stochastic'
+                    : `Target +25%–50% · ${tokens.length} token aktif · ${watchlistMints.length} watchlist`}
+                </span>
+              </div>
+              <span className="font-mono text-slate-400 tabular-nums whitespace-nowrap shrink-0">
+                {lastUpdated
+                  ? `Update ${new Date(lastUpdated).toLocaleTimeString('id-ID')} · Multi-Chain`
+                  : 'Sinkronisasi pasar multi-chain...'}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Unified Non-Overlapping Notification Stack (Cleanly Separated: Daily DEX Alerts vs Swing Trade Alerts) */}
       {(showDailyToastStack || swingToastAlert !== null) && (
@@ -4743,6 +4721,167 @@ export default function App() {
 
       {/* Main Content Viewport (Full Access Without Mandatory Login Wall) */}
       <main className="flex-1 min-w-0">
+        {/* Montra-Inspired Engraved Atmospheric Hero Banner + 4-Column Hairline Strip */}
+        <section
+          aria-label="Ringkasan Workspace Quenvora"
+          className="relative overflow-hidden border-b border-white/[0.08] bg-[#0B1220]"
+        >
+          {/* Woodcut / Etched Atmospheric Backdrop Layers */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(62% 85% at 74% 35%, rgba(45, 226, 177, 0.16) 0%, rgba(16, 48, 56, 0.55) 45%, rgba(11, 18, 32, 0.96) 100%), radial-gradient(45% 60% at 18% 20%, rgba(124, 92, 255, 0.14) 0%, transparent 70%)',
+            }}
+          />
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 1440 240"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute inset-0 h-full w-full opacity-45"
+          >
+            <defs>
+              <linearGradient id="qvHeroHillA" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#12303A" stopOpacity="0.6" />
+                <stop offset="55%" stopColor="#2DE2B1" stopOpacity="0.22" />
+                <stop offset="100%" stopColor="#7C5CFF" stopOpacity="0.24" />
+              </linearGradient>
+              <linearGradient id="qvHeroHillB" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#0D1D2E" stopOpacity="0.88" />
+                <stop offset="60%" stopColor="#16353D" stopOpacity="0.85" />
+                <stop offset="100%" stopColor="#141835" stopOpacity="0.92" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M0,158 C180,104 330,118 490,148 C650,178 820,66 1020,86 C1210,104 1320,142 1440,124 L1440,240 L0,240 Z"
+              fill="url(#qvHeroHillA)"
+            />
+            <path
+              d="M0,192 C210,164 410,174 620,188 C840,202 1080,142 1440,176 L1440,240 L0,240 Z"
+              fill="url(#qvHeroHillB)"
+            />
+          </svg>
+          <div aria-hidden="true" className="qv-engraved-lines pointer-events-none absolute inset-0 opacity-75" />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B1220]/90 via-[#0B1220]/55 to-[#0B1220]/80"
+          />
+
+          <div className="relative mx-auto max-w-[1440px] px-3.5 sm:px-6 pt-5 pb-5 sm:pt-8 sm:pb-7">
+            <div className="flex flex-col gap-4 sm:gap-5 lg:flex-row lg:items-end lg:justify-between">
+              <div className="max-w-2xl space-y-2">
+                <h1 className="font-editorial text-3xl sm:text-4xl lg:text-[2.75rem] leading-[1.08] tracking-tight text-[#F2F6FC] [text-wrap:balance]">
+                  <span>{heroCopy.upright} </span>
+                  <em className="italic font-normal text-[#F2F6FC]">{heroCopy.italic}</em>
+                </h1>
+                <p className="text-xs sm:text-sm leading-relaxed text-slate-300/95 max-w-xl">
+                  {heroCopy.subtitle}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto lg:shrink-0">
+                <div
+                  role="tablist"
+                  aria-label="Pilih Mode Trading"
+                  className="inline-flex items-center rounded-md border border-white/15 bg-[#0B1220]/75 p-0.5 backdrop-blur-sm"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={!isSwingWorkspace}
+                    onClick={() => {
+                      if (activeView === 'swing') setActiveView('market');
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      !isSwingWorkspace
+                        ? 'bg-[#2DE2B1]/20 text-[#2DE2B1]'
+                        : 'text-slate-300 hover:text-[#F2F6FC]'
+                    }`}
+                  >
+                    <TrendingUp className="h-3.5 w-3.5 shrink-0" />
+                    <span>Trade Harian</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={isSwingWorkspace}
+                    onClick={() => setActiveView('swing')}
+                    className={`inline-flex items-center gap-1.5 rounded px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      isSwingWorkspace
+                        ? 'bg-[#7C5CFF]/25 text-[#F2F6FC]'
+                        : 'text-slate-300 hover:text-[#F2F6FC]'
+                    }`}
+                  >
+                    <Target className="h-3.5 w-3.5 shrink-0" />
+                    <span>Swing Trade</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveView(activeView === 'sentiment' ? 'market' : 'sentiment')}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#0B1220]/75 px-3 sm:px-3.5 py-2 text-xs font-medium text-[#F2F6FC] hover:border-[#2DE2B1]/50 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <span>{activeView === 'sentiment' ? 'Kembali ke Scanner' : 'Analisa Sentimen'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Montra-Style 4-Column Hairline Stat Strip Directly Below Hero */}
+        <section
+          aria-label="Ringkasan Metrik Utama"
+          className="border-b border-white/[0.06] bg-[#0B1220]"
+        >
+          <div className="mx-auto grid max-w-[1440px] grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 px-3.5 sm:px-6 py-4 sm:py-5">
+            <div className="border-t border-white/15 pt-3">
+              <p className="text-[11px] sm:text-xs text-slate-400">Token Terpantau</p>
+              <p className="mt-1.5 font-editorial text-2xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums">
+                {tokens.length}
+              </p>
+              <p className="mt-1.5 font-mono text-[11px] text-slate-400 tabular-nums">
+                {watchlistMints.length} koin di Watchlist
+              </p>
+            </div>
+
+            <div className="border-t border-white/15 pt-3">
+              <p className="text-[11px] sm:text-xs text-slate-400">Whale &amp; Copy-Trade</p>
+              <p className="mt-1.5 font-editorial text-2xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums">
+                {followedWhales.length}
+              </p>
+              <p className="mt-1.5 font-mono text-[11px] text-slate-400 tabular-nums">
+                {copyStrategies.length} strategi copy aktif
+              </p>
+            </div>
+
+            <div className="border-t border-white/15 pt-3">
+              <p className="text-[11px] sm:text-xs text-slate-400">Sinyal &amp; Target Harga</p>
+              <p className="mt-1.5 font-editorial text-2xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums">
+                {alerts.length}
+              </p>
+              <p className="mt-1.5 font-mono text-[11px] text-slate-400 tabular-nums">
+                {customPriceAlertsCount} target harga aktif
+              </p>
+            </div>
+
+            <div className="border-t border-white/15 pt-3">
+              <p className="text-[11px] sm:text-xs text-slate-400">
+                {walletSession ? 'Estimasi Portofolio' : 'Status Wallet Multi-Chain'}
+              </p>
+              <p className="mt-1.5 font-editorial text-2xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums whitespace-nowrap">
+                {walletSession ? formatCompactUsd(walletSession.totalUsdValue) : 'Multi-Chain'}
+              </p>
+              <p className="mt-1.5 font-mono text-[11px] text-[#2DE2B1] tabular-nums">
+                {walletSession
+                  ? `${shortenAddress(walletSession.address, 4)} · ${walletSession.tokens.length} aset`
+                  : 'Phantom · Solflare · EVM Siap'}
+              </p>
+            </div>
+          </div>
+        </section>
+
         <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 py-5 sm:py-6 space-y-6">
           {inactivityNotice && !walletSession && (
             <div
@@ -4787,14 +4926,14 @@ export default function App() {
 
           {(activeView === 'market' || activeView === 'sentiment') && (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#0F1623] p-1">
+              <div className="inline-flex items-center gap-1 rounded-lg border border-white/[0.10] bg-[#10192B] p-1">
                 <button
                   type="button"
                   onClick={() => setActiveView('market')}
                   className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     activeView === 'market'
-                      ? 'bg-slate-800 text-slate-50'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-[#1A2640] text-[#F2F6FC]'
+                      : 'text-slate-400 hover:text-[#F2F6FC]'
                   }`}
                 >
                   Scanner Pasar Real-Time
@@ -4804,8 +4943,8 @@ export default function App() {
                   onClick={() => setActiveView('sentiment')}
                   className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     activeView === 'sentiment'
-                      ? 'bg-slate-800 text-slate-50'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-[#1A2640] text-[#F2F6FC]'
+                      : 'text-slate-400 hover:text-[#F2F6FC]'
                   }`}
                 >
                   Analisa Sentimen Pasar

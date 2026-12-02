@@ -1201,8 +1201,8 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
 
             {/* Dedicated Newly Released Coins Section (Strict Selection + 25%–50% Upside) */}
             <div className="space-y-3 border-t border-slate-800/80 pt-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="min-w-0 flex-1">
+              <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="w-full min-w-0 sm:flex-1">
                   <h3 className="font-display text-sm font-semibold text-slate-100">
                     Koin Baru Rilis · Potensial Naik +25%–50% (Seleksi Ketat)
                   </h3>
