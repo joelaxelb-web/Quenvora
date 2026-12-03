@@ -46,9 +46,6 @@ export default defineConfig(() => {
             if (id.includes('/recharts/') || id.includes('/victory-vendor/')) {
               return 'vendor-recharts';
             }
-            if (id.includes('/d3') || id.includes('/internmap/')) {
-              return 'vendor-d3';
-            }
             if (id.includes('/lightweight-charts/')) {
               return 'vendor-lwcharts';
             }

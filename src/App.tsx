@@ -104,9 +104,6 @@ const AntiRugShieldView = React.lazy(() =>
 const CopyTradingView = React.lazy(() =>
   import('./components/CopyTradingView').then((mod) => ({ default: mod.CopyTradingView }))
 );
-const SystemResources = React.lazy(() =>
-  import('./components/SystemResources').then((mod) => ({ default: mod.SystemResources }))
-);
 const TopWhales24hChartPanel = React.lazy(() =>
   import('./components/TopWhales24hChartPanel').then((mod) => ({
     default: mod.TopWhales24hChartPanel,
@@ -127,6 +124,9 @@ const SwingTradeView = React.lazy(() =>
 );
 const TokenChartModal = React.lazy(() =>
   import('./components/TokenChartPanel').then((mod) => ({ default: mod.TokenChartModal }))
+);
+const MobileQrApproveView = React.lazy(() =>
+  import('./components/MobileQrApproveView').then((mod) => ({ default: mod.MobileQrApproveView }))
 );
 
 const ViewLoadingFallback: React.FC<{ heightClass?: string }> = ({ heightClass = 'h-72' }) => (
@@ -440,6 +440,31 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [savedWallets, setSavedWallets] = useState<SavedWalletLoginRecord[]>([]);
   const [nonPhantomBootReady, setNonPhantomBootReady] = useState(false);
+
+  const [qrApproveParams, setQrApproveParams] = useState<{
+    sessionId: string;
+    challengeNonce: string;
+    targetChain: string;
+    tsParam?: number;
+  } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const qrSession = params.get('qrSession')?.trim() || '';
+      const challenge = params.get('challenge')?.trim() || '';
+      if (!qrSession || !challenge) return null;
+      const chain = params.get('chain')?.trim() || 'all';
+      const tsRaw = Number(params.get('ts'));
+      return {
+        sessionId: qrSession,
+        challengeNonce: challenge,
+        targetChain: chain,
+        tsParam: Number.isFinite(tsRaw) && tsRaw > 0 ? tsRaw : undefined,
+      };
+    } catch {
+      return null;
+    }
+  });
 
   const [activeView, setActiveView] = useState<ActiveView>('market');
   const activeViewRef = useRef<ActiveView>(activeView);
@@ -3940,6 +3965,40 @@ export default function App() {
   const handleToggleSentimentFromHero = useCallback(() => {
     setActiveView((prev) => (prev === 'sentiment' ? 'market' : 'sentiment'));
   }, []);
+  const handleProceedFromQrApprove = useCallback(
+    (authResult?: {
+      address: string;
+      provider: WalletProviderType;
+      walletChain: string;
+      isEvm: boolean;
+      verified: boolean;
+      authMethod: 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign';
+      verifiedAt: string;
+    }) => {
+      try {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('qrSession');
+        cleanUrl.searchParams.delete('challenge');
+        cleanUrl.searchParams.delete('chain');
+        cleanUrl.searchParams.delete('ts');
+        window.history.replaceState(
+          {},
+          '',
+          `${cleanUrl.pathname}${cleanUrl.search}${cleanUrl.hash}`
+        );
+      } catch {
+        // Ignore history errors
+      }
+      setQrApproveParams(null);
+      if (authResult) {
+        void handleWalletAuthenticated(authResult);
+      } else {
+        setActiveView('market');
+      }
+    },
+    [handleWalletAuthenticated]
+  );
+
   const showDailyToastStack =
     !isSwingWorkspace &&
     (whaleSellAlerts.length > 0 ||
@@ -3947,6 +4006,26 @@ export default function App() {
       priceToastAlert !== null ||
       whaleFollowToast !== null ||
       earlyWhaleToast !== null);
+
+  if (qrApproveParams) {
+    return (
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#0B1220] flex items-center justify-center px-4">
+            <div className="h-64 w-full max-w-md animate-pulse rounded-2xl border border-slate-800 bg-[#0F1623]" />
+          </div>
+        }
+      >
+        <MobileQrApproveView
+          sessionId={qrApproveParams.sessionId}
+          challengeNonce={qrApproveParams.challengeNonce}
+          targetChain={qrApproveParams.targetChain}
+          tsParam={qrApproveParams.tsParam}
+          onProceedToDashboard={handleProceedFromQrApprove}
+        />
+      </Suspense>
+    );
+  }
 
   return (
     <div id="top" className="min-h-screen bg-[#0B1220] text-[#F2F6FC] flex flex-col">
@@ -4864,9 +4943,6 @@ export default function App() {
                   refreshRateSec={refreshRateSec}
                   isAutoRefreshPaused={isAutoRefreshPaused}
                 />
-              </DeferredMarketSection>
-              <DeferredMarketSection delayMs={980} minHeightClass="min-h-[160px]">
-                <SystemResources />
               </DeferredMarketSection>
             </>
           )}

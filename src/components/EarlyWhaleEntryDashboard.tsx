@@ -83,77 +83,6 @@ interface EarlyWhaleEntryDashboardProps {
   isAutoRefreshPaused?: boolean;
 }
 
-const FALLBACK_SUB50K_TEST_COIN: EarlyWhaleEntryCoin = {
-  mint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
-  pairAddress: '8sLbNZoA1cfnvMJLPfp98ZLAnFSYCFApfJKMbiXNLwxj',
-  dexId: 'raydium',
-  symbol: 'EARLYSOL',
-  name: 'Early Whale Test Microcap',
-  priceUsd: 0.00042,
-  priceChange5m: 14.6,
-  priceChange1h: 32.8,
-  priceChange24h: 48.2,
-  volume5m: 18400,
-  volume1h: 41200,
-  volume24h: 89500,
-  liquidityUsd: 28400,
-  marketCap: 112000,
-  pairAgeHours: 2.5,
-  pairAgeLabel: '2j',
-  url: 'https://dexscreener.com/solana',
-  riskLevel: 'Rendah',
-  rugSafetyScore: 88,
-  mintAuthorityRenounced: true,
-  freezeAuthorityDisabled: true,
-  top10HoldersPct: 16.4,
-  devDumpDetected: false,
-  safetyNotes: ['Mint Nonaktif', 'Freeze Nonaktif', 'Bebas Dev Dump', 'Likuiditas <$50K'],
-  source: 'followed_whale',
-  target25PriceUsd: 0.00042 * 1.25,
-  target50PriceUsd: 0.00042 * 1.5,
-  stopLossPriceUsd: 0.00042 * 0.905,
-  strictFilterPassed: true,
-  strictFilterReasons: [
-    'Whale Win-Rate 76% (>=70%) · Akumulasi $3,450 (>=$1K)',
-    'Lolos Seleksi Ketat EV+ · TP 25%-50%',
-  ],
-  minWinRateRequired: 70,
-  minAccumulationUsdRequired: 1000,
-  expectancy: evaluateCoinExpectancyProfile({
-    priceUsd: 0.00042,
-    liquidityUsd: 28400,
-    marketCap: 112000,
-    buyPressurePct: 68,
-    rugSafetyScore: 88,
-    mintAuthorityRenounced: true,
-    freezeAuthorityDisabled: true,
-    devDumpDetected: false,
-    top10HoldersPct: 16.4,
-    priceChange1h: 32.8,
-    priceChange24h: 48.2,
-    whaleWinRatePct: 76,
-    whaleTrackScore: 82,
-    repeatWhaleCount: 2,
-  }),
-  whaleTrustScore: 84,
-  whaleTrustTier: 'A-Tier (Trust 75–84)',
-  whaleTrustBreakdown: {
-    winRateContribution: 38.6,
-    profitFactorContribution: 32.1,
-    safetyAccumContribution: 12.1,
-  },
-  accumulatedByWhale: {
-    walletAddress: '5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1',
-    walletLabel: 'Smart Money Followed #1',
-    actionLabel: 'Akumulasi Awal (<$50K Liq)',
-    accumulatedUsd: 3450,
-    totalAccumulatedUsd: 3450,
-    winRatePct: 76,
-    tokenAmount: 8214285,
-    accumulatedAt: new Date().toISOString(),
-    isFollowed: true,
-  },
-};
 
 const DEFAULT_AUTO_REFRESH_INTERVAL_SEC = 10;
 type EarlyFilterMode = 'strict_ev' | 'low_risk' | 'all';
@@ -1060,30 +989,25 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                 </button>
               )}
 
-            {onEarlyWhaleDetected && (
-              <button
-                type="button"
-                onClick={() => {
-                  const candidate =
-                    visibleFollowedEntries[0] ||
-                    visibleNewlyReleasedEntries[0] ||
-                    suggestedEntries[0] ||
-                    FALLBACK_SUB50K_TEST_COIN;
-                  const testCoin: EarlyWhaleEntryCoin =
-                    candidate.liquidityUsd > 0 && candidate.liquidityUsd < 50_000
-                      ? candidate
-                      : {
-                          ...candidate,
-                          liquidityUsd: 34_200,
-                        };
-                  onEarlyWhaleDetected([testCoin], { isTest: true });
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
-              >
-                <Bell className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
-                <span>Tes Push</span>
-              </button>
-            )}
+            {onEarlyWhaleDetected &&
+              (visibleFollowedEntries[0] || visibleNewlyReleasedEntries[0] || suggestedEntries[0]) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const candidate =
+                      visibleFollowedEntries[0] ||
+                      visibleNewlyReleasedEntries[0] ||
+                      suggestedEntries[0];
+                    if (candidate) {
+                      onEarlyWhaleDetected([candidate], { isTest: true });
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Bell className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
+                  <span>Tes Push</span>
+                </button>
+              )}
 
             {onDismissCoin && onRestoreCoin && onClearDismissedCoins && (
               <button
@@ -1206,7 +1130,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                     Koin Baru Rilis · Potensial Naik +25%–50% (Seleksi Ketat)
                   </h3>
                   <p className="text-[11px] text-slate-400">
-                    Pemindaian pool Pump.fun multi-chain baru (Solana, Elysium, Base, ETH, BSC, Arc, Ink) (&le;72 jam, Cap &le;$5M) yang lulus audit Anti-Rug ≥72, WR Whale ≥70%, Profit Factor ≥1.5x, &amp; EV ≥+10%
+                    Pemindaian pool multi-chain real-time (Solana, Ethereum, Base, BSC, Arbitrum, Polygon, Elysium, HyperEVM, Sui, TON, Arc, Ink) (&le;72 jam, Cap &le;$5M) yang lulus audit on-chain Anti-Rug ≥72, WR Whale ≥70%, Profit Factor ≥1.5x, &amp; EV ≥+10%
                   </p>
                 </div>
                 <span className="font-mono text-xs text-emerald-300 tabular-nums shrink-0">

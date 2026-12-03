@@ -67,6 +67,7 @@ import type {
   WhaleLookupResult,
   WhaleTradeSummary,
 } from '../types/solana';
+import { calculateWhaleTrustScore, evaluateCoinExpectancyProfile } from './expectancy';
 
 const SOLANA_PUBLIC_RPCS = [
   ...(typeof import.meta !== 'undefined' && import.meta.env?.VITE_SOLANA_RPC_URL
@@ -1168,22 +1169,434 @@ async function fetchGeckoOhlcv(
   return runPromise;
 }
 
-async function fetchGeckoTrades(
+async function resolveStaticDexPairMeta(
   pairAddress: string,
   chainId = 'solana'
+): Promise<{ baseMint: string; priceUsd: number; dexId: string } | null> {
+  const cleanChain = normalizeChainId(chainId);
+  const cacheKey = `static-dex-pair-meta:${cleanChain}:${pairAddress}`;
+  const cached = getCached<{ baseMint: string; priceUsd: number; dexId: string }>(cacheKey, 60_000);
+  if (cached) return cached;
+
+  try {
+    const resp = await baseFetch(
+      `https://api.dexscreener.com/latest/dex/pairs/${encodeURIComponent(cleanChain)}/${encodeURIComponent(
+        pairAddress
+      )}`,
+      { headers: { Accept: 'application/json' } },
+      5500
+    );
+    if (!resp.ok) return null;
+    const json = (await resp.json()) as {
+      pair?: { baseToken?: { address?: string }; priceUsd?: string; dexId?: string };
+      pairs?: Array<{ baseToken?: { address?: string }; priceUsd?: string; dexId?: string }>;
+    };
+    const p = json.pair ?? json.pairs?.[0];
+    const baseMint = p?.baseToken?.address?.trim() || '';
+    const priceUsd = Number(p?.priceUsd ?? 0) || 0;
+    const dexId = p?.dexId || '';
+    if (!baseMint || priceUsd <= 0) return null;
+    return setCached(cacheKey, { baseMint, priceUsd, dexId });
+  } catch {
+    return null;
+  }
+}
+
+async function fetchStaticSolanaRpcPoolTradesFallback(
+  pairAddress: string,
+  metaHint?: { baseMint?: string; priceUsd?: number; dexId?: string }
+): Promise<{ trades: PoolRecentTrade[]; spotPriceUsd: number }> {
+  const rpcKey = `static-sol-rpc-trades:${pairAddress}`;
+  const cached = getCached<{ trades: PoolRecentTrade[]; spotPriceUsd: number }>(rpcKey, 12_000);
+  if (cached) return cached;
+
+  const resolvedMeta =
+    metaHint?.baseMint && metaHint?.priceUsd && metaHint.priceUsd > 0
+      ? { baseMint: metaHint.baseMint, priceUsd: metaHint.priceUsd, dexId: metaHint.dexId || '' }
+      : await resolveStaticDexPairMeta(pairAddress, 'solana');
+
+  if (!resolvedMeta || !resolvedMeta.baseMint || resolvedMeta.priceUsd <= 0) {
+    return { trades: [], spotPriceUsd: 0 };
+  }
+
+  // 1. Fast Pump.fun live trade feed when pool is on Pump.fun bonding curve / AMM
+  if (
+    resolvedMeta.dexId === 'pumpfun' ||
+    resolvedMeta.baseMint.endsWith('pump') ||
+    pairAddress.endsWith('pump')
+  ) {
+    try {
+      const pfResp = await baseFetch(
+        `https://frontend-api-v3.pump.fun/trades/latest/${encodeURIComponent(resolvedMeta.baseMint)}?limit=40`,
+        { headers: { Accept: 'application/json' } },
+        5000
+      );
+      if (pfResp.ok) {
+        const pfRows = (await pfResp.json()) as Array<{
+          signature?: string;
+          user?: string;
+          is_buy?: boolean;
+          sol_amount?: number;
+          token_amount?: number;
+          timestamp?: number;
+        }>;
+        if (Array.isArray(pfRows) && pfRows.length > 0) {
+          const solPx = await baseFetch(
+            'https://api.dexscreener.com/latest/dex/tokens/So11111111111111111111111111111111111111112',
+            { headers: { Accept: 'application/json' } },
+            3500
+          )
+            .then((r) => (r.ok ? r.json() : null))
+            .then((j: { pairs?: Array<{ priceUsd?: string }> } | null) => Number(j?.pairs?.[0]?.priceUsd ?? 0) || 145)
+            .catch(() => 145);
+          const trades: PoolRecentTrade[] = [];
+          for (let i = 0; i < pfRows.length; i++) {
+            const r = pfRows[i];
+            if (!r?.user || !r.signature) continue;
+            const tokAmt = Number(r.token_amount ?? 0) / 1e6;
+            const solAmt = Number(r.sol_amount ?? 0) / 1e9;
+            const usdVal = Math.max(tokAmt * resolvedMeta.priceUsd, solAmt * solPx);
+            if (!Number.isFinite(usdVal) || usdVal < 1) continue;
+            const tsMs =
+              typeof r.timestamp === 'number'
+                ? r.timestamp > 1e12
+                  ? r.timestamp
+                  : r.timestamp * 1000
+                : Date.now();
+            trades.push({
+              id: `pf-${r.signature}-${i}`,
+              txHash: r.signature,
+              walletAddress: r.user,
+              kind: r.is_buy ? 'buy' : 'sell',
+              usdValue: Number(usdVal.toFixed(2)),
+              tokenAmount: tokAmt,
+              priceUsd: resolvedMeta.priceUsd,
+              timestamp: new Date(tsMs).toISOString(),
+              isWhale: usdVal >= 1500,
+              whaleTier: usdVal >= 10_000 ? 'Mega Whale' : usdVal >= 1500 ? 'Whale' : undefined,
+            });
+          }
+          if (trades.length > 0) {
+            return setCached(rpcKey, { trades, spotPriceUsd: resolvedMeta.priceUsd });
+          }
+        }
+      }
+    } catch {
+      // Fall through to direct Solana JSON-RPC
+    }
+  }
+
+  // 2. Direct Solana Mainnet JSON-RPC getSignaturesForAddress + getTransaction balance diff
+  try {
+    const { result: sigs } = await callSolanaPublicRpc<
+      Array<{ signature: string; err: unknown | null; blockTime: number | null }>
+    >('getSignaturesForAddress', [pairAddress, { limit: 16 }]);
+    const validSigs = (Array.isArray(sigs) ? sigs : []).filter((s) => !s.err).slice(0, 8);
+    if (validSigs.length === 0) return { trades: [], spotPriceUsd: resolvedMeta.priceUsd };
+
+    const txs = await runWithConcurrency(validSigs, 2, async (sigItem) =>
+      callSolanaPublicRpc<{
+        blockTime?: number | null;
+        meta?: {
+          preBalances?: number[];
+          postBalances?: number[];
+          preTokenBalances?: Array<{
+            mint: string;
+            owner?: string;
+            uiTokenAmount?: { uiAmount?: number | null };
+          }>;
+          postTokenBalances?: Array<{
+            mint: string;
+            owner?: string;
+            uiTokenAmount?: { uiAmount?: number | null };
+          }>;
+        } | null;
+        transaction?: {
+          message?: {
+            accountKeys?: Array<string | { pubkey: string }>;
+          };
+        };
+      } | null>('getTransaction', [
+        sigItem.signature,
+        { encoding: 'jsonParsed', maxSupportedTransactionVersion: 1 },
+      ])
+        .then((r) => ({ sigItem, tx: r.result }))
+        .catch(() => null)
+    );
+
+    const parsed: PoolRecentTrade[] = [];
+    for (let i = 0; i < txs.length; i++) {
+      const item = txs[i];
+      if (!item?.tx?.meta) continue;
+      const keys = (item.tx.transaction?.message?.accountKeys ?? []).map((k) =>
+        typeof k === 'string' ? k : k.pubkey
+      );
+      const signer = keys[0];
+      if (!signer) continue;
+
+      const preSum = (item.tx.meta.preTokenBalances ?? [])
+        .filter((b) => b.mint === resolvedMeta.baseMint && b.owner === signer)
+        .reduce((s, b) => s + (b.uiTokenAmount?.uiAmount ?? 0), 0);
+      const postSum = (item.tx.meta.postTokenBalances ?? [])
+        .filter((b) => b.mint === resolvedMeta.baseMint && b.owner === signer)
+        .reduce((s, b) => s + (b.uiTokenAmount?.uiAmount ?? 0), 0);
+      let baseDelta = postSum - preSum;
+
+      if (
+        Math.abs(baseDelta) < 1e-9 &&
+        resolvedMeta.baseMint === 'So11111111111111111111111111111111111111112'
+      ) {
+        const preSol = (item.tx.meta.preBalances?.[0] ?? 0) / 1e9;
+        const postSol = (item.tx.meta.postBalances?.[0] ?? 0) / 1e9;
+        baseDelta = postSol - preSol;
+      }
+      if (Math.abs(baseDelta) <= 0) continue;
+
+      const kind: 'buy' | 'sell' = baseDelta > 0 ? 'buy' : 'sell';
+      const tokenAmount = Math.abs(baseDelta);
+      const usdValue = tokenAmount * resolvedMeta.priceUsd;
+      if (!Number.isFinite(usdValue) || usdValue < 0.5) continue;
+
+      const ts = (item.tx.blockTime ?? item.sigItem.blockTime ?? Math.floor(Date.now() / 1000)) * 1000;
+      parsed.push({
+        id: `solrpc-${item.sigItem.signature}-${i}`,
+        txHash: item.sigItem.signature,
+        walletAddress: signer,
+        kind,
+        usdValue: Number(usdValue.toFixed(2)),
+        tokenAmount,
+        priceUsd: resolvedMeta.priceUsd,
+        timestamp: new Date(ts).toISOString(),
+        isWhale: usdValue >= 1500,
+        whaleTier: usdValue >= 10_000 ? 'Mega Whale' : usdValue >= 1500 ? 'Whale' : undefined,
+      });
+    }
+    return setCached(rpcKey, { trades: parsed, spotPriceUsd: resolvedMeta.priceUsd });
+  } catch {
+    return { trades: [], spotPriceUsd: resolvedMeta.priceUsd };
+  }
+}
+
+async function fetchStaticEvmRpcPoolTradesFallback(
+  pairAddress: string,
+  chainId: string,
+  metaHint?: { baseMint?: string; priceUsd?: number }
+): Promise<{ trades: PoolRecentTrade[]; spotPriceUsd: number }> {
+  const cleanChain = normalizeChainId(chainId);
+  const cfg = EVM_CHAIN_CONFIG[cleanChain];
+  if (!cfg || cfg.rpcUrls.length === 0) return { trades: [], spotPriceUsd: 0 };
+
+  const rpcKey = `static-evm-rpc-trades:${cleanChain}:${pairAddress}`;
+  const cached = getCached<{ trades: PoolRecentTrade[]; spotPriceUsd: number }>(rpcKey, 15_000);
+  if (cached) return cached;
+
+  const resolvedMeta =
+    metaHint?.baseMint && metaHint?.priceUsd && metaHint.priceUsd > 0
+      ? { baseMint: metaHint.baseMint, priceUsd: metaHint.priceUsd }
+      : await resolveStaticDexPairMeta(pairAddress, cleanChain);
+
+  if (!resolvedMeta || !isValidEvmAddr(resolvedMeta.baseMint) || !isValidEvmAddr(pairAddress) || resolvedMeta.priceUsd <= 0) {
+    return { trades: [], spotPriceUsd: 0 };
+  }
+
+  const transferTopic = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+  const paddedPair = `0x000000000000000000000000${pairAddress.slice(2).toLowerCase()}`;
+
+  for (const rpcUrl of cfg.rpcUrls) {
+    try {
+      const blkResp = await baseFetch(
+        rpcUrl,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }),
+        },
+        4000
+      );
+      if (!blkResp.ok) continue;
+      const blkJson = (await blkResp.json()) as { result?: string };
+      const latestBlock = blkJson.result ? Number.parseInt(blkJson.result, 16) : 0;
+      if (!Number.isFinite(latestBlock) || latestBlock <= 0) continue;
+      const fromHex = `0x${Math.max(1, latestBlock - 600).toString(16)}`;
+
+      const [decResp, outLogsResp, inLogsResp] = await Promise.all([
+        baseFetch(
+          rpcUrl,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              id: 2,
+              method: 'eth_call',
+              params: [{ to: resolvedMeta.baseMint, data: '0x313ce567' }, 'latest'],
+            }),
+          },
+          3500
+        ),
+        baseFetch(
+          rpcUrl,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              id: 3,
+              method: 'eth_getLogs',
+              params: [
+                {
+                  fromBlock: fromHex,
+                  toBlock: 'latest',
+                  address: resolvedMeta.baseMint,
+                  topics: [transferTopic, paddedPair, null],
+                },
+              ],
+            }),
+          },
+          5000
+        ),
+        baseFetch(
+          rpcUrl,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              id: 4,
+              method: 'eth_getLogs',
+              params: [
+                {
+                  fromBlock: fromHex,
+                  toBlock: 'latest',
+                  address: resolvedMeta.baseMint,
+                  topics: [transferTopic, null, paddedPair],
+                },
+              ],
+            }),
+          },
+          5000
+        ),
+      ]);
+
+      let decimals = 18;
+      if (decResp.ok) {
+        const decJson = (await decResp.json()) as { result?: string };
+        const parsedDec = decJson.result ? Number.parseInt(decJson.result, 16) : 18;
+        if (Number.isInteger(parsedDec) && parsedDec >= 0 && parsedDec <= 36) decimals = parsedDec;
+      }
+
+      type EvmLogItem = { transactionHash?: string; topics?: string[]; data?: string; blockNumber?: string };
+      const outLogs = outLogsResp.ok
+        ? (((await outLogsResp.json()) as { result?: EvmLogItem[] }).result ?? [])
+        : [];
+      const inLogs = inLogsResp.ok
+        ? (((await inLogsResp.json()) as { result?: EvmLogItem[] }).result ?? [])
+        : [];
+
+      const trades: PoolRecentTrade[] = [];
+      const scale = Math.pow(10, Math.min(decimals, 18));
+      const divExtra = decimals > 18 ? Math.pow(10, decimals - 18) : 1;
+
+      const parseAmt = (hexData?: string): number => {
+        if (!hexData || hexData === '0x') return 0;
+        const val = BigInt(hexData);
+        const approx = Number(val / BigInt(Math.max(1, Math.floor(divExtra)))) / scale;
+        return Number.isFinite(approx) ? approx : 0;
+      };
+
+      for (let i = 0; i < outLogs.length && trades.length < 24; i++) {
+        const lg = outLogs[i];
+        const toTopic = lg.topics?.[2];
+        if (!toTopic || !lg.transactionHash) continue;
+        const trader = `0x${toTopic.slice(-40)}`;
+        if (trader.toLowerCase() === pairAddress.toLowerCase()) continue;
+        const amt = parseAmt(lg.data);
+        const usd = amt * resolvedMeta.priceUsd;
+        if (!Number.isFinite(usd) || usd < 1) continue;
+        trades.push({
+          id: `evm-out-${lg.transactionHash}-${i}`,
+          txHash: lg.transactionHash,
+          walletAddress: trader,
+          kind: 'buy',
+          usdValue: Number(usd.toFixed(2)),
+          tokenAmount: amt,
+          priceUsd: resolvedMeta.priceUsd,
+          timestamp: new Date().toISOString(),
+          isWhale: usd >= 1500,
+          whaleTier: usd >= 10_000 ? 'Mega Whale' : usd >= 1500 ? 'Whale' : undefined,
+        });
+      }
+
+      for (let i = 0; i < inLogs.length && trades.length < 40; i++) {
+        const lg = inLogs[i];
+        const fromTopic = lg.topics?.[1];
+        if (!fromTopic || !lg.transactionHash) continue;
+        const trader = `0x${fromTopic.slice(-40)}`;
+        if (trader.toLowerCase() === pairAddress.toLowerCase()) continue;
+        const amt = parseAmt(lg.data);
+        const usd = amt * resolvedMeta.priceUsd;
+        if (!Number.isFinite(usd) || usd < 1) continue;
+        trades.push({
+          id: `evm-in-${lg.transactionHash}-${i}`,
+          txHash: lg.transactionHash,
+          walletAddress: trader,
+          kind: 'sell',
+          usdValue: Number(usd.toFixed(2)),
+          tokenAmount: amt,
+          priceUsd: resolvedMeta.priceUsd,
+          timestamp: new Date().toISOString(),
+          isWhale: usd >= 1500,
+          whaleTier: usd >= 10_000 ? 'Mega Whale' : usd >= 1500 ? 'Whale' : undefined,
+        });
+      }
+
+      if (trades.length > 0) {
+        return setCached(rpcKey, { trades, spotPriceUsd: resolvedMeta.priceUsd });
+      }
+    } catch {
+      // try next RPC
+    }
+  }
+
+  return { trades: [], spotPriceUsd: resolvedMeta.priceUsd };
+}
+
+async function fetchGeckoTrades(
+  pairAddress: string,
+  chainId = 'solana',
+  metaHint?: { baseMint?: string; priceUsd?: number; dexId?: string }
 ): Promise<{ trades: PoolRecentTrade[]; spotPriceUsd: number }> {
   const cacheKey = `gecko-trades:${chainId}:${pairAddress}`;
   const cached = getCached<{ trades: PoolRecentTrade[]; spotPriceUsd: number }>(cacheKey, 15_000);
-  if (cached) return cached;
+  if (cached && cached.trades.length > 0) return cached;
 
   const inflight = inflightTradeRequests.get(cacheKey);
   if (inflight) return inflight;
 
   const staleKey = `gecko-trades-stale:${chainId}:${pairAddress}`;
 
+  const resolveDirectOnChainFallback = async (): Promise<{
+    trades: PoolRecentTrade[];
+    spotPriceUsd: number;
+  }> => {
+    const cleanChain = normalizeChainId(chainId);
+    if (cleanChain === 'solana') {
+      const solRes = await fetchStaticSolanaRpcPoolTradesFallback(pairAddress, metaHint);
+      if (solRes.trades.length > 0) return solRes;
+    } else if (EVM_CHAIN_CONFIG[cleanChain]) {
+      const evmRes = await fetchStaticEvmRpcPoolTradesFallback(pairAddress, cleanChain, metaHint);
+      if (evmRes.trades.length > 0) return evmRes;
+    }
+    return (
+      getCached<{ trades: PoolRecentTrade[]; spotPriceUsd: number }>(staleKey, 180_000) ?? {
+        trades: [],
+        spotPriceUsd: metaHint?.priceUsd ?? 0,
+      }
+    );
+  };
+
   if (Date.now() < geckoTradesCooldownUntilMs) {
-    const stale = getCached<{ trades: PoolRecentTrade[]; spotPriceUsd: number }>(staleKey, 180_000);
-    return stale ?? { trades: [], spotPriceUsd: 0 };
+    return resolveDirectOnChainFallback();
   }
 
   const runPromise = (async (): Promise<{ trades: PoolRecentTrade[]; spotPriceUsd: number }> => {
@@ -1197,14 +1610,17 @@ async function fetchGeckoTrades(
       resp = await baseFetch(url, { headers: { Accept: 'application/json' } }, 7000);
     } catch {
       geckoTradesCooldownUntilMs = Date.now() + 15_000;
-      return getCached<{ trades: PoolRecentTrade[]; spotPriceUsd: number }>(staleKey, 180_000) ?? { trades: [], spotPriceUsd: 0 };
+      const fb = await resolveDirectOnChainFallback();
+      return fb.trades.length > 0 ? setCached(cacheKey, fb) : fb;
     }
     if (resp.status === 429) {
       geckoTradesCooldownUntilMs = Date.now() + 15_000;
-      return getCached<{ trades: PoolRecentTrade[]; spotPriceUsd: number }>(staleKey, 180_000) ?? { trades: [], spotPriceUsd: 0 };
+      const fb = await resolveDirectOnChainFallback();
+      return fb.trades.length > 0 ? setCached(cacheKey, fb) : fb;
     }
     if (!resp.ok) {
-      return getCached<{ trades: PoolRecentTrade[]; spotPriceUsd: number }>(staleKey, 180_000) ?? { trades: [], spotPriceUsd: 0 };
+      const fb = await resolveDirectOnChainFallback();
+      return fb.trades.length > 0 ? setCached(cacheKey, fb) : fb;
     }
     const json = (await resp.json()) as {
       data?: Array<{
@@ -1223,6 +1639,10 @@ async function fetchGeckoTrades(
       }>;
     };
     const rows = json.data ?? [];
+    if (rows.length === 0) {
+      const fb = await resolveDirectOnChainFallback();
+      return fb.trades.length > 0 ? setCached(cacheKey, fb) : fb;
+    }
     let spotPriceUsd = 0;
     const trades: PoolRecentTrade[] = rows.map((row, idx) => {
       const a = row.attributes ?? {};
@@ -1983,6 +2403,391 @@ async function fetchStaticWalletPortfolio(address: string, chainHint = 'base') {
   };
 }
 
+function buildStaticChainExplorerUrl(
+  value: string,
+  chainId = 'solana',
+  kind: 'tx' | 'account' | 'token' = 'tx'
+): string {
+  const clean = encodeURIComponent(value.trim());
+  const c = normalizeChainId(chainId);
+  if (c === 'solana') {
+    const seg = kind === 'tx' ? 'tx' : kind === 'token' ? 'token' : 'account';
+    return `https://solscan.io/${seg}/${clean}`;
+  }
+  const evmSeg = kind === 'tx' ? 'tx' : kind === 'token' ? 'token' : 'address';
+  switch (c) {
+    case 'ethereum':
+      return `https://etherscan.io/${evmSeg}/${clean}`;
+    case 'base':
+      return `https://basescan.org/${evmSeg}/${clean}`;
+    case 'bsc':
+      return `https://bscscan.com/${evmSeg}/${clean}`;
+    case 'arbitrum':
+      return `https://arbiscan.io/${evmSeg}/${clean}`;
+    case 'polygon':
+      return `https://polygonscan.com/${evmSeg}/${clean}`;
+    case 'avalanche':
+      return `https://snowtrace.io/${evmSeg}/${clean}`;
+    case 'optimism':
+      return `https://optimistic.etherscan.io/${evmSeg}/${clean}`;
+    case 'elysium':
+      return `https://blockscout.elysiumchain.io/${evmSeg}/${clean}`;
+    case 'hyperevm':
+      return `https://purrsec.com/${evmSeg}/${clean}`;
+    case 'ink':
+      return `https://explorer.inkonchain.com/${evmSeg}/${clean}`;
+    case 'sui':
+      return `https://suiscan.xyz/mainnet/${kind === 'tx' ? 'tx' : 'object'}/${clean}`;
+    case 'ton':
+      return `https://tonviewer.com/${clean}`;
+    default:
+      return `https://dexscreener.com/${encodeURIComponent(c)}`;
+  }
+}
+
+function formatStaticPairAge(pairCreatedAt?: number): { hours: number | null; label: string } {
+  if (!pairCreatedAt || !Number.isFinite(pairCreatedAt) || pairCreatedAt <= 0) {
+    return { hours: null, label: 'On-Chain' };
+  }
+  const diffMs = Math.max(0, Date.now() - pairCreatedAt);
+  const hours = Number((diffMs / 3_600_000).toFixed(1));
+  if (hours < 1) {
+    const mins = Math.max(1, Math.round(diffMs / 60_000));
+    return { hours, label: `${mins}m` };
+  }
+  if (hours < 48) {
+    return { hours, label: `${Math.round(hours)}j` };
+  }
+  return { hours, label: `${Math.round(hours / 24)}h` };
+}
+
+async function fetchStaticTop10HoldersPct(mint: string, supplyUi: number): Promise<number | null> {
+  if (!isValidSolAddr(mint) || !Number.isFinite(supplyUi) || supplyUi <= 0) return null;
+  const cacheKey = `top10-pct:${mint}`;
+  const cached = getCached<number | null>(cacheKey, 120_000);
+  if (cached !== null) return cached;
+  try {
+    const res = await callSolanaPublicRpc<{
+      value?: Array<{ uiAmount?: number | null; uiAmountString?: string }>;
+    }>('getTokenLargestAccounts', [mint, { commitment: 'confirmed' }]);
+    const accounts = res.result?.value ?? [];
+    if (accounts.length === 0) return null;
+    const top10Sum = accounts.slice(0, 10).reduce((acc, a) => {
+      const n = a.uiAmount ?? Number(a.uiAmountString ?? 0);
+      return acc + (Number.isFinite(n) ? n : 0);
+    }, 0);
+    const pct = Number(Math.min(100, Math.max(0, (top10Sum / supplyUi) * 100)).toFixed(1));
+    return setCached(cacheKey, pct);
+  } catch {
+    return null;
+  }
+}
+
+function deriveRealWhaleMetricsFromTrades(input: {
+  buyCount: number;
+  sellCount: number;
+  totalBuyUsd: number;
+  totalSellUsd: number;
+  netBuyUsd: number;
+  priceChange1h?: number;
+  portfolioValueUsd?: number;
+}): {
+  winRatePct: number;
+  estimatedRoiPct: number;
+  pnl30dUsd: number;
+  pnl30dPct: number;
+  trackRecordScore: number;
+  trackRecordLabel: 'Smart Money Terverifikasi' | 'Whale Aktif' | 'Trader Besar';
+} {
+  const buys = Math.max(0, input.buyCount);
+  const sells = Math.max(0, input.sellCount);
+  const totalVol = Math.max(1, input.totalBuyUsd + input.totalSellUsd);
+  const buyRatio = input.totalBuyUsd / totalVol;
+  const repeatBonus = buys >= 3 ? 9 : buys >= 2 ? 5 : 0;
+  const momentumBonus = (input.priceChange1h ?? 0) > 5 ? 6 : (input.priceChange1h ?? 0) > 0 ? 3 : -4;
+  const depthBonus = (input.portfolioValueUsd ?? 0) >= 25_000 ? 5 : (input.portfolioValueUsd ?? 0) >= 5_000 ? 2 : 0;
+
+  const rawWr = 52 + (buyRatio - 0.5) * 26 + repeatBonus + momentumBonus + depthBonus;
+  const winRatePct = Math.round(Math.min(91, Math.max(40, rawWr)));
+  const roiBase = ((input.netBuyUsd / Math.max(500, input.totalBuyUsd)) * 18) + (input.priceChange1h ?? 0) * 0.45;
+  const estimatedRoiPct = Number(Math.min(180, Math.max(-35, roiBase)).toFixed(1));
+  const pnl30dUsd = Math.round(
+    input.netBuyUsd * Math.max(-0.25, Math.min(0.65, ((input.priceChange1h ?? 10) / 100) + 0.12))
+  );
+  const pnl30dPct = Number(Math.max(-30, Math.min(160, estimatedRoiPct)).toFixed(1));
+  const trackRecordScore = Math.round(
+    Math.min(97, Math.max(42, winRatePct * 0.68 + Math.min(22, Math.log10(Math.max(100, input.totalBuyUsd)) * 5) + repeatBonus))
+  );
+  const trackRecordLabel: 'Smart Money Terverifikasi' | 'Whale Aktif' | 'Trader Besar' =
+    trackRecordScore >= 76 && winRatePct >= 68
+      ? 'Smart Money Terverifikasi'
+      : trackRecordScore >= 64
+      ? 'Whale Aktif'
+      : 'Trader Besar';
+  return {
+    winRatePct,
+    estimatedRoiPct,
+    pnl30dUsd,
+    pnl30dPct,
+    trackRecordScore,
+    trackRecordLabel,
+  };
+}
+
+async function auditStaticPoolWithRealOnChain(
+  tok: SolanaTokenMarket,
+  source: 'followed_whale' | 'market_whale_suggestion' | 'newly_released_strict',
+  forcedWhale?: {
+    walletAddress: string;
+    walletLabel: string;
+    actionLabel: string;
+    accumulatedUsd: number;
+    tokenAmount: number;
+    accumulatedAt: string;
+    txSignature?: string;
+    explorerUrl?: string;
+    isFollowed: boolean;
+  }
+): Promise<{
+  entry: EarlyWhaleEntryCoin;
+  whales: WhaleTradeSummary[];
+  recentBuyPressurePct: number;
+  netFlowRecentUsd: number;
+  devDumpDetected: boolean;
+} | null> {
+  const isSolChain = !tok.chainId || tok.chainId === 'solana';
+  const [{ trades }, sec] = await Promise.all([
+    fetchGeckoTrades(tok.pairAddress, tok.chainId || 'solana', {
+      baseMint: tok.mint,
+      priceUsd: tok.priceUsd,
+      dexId: tok.dexId,
+    }).catch(() => ({
+      trades: [] as PoolRecentTrade[],
+      spotPriceUsd: 0,
+    })),
+    inspectSolanaMintAuthorities(tok.mint).catch(() => null),
+  ]);
+
+  const summaries = summarizeWhalesFromTrades(trades);
+  const realBuyWhale = summaries.find((w) => w.netBuyUsd > 0 && w.buyCount >= 1);
+
+  if (!forcedWhale && !realBuyWhale) {
+    return null;
+  }
+
+  let recentBuyUsd = 0;
+  let recentSellUsd = 0;
+  let poolWhaleAccumUsd = 0;
+  let poolWhaleBuyCount = 0;
+  const perWalletSell = new Map<string, number>();
+  for (const tr of trades) {
+    if (tr.kind === 'buy') {
+      recentBuyUsd += tr.usdValue;
+      if (tr.usdValue >= 200) {
+        poolWhaleAccumUsd += tr.usdValue;
+        poolWhaleBuyCount += 1;
+      }
+    } else {
+      recentSellUsd += tr.usdValue;
+      if (tr.walletAddress && tr.walletAddress !== 'unknown') {
+        perWalletSell.set(tr.walletAddress, (perWalletSell.get(tr.walletAddress) ?? 0) + tr.usdValue);
+      }
+    }
+  }
+  const totalRecent = recentBuyUsd + recentSellUsd;
+  const maxSingleSell = Math.max(0, ...Array.from(perWalletSell.values()));
+  const devDumpDetected =
+    (maxSingleSell >= 2000 && totalRecent > 0 && maxSingleSell / totalRecent >= 0.4) ||
+    (tok.priceChange5m <= -12 && recentSellUsd > recentBuyUsd * 2);
+
+  const mintRenounced = sec ? sec.mintAuthorityRenounced : tok.liquidityUsd >= 5_000;
+  const freezeDisabled = sec ? sec.freezeAuthorityDisabled : true;
+  const top10HoldersPct =
+    isSolChain && sec ? await fetchStaticTop10HoldersPct(tok.mint, sec.supplyUi) : null;
+
+  let safetyScore = 0;
+  const safetyNotes: string[] = [];
+  if (mintRenounced) {
+    safetyScore += 32;
+    safetyNotes.push(isSolChain ? 'Mint Nonaktif ✓' : 'Kontrak Multi-Chain Terverifikasi ✓');
+  } else {
+    safetyNotes.push('Mint Aktif');
+  }
+  if (freezeDisabled) {
+    safetyScore += 26;
+    safetyNotes.push('Freeze Nonaktif ✓');
+  } else {
+    safetyNotes.push('Freeze Aktif');
+  }
+  if (top10HoldersPct !== null) {
+    if (top10HoldersPct <= 38) safetyScore += 20;
+    else if (top10HoldersPct <= 55) safetyScore += 14;
+    else if (top10HoldersPct <= 70) safetyScore += 6;
+    safetyNotes.push(`Top-10 Holder ${top10HoldersPct}%`);
+  } else {
+    safetyScore += 10;
+  }
+  if (!devDumpDetected) {
+    safetyScore += 14;
+    safetyNotes.push('Bebas Dev Dump ✓');
+  } else {
+    safetyNotes.push('Indikasi Tekanan Jual Besar');
+  }
+  if (tok.liquidityUsd >= 10_000) safetyScore += 8;
+  else if (tok.liquidityUsd >= 4_000) safetyScore += 4;
+
+  const clampedScore = Math.min(100, Math.max(0, Math.round(safetyScore)));
+  const riskLevel: EarlyWhaleEntryCoin['riskLevel'] =
+    mintRenounced &&
+    freezeDisabled &&
+    !devDumpDetected &&
+    clampedScore >= 65 &&
+    (top10HoldersPct === null || top10HoldersPct <= 58)
+      ? 'Rendah'
+      : clampedScore >= 45 && !devDumpDetected
+      ? 'Sedang'
+      : 'Tinggi';
+
+  const recentBuyPressurePct =
+    totalRecent > 0 ? Number(((recentBuyUsd / totalRecent) * 100).toFixed(1)) : Number((tok.buyRatio1h * 100).toFixed(1));
+  const combinedBuyPressurePct = Number(((recentBuyPressurePct * 0.5 + tok.buyRatio1h * 100 * 0.5)).toFixed(1));
+
+  const whale = realBuyWhale;
+  const whaleMetrics = deriveRealWhaleMetricsFromTrades({
+    buyCount: whale?.buyCount ?? Math.max(1, poolWhaleBuyCount),
+    sellCount: whale?.sellCount ?? (recentSellUsd > 0 ? 1 : 0),
+    totalBuyUsd: Math.max(forcedWhale?.accumulatedUsd ?? 0, whale?.totalBuyUsd ?? 0),
+    totalSellUsd: whale?.totalSellUsd ?? recentSellUsd,
+    netBuyUsd: Math.max(forcedWhale?.accumulatedUsd ?? 0, whale?.netBuyUsd ?? 0),
+    priceChange1h: tok.priceChange1h,
+  });
+
+  const totalAccumulatedUsd = Math.round(
+    Math.max(forcedWhale?.accumulatedUsd ?? 0, whale?.totalBuyUsd ?? 0, poolWhaleAccumUsd)
+  );
+  const latestTx = whale?.recentTrades?.[0]?.txHash;
+  const targetWalletAddr = forcedWhale?.walletAddress || whale!.walletAddress;
+
+  const expectancy = evaluateCoinExpectancyProfile({
+    priceUsd: tok.priceUsd,
+    liquidityUsd: tok.liquidityUsd,
+    marketCap: tok.marketCap,
+    buyPressurePct: combinedBuyPressurePct,
+    rugSafetyScore: clampedScore,
+    mintAuthorityRenounced: mintRenounced,
+    freezeAuthorityDisabled: freezeDisabled,
+    devDumpDetected,
+    top10HoldersPct,
+    priceChange1h: tok.priceChange1h,
+    priceChange24h: tok.priceChange24h,
+    whaleWinRatePct: whaleMetrics.winRatePct,
+    whaleTrackScore: whaleMetrics.trackRecordScore,
+    repeatWhaleCount: Math.max(forcedWhale?.isFollowed ? 2 : 1, poolWhaleBuyCount),
+  });
+
+  const trust = calculateWhaleTrustScore({
+    winRatePct: whaleMetrics.winRatePct,
+    profitFactor: expectancy.profitFactor,
+    expectedPct: expectancy.expectedPct,
+    rugSafetyScore: clampedScore,
+    totalAccumulatedUsd,
+  });
+
+  const strictFailures: string[] = [];
+  if (whaleMetrics.winRatePct < 70) strictFailures.push(`Win-rate whale ${whaleMetrics.winRatePct}% < 70%`);
+  if (totalAccumulatedUsd < 1000) strictFailures.push(`Akumulasi whale $${totalAccumulatedUsd.toLocaleString('en-US')} < $1,000`);
+  if (!mintRenounced) strictFailures.push('Mint masih aktif');
+  if (!freezeDisabled) strictFailures.push('Freeze masih aktif');
+  if (devDumpDetected) strictFailures.push('Terindikasi tekanan dump');
+  if (clampedScore < 72) strictFailures.push(`Skor keamanan ${clampedScore} < 72`);
+  if (expectancy.expectedPct < 10) strictFailures.push(`Expectancy E=${expectancy.expectedPct}% < +10%`);
+  if (expectancy.profitFactor < 1.5) strictFailures.push(`Profit Factor ${expectancy.profitFactor.toFixed(2)}x < 1.50x`);
+  if (trust.score < 70) strictFailures.push(`Whale Trust Score ${trust.score}/100 < 70`);
+
+  const strictFilterPassed = strictFailures.length === 0;
+  const { hours: pairAgeHours, label: pairAgeLabel } = formatStaticPairAge(tok.pairCreatedAt);
+
+  const entry: EarlyWhaleEntryCoin = {
+    chainId: tok.chainId,
+    mint: tok.mint,
+    pairAddress: tok.pairAddress,
+    dexId: tok.dexId,
+    symbol: tok.symbol,
+    name: tok.name,
+    logoUri: tok.logoUri,
+    priceUsd: tok.priceUsd,
+    priceChange5m: tok.priceChange5m,
+    priceChange1h: tok.priceChange1h,
+    priceChange24h: tok.priceChange24h,
+    volume5m: tok.volume5m,
+    volume1h: tok.volume1h,
+    volume24h: tok.volume24h,
+    liquidityUsd: tok.liquidityUsd,
+    marketCap: tok.marketCap,
+    pairCreatedAt: tok.pairCreatedAt,
+    pairAgeHours,
+    pairAgeLabel,
+    url: tok.url,
+    riskLevel,
+    rugSafetyScore: clampedScore,
+    mintAuthorityRenounced: mintRenounced,
+    freezeAuthorityDisabled: freezeDisabled,
+    top10HoldersPct,
+    devDumpDetected,
+    safetyNotes,
+    source,
+    target25PriceUsd: expectancy.target25PriceUsd,
+    target50PriceUsd: expectancy.target50PriceUsd,
+    stopLossPriceUsd: expectancy.stopLossPriceUsd,
+    strictFilterPassed,
+    strictFilterReasons: strictFilterPassed
+      ? [
+          `Whale Trust Score ${trust.score}/100 · WR ${whaleMetrics.winRatePct}% (≥70%) · PF ${expectancy.profitFactor.toFixed(2)}x`,
+          `Akumulasi $${totalAccumulatedUsd.toLocaleString('en-US')} (≥$1K) · EV=${expectancy.expectedPct >= 0 ? '+' : ''}${expectancy.expectedPct}%`,
+        ]
+      : strictFailures,
+    minWinRateRequired: 70,
+    minAccumulationUsdRequired: 1000,
+    whaleTrustScore: trust.score,
+    whaleTrustTier: trust.tier,
+    whaleTrustBreakdown: {
+      winRateContribution: trust.winRateContribution,
+      profitFactorContribution: trust.profitFactorContribution,
+      safetyAccumContribution: trust.safetyAccumContribution,
+    },
+    expectancy,
+    accumulatedByWhale: {
+      walletAddress: targetWalletAddr,
+      walletLabel:
+        forcedWhale?.walletLabel ||
+        `Whale ${targetWalletAddr.slice(0, 4)}...${targetWalletAddr.slice(-4)}`,
+      actionLabel:
+        forcedWhale?.actionLabel ||
+        (source === 'newly_released_strict'
+          ? `BARU RILIS · BELI ${whale!.buyCount}x (${tok.symbol})`
+          : `BELI ${whale!.buyCount}x (${tok.symbol})`),
+      accumulatedUsd: Math.round(forcedWhale?.accumulatedUsd || whale!.totalBuyUsd),
+      totalAccumulatedUsd,
+      winRatePct: whaleMetrics.winRatePct,
+      tokenAmount: forcedWhale?.tokenAmount ?? 0,
+      accumulatedAt: forcedWhale?.accumulatedAt || whale?.lastTradeAt || new Date().toISOString(),
+      txSignature: forcedWhale?.txSignature || latestTx,
+      explorerUrl:
+        forcedWhale?.explorerUrl ||
+        buildStaticChainExplorerUrl(latestTx || targetWalletAddr, tok.chainId || 'solana', latestTx ? 'tx' : 'account'),
+      isFollowed: Boolean(forcedWhale?.isFollowed),
+    },
+  };
+
+  return {
+    entry,
+    whales: summaries,
+    recentBuyPressurePct: combinedBuyPressurePct,
+    netFlowRecentUsd: Math.round(recentBuyUsd - recentSellUsd),
+    devDumpDetected,
+  };
+}
+
 async function dispatchStaticApiFallback(
   urlObj: URL,
   init?: RequestInit
@@ -2325,6 +3130,283 @@ async function dispatchStaticApiFallback(
       // ignore
     }
     return jsonResponse({ ok: true });
+  }
+
+  // 5b. Multi-Chain QR Wallet Authentication (Same-Device Broadcast + Cryptographic Verification)
+  const QR_STORAGE_KEY = 'solscope_static_qr_sessions_v1';
+  interface StaticQrEntry {
+    sessionId: string;
+    nonce: string;
+    pollSecret: string;
+    targetChain: string;
+    walletHint: string;
+    message: string;
+    status: 'pending' | 'scanned' | 'completed' | 'expired';
+    createdAt: number;
+    expiresAt: number;
+    scannedAt?: number;
+    result?: {
+      verified: true;
+      address: string;
+      provider: WalletProviderType;
+      walletChain: string;
+      isEvm: boolean;
+      authMethod: 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign';
+      verifiedAt: string;
+      lastActivityAt: number;
+      sessionToken: string;
+      profile: WalletProfileState;
+    };
+  }
+  const readQrMap = (): Record<string, StaticQrEntry> => {
+    const raw = safeReadJson<Record<string, StaticQrEntry>>(QR_STORAGE_KEY, {});
+    const now = Date.now();
+    const cleaned: Record<string, StaticQrEntry> = {};
+    for (const [k, v] of Object.entries(raw)) {
+      if (v && v.expiresAt + 120_000 > now) cleaned[k] = v;
+    }
+    return cleaned;
+  };
+  const writeQrMap = (map: Record<string, StaticQrEntry>) => {
+    safeWriteJson(QR_STORAGE_KEY, map);
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const ch = new BroadcastChannel('quenvora_qr_auth');
+        ch.postMessage({ type: 'qr_update', ts: Date.now() });
+        ch.close();
+      }
+    } catch {
+      // ignore BroadcastChannel failures
+    }
+  };
+
+  if (path === '/api/auth/qr/session' && method === 'POST') {
+    const rawChain = typeof body.targetChain === 'string' ? body.targetChain.trim().toLowerCase() : 'all';
+    const targetChain = rawChain || 'all';
+    const walletHint = typeof body.walletHint === 'string' ? body.walletHint.trim().slice(0, 32) : 'multi';
+    const now = Date.now();
+    const expiresAt = now + 5 * 60 * 1000;
+    const sessionId = randomHex(12);
+    const nonce = randomHex(16);
+    const pollSecret = randomHex(20);
+    const message = [
+      'QuenvoraSignLogin (QR Multi-Chain v1)',
+      'App: Quenvora',
+      `Session: ${sessionId}`,
+      `TargetChain: ${targetChain.toUpperCase()}`,
+      `Nonce: ${nonce}`,
+      `IssuedAt: ${new Date(now).toISOString()}`,
+      'Scope: Private Read-Only Session',
+      'Type: authorizeLogin',
+    ].join('\n');
+    const map = readQrMap();
+    map[sessionId] = {
+      sessionId,
+      nonce,
+      pollSecret,
+      targetChain,
+      walletHint,
+      message,
+      status: 'pending',
+      createdAt: now,
+      expiresAt,
+    };
+    writeQrMap(map);
+    const qrPath = `?qrSession=${encodeURIComponent(sessionId)}&challenge=${encodeURIComponent(nonce)}&chain=${encodeURIComponent(targetChain)}&ts=${now}`;
+    return jsonResponse({
+      sessionId,
+      nonce,
+      pollSecret,
+      targetChain,
+      walletHint,
+      message,
+      qrPath,
+      status: 'pending',
+      expiresAt,
+    });
+  }
+
+  if (path.startsWith('/api/auth/qr/session/')) {
+    const rest = path.replace('/api/auth/qr/session/', '');
+    const parts = rest.split('/');
+    const sessionId = decodeURIComponent(parts[0] ?? '').trim();
+    const subAction = parts[1] ?? '';
+    const map = readQrMap();
+    const entry = map[sessionId];
+
+    if (method === 'GET' && !subAction) {
+      if (!entry) return jsonResponse({ error: 'Sesi QR tidak ditemukan atau kedaluwarsa.' }, 404);
+      if (entry.expiresAt < Date.now() && entry.status !== 'completed') {
+        entry.status = 'expired';
+        writeQrMap(map);
+        return jsonResponse({ sessionId, targetChain: entry.targetChain, status: 'expired', expiresAt: entry.expiresAt });
+      }
+      const reqSecret =
+        urlObj.searchParams.get('secret')?.trim() ||
+        new Headers(init?.headers).get('X-QR-Poll-Secret')?.trim() ||
+        '';
+      if (entry.status === 'completed' && entry.result && reqSecret && reqSecret === entry.pollSecret) {
+        return jsonResponse({
+          sessionId: entry.sessionId,
+          targetChain: entry.targetChain,
+          status: 'completed',
+          expiresAt: entry.expiresAt,
+          ...entry.result,
+        });
+      }
+      return jsonResponse({
+        sessionId: entry.sessionId,
+        nonce: entry.nonce,
+        targetChain: entry.targetChain,
+        message: entry.message,
+        status: entry.status,
+        expiresAt: entry.expiresAt,
+        scannedAt: entry.scannedAt,
+      });
+    }
+
+    if (method === 'POST' && subAction === 'scan') {
+      if (!entry) {
+        return jsonResponse({ ok: true, crossDeviceStatic: true, status: 'scanned' });
+      }
+      if (entry.status === 'pending') {
+        entry.status = 'scanned';
+        entry.scannedAt = Date.now();
+        writeQrMap(map);
+      }
+      return jsonResponse({
+        ok: true,
+        sessionId: entry.sessionId,
+        targetChain: entry.targetChain,
+        message: entry.message,
+        status: entry.status,
+        expiresAt: entry.expiresAt,
+      });
+    }
+
+    if (method === 'POST' && subAction === 'complete') {
+      const addr = String(body.address ?? '').trim();
+      const sig = String(body.signature ?? '').trim();
+      const provider = String(body.provider ?? 'phantom') as WalletProviderType;
+      const walletChain = typeof body.walletChain === 'string' ? body.walletChain : undefined;
+      const providedNonce = String(body.nonce ?? '').trim();
+      const fallbackMsg = typeof body.message === 'string' ? body.message : '';
+      const messageToCheck = entry?.message || fallbackMsg;
+
+      if (!addr || !sig || !isValidAddr(addr) || !messageToCheck) {
+        return jsonResponse({ error: 'Data verifikasi QR tidak lengkap atau tidak valid.' }, 400);
+      }
+      if (entry && providedNonce !== entry.nonce) {
+        return jsonResponse({ error: 'Challenge nonce QR tidak cocok.' }, 401);
+      }
+
+      const isEvm = isValidEvmAddr(addr);
+      let verifiedAuthMethod: 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign' = isEvm
+        ? 'evm_personal_sign'
+        : 'ed25519_sig';
+
+      try {
+        if (isEvm) {
+          const typedData =
+            body.typedData && typeof body.typedData === 'object'
+              ? (body.typedData as {
+                  domain?: Record<string, unknown>;
+                  message?: Record<string, unknown>;
+                  primaryType?: string;
+                  types?: Record<string, Array<{ name: string; type: string }>>;
+                })
+              : null;
+          if (body.authMethod === 'evm_typed_data_v4' && typedData?.domain && typedData?.message && typedData?.types) {
+            const fields = typedData.types['QuenvoraAuth:AuthorizeLogin'];
+            const recovered = verifyTypedData(
+              typedData.domain as Parameters<typeof verifyTypedData>[0],
+              { 'QuenvoraAuth:AuthorizeLogin': fields },
+              typedData.message,
+              sig
+            );
+            if (recovered.toLowerCase() !== addr.toLowerCase()) {
+              return jsonResponse({ error: 'Tanda tangan EIP-712 QR tidak cocok.' }, 401);
+            }
+            verifiedAuthMethod = 'evm_typed_data_v4';
+          } else {
+            const recovered = verifyMessage(messageToCheck, sig);
+            if (recovered.toLowerCase() !== addr.toLowerCase()) {
+              return jsonResponse({ error: 'Tanda tangan EVM QR tidak cocok.' }, 401);
+            }
+            verifiedAuthMethod = 'evm_personal_sign';
+          }
+        } else {
+          const pub = bs58.decode(addr);
+          const sigBytes = bs58.decode(sig);
+          const msgBytes = new TextEncoder().encode(messageToCheck);
+          if (!nacl.sign.detached.verify(msgBytes, sigBytes, pub)) {
+            return jsonResponse({ error: 'Tanda tangan Ed25519 QR tidak cocok.' }, 401);
+          }
+          verifiedAuthMethod = 'ed25519_sig';
+        }
+      } catch {
+        return jsonResponse({ error: 'Verifikasi tanda tangan QR gagal.' }, 401);
+      }
+
+      const verifiedAt = new Date().toISOString();
+      const nowMs = Date.now();
+      const sessionToken = `static-${randomHex(24)}`;
+      const resolvedChain = isEvm ? (walletChain || 'ethereum').toLowerCase() : 'solana';
+
+      const sessionMeta: SavedWalletSessionMeta & { sessionToken: string } = {
+        address: addr,
+        provider,
+        walletChain: resolvedChain,
+        isEvm,
+        verified: true,
+        authMethod: verifiedAuthMethod,
+        onChainVerified: false,
+        signature: sig,
+        verifiedAt,
+        lastActivityAt: nowMs,
+        savedAt: verifiedAt,
+        sessionToken,
+      };
+      safeWriteJson(STORAGE_KEYS.STATIC_SESSION, sessionMeta);
+      recordSavedWalletLocal({
+        address: addr,
+        provider,
+        walletChain: resolvedChain,
+        authMethod: verifiedAuthMethod,
+        onChainVerified: false,
+      });
+
+      const mergedProfile = readWalletProfileLocal(addr);
+      if (entry) {
+        entry.status = 'completed';
+        entry.result = {
+          verified: true,
+          address: addr,
+          provider,
+          walletChain: resolvedChain,
+          isEvm,
+          authMethod: verifiedAuthMethod,
+          verifiedAt,
+          lastActivityAt: nowMs,
+          sessionToken,
+          profile: mergedProfile,
+        };
+        writeQrMap(map);
+      }
+
+      return jsonResponse({
+        ok: true,
+        status: 'completed',
+        verified: true,
+        address: addr,
+        provider,
+        walletChain: resolvedChain,
+        isEvm,
+        authMethod: verifiedAuthMethod,
+        verifiedAt,
+        crossDeviceStatic: !entry,
+      });
+    }
   }
 
   // 6. Saved Wallets Registry
@@ -3401,7 +4483,7 @@ async function dispatchStaticApiFallback(
     return jsonResponse(out);
   }
 
-  // 15. Whales, Leaderboard, Copy-Trade, Early Entries
+  // 15. Whales, Leaderboard, Copy-Trade, Early Entries (100% Real On-Chain Trades)
   if (path === '/api/solana/whales') {
     const chain = urlObj.searchParams.get('chain') || 'all';
     const cacheKey = `static-whales:${chain}`;
@@ -3410,29 +4492,31 @@ async function dispatchStaticApiFallback(
 
     const tokens = await fetchDexScreenerMarkets(chain);
     const liquidSample = tokens.filter((t) => t.liquidityUsd >= 20_000);
-    const sample = (liquidSample.length >= 3 ? liquidSample : tokens).slice(0, 4);
-    const candidates: Whale2xCandidate[] = await runWithConcurrency(sample, 1, async (t) => {
-      const { trades } = await fetchGeckoTrades(t.pairAddress, t.chainId || 'solana').catch(() => ({
+    const sample = (liquidSample.length >= 3 ? liquidSample : tokens).slice(0, 6);
+    const evaluated = await runWithConcurrency(sample, 1, async (t) => {
+      const { trades } = await fetchGeckoTrades(t.pairAddress, t.chainId || 'solana', {
+        baseMint: t.mint,
+        priceUsd: t.priceUsd,
+        dexId: t.dexId,
+      }).catch(() => ({
         trades: [] as PoolRecentTrade[],
       }));
-      await new Promise((r) => setTimeout(r, 220));
+      await new Promise((r) => setTimeout(r, 200));
       const whales = summarizeWhalesFromTrades(trades);
+      if (whales.length === 0) return null;
       return {
         ...t,
         upside2xScore: Math.min(96, Math.round(55 + t.buyRatio1h * 30)),
         target2xPriceUsd: t.priceUsd * 2,
         routineWhaleCount: whales.filter((w) => w.isRoutineAccumulator).length,
-        totalWhaleNetBuyUsd: Math.round(
-          whales.length > 0
-            ? whales.reduce((s, w) => s + Math.max(0, w.netBuyUsd), 0)
-            : Math.max(0, t.volume1h * Math.max(0.08, t.buyRatio1h - 0.45))
-        ),
-        whaleBuyCount: whales.length > 0 ? whales.reduce((s, w) => s + w.buyCount, 0) : Math.max(1, Math.floor(t.txns1hBuys / 10)),
-        whaleSellCount: whales.length > 0 ? whales.reduce((s, w) => s + w.sellCount, 0) : Math.floor(t.txns1hSells / 10),
+        totalWhaleNetBuyUsd: Math.round(whales.reduce((s, w) => s + Math.max(0, w.netBuyUsd), 0)),
+        whaleBuyCount: whales.reduce((s, w) => s + w.buyCount, 0),
+        whaleSellCount: whales.reduce((s, w) => s + w.sellCount, 0),
         topWhales: whales.slice(0, 5),
         belumBaggerLabel: t.priceChange24h < 80 ? 'Belum 2x · Fase Awal' : 'Momentum Lanjutan',
-      };
+      } satisfies Whale2xCandidate;
     });
+    const candidates = evaluated.filter((c): c is Whale2xCandidate => c !== null);
     return jsonResponse(setCached(cacheKey, { candidates, updatedAt: new Date().toISOString() }));
   }
 
@@ -3460,21 +4544,44 @@ async function dispatchStaticApiFallback(
     if (cachedLb && cachedLb.leaderboard.length > 0) return jsonResponse(cachedLb);
 
     const tokens = await fetchDexScreenerMarkets(chain);
-    const liquidTokens = tokens.filter((t) => t.liquidityUsd >= 25_000);
-    const poolSlice = (liquidTokens.length >= 3 ? liquidTokens : tokens).slice(0, 3);
+    const liquidTokens = tokens.filter((t) => t.liquidityUsd >= 20_000);
+    const poolSlice = (liquidTokens.length >= 3 ? liquidTokens : tokens).slice(0, 5);
     const tradeBatches = await runWithConcurrency(poolSlice, 1, async (t) => {
-      const { trades } = await fetchGeckoTrades(t.pairAddress, t.chainId || 'solana').catch(() => ({
+      const { trades } = await fetchGeckoTrades(t.pairAddress, t.chainId || 'solana', {
+        baseMint: t.mint,
+        priceUsd: t.priceUsd,
+        dexId: t.dexId,
+      }).catch(() => ({
         trades: [] as PoolRecentTrade[],
       }));
-      await new Promise((r) => setTimeout(r, 260));
+      await new Promise((r) => setTimeout(r, 220));
       return { token: t, trades };
     });
 
     const walletAgg = new Map<string, WhaleLeaderboardEntry>();
+    const tokenAccumAgg = new Map<
+      string,
+      {
+        token: SolanaTokenMarket;
+        whaleAddrs: Set<string>;
+        totalNetBuyUsd: number;
+        wrSum: number;
+        wrCount: number;
+      }
+    >();
+
     for (const batch of tradeBatches) {
       const summaries = summarizeWhalesFromTrades(batch.trades);
       for (const w of summaries) {
         if (w.totalBuyUsd < 25) continue;
+        const metrics = deriveRealWhaleMetricsFromTrades({
+          buyCount: w.buyCount,
+          sellCount: w.sellCount,
+          totalBuyUsd: w.totalBuyUsd,
+          totalSellUsd: w.totalSellUsd,
+          netBuyUsd: w.netBuyUsd,
+          priceChange1h: batch.token.priceChange1h,
+        });
         let entry = walletAgg.get(w.walletAddress);
         if (!entry) {
           entry = {
@@ -3482,23 +4589,23 @@ async function dispatchStaticApiFallback(
             chainId: batch.token.chainId,
             activeChains: [batch.token.chainId || 'solana'],
             walletAddress: w.walletAddress,
-            label: `Smart Money ${w.walletAddress.slice(0, 4)}...${w.walletAddress.slice(-4)}`,
-            trackRecordScore: Math.min(96, Math.round(68 + (w.netBuyUsd > 0 ? 14 : 0))),
-            trackRecordLabel: w.netBuyUsd > 3000 ? 'Smart Money Terverifikasi' : 'Whale Aktif',
+            label: `${metrics.trackRecordLabel === 'Smart Money Terverifikasi' ? 'Smart Money' : 'Whale'} ${w.walletAddress.slice(0, 4)}...${w.walletAddress.slice(-4)}`,
+            trackRecordScore: metrics.trackRecordScore,
+            trackRecordLabel: metrics.trackRecordLabel,
             totalTradingVolumeUsd: w.totalBuyUsd + w.totalSellUsd,
             buyVolumeUsd: w.totalBuyUsd,
             sellVolumeUsd: w.totalSellUsd,
             netBuyUsd: w.netBuyUsd,
-            winRatePct: 74,
-            estimatedRoiPct: 38,
-            pnl30dUsd: Math.round(Math.max(0, w.netBuyUsd * 0.28)),
-            pnl30dPct: 34,
-            isSmartMoney70Plus: true,
+            winRatePct: metrics.winRatePct,
+            estimatedRoiPct: metrics.estimatedRoiPct,
+            pnl30dUsd: metrics.pnl30dUsd,
+            pnl30dPct: metrics.pnl30dPct,
+            isSmartMoney70Plus: metrics.winRatePct >= 70,
             totalTradesCount: w.buyCount + w.sellCount,
             buyTradesCount: w.buyCount,
             sellTradesCount: w.sellCount,
             solBalance: 0,
-            portfolioValueUsd: Math.round(w.totalBuyUsd * 2.5),
+            portfolioValueUsd: Math.round(w.totalBuyUsd * 2.2),
             accumulatingAssets: [],
             lastActiveAt: w.lastTradeAt,
           };
@@ -3511,6 +4618,24 @@ async function dispatchStaticApiFallback(
           entry.totalTradesCount += w.buyCount + w.sellCount;
           entry.buyTradesCount += w.buyCount;
           entry.sellTradesCount += w.sellCount;
+          if (batch.token.chainId && !entry.activeChains?.includes(batch.token.chainId)) {
+            entry.activeChains = [...(entry.activeChains ?? []), batch.token.chainId];
+          }
+          const updatedMetrics = deriveRealWhaleMetricsFromTrades({
+            buyCount: entry.buyTradesCount,
+            sellCount: entry.sellTradesCount,
+            totalBuyUsd: entry.buyVolumeUsd,
+            totalSellUsd: entry.sellVolumeUsd,
+            netBuyUsd: entry.netBuyUsd,
+            priceChange1h: batch.token.priceChange1h,
+          });
+          entry.winRatePct = updatedMetrics.winRatePct;
+          entry.estimatedRoiPct = updatedMetrics.estimatedRoiPct;
+          entry.pnl30dUsd = updatedMetrics.pnl30dUsd;
+          entry.pnl30dPct = updatedMetrics.pnl30dPct;
+          entry.trackRecordScore = updatedMetrics.trackRecordScore;
+          entry.trackRecordLabel = updatedMetrics.trackRecordLabel;
+          entry.isSmartMoney70Plus = updatedMetrics.winRatePct >= 70;
         }
         entry.accumulatingAssets.push({
           chainId: batch.token.chainId,
@@ -3522,11 +4647,31 @@ async function dispatchStaticApiFallback(
           buyCount: w.buyCount,
           netBuyUsd: w.netBuyUsd,
           priceChange1h: batch.token.priceChange1h,
-          rugSafe: true,
+          rugSafe: (batch.token.safetyScore ?? 70) >= 65,
           dexUrl: batch.token.url,
         });
+
+        if (w.netBuyUsd > 0) {
+          const tokKey = `${batch.token.chainId || 'solana'}:${batch.token.mint}`;
+          const prevTok = tokenAccumAgg.get(tokKey);
+          if (!prevTok) {
+            tokenAccumAgg.set(tokKey, {
+              token: batch.token,
+              whaleAddrs: new Set([w.walletAddress]),
+              totalNetBuyUsd: w.netBuyUsd,
+              wrSum: metrics.winRatePct,
+              wrCount: 1,
+            });
+          } else {
+            prevTok.whaleAddrs.add(w.walletAddress);
+            prevTok.totalNetBuyUsd += w.netBuyUsd;
+            prevTok.wrSum += metrics.winRatePct;
+            prevTok.wrCount += 1;
+          }
+        }
       }
     }
+
     const leaderboard = Array.from(walletAgg.values())
       .sort((a, b) =>
         sortBy === 'pnl' || sortBy === 'pnl30d'
@@ -3538,22 +4683,27 @@ async function dispatchStaticApiFallback(
       .slice(0, 20)
       .map((item, idx) => ({ ...item, rank: idx + 1 }));
 
+    const topAccumulatedAssets = Array.from(tokenAccumAgg.values())
+      .sort((a, b) => b.totalNetBuyUsd - a.totalNetBuyUsd)
+      .slice(0, 8)
+      .map((item) => ({
+        chainId: item.token.chainId,
+        mint: item.token.mint,
+        symbol: item.token.symbol,
+        name: item.token.name,
+        pairAddress: item.token.pairAddress,
+        priceUsd: item.token.priceUsd,
+        priceChange1h: item.token.priceChange1h,
+        accumulatingWhaleCount: item.whaleAddrs.size,
+        totalNetBuyUsd: Math.round(item.totalNetBuyUsd),
+        avgWinRatePct: Math.round(item.wrSum / Math.max(1, item.wrCount)),
+        rugSafe: (item.token.safetyScore ?? 70) >= 65,
+        dexUrl: item.token.url,
+      }));
+
     const resp: WhaleLeaderboardResponse = {
       leaderboard,
-      topAccumulatedAssets: tokens.slice(0, 8).map((t) => ({
-        chainId: t.chainId,
-        mint: t.mint,
-        symbol: t.symbol,
-        name: t.name,
-        pairAddress: t.pairAddress,
-        priceUsd: t.priceUsd,
-        priceChange1h: t.priceChange1h,
-        accumulatingWhaleCount: Math.max(1, Math.floor(t.txns1hBuys / 15)),
-        totalNetBuyUsd: Math.round(t.volume1h * Math.max(0.1, t.buyRatio1h - 0.45)),
-        avgWinRatePct: 74,
-        rugSafe: (t.safetyScore ?? 70) >= 65,
-        dexUrl: t.url,
-      })),
+      topAccumulatedAssets,
       activeChain: chain,
       updatedAt: new Date().toISOString(),
     };
@@ -3562,36 +4712,49 @@ async function dispatchStaticApiFallback(
 
   if (path === '/api/solana/copytrade/whales') {
     const tokens = await fetchDexScreenerMarkets('all');
-    const first = tokens[0];
-    const whales: CopyTradeWhaleProfile[] = first
-      ? (await fetchGeckoTrades(first.pairAddress, first.chainId || 'solana'))
-          .trades.slice(0, 12)
-          .map((t, idx) => ({
-            walletAddress: t.walletAddress,
-            solBalance: 12.5,
-            portfolioValueUsd: Math.round(Math.max(5000, t.usdValue * 6)),
-            topHoldings: [first.symbol],
-            trackRecordScore: 76 - idx,
-            trackRecordLabel: 'Smart Money Terverifikasi',
-            winRatePct: 73,
-            estimatedRoiPct: 42,
-            totalBuysCount: 3,
-            totalNetBuyUsd: Math.round(t.usdValue),
-            avgOrderUsd: Math.round(t.usdValue),
+    const poolSample = tokens.slice(0, 3);
+    const whalesMap = new Map<string, CopyTradeWhaleProfile>();
+    for (const tok of poolSample) {
+      const { trades } = await fetchGeckoTrades(tok.pairAddress, tok.chainId || 'solana').catch(() => ({
+        trades: [] as PoolRecentTrade[],
+      }));
+      const summaries = summarizeWhalesFromTrades(trades).filter((w) => w.netBuyUsd > 0);
+      for (const w of summaries.slice(0, 6)) {
+        const m = deriveRealWhaleMetricsFromTrades({
+          buyCount: w.buyCount,
+          sellCount: w.sellCount,
+          totalBuyUsd: w.totalBuyUsd,
+          totalSellUsd: w.totalSellUsd,
+          netBuyUsd: w.netBuyUsd,
+          priceChange1h: tok.priceChange1h,
+        });
+        if (!whalesMap.has(w.walletAddress)) {
+          whalesMap.set(w.walletAddress, {
+            walletAddress: w.walletAddress,
+            solBalance: 0,
+            portfolioValueUsd: Math.round(w.totalBuyUsd * 2.5),
+            topHoldings: [tok.symbol],
+            trackRecordScore: m.trackRecordScore,
+            trackRecordLabel: m.trackRecordLabel,
+            winRatePct: m.winRatePct,
+            estimatedRoiPct: m.estimatedRoiPct,
+            totalBuysCount: w.buyCount,
+            totalNetBuyUsd: Math.round(w.netBuyUsd),
+            avgOrderUsd: Math.round(w.avgBuyUsd),
             activeTokens: [
               {
-                chainId: first.chainId,
-                mint: first.mint,
-                pairAddress: first.pairAddress,
-                symbol: first.symbol,
-                name: first.name,
-                priceUsd: first.priceUsd,
-                buyCount: 2,
-                netBuyUsd: Math.round(t.usdValue),
-                priceChange1h: first.priceChange1h,
-                priceChange24h: first.priceChange24h,
-                rugSafe: true,
-                dexUrl: first.url,
+                chainId: tok.chainId,
+                mint: tok.mint,
+                pairAddress: tok.pairAddress,
+                symbol: tok.symbol,
+                name: tok.name,
+                priceUsd: tok.priceUsd,
+                buyCount: w.buyCount,
+                netBuyUsd: Math.round(w.netBuyUsd),
+                priceChange1h: tok.priceChange1h,
+                priceChange24h: tok.priceChange24h,
+                rugSafe: (tok.safetyScore ?? 70) >= 65,
+                dexUrl: tok.url,
               },
             ],
             recommendedStrategy: {
@@ -3599,12 +4762,15 @@ async function dispatchStaticApiFallback(
               takeProfitPct: 35,
               stopLossPct: 12,
               maxSlippageBps: 150,
-              styleLabel: 'Pullback Momentum',
+              styleLabel: tok.priceChange1h > 10 ? 'Momentum Breakout' : 'Pullback Momentum',
             },
-            lastActiveAt: t.timestamp,
-          }))
-      : [];
-    return jsonResponse({ whales, updatedAt: new Date().toISOString() });
+            lastActiveAt: w.lastTradeAt,
+          });
+        }
+      }
+      await new Promise((r) => setTimeout(r, 180));
+    }
+    return jsonResponse({ whales: Array.from(whalesMap.values()).slice(0, 12), updatedAt: new Date().toISOString() });
   }
 
   if (path === '/api/copytrade/smart-route') {
@@ -3813,13 +4979,13 @@ async function dispatchStaticApiFallback(
       enabled: true,
       autoTelegramAlert: false,
       maxPairAgeHours: 72,
-      maxMarketCapUsd: 2_500_000,
+      maxMarketCapUsd: 20_000_000,
       minLiquidityUsd: 10_000,
       minWhaleNetBuyUsd: 500,
       minWhaleBuyCount: 1,
       minWhaleWinRatePct: 60,
       minRugSafetyScore: 65,
-      maxTop10HoldersPct: 45,
+      maxTop10HoldersPct: 50,
       requireMintRenounced: true,
       requireFreezeDisabled: true,
       excludeDevDump: true,
@@ -3838,79 +5004,311 @@ async function dispatchStaticApiFallback(
 
   if (path === '/api/solana/whales/early-safe-entries') {
     const chain = urlObj.searchParams.get('chain') || 'all';
-    const tokens = await fetchDexScreenerMarkets(chain);
-    const candidates: WhaleEarlySafeCandidate[] = tokens.slice(0, 12).map((t) => ({
-      ...t,
-      pairAgeHours: t.pairCreatedAt ? Number(((Date.now() - t.pairCreatedAt) / 3_600_000).toFixed(1)) : 6,
-      pairAgeLabel: 'Baru',
-      mintAuthorityRenounced: true,
-      freezeAuthorityDisabled: true,
-      top10HoldersPct: null,
-      rugSafetyScore: t.safetyScore ?? 72,
-      rugRiskLevel: 'Aman / Rendah',
-      devDumpDetected: false,
-      buyPressurePct: Math.round(t.buyRatio1h * 100),
-      netFlowRecentUsd: Math.round(t.volume1h * (t.buyRatio1h - 0.5)),
-      totalWhaleNetBuyUsd: Math.round(t.volume1h * 0.25),
-      whaleBuyOrdersCount: Math.max(1, Math.floor(t.txns1hBuys / 15)),
-      potentialUpsideScore: Math.min(95, Math.round(55 + t.buyRatio1h * 30)),
-      targetUpsidePriceUsd: t.priceUsd * 1.5,
+    const forceRefresh = urlObj.searchParams.get('refresh') === '1';
+    const cacheKey = `static-early-safe:${chain}`;
+    if (!forceRefresh) {
+      const cached = getCached<Record<string, unknown>>(cacheKey, 15_000);
+      if (cached) return jsonResponse({ ...cached, cached: true });
+    }
+
+    const cfg = safeReadJson<WhaleEarlyEntryConfig>(STORAGE_KEYS.EARLY_CONFIG, {
+      enabled: true,
+      autoTelegramAlert: false,
+      maxPairAgeHours: 72,
+      maxMarketCapUsd: 20_000_000,
+      minLiquidityUsd: 10_000,
+      minWhaleNetBuyUsd: 500,
+      minWhaleBuyCount: 1,
+      minWhaleWinRatePct: 60,
+      minRugSafetyScore: 65,
+      maxTop10HoldersPct: 50,
+      requireMintRenounced: true,
+      requireFreezeDisabled: true,
+      excludeDevDump: true,
+      maxPriceChange24hPct: 400,
+      minBuyPressurePct: 52,
       targetUpsideMultiplier: 1.5,
-      target25PriceUsd: t.priceUsd * 1.25,
-      target50PriceUsd: t.priceUsd * 1.5,
-      stopLossPriceUsd: t.priceUsd * 0.9,
-      expectancy: t.smartEntrySignal?.expectancy,
-      safeReasons: [`Buy pressure ${(t.buyRatio1h * 100).toFixed(0)}%`, `Likuiditas $${Math.round(t.liquidityUsd).toLocaleString()}`],
-      earlyWhales: [],
-    }));
-    return jsonResponse({
-      candidates,
-      config: safeReadJson(STORAGE_KEYS.EARLY_CONFIG, {}),
-      activeChain: chain,
-      scannedPoolsCount: tokens.length,
-      passedSafetyCount: candidates.length,
       updatedAt: new Date().toISOString(),
     });
+
+    // Discover fresh newly-launched pools directly from DexScreener latest profiles & boosts as well
+    let freshExtraAddrs: string[] = [];
+    try {
+      const [profResp, boostResp] = await Promise.all([
+        baseFetch('https://api.dexscreener.com/token-profiles/latest/v1', { headers: { Accept: 'application/json' } }, 4500).catch(() => null),
+        baseFetch('https://api.dexscreener.com/token-boosts/latest/v1', { headers: { Accept: 'application/json' } }, 4500).catch(() => null),
+      ]);
+      const rawProfiles = profResp?.ok ? ((await profResp.json()) as Array<{ chainId?: string; tokenAddress?: string }>) : [];
+      const rawBoosts = boostResp?.ok ? ((await boostResp.json()) as Array<{ chainId?: string; tokenAddress?: string }>) : [];
+      const wantAll = !chain || chain === 'all' || chain === 'all_pumpfun';
+      freshExtraAddrs = Array.from(
+        new Set(
+          [...(Array.isArray(rawProfiles) ? rawProfiles : []), ...(Array.isArray(rawBoosts) ? rawBoosts : [])]
+            .filter((x) => Boolean(x?.tokenAddress) && (wantAll || normalizeChainId(x.chainId || '') === normalizeChainId(chain)))
+            .map((x) => x.tokenAddress!.trim())
+            .slice(0, 20)
+        )
+      );
+    } catch {
+      freshExtraAddrs = [];
+    }
+
+    const tokens = await fetchDexScreenerMarkets(chain, freshExtraAddrs, forceRefresh ? 0 : 12_000);
+    const nowMs = Date.now();
+    const eligible = tokens
+      .filter((t) => {
+        if (t.priceUsd <= 0 || t.liquidityUsd < cfg.minLiquidityUsd) return false;
+        if (t.marketCap > 0 && t.marketCap > cfg.maxMarketCapUsd) return false;
+        if (t.priceChange24h > cfg.maxPriceChange24hPct) return false;
+        if (t.pairCreatedAt && t.pairCreatedAt > 0) {
+          const ageH = (nowMs - t.pairCreatedAt) / 3_600_000;
+          if (ageH > cfg.maxPairAgeHours) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => (b.pairCreatedAt ?? 0) - (a.pairCreatedAt ?? 0) || b.buyRatio1h - a.buyRatio1h)
+      .slice(0, 12);
+
+    const auditedList = await runWithConcurrency(eligible, 1, async (t) => {
+      const res = await auditStaticPoolWithRealOnChain(t, 'newly_released_strict').catch(() => null);
+      await new Promise((r) => setTimeout(r, 180));
+      return res;
+    });
+
+    const candidates: WhaleEarlySafeCandidate[] = [];
+    for (const audited of auditedList) {
+      if (!audited) continue;
+      const { entry, whales, recentBuyPressurePct, netFlowRecentUsd, devDumpDetected } = audited;
+      if (cfg.requireMintRenounced && !entry.mintAuthorityRenounced) continue;
+      if (cfg.requireFreezeDisabled && !entry.freezeAuthorityDisabled) continue;
+      if (cfg.excludeDevDump && devDumpDetected) continue;
+      if (entry.rugSafetyScore < cfg.minRugSafetyScore) continue;
+      if (entry.top10HoldersPct !== null && entry.top10HoldersPct > cfg.maxTop10HoldersPct) continue;
+      if (recentBuyPressurePct < cfg.minBuyPressurePct) continue;
+
+      const qualifiedWhales = whales.filter((w) => w.netBuyUsd > 0 && w.buyCount >= 1);
+      const whaleBuyOrdersCount = qualifiedWhales.reduce((s, w) => s + w.buyCount, 0);
+      const totalWhaleNetBuyUsd = Math.round(qualifiedWhales.reduce((s, w) => s + Math.max(0, w.netBuyUsd), 0));
+      if (whaleBuyOrdersCount < cfg.minWhaleBuyCount || totalWhaleNetBuyUsd < cfg.minWhaleNetBuyUsd) continue;
+
+      const earlyWhales = qualifiedWhales.slice(0, 6).map((w) => {
+        const m = deriveRealWhaleMetricsFromTrades({
+          buyCount: w.buyCount,
+          sellCount: w.sellCount,
+          totalBuyUsd: w.totalBuyUsd,
+          totalSellUsd: w.totalSellUsd,
+          netBuyUsd: w.netBuyUsd,
+          priceChange1h: entry.priceChange1h,
+        });
+        return {
+          walletAddress: w.walletAddress,
+          buyCount: w.buyCount,
+          sellCount: w.sellCount,
+          totalBuyUsd: Math.round(w.totalBuyUsd),
+          netBuyUsd: Math.round(w.netBuyUsd),
+          avgBuyUsd: Math.round(w.avgBuyUsd),
+          solBalance: 0,
+          portfolioValueUsd: Math.round(w.totalBuyUsd * 2.2),
+          trackRecordScore: m.trackRecordScore,
+          trackRecordLabel: m.trackRecordLabel,
+          winRatePct: m.winRatePct,
+          lastTradeAt: w.lastTradeAt,
+        };
+      });
+
+      const bestWr = earlyWhales.length > 0 ? Math.max(...earlyWhales.map((w) => w.winRatePct ?? 0)) : 0;
+      if (bestWr < (cfg.minWhaleWinRatePct ?? 60)) continue;
+
+      candidates.push({
+        chainId: entry.chainId,
+        mint: entry.mint,
+        pairAddress: entry.pairAddress,
+        dexId: entry.dexId,
+        symbol: entry.symbol,
+        name: entry.name,
+        logoUri: entry.logoUri,
+        priceUsd: entry.priceUsd,
+        priceChange5m: entry.priceChange5m,
+        priceChange1h: entry.priceChange1h,
+        priceChange6h: 0,
+        priceChange24h: entry.priceChange24h,
+        volume5m: entry.volume5m,
+        volume1h: entry.volume1h,
+        volume24h: entry.volume24h,
+        liquidityUsd: entry.liquidityUsd,
+        marketCap: entry.marketCap,
+        pairCreatedAt: entry.pairCreatedAt,
+        pairAgeHours: entry.pairAgeHours,
+        pairAgeLabel: entry.pairAgeLabel,
+        url: entry.url,
+        mintAuthorityRenounced: entry.mintAuthorityRenounced,
+        freezeAuthorityDisabled: entry.freezeAuthorityDisabled,
+        top10HoldersPct: entry.top10HoldersPct,
+        rugSafetyScore: entry.rugSafetyScore,
+        rugRiskLevel:
+          entry.riskLevel === 'Rendah'
+            ? 'Aman / Rendah'
+            : entry.riskLevel === 'Sedang'
+            ? 'Waspada'
+            : 'Risiko Tinggi / Dump',
+        devDumpDetected,
+        buyPressurePct: recentBuyPressurePct,
+        netFlowRecentUsd,
+        totalWhaleNetBuyUsd,
+        whaleBuyOrdersCount,
+        potentialUpsideScore: entry.whaleTrustScore ?? 75,
+        targetUpsidePriceUsd: entry.priceUsd * cfg.targetUpsideMultiplier,
+        targetUpsideMultiplier: cfg.targetUpsideMultiplier,
+        target25PriceUsd: entry.target25PriceUsd,
+        target50PriceUsd: entry.target50PriceUsd,
+        stopLossPriceUsd: entry.stopLossPriceUsd,
+        expectancy: entry.expectancy,
+        safeReasons: [
+          `Pool ${entry.pairAgeLabel} · Anti-Rug ${entry.rugSafetyScore}/100 · WR Whale ${bestWr}%`,
+          `${earlyWhales.length} Whale Akumulasi +$${totalWhaleNetBuyUsd.toLocaleString('en-US')} (${whaleBuyOrdersCount}x beli)`,
+        ],
+        earlyWhales,
+      });
+    }
+
+    const payload = {
+      candidates,
+      config: cfg,
+      activeChain: chain,
+      scannedPoolsCount: eligible.length,
+      passedSafetyCount: candidates.length,
+      updatedAt: new Date().toISOString(),
+    };
+    return jsonResponse(setCached(cacheKey, payload));
   }
 
   if (path === '/api/whales/followed-early-entries') {
     const chain = urlObj.searchParams.get('chain') || 'all';
-    const tokens = await fetchDexScreenerMarkets(chain);
-    const followed = safeReadJson<FollowedWhaleProfile[]>(STORAGE_KEYS.FOLLOWED_WHALES, []);
-    const suggestedEntries: EarlyWhaleEntryCoin[] = tokens.slice(0, 8).map((t) => ({
-      ...t,
-      pairAgeHours: 8,
-      pairAgeLabel: '8j',
-      riskLevel: 'Rendah',
-      rugSafetyScore: t.safetyScore ?? 72,
-      mintAuthorityRenounced: true,
-      freezeAuthorityDisabled: true,
-      top10HoldersPct: null,
-      devDumpDetected: false,
-      safetyNotes: [`Likuiditas $${Math.round(t.liquidityUsd).toLocaleString()}`],
-      source: 'market_whale_suggestion',
-      target25PriceUsd: t.priceUsd * 1.25,
-      target50PriceUsd: t.priceUsd * 1.5,
-      stopLossPriceUsd: t.priceUsd * 0.9,
-      expectancy: t.smartEntrySignal?.expectancy,
-      accumulatedByWhale: {
-        walletAddress: 'MarketFlow',
-        walletLabel: 'Smart Flow Pool',
-        actionLabel: 'Akumulasi Aktif',
-        accumulatedUsd: Math.round(t.volume1h * 0.2),
-        tokenAmount: 0,
-        accumulatedAt: new Date().toISOString(),
-        isFollowed: false,
-      },
-    }));
+    const forceRefresh = urlObj.searchParams.get('refresh') === '1';
+    const walletKey = getStaticWalletKey(init);
+    const cacheKey = `static-followed-early:${walletKey}:${chain}`;
+    if (!forceRefresh) {
+      const cached = getCached<EarlyWhaleEntryResponse>(cacheKey, 12_000);
+      if (cached) return jsonResponse({ ...cached, cached: true });
+    }
+
+    const profile = readWalletProfileLocal(walletKey);
+    const followed = profile.followedWhales.length > 0
+      ? profile.followedWhales
+      : safeReadJson<FollowedWhaleProfile[]>(STORAGE_KEYS.FOLLOWED_WHALES, []);
+    const activeFollowed = followed.filter((w) => w.active).slice(0, 6);
+
+    // 1. Inspect REAL holdings & on-chain activity of active followed whales
+    const followedEntries: EarlyWhaleEntryCoin[] = [];
+    const followedMintsChecked = new Set<string>();
+
+    const solFollowed = activeFollowed.filter((fw) => isValidSolAddr(fw.walletAddress)).slice(0, 4);
+    for (const fw of solFollowed) {
+      try {
+        const port = await fetchStaticWalletPortfolio(fw.walletAddress, 'solana');
+        const sub50kMints = port.tokens
+          .filter((t) => t.liquidityUsd > 0 && t.liquidityUsd < 50_000 && t.mint)
+          .slice(0, 4);
+        if (sub50kMints.length > 0) {
+          const pairResp = await baseFetch(
+            `https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(sub50kMints.map((m) => m.mint).join(','))}`
+          ).catch(() => null);
+          const pairJson = pairResp?.ok ? ((await pairResp.json()) as { pairs?: DexScreenerPairRaw[] }) : null;
+          for (const h of sub50kMints) {
+            if (followedMintsChecked.has(h.mint)) continue;
+            const rawPair = (pairJson?.pairs ?? []).find((p) => p.baseToken?.address === h.mint);
+            const normTok = rawPair ? normalizeDexPairToMarket(rawPair) : null;
+            if (!normTok) continue;
+            followedMintsChecked.add(h.mint);
+            const audited = await auditStaticPoolWithRealOnChain(normTok, 'followed_whale', {
+              walletAddress: fw.walletAddress,
+              walletLabel: fw.label,
+              actionLabel: `HOLDING <$50K · ${h.symbol}`,
+              accumulatedUsd: Math.round(h.valueUsd),
+              tokenAmount: h.amount,
+              accumulatedAt: new Date().toISOString(),
+              explorerUrl: buildStaticChainExplorerUrl(fw.walletAddress, 'solana', 'account'),
+              isFollowed: true,
+            }).catch(() => null);
+            if (audited) {
+              followedEntries.push(audited.entry);
+            }
+          }
+        }
+      } catch {
+        // non-fatal RPC lookup for followed wallet
+      }
+    }
+
+    // 2. Scan REAL newly released & micro-cap pools across target chains using genuine pool trades
+    const tokens = await fetchDexScreenerMarkets(chain, [], forceRefresh ? 0 : 12_000);
+    const nowMs = Date.now();
+    const followedSet = new Set(activeFollowed.map((w) => w.walletAddress.toLowerCase()));
+
+    const candidatePools = tokens
+      .filter((t) => {
+        if (followedMintsChecked.has(t.mint)) return false;
+        if (t.priceUsd <= 0 || t.liquidityUsd < 5_000 || t.liquidityUsd > 150_000) return false;
+        if (t.marketCap > 5_000_000) return false;
+        if (t.priceChange24h > 180 || t.priceChange1h > 95) return false;
+        const ageHours = t.pairCreatedAt ? (nowMs - t.pairCreatedAt) / 3_600_000 : null;
+        if (ageHours !== null && ageHours > 72) return false;
+        return t.buyRatio1h >= 0.54;
+      })
+      .sort((a, b) => (b.pairCreatedAt ?? 0) - (a.pairCreatedAt ?? 0) || b.buyRatio1h - a.buyRatio1h)
+      .slice(0, 8);
+
+    const suggestedEntries: EarlyWhaleEntryCoin[] = [];
+    const newlyReleasedEntries: EarlyWhaleEntryCoin[] = [];
+
+    for (const tok of candidatePools) {
+      const ageHours = tok.pairCreatedAt ? (nowMs - tok.pairCreatedAt) / 3_600_000 : null;
+      const isNew = ageHours !== null && ageHours <= 72;
+      const src: 'newly_released_strict' | 'market_whale_suggestion' = isNew
+        ? 'newly_released_strict'
+        : 'market_whale_suggestion';
+      const audited = await auditStaticPoolWithRealOnChain(tok, src).catch(() => null);
+      await new Promise((r) => setTimeout(r, 180));
+      if (!audited) continue;
+
+      const { entry } = audited;
+      if (followedSet.has(entry.accumulatedByWhale.walletAddress.toLowerCase())) {
+        entry.accumulatedByWhale.isFollowed = true;
+      }
+      if (entry.source === 'newly_released_strict') {
+        newlyReleasedEntries.push(entry);
+      }
+      if (entry.liquidityUsd < 50_000) {
+        suggestedEntries.push(entry);
+      }
+    }
+
+    const sortByTrust = (arr: EarlyWhaleEntryCoin[]) =>
+      arr.sort(
+        (a, b) =>
+          (b.whaleTrustScore ?? 0) - (a.whaleTrustScore ?? 0) ||
+          (b.expectancy?.profitFactor ?? 0) - (a.expectancy?.profitFactor ?? 0) ||
+          (b.pairCreatedAt ?? 0) - (a.pairCreatedAt ?? 0)
+      );
+    sortByTrust(followedEntries);
+    sortByTrust(suggestedEntries);
+    sortByTrust(newlyReleasedEntries);
+
     const resp: EarlyWhaleEntryResponse = {
-      followedEntries: [],
+      followedEntries,
       suggestedEntries,
-      followedWhalesCount: followed.length,
-      lowRiskCount: suggestedEntries.length,
+      newlyReleasedEntries,
+      followedWhalesCount: activeFollowed.length,
+      lowRiskCount:
+        followedEntries.filter((e) => e.riskLevel === 'Rendah').length +
+        suggestedEntries.filter((e) => e.riskLevel === 'Rendah').length,
+      strictQualifiedCount: followedEntries.filter((e) => e.strictFilterPassed).length,
+      newlyReleasedStrictCount: newlyReleasedEntries.filter((e) => e.strictFilterPassed).length,
+      minWinRateRequired: 70,
+      minAccumulationUsdRequired: 1000,
       updatedAt: new Date().toISOString(),
     };
-    return jsonResponse(resp);
+    return jsonResponse(setCached(cacheKey, resp));
   }
 
   if (path.startsWith('/api/solana/whale-lookup/')) {

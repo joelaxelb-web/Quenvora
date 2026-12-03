@@ -1,4 +1,6 @@
 import bs58 from 'bs58';
+import nacl from 'tweetnacl';
+import { verifyMessage, verifyTypedData } from 'ethers';
 import type { Transaction } from '@solana/web3.js';
 import type {
   PumpFunChainId,
@@ -2993,3 +2995,485 @@ export function getSessionAuthHeaders(tokenOverride?: string | null): Record<str
   }
 }
 
+// Multi-Chain QR Wallet Login Helpers
+export interface QrAuthSessionCreateResponse {
+  sessionId: string;
+  nonce: string;
+  pollSecret: string;
+  targetChain: string;
+  walletHint: string;
+  message: string;
+  qrPath: string;
+  qrUrl: string;
+  status: 'pending' | 'scanned' | 'completed' | 'expired';
+  expiresAt: number;
+}
+
+export interface QrAuthSessionPollResponse {
+  sessionId: string;
+  nonce?: string;
+  targetChain: string;
+  message?: string;
+  status: 'pending' | 'scanned' | 'completed' | 'expired';
+  expiresAt: number;
+  scannedAt?: number;
+  verified?: boolean;
+  address?: string;
+  provider?: WalletProviderType;
+  walletChain?: string;
+  isEvm?: boolean;
+  authMethod?: 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign';
+  verifiedAt?: string;
+  sessionToken?: string;
+  profile?: WalletProfileState;
+}
+
+export interface QrWalletDeepLinkOption {
+  id: string;
+  name: string;
+  chainsLabel: string;
+  href: string;
+}
+
+export function buildDeterministicQrSignMessage(params: {
+  sessionId: string;
+  targetChain: string;
+  nonce: string;
+  ts: number;
+}): string {
+  const issuedIso = new Date(
+    Number.isFinite(params.ts) && params.ts > 1_600_000_000_000 ? params.ts : Date.now()
+  ).toISOString();
+  return [
+    'QuenvoraSignLogin (QR Multi-Chain v1)',
+    'App: Quenvora',
+    `Session: ${params.sessionId}`,
+    `TargetChain: ${(params.targetChain || 'all').toUpperCase()}`,
+    `Nonce: ${params.nonce}`,
+    `IssuedAt: ${issuedIso}`,
+    'Scope: Private Read-Only Session',
+    'Type: authorizeLogin',
+  ].join('\n');
+}
+
+export function buildMultiChainWalletDeepLinks(targetUrl: string): QrWalletDeepLinkOption[] {
+  let parsed: URL;
+  try {
+    parsed = new URL(targetUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return [];
+    }
+  } catch {
+    return [];
+  }
+  const cleanHref = parsed.toString();
+  const encUrl = encodeURIComponent(cleanHref);
+  const encOrigin = encodeURIComponent(parsed.origin);
+  const strippedProto = cleanHref.replace(/^https?:\/\//i, '');
+  const okxDapp = encodeURIComponent(`okx://wallet/dapp/url?dappUrl=${encUrl}`);
+
+  return [
+    {
+      id: 'phantom',
+      name: 'Phantom',
+      chainsLabel: 'Solana · ETH · Base · Polygon',
+      href: `https://phantom.app/ul/browse/${encUrl}?ref=${encOrigin}`,
+    },
+    {
+      id: 'metamask',
+      name: 'MetaMask',
+      chainsLabel: 'ETH · Base · BSC · Arbitrum · EVM',
+      href: `https://metamask.app.link/dapp/${strippedProto}`,
+    },
+    {
+      id: 'okx',
+      name: 'OKX Wallet',
+      chainsLabel: 'Multi-Chain EVM & Solana',
+      href: `https://www.okx.com/download?appendQuery=true&deeplink=${okxDapp}`,
+    },
+    {
+      id: 'coinbase',
+      name: 'Coinbase Wallet',
+      chainsLabel: 'Base · Ethereum · Arbitrum · EVM',
+      href: `https://go.cb-w.com/dapp?cb_url=${encUrl}`,
+    },
+    {
+      id: 'trust',
+      name: 'Trust Wallet',
+      chainsLabel: 'Multi-Chain EVM · BSC · Solana',
+      href: `https://link.trustwallet.com/open_url?coin_id=60&url=${encUrl}`,
+    },
+    {
+      id: 'bitget',
+      name: 'Bitget Wallet',
+      chainsLabel: 'Solana · BSC · Base · ETH',
+      href: `https://bkcode.vip?action=dapp&url=${encUrl}`,
+    },
+    {
+      id: 'solflare',
+      name: 'Solflare',
+      chainsLabel: 'Solana Mainnet',
+      href: `https://solflare.com/ul/v1/browse/${encUrl}?ref=${encOrigin}`,
+    },
+  ];
+}
+
+export async function createQrAuthSession(
+  targetChain = 'all',
+  walletHint = 'multi'
+): Promise<QrAuthSessionCreateResponse> {
+  const res = await fetch('/api/auth/qr/session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ targetChain, walletHint }),
+  });
+  const data = await safeParseJsonResponse<Omit<QrAuthSessionCreateResponse, 'qrUrl'>>(
+    res,
+    'Gagal membuat sesi QR Multi-Chain'
+  );
+  const baseUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${window.location.pathname}`
+      : 'https://quenvora.app/';
+  const cleanSearch = data.qrPath.startsWith('?') ? data.qrPath : `?${data.qrPath}`;
+  return {
+    ...data,
+    qrUrl: `${baseUrl}${cleanSearch}`,
+  };
+}
+
+export async function pollQrAuthSession(
+  sessionId: string,
+  pollSecret: string
+): Promise<QrAuthSessionPollResponse> {
+  const res = await fetch(
+    `/api/auth/qr/session/${encodeURIComponent(sessionId)}?secret=${encodeURIComponent(pollSecret)}`,
+    {
+      headers: {
+        'X-QR-Poll-Secret': pollSecret,
+      },
+    }
+  );
+  return safeParseJsonResponse<QrAuthSessionPollResponse>(res, 'Gagal memeriksa status sesi QR');
+}
+
+export async function fetchQrAuthSessionPublic(
+  sessionId: string
+): Promise<QrAuthSessionPollResponse> {
+  const res = await fetch(`/api/auth/qr/session/${encodeURIComponent(sessionId)}`);
+  return safeParseJsonResponse<QrAuthSessionPollResponse>(res, 'Sesi QR tidak ditemukan');
+}
+
+export async function markQrAuthScanned(
+  sessionId: string,
+  nonce: string
+): Promise<{ ok: boolean; status: string; message?: string; targetChain?: string; expiresAt?: number }> {
+  const res = await fetch(`/api/auth/qr/session/${encodeURIComponent(sessionId)}/scan`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nonce }),
+  });
+  return safeParseJsonResponse(res, 'Gagal menandai scan QR');
+}
+
+export interface SignedQrProofPayload {
+  v: 1;
+  sessionId: string;
+  nonce: string;
+  address: string;
+  signature: string;
+  provider: WalletProviderType;
+  walletChain: string;
+  isEvm: boolean;
+  authMethod: 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign';
+  typedData?: QuenvoraEip712TypedDataPayload;
+}
+
+export function encodeSignedQrProof(proof: SignedQrProofPayload): string {
+  const json = JSON.stringify(proof);
+  const bytes = new TextEncoder().encode(json);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  const b64url = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  return `QVSIG1.${b64url}`;
+}
+
+export function verifySignedQrProofAgainstSession(
+  rawCode: string,
+  expectedSessionId: string,
+  expectedNonce: string,
+  expectedMessage: string
+): SignedQrProofPayload {
+  const clean = rawCode.trim();
+  if (!clean.startsWith('QVSIG1.')) {
+    throw new Error('Format kode bukti QR tidak valid (harus diawali QVSIG1.).');
+  }
+  const b64Part = clean.slice(7).replace(/-/g, '+').replace(/_/g, '/');
+  const padLen = (4 - (b64Part.length % 4)) % 4;
+  const bin = atob(b64Part + '='.repeat(padLen));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  const parsed = JSON.parse(new TextDecoder().decode(bytes)) as SignedQrProofPayload;
+
+  if (!parsed || parsed.v !== 1 || parsed.sessionId !== expectedSessionId || parsed.nonce !== expectedNonce) {
+    throw new Error('Kode bukti QR tidak cocok dengan sesi atau nonce aktif saat ini.');
+  }
+
+  const addr = String(parsed.address ?? '').trim();
+  const sig = String(parsed.signature ?? '').trim();
+  if (!addr || !sig || !isValidSupportedAddress(addr)) {
+    throw new Error('Alamat atau tanda tangan di dalam kode bukti QR tidak valid.');
+  }
+
+  if (parsed.isEvm) {
+    if (!isValidEvmAddress(addr)) throw new Error('Alamat EVM pada kode bukti tidak valid.');
+    if (parsed.authMethod === 'evm_typed_data_v4' && parsed.typedData?.domain && parsed.typedData?.message && parsed.typedData?.types) {
+      const fields = parsed.typedData.types['QuenvoraAuth:AuthorizeLogin'];
+      const expectedUint = deriveEip712UintNonce(expectedNonce);
+      if (
+        String(parsed.typedData.domain.name ?? '') !== 'QuenvoraSignLogin' ||
+        String(parsed.typedData.message.walletAddress ?? '').toLowerCase() !== addr.toLowerCase() ||
+        Number(parsed.typedData.message.nonce) !== expectedUint ||
+        !Array.isArray(fields)
+      ) {
+        throw new Error('Payload EIP-712 pada kode bukti QR tidak cocok.');
+      }
+      const recovered = verifyTypedData(
+        parsed.typedData.domain as Parameters<typeof verifyTypedData>[0],
+        { 'QuenvoraAuth:AuthorizeLogin': fields },
+        parsed.typedData.message,
+        sig
+      );
+      if (recovered.toLowerCase() !== addr.toLowerCase()) {
+        throw new Error('Verifikasi tanda tangan EIP-712 kode bukti gagal.');
+      }
+    } else {
+      const recovered = verifyMessage(expectedMessage, sig);
+      if (recovered.toLowerCase() !== addr.toLowerCase()) {
+        throw new Error('Verifikasi tanda tangan EVM personal_sign kode bukti gagal.');
+      }
+    }
+  } else {
+    const pub = bs58.decode(addr);
+    const sigBytes = bs58.decode(sig);
+    const msgBytes = new TextEncoder().encode(expectedMessage);
+    if (pub.length !== 32 || !nacl.sign.detached.verify(msgBytes, sigBytes, pub)) {
+      throw new Error('Verifikasi tanda tangan Solana Ed25519 kode bukti gagal.');
+    }
+  }
+
+  return parsed;
+}
+
+export async function signAndCompleteQrChallenge(params: {
+  sessionId: string;
+  nonce: string;
+  message: string;
+  family: 'solana' | 'evm';
+  solanaProvider?: ExtensionWalletType;
+  evmProvider?: EvmWalletType;
+  evmChain?: EvmChainKey;
+  onStep?: (text: string) => void;
+}): Promise<{
+  verified: boolean;
+  address: string;
+  provider: WalletProviderType;
+  walletChain: string;
+  isEvm: boolean;
+  authMethod: 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign';
+  verifiedAt: string;
+  proofCode: string;
+}> {
+  let address = '';
+  let signature = '';
+  let usedProvider: WalletProviderType = params.family === 'evm' ? params.evmProvider || 'evm' : params.solanaProvider || 'phantom';
+  let walletChain: string = params.family === 'evm' ? params.evmChain || 'base' : 'solana';
+  let isEvm = params.family === 'evm';
+  let authMethod: 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign' = isEvm ? 'evm_personal_sign' : 'ed25519_sig';
+  let typedDataUsed: QuenvoraEip712TypedDataPayload | undefined;
+
+  if (params.family === 'solana') {
+    const provType: ExtensionWalletType = params.solanaProvider || 'phantom';
+    const label = getProviderDisplayName(provType);
+    const prov = getWalletProvider(provType);
+    const std = getWalletStandardProvider(provType);
+    if (!prov && !std) {
+      throw new Error(`${label} tidak terdeteksi di browser HP ini. Buka halaman QR ini langsung di browser aplikasi wallet ${label}.`);
+    }
+    params.onStep?.(`Menghubungkan ${label} Solana...`);
+    let stdAccount: WalletStandardAccount | null = null;
+    if (prov) {
+      address = await connectInjectedProviderSpecific(prov, provType, label);
+    } else if (std) {
+      const conn = std.features?.['standard:connect']?.connect;
+      if (!conn) throw new Error(`${label} belum siap menerima koneksi.`);
+      const res = await withTimeout(conn({ silent: false }), 25_000, `Koneksi ${label} timeout.`);
+      const acc = res.accounts?.[0] ?? std.accounts?.[0];
+      if (!acc?.address) throw new Error(`Tidak ada akun Solana aktif pada ${label}.`);
+      stdAccount = acc;
+      address = acc.address;
+    }
+    if (!isValidSolanaAddress(address)) {
+      throw new Error(`Alamat Solana dari ${label} tidak valid.`);
+    }
+    params.onStep?.(`Setujui tanda tangan QR Login di ${label} (gratis)...`);
+    const encoded = new TextEncoder().encode(params.message);
+    if (prov && typeof prov.signMessage === 'function') {
+      const signRes = await withTimeout(
+        prov.signMessage(encoded, 'utf8'),
+        30_000,
+        `Tanda tangan QR di ${label} timeout.`
+      );
+      const parsedSig = normalizeSignatureToBase58(signRes);
+      if (!parsedSig) {
+        throw new Error(`Tanda tangan dari ${label} kosong atau tidak valid.`);
+      }
+      signature = parsedSig;
+    } else if (std && stdAccount) {
+      const parsedSig = await signWithWalletStandard(std, stdAccount, encoded, label);
+      if (!parsedSig) {
+        throw new Error(`Tanda tangan Wallet Standard dari ${label} gagal.`);
+      }
+      signature = parsedSig;
+    } else {
+      throw new Error(`${label} tidak mendukung signMessage.`);
+    }
+    usedProvider = provType;
+    walletChain = 'solana';
+    isEvm = false;
+    authMethod = 'ed25519_sig';
+  } else {
+    const evmType: EvmWalletType = params.evmProvider || 'metamask';
+    const label = getEvmProviderDisplayName(evmType);
+    const ethProv = getEvmProvider(evmType) ?? getEvmProvider('evm');
+    if (!ethProv) {
+      throw new Error(`Wallet EVM (${label}) tidak terdeteksi di browser HP ini. Gunakan tombol Buka di Wallet App di bawah.`);
+    }
+    params.onStep?.(`Menghubungkan ${label} Multi-Chain...`);
+    const accRes = await withTimeout(
+      ethProv.request({ method: 'eth_requestAccounts' }),
+      25_000,
+      `Koneksi ke ${label} timeout.`
+    );
+    const accounts = Array.isArray(accRes) ? (accRes as string[]) : [];
+    address = typeof accounts[0] === 'string' ? accounts[0].trim() : '';
+    if (!isValidEvmAddress(address)) {
+      throw new Error(`Alamat EVM dari ${label} tidak valid.`);
+    }
+
+    const chosenChain: EvmChainKey = params.evmChain || 'base';
+    const netCfg = EVM_NETWORK_PARAMS[chosenChain];
+    let chainHex = netCfg?.chainIdHex || '0x1';
+    if (netCfg) {
+      try {
+        await ethProv.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: netCfg.chainIdHex }] });
+        chainHex = netCfg.chainIdHex;
+      } catch {
+        const curHex = await ethProv.request({ method: 'eth_chainId' }).catch(() => '0x1');
+        if (typeof curHex === 'string' && /^0x[0-9a-fA-F]+$/.test(curHex)) {
+          chainHex = curHex;
+        }
+      }
+    }
+
+    params.onStep?.(`Konfirmasi tanda tangan QR Login di ${label} (tanpa gas)...`);
+    const typedData = buildQuenvoraEip712LoginPayload({
+      address,
+      chainIdHex: chainHex,
+      chainName: netCfg?.chainName || chosenChain.toUpperCase(),
+      nonceHex: params.nonce,
+    });
+    try {
+      const tdSig = await withTimeout(
+        ethProv.request({
+          method: 'eth_signTypedData_v4',
+          params: [address, JSON.stringify(typedData)],
+        }),
+        30_000,
+        `Tanda tangan EIP-712 QR di ${label} timeout.`
+      );
+      if (typeof tdSig === 'string' && /^0x[0-9a-fA-F]{130}$/.test(tdSig.trim())) {
+        signature = tdSig.trim();
+        authMethod = 'evm_typed_data_v4';
+        typedDataUsed = typedData;
+      }
+    } catch (tdErr) {
+      if (isUserRejectedError(tdErr)) {
+        throw new Error(`Tanda tangan QR Login dibatalkan di ${label}.`);
+      }
+    }
+
+    if (!signature) {
+      const pSig = await withTimeout(
+        ethProv.request({
+          method: 'personal_sign',
+          params: [params.message, address],
+        }),
+        30_000,
+        `Tanda tangan personal_sign QR di ${label} timeout.`
+      );
+      signature = typeof pSig === 'string' ? pSig.trim() : '';
+      authMethod = 'evm_personal_sign';
+    }
+
+    if (!/^0x[0-9a-fA-F]{130}$/.test(signature)) {
+      throw new Error(`${label} tidak mengembalikan tanda tangan valid.`);
+    }
+    usedProvider = evmType;
+    walletChain = chosenChain;
+    isEvm = true;
+  }
+
+  params.onStep?.('Menyinkronkan sesi terverifikasi ke Desktop...');
+  const completeRes = await fetch(`/api/auth/qr/session/${encodeURIComponent(params.sessionId)}/complete`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      nonce: params.nonce,
+      message: params.message,
+      address,
+      signature,
+      provider: usedProvider,
+      walletChain,
+      authMethod,
+      typedData: typedDataUsed,
+    }),
+  });
+  const doneData = await safeParseJsonResponse<{
+    verified: boolean;
+    address: string;
+    provider: WalletProviderType;
+    walletChain: string;
+    isEvm: boolean;
+    authMethod: 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign';
+    verifiedAt: string;
+  }>(completeRes, 'Gagal menyelesaikan verifikasi QR');
+
+  const proofCode = encodeSignedQrProof({
+    v: 1,
+    sessionId: params.sessionId,
+    nonce: params.nonce,
+    address: doneData.address || address,
+    signature,
+    provider: doneData.provider || usedProvider,
+    walletChain: doneData.walletChain || walletChain,
+    isEvm: doneData.isEvm ?? isEvm,
+    authMethod: doneData.authMethod || authMethod,
+    typedData: typedDataUsed,
+  });
+
+  return {
+    verified: doneData.verified,
+    address: doneData.address || address,
+    provider: doneData.provider || usedProvider,
+    walletChain: doneData.walletChain || walletChain,
+    isEvm: doneData.isEvm ?? isEvm,
+    authMethod: doneData.authMethod || authMethod,
+    verifiedAt: doneData.verifiedAt || new Date().toISOString(),
+    proofCode,
+  };
+}

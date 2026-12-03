@@ -2855,6 +2855,418 @@ async function startServer() {
     return res.json({ ok: true });
   });
 
+  // Multi-Chain QR Wallet Login Sessions (Single-Use 5-Minute Challenge + Poll Secret)
+  interface QrAuthSessionEntry {
+    sessionId: string;
+    nonce: string;
+    pollSecret: string;
+    targetChain: string;
+    walletHint: string;
+    message: string;
+    status: 'pending' | 'scanned' | 'completed' | 'expired';
+    createdAt: number;
+    expiresAt: number;
+    scannedAt?: number;
+    deliveredAt?: number;
+    result?: {
+      verified: true;
+      address: string;
+      provider: ServerWalletProvider;
+      walletChain: string;
+      isEvm: boolean;
+      authMethod: ServerAuthMethod;
+      verifiedAt: string;
+      lastActivityAt: number;
+      sessionToken: string;
+      profile: ReturnType<typeof readWalletProfile>;
+    };
+  }
+
+  const qrAuthSessions = new Map<string, QrAuthSessionEntry>();
+  const QR_ALLOWED_CHAINS = new Set([
+    'all',
+    'solana',
+    'ethereum',
+    'base',
+    'bsc',
+    'arbitrum',
+    'polygon',
+    'avalanche',
+    'optimism',
+    'elysium',
+    'hyperevm',
+    'ink',
+    'arc',
+  ]);
+
+  const cleanupExpiredQrSessions = () => {
+    const now = Date.now();
+    for (const [id, item] of qrAuthSessions.entries()) {
+      const doneTooOld = item.deliveredAt && now - item.deliveredAt > 20_000;
+      const expiredTooOld = item.expiresAt + 60_000 < now;
+      if (doneTooOld || expiredTooOld) {
+        qrAuthSessions.delete(id);
+      }
+    }
+    if (qrAuthSessions.size > 1000) {
+      const oldest = qrAuthSessions.keys().next().value;
+      if (oldest) qrAuthSessions.delete(oldest);
+    }
+  };
+
+  app.post('/api/auth/qr/session', (req, res) => {
+    cleanupExpiredQrSessions();
+    const rawTargetChain = typeof req.body?.targetChain === 'string' ? req.body.targetChain.trim().toLowerCase() : 'all';
+    const targetChain = QR_ALLOWED_CHAINS.has(rawTargetChain) ? rawTargetChain : 'all';
+    const rawHint = typeof req.body?.walletHint === 'string' ? req.body.walletHint.trim().slice(0, 32) : 'multi';
+
+    const now = Date.now();
+    const expiresAt = now + 5 * 60 * 1000;
+    const sessionId = crypto.randomBytes(12).toString('hex');
+    const nonce = crypto.randomBytes(16).toString('hex');
+    const pollSecret = crypto.randomBytes(20).toString('hex');
+
+    const message = [
+      'QuenvoraSignLogin (QR Multi-Chain v1)',
+      'App: Quenvora',
+      `Session: ${sessionId}`,
+      `TargetChain: ${targetChain.toUpperCase()}`,
+      `Nonce: ${nonce}`,
+      `IssuedAt: ${new Date(now).toISOString()}`,
+      'Scope: Private Read-Only Session',
+      'Type: authorizeLogin',
+    ].join('\n');
+
+    qrAuthSessions.set(sessionId, {
+      sessionId,
+      nonce,
+      pollSecret,
+      targetChain,
+      walletHint: rawHint || 'multi',
+      message,
+      status: 'pending',
+      createdAt: now,
+      expiresAt,
+    });
+
+    const qrPath = `?qrSession=${encodeURIComponent(sessionId)}&challenge=${encodeURIComponent(nonce)}&chain=${encodeURIComponent(targetChain)}&ts=${now}`;
+    return res.json({
+      sessionId,
+      nonce,
+      pollSecret,
+      targetChain,
+      walletHint: rawHint || 'multi',
+      message,
+      qrPath,
+      status: 'pending',
+      expiresAt,
+    });
+  });
+
+  app.get('/api/auth/qr/session/:id', (req, res) => {
+    cleanupExpiredQrSessions();
+    const sessionId = String(req.params.id ?? '').trim();
+    if (!/^[a-f0-9]{16,40}$/i.test(sessionId)) {
+      return res.status(400).json({ error: 'ID sesi QR tidak valid.' });
+    }
+    const entry = qrAuthSessions.get(sessionId);
+    if (!entry) {
+      return res.status(404).json({ error: 'Sesi QR tidak ditemukan atau sudah kedaluwarsa.' });
+    }
+    if (entry.expiresAt < Date.now() && entry.status !== 'completed') {
+      entry.status = 'expired';
+      return res.json({
+        sessionId: entry.sessionId,
+        targetChain: entry.targetChain,
+        status: 'expired',
+        expiresAt: entry.expiresAt,
+      });
+    }
+
+    const reqSecret =
+      (typeof req.query.secret === 'string' ? req.query.secret.trim() : '') ||
+      (typeof req.headers['x-qr-poll-secret'] === 'string' ? req.headers['x-qr-poll-secret'].trim() : '');
+    const secretMatches =
+      reqSecret.length === entry.pollSecret.length &&
+      crypto.timingSafeEqual(Buffer.from(reqSecret), Buffer.from(entry.pollSecret));
+
+    if (entry.status === 'completed' && entry.result && secretMatches) {
+      if (!entry.deliveredAt) {
+        entry.deliveredAt = Date.now();
+      }
+      attachSessionCookie(res, entry.result.sessionToken, req);
+      return res.json({
+        sessionId: entry.sessionId,
+        targetChain: entry.targetChain,
+        status: 'completed',
+        expiresAt: entry.expiresAt,
+        ...entry.result,
+      });
+    }
+
+    return res.json({
+      sessionId: entry.sessionId,
+      nonce: entry.nonce,
+      targetChain: entry.targetChain,
+      message: entry.message,
+      status: entry.status,
+      expiresAt: entry.expiresAt,
+      scannedAt: entry.scannedAt,
+    });
+  });
+
+  app.post('/api/auth/qr/session/:id/scan', (req, res) => {
+    const sessionId = String(req.params.id ?? '').trim();
+    if (!/^[a-f0-9]{16,40}$/i.test(sessionId)) {
+      return res.status(400).json({ error: 'ID sesi QR tidak valid.' });
+    }
+    const entry = qrAuthSessions.get(sessionId);
+    if (!entry) {
+      return res.status(404).json({ error: 'Sesi QR tidak ditemukan.' });
+    }
+    if (entry.expiresAt < Date.now() && entry.status !== 'completed') {
+      entry.status = 'expired';
+      return res.status(410).json({ error: 'Sesi QR sudah kedaluwarsa. Buat QR baru di layar utama.' });
+    }
+    const providedNonce = typeof req.body?.nonce === 'string' ? req.body.nonce.trim() : '';
+    if (
+      !providedNonce ||
+      providedNonce.length !== entry.nonce.length ||
+      !crypto.timingSafeEqual(Buffer.from(providedNonce), Buffer.from(entry.nonce))
+    ) {
+      return res.status(401).json({ error: 'Challenge QR tidak cocok.' });
+    }
+    if (entry.status === 'pending') {
+      entry.status = 'scanned';
+      entry.scannedAt = Date.now();
+    }
+    return res.json({
+      ok: true,
+      sessionId: entry.sessionId,
+      targetChain: entry.targetChain,
+      message: entry.message,
+      status: entry.status,
+      expiresAt: entry.expiresAt,
+    });
+  });
+
+  app.post('/api/auth/qr/session/:id/complete', (req, res) => {
+    const sessionId = String(req.params.id ?? '').trim();
+    if (!/^[a-f0-9]{16,40}$/i.test(sessionId)) {
+      return res.status(400).json({ error: 'ID sesi QR tidak valid.' });
+    }
+    const entry = qrAuthSessions.get(sessionId);
+    if (!entry) {
+      return res.status(404).json({ error: 'Sesi QR tidak ditemukan.' });
+    }
+    if (entry.expiresAt < Date.now()) {
+      entry.status = 'expired';
+      return res.status(410).json({ error: 'Sesi QR telah kedaluwarsa. Silakan muat ulang QR baru.' });
+    }
+    if (entry.status === 'completed') {
+      return res.status(409).json({ error: 'Sesi QR ini sudah digunakan.' });
+    }
+
+    const {
+      nonce: providedNonce,
+      address,
+      signature,
+      provider,
+      walletChain,
+      authMethod: requestedAuthMethod,
+      typedData,
+      preLoginWhales,
+    } = req.body as {
+      nonce?: string;
+      address?: string;
+      signature?: string;
+      provider?: ServerWalletProvider;
+      walletChain?: string;
+      authMethod?: ServerAuthMethod;
+      typedData?: {
+        domain?: Record<string, unknown>;
+        message?: Record<string, unknown>;
+        primaryType?: string;
+        types?: Record<string, Array<{ name: string; type: string }>>;
+      };
+      preLoginWhales?: Array<Partial<StoredFollowedWhale>>;
+    };
+
+    const cleanNonce = typeof providedNonce === 'string' ? providedNonce.trim() : '';
+    if (
+      !cleanNonce ||
+      cleanNonce.length !== entry.nonce.length ||
+      !crypto.timingSafeEqual(Buffer.from(cleanNonce), Buffer.from(entry.nonce))
+    ) {
+      return res.status(401).json({ error: 'Nonce QR tidak cocok atau tidak valid.' });
+    }
+
+    const trimmedAddress = typeof address === 'string' ? address.trim() : '';
+    const trimmedSig = typeof signature === 'string' ? signature.trim() : '';
+    if (!trimmedAddress || !trimmedSig) {
+      return res.status(400).json({ error: 'Alamat wallet dan tanda tangan wajib dikirim.' });
+    }
+
+    const isEvmAddr = isValidEvmAddress(trimmedAddress);
+    const pubKeyBytes = isEvmAddr ? null : isValidSolanaPublicKey(trimmedAddress);
+    if (!isEvmAddr && !pubKeyBytes) {
+      return res.status(400).json({ error: 'Format alamat wallet tidak valid.' });
+    }
+
+    try {
+      let verifiedAuthMethod: ServerAuthMethod;
+      if (isEvmAddr) {
+        const isTypedDataFlow =
+          requestedAuthMethod === 'evm_typed_data_v4' &&
+          Boolean(typedData && typeof typedData === 'object');
+        if (isTypedDataFlow && typedData?.domain && typedData?.message && typedData?.types) {
+          const authStructFields = typedData.types['QuenvoraAuth:AuthorizeLogin'];
+          const msgWallet = String(typedData.message?.walletAddress ?? '');
+          const msgNonce = Number(typedData.message?.nonce);
+          const expectedUintNonce = deriveServerEip712UintNonce(entry.nonce);
+          if (
+            String(typedData.domain?.name ?? '') !== 'QuenvoraSignLogin' ||
+            String(typedData.primaryType ?? '') !== 'QuenvoraAuth:AuthorizeLogin' ||
+            msgWallet.toLowerCase() !== trimmedAddress.toLowerCase() ||
+            !Number.isFinite(msgNonce) ||
+            msgNonce !== expectedUintNonce ||
+            !Array.isArray(authStructFields)
+          ) {
+            return res.status(401).json({ error: 'Payload EIP-712 QR tidak cocok dengan sesi.' });
+          }
+          const recovered = verifyTypedData(
+            typedData.domain as Parameters<typeof verifyTypedData>[0],
+            { 'QuenvoraAuth:AuthorizeLogin': authStructFields },
+            typedData.message,
+            trimmedSig
+          );
+          if (recovered.toLowerCase() !== trimmedAddress.toLowerCase()) {
+            return res.status(401).json({ error: 'Verifikasi tanda tangan EIP-712 gagal.' });
+          }
+          verifiedAuthMethod = 'evm_typed_data_v4';
+        } else {
+          const recovered = verifyMessage(entry.message, trimmedSig);
+          if (recovered.toLowerCase() !== trimmedAddress.toLowerCase()) {
+            return res.status(401).json({ error: 'Verifikasi tanda tangan EVM QR gagal.' });
+          }
+          verifiedAuthMethod = 'evm_personal_sign';
+        }
+      } else {
+        const sigBytes = bs58.decode(trimmedSig);
+        const msgBytes = new TextEncoder().encode(entry.message);
+        if (!nacl.sign.detached.verify(msgBytes, sigBytes, pubKeyBytes!)) {
+          return res.status(401).json({ error: 'Verifikasi tanda tangan Ed25519 QR gagal.' });
+        }
+        verifiedAuthMethod = 'ed25519_sig';
+      }
+
+      const verifiedAt = new Date().toISOString();
+      const nowMs = Date.now();
+      const allowedProviders: ServerWalletProvider[] = [
+        'phantom',
+        'solflare',
+        'bitget',
+        'metamask',
+        'okx',
+        'coinbase',
+        'evm',
+      ];
+      const normalizedProvider: ServerWalletProvider =
+        provider && allowedProviders.includes(provider)
+          ? provider
+          : isEvmAddr
+          ? 'evm'
+          : 'phantom';
+      const resolvedChain = isEvmAddr
+        ? (walletChain && walletChain.trim().toLowerCase()) ||
+          (entry.targetChain !== 'all' && entry.targetChain !== 'solana' ? entry.targetChain : 'ethereum')
+        : 'solana';
+
+      const sessionMeta: PersistedWalletSession = {
+        address: trimmedAddress,
+        provider: normalizedProvider,
+        walletChain: resolvedChain,
+        isEvm: isEvmAddr,
+        verified: true,
+        authMethod: verifiedAuthMethod,
+        onChainVerified: false,
+        signature: trimmedSig,
+        verifiedAt,
+        lastActivityAt: nowMs,
+        savedAt: verifiedAt,
+      };
+      const sessionToken = signSessionPayload(sessionMeta);
+      recordPrivateWalletMetaInProfile({
+        address: trimmedAddress,
+        provider: normalizedProvider,
+        walletChain: resolvedChain,
+        authMethod: verifiedAuthMethod,
+        onChainVerified: false,
+      });
+
+      if (Array.isArray(preLoginWhales) && preLoginWhales.length > 0) {
+        const sanitizedPre: StoredFollowedWhale[] = [];
+        for (const item of preLoginWhales) {
+          const wAddr = typeof item?.walletAddress === 'string' ? item.walletAddress.trim() : '';
+          if (!wAddr || !isValidSupportedTokenAddress(wAddr)) continue;
+          sanitizedPre.push({
+            id:
+              typeof item.id === 'string' && item.id.trim()
+                ? item.id.trim()
+                : `fw-${Date.now()}-${wAddr.slice(0, 4)}`,
+            walletAddress: wAddr,
+            label:
+              typeof item.label === 'string' && item.label.trim()
+                ? item.label.trim().slice(0, 60)
+                : `Whale ${wAddr.slice(0, 4)}...${wAddr.slice(-4)}`,
+            tags: sanitizeWhaleTags(item.tags),
+            notes: sanitizeWhaleNotes(item.notes),
+            active: typeof item.active === 'boolean' ? item.active : true,
+            autoTelegramNotify:
+              typeof item.autoTelegramNotify === 'boolean' ? item.autoTelegramNotify : true,
+            createdAt: verifiedAt,
+            updatedAt: verifiedAt,
+          });
+        }
+        if (sanitizedPre.length > 0) {
+          const profile = getMutableWalletProfile(trimmedAddress);
+          profile.followedWhales = mergeFollowedWhaleLists(profile.followedWhales, sanitizedPre);
+        }
+      }
+
+      syncFollowedWhalesAcrossLogin(trimmedAddress);
+
+      const profile = readWalletProfile(trimmedAddress);
+      entry.status = 'completed';
+      entry.result = {
+        verified: true,
+        address: trimmedAddress,
+        provider: normalizedProvider,
+        walletChain: resolvedChain,
+        isEvm: isEvmAddr,
+        authMethod: verifiedAuthMethod,
+        verifiedAt,
+        lastActivityAt: nowMs,
+        sessionToken,
+        profile,
+      };
+
+      return res.json({
+        ok: true,
+        status: 'completed',
+        verified: true,
+        address: trimmedAddress,
+        provider: normalizedProvider,
+        walletChain: resolvedChain,
+        isEvm: isEvmAddr,
+        authMethod: verifiedAuthMethod,
+        verifiedAt,
+      });
+    } catch {
+      return res.status(401).json({ error: 'Verifikasi tanda tangan QR gagal.' });
+    }
+  });
+
   const EVM_CHAIN_RPC_MAP: Record<
     string,
     { rpcUrls: string[]; nativeSymbol: string; priceMint: string; priceChain: string }

@@ -10,12 +10,14 @@ import {
   Eye,
   KeyRound,
   Link2,
+  QrCode,
   RefreshCw,
   ShieldCheck,
   Trash2,
   Wallet,
   X,
 } from 'lucide-react';
+import { QrMultiChainConnectPanel } from './QrMultiChainConnectPanel';
 import {
   buildChainExplorerAccountUrl,
   buildChainExplorerTxUrl,
@@ -106,7 +108,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
       evmAny: fast.phantomEvm,
     };
   });
-  const [networkFamily, setNetworkFamily] = useState<'solana' | 'evm'>('solana');
+  const [networkFamily, setNetworkFamily] = useState<'solana' | 'evm' | 'qr'>('solana');
   const [selectedEvmChain, setSelectedEvmChain] = useState<EvmChainKey>('base');
   const [authMode, setAuthMode] = useState<'onchain_tx' | 'ed25519_sig'>('ed25519_sig');
   const [manualAddress, setManualAddress] = useState('');
@@ -680,12 +682,28 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       : 'Phantom Solana'}
                   </span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNetworkFamily('qr');
+                    setError(null);
+                    setPartialConnect(null);
+                  }}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    networkFamily === 'qr'
+                      ? 'border-[#2DE2B1] bg-[#2DE2B1]/15 text-[#2DE2B1]'
+                      : 'border-[#2DE2B1]/45 bg-[#2DE2B1]/10 text-[#2DE2B1] hover:bg-[#2DE2B1]/20'
+                  }`}
+                >
+                  <QrCode className="h-3.5 w-3.5" />
+                  <span>Scan QR HP</span>
+                </button>
               </div>
             </div>
 
-            {/* Network Family Switcher: Solana Mainnet vs Multi-Chain EVM */}
+            {/* Network Family Switcher: Solana Mainnet vs Multi-Chain EVM vs Scan QR */}
             <div className="space-y-3">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <button
                   type="button"
                   onClick={() => {
@@ -699,13 +717,13 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       : 'border-slate-800 bg-[#090D16] text-slate-400 hover:border-slate-700'
                   }`}
                 >
-                  <div>
-                    <p className="text-xs font-semibold">Jaringan Solana Mainnet</p>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      Phantom · Bitget · Solflare (Memo On-Chain &amp; Ed25519)
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold">Solana Mainnet</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                      Phantom · Bitget · Solflare
                     </p>
                   </div>
-                  <span className="font-mono text-[10px] font-semibold text-purple-300">SOL</span>
+                  <span className="font-mono text-[10px] font-semibold text-purple-300 shrink-0 ml-2">SOL</span>
                 </button>
 
                 <button
@@ -721,15 +739,47 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       : 'border-slate-800 bg-[#090D16] text-slate-400 hover:border-slate-700'
                   }`}
                 >
-                  <div>
-                    <p className="text-xs font-semibold">Jaringan EVM Multi-Chain (0x...)</p>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      Phantom EIP-712 · MetaMask · Bitget · OKX · Coinbase
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold">EVM Multi-Chain (0x)</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                      MetaMask · Phantom · OKX · Base
                     </p>
                   </div>
-                  <span className="font-mono text-[10px] font-semibold text-cyan-300">MULTI EVM</span>
+                  <span className="font-mono text-[10px] font-semibold text-cyan-300 shrink-0 ml-2">EVM</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNetworkFamily('qr');
+                    setError(null);
+                    setPartialConnect(null);
+                  }}
+                  className={`flex items-center justify-between rounded-lg border px-3.5 py-2.5 text-left transition-colors ${
+                    networkFamily === 'qr'
+                      ? 'border-[#2DE2B1]/70 bg-[#2DE2B1]/15 text-[#F2F6FC]'
+                      : 'border-slate-800 bg-[#090D16] text-slate-400 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold inline-flex items-center gap-1.5">
+                      <QrCode className="h-3.5 w-3.5 text-[#2DE2B1]" />
+                      <span>Scan QR Multi-Chain</span>
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                      Semua Wallet HP &amp; Multi-Chain
+                    </p>
+                  </div>
+                  <span className="font-mono text-[10px] font-semibold text-[#2DE2B1] shrink-0 ml-2">QR</span>
                 </button>
               </div>
+
+              {networkFamily === 'qr' && (
+                <QrMultiChainConnectPanel
+                  preLoginWhales={preLoginWhales}
+                  onAuthenticated={onAuthenticated}
+                />
+              )}
 
               {networkFamily === 'evm' && (
                 <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-2">
