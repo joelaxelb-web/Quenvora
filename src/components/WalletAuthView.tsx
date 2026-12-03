@@ -17,7 +17,6 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { QrMultiChainConnectPanel } from './QrMultiChainConnectPanel';
 import {
   buildChainExplorerAccountUrl,
   buildChainExplorerTxUrl,
@@ -72,6 +71,52 @@ interface WalletAuthViewProps {
   preLoginWhales?: FollowedWhaleProfile[];
   initialError?: string | null;
   nonPhantomReady?: boolean;
+}
+
+const QrMultiChainConnectPanel = React.lazy(() =>
+  import('./QrMultiChainConnectPanel').then((m) => ({ default: m.QrMultiChainConnectPanel }))
+);
+
+class QrPanelErrorBoundary extends React.Component<
+  { children: React.ReactNode; onResetNetwork?: () => void },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode; onResetNetwork?: () => void }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+  static getDerivedStateFromError(err: Error) {
+    return { hasError: true, message: err?.message || 'Gagal memuat modul QR Login.' };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-100 space-y-2.5">
+          <p className="font-semibold">Panel QR Multi-Chain mengalami gangguan sementara</p>
+          <p className="text-amber-200/90">{this.state.message}</p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false, message: '' })}
+              className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950"
+            >
+              Muat Ulang Panel QR
+            </button>
+            {this.props.onResetNetwork && (
+              <button
+                type="button"
+                onClick={this.props.onResetNetwork}
+                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200"
+              >
+                Kembali ke Koneksi Ekstensi
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 const EVM_CHAIN_CHOICES: Array<{ id: EvmChainKey; label: string; symbol: string }> = [
@@ -134,7 +179,9 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
 
   const envDiagnostics = React.useMemo(() => getWalletEnvironmentDiagnostics(), []);
   const anyExtensionMissing =
-    networkFamily === 'solana'
+    networkFamily === 'qr'
+      ? false
+      : networkFamily === 'solana'
       ? !installed.phantom || !installed.solflare || !installed.bitget
       : !installed.metamask &&
         !installed.phantomEvm &&
@@ -775,10 +822,18 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
               </div>
 
               {networkFamily === 'qr' && (
-                <QrMultiChainConnectPanel
-                  preLoginWhales={preLoginWhales}
-                  onAuthenticated={onAuthenticated}
-                />
+                <QrPanelErrorBoundary onResetNetwork={() => setNetworkFamily('solana')}>
+                  <React.Suspense
+                    fallback={
+                      <div className="h-64 animate-pulse rounded-xl border border-[#2DE2B1]/25 bg-[#090D16]" />
+                    }
+                  >
+                    <QrMultiChainConnectPanel
+                      preLoginWhales={preLoginWhales}
+                      onAuthenticated={onAuthenticated}
+                    />
+                  </React.Suspense>
+                </QrPanelErrorBoundary>
               )}
 
               {networkFamily === 'evm' && (
@@ -972,7 +1027,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
               </div>
             )}
 
-            {networkFamily === 'solana' ? (
+            {networkFamily === 'solana' && (
               <>
                 {/* Solana Wallet Provider Buttons: Phantom, Bitget Wallet, Solflare */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -1244,7 +1299,9 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                   </div>
                 )}
               </>
-            ) : (
+            )}
+
+            {networkFamily === 'evm' && (
               /* EVM Multi-Chain Wallet Cards */
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
                 {[

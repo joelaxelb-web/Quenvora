@@ -1873,15 +1873,23 @@ async function startServer() {
       'Type: authorizeLogin',
     ].join('\n');
 
+    const expiresAt = Date.now() + 5 * 60 * 1000;
     const mapKey = isEvm ? trimmedAddr.toLowerCase() : trimmedAddr;
     challenges.set(mapKey, {
       nonce,
       address: trimmedAddr,
       message,
-      expiresAt: Date.now() + 5 * 60 * 1000,
+      expiresAt,
     });
+    preAuthNonces.set(nonce, expiresAt);
+    const noncePayload = `${nonce}.${expiresAt}`;
+    const nonceSig = crypto
+      .createHmac('sha256', SERVER_SESSION_SECRET)
+      .update(noncePayload)
+      .digest('base64url');
+    const nonceToken = `${noncePayload}.${nonceSig}`;
 
-    return res.json({ nonce, message, expiresAt: Date.now() + 5 * 60 * 1000 });
+    return res.json({ nonce, nonceToken, message, expiresAt });
   });
 
   // 1b. Secure HMAC-Signed Persistent Wallet Session Helpers (never stores private keys or leaks across users)
@@ -2918,7 +2926,20 @@ async function startServer() {
     cleanupExpiredQrSessions();
     const rawTargetChain = typeof req.body?.targetChain === 'string' ? req.body.targetChain.trim().toLowerCase() : 'all';
     const targetChain = QR_ALLOWED_CHAINS.has(rawTargetChain) ? rawTargetChain : 'all';
-    const rawHint = typeof req.body?.walletHint === 'string' ? req.body.walletHint.trim().slice(0, 32) : 'multi';
+    const allowedWalletHints = new Set([
+      'multi',
+      'universal',
+      'phantom',
+      'metamask',
+      'okx',
+      'coinbase',
+      'trust',
+      'bitget',
+      'solflare',
+    ]);
+    const rawHintCandidate =
+      typeof req.body?.walletHint === 'string' ? req.body.walletHint.trim().toLowerCase() : 'multi';
+    const rawHint = allowedWalletHints.has(rawHintCandidate) ? rawHintCandidate : 'multi';
 
     const now = Date.now();
     const expiresAt = now + 5 * 60 * 1000;
@@ -2942,20 +2963,20 @@ async function startServer() {
       nonce,
       pollSecret,
       targetChain,
-      walletHint: rawHint || 'multi',
+      walletHint: rawHint,
       message,
       status: 'pending',
       createdAt: now,
       expiresAt,
     });
 
-    const qrPath = `?qrSession=${encodeURIComponent(sessionId)}&challenge=${encodeURIComponent(nonce)}&chain=${encodeURIComponent(targetChain)}&ts=${now}`;
+    const qrPath = `?qrSession=${encodeURIComponent(sessionId)}&challenge=${encodeURIComponent(nonce)}&chain=${encodeURIComponent(targetChain)}&wallet=${encodeURIComponent(rawHint)}&autoSign=1&ts=${now}`;
     return res.json({
       sessionId,
       nonce,
       pollSecret,
       targetChain,
-      walletHint: rawHint || 'multi',
+      walletHint: rawHint,
       message,
       qrPath,
       status: 'pending',

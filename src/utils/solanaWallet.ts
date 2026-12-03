@@ -1931,6 +1931,58 @@ export async function connectAndAuthenticateWallet(
     );
   }
 
+  // Self-heal once if pre-warmed nonce was invalidated by a server restart
+  if (verifyRes.status === 401 && usedNonceEntry) {
+    cachedAuthNonce = null;
+    try {
+      options?.onStep?.(`Menyegarkan sesi tantangan autentikasi ${label}...`);
+      const freshChallengeRes = await fetch('/api/auth/challenge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          address,
+          provider: getProviderDisplayName(providerType),
+        }),
+      });
+      const freshChallenge = await safeParseJsonResponse<{ nonce: string; message: string }>(
+        freshChallengeRes,
+        'Gagal memperbarui challenge autentikasi'
+      );
+      const freshEncoded = new TextEncoder().encode(freshChallenge.message);
+      let freshSig: string | null = null;
+      if (!useStandardOnly && provider && typeof provider.signMessage === 'function') {
+        const res2 =
+          providerType === 'bitget'
+            ? await withTimeout(provider.signMessage(freshEncoded), 25_000, `Tanda tangan di ${label} timeout.`)
+            : await withTimeout(provider.signMessage(freshEncoded, 'utf8'), 25_000, `Tanda tangan di ${label} timeout.`);
+        freshSig = normalizeSignatureToBase58(res2);
+      } else if (standardWallet && standardAccount) {
+        freshSig = await signWithWalletStandard(standardWallet, standardAccount, freshEncoded, label);
+      }
+      if (freshSig) {
+        signatureBase58 = freshSig;
+        verifyRes = await fetch('/api/auth/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            address,
+            signature: signatureBase58,
+            provider: providerType,
+            preLoginWhales: options?.preLoginWhales,
+          }),
+        });
+      }
+    } catch (retryErr) {
+      if (isUserRejectedError(retryErr)) {
+        throw new WalletPartialConnectError(
+          `Tanda tangan verifikasi dibatalkan di ${label}. Anda dapat mencoba verifikasi ulang atau langsung masuk dengan alamat terdeteksi.`,
+          providerType,
+          address
+        );
+      }
+    }
+  }
+
   let verifiedPayload: {
     verified: boolean;
     address: string;
@@ -2617,6 +2669,7 @@ export function buildQuenvoraEip712LoginPayload(params: {
       ],
       'QuenvoraAuth:AuthorizeLogin': [
         { name: 'quenvoraChain', type: 'string' },
+        { name: 'signatureChainId', type: 'string' },
         { name: 'walletAddress', type: 'address' },
         { name: 'appName', type: 'string' },
         { name: 'sessionScope', type: 'string' },
@@ -2786,11 +2839,12 @@ export async function connectAndAuthenticateEvmWallet(
         chainId: resolvedChain,
       }),
     });
-    const challengeData = await safeParseJsonResponse<{ nonce: string; message: string }>(
+    const challengeData = await safeParseJsonResponse<{ nonce: string; nonceToken?: string; message: string }>(
       challengeRes,
       'Gagal membuat challenge autentikasi EVM'
     );
     challengeNonce = challengeData.nonce;
+    nonceToken = challengeData.nonceToken;
     fallbackSignMessage = challengeData.message;
   }
 
@@ -2869,7 +2923,7 @@ export async function connectAndAuthenticateEvmWallet(
     }
   }
 
-  if (!/^0x[0-9a-fA-F]{130}$/.test(signature)) {
+  if (!/^0x[0-9a-fA-F]{130,}$/.test(signature)) {
     throw new EvmWalletPartialConnectError(
       `Wallet ${label} terhubung (${shortenAddress(address, 5)}), namun ekstensi tidak mengembalikan tanda tangan kriptografis yang valid.`,
       providerType,
@@ -2879,7 +2933,7 @@ export async function connectAndAuthenticateEvmWallet(
   }
 
   options?.onStep?.('Memverifikasi tanda tangan EIP-712 & mengisolasi sesi privat...');
-  const verifyRes = await fetch('/api/auth/verify', {
+  let verifyRes = await fetch('/api/auth/verify', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -2896,7 +2950,87 @@ export async function connectAndAuthenticateEvmWallet(
     }),
   });
 
-  const verifiedPayload = await safeParseJsonResponse<{
+  if (verifyRes.status === 401 && usedNonceEntry) {
+    cachedAuthNonce = null;
+    try {
+      options?.onStep?.(`Menyegarkan tantangan EIP-712 di ${label}...`);
+      const freshChRes = await fetch('/api/auth/challenge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          address,
+          provider: label,
+          chainId: resolvedChain,
+        }),
+      });
+      const freshCh = await safeParseJsonResponse<{ nonce: string; nonceToken?: string; message: string }>(
+        freshChRes,
+        'Gagal memperbarui challenge autentikasi EVM'
+      );
+      const freshTyped = buildQuenvoraEip712LoginPayload({
+        address,
+        chainIdHex: signingChainIdHex,
+        chainName: EVM_NETWORK_PARAMS[resolvedChain]?.chainName || resolvedChain.toUpperCase(),
+        nonceHex: freshCh.nonce,
+      });
+      let freshSig = '';
+      let freshMethod: 'evm_typed_data_v4' | 'evm_personal_sign' = 'evm_typed_data_v4';
+      try {
+        const tdRes = await withTimeout(
+          ethProv.request({
+            method: 'eth_signTypedData_v4',
+            params: [address, JSON.stringify(freshTyped)],
+          }),
+          30_000,
+          `Tanda tangan QuenvoraSignLogin di ${label} timeout.`
+        );
+        freshSig = typeof tdRes === 'string' ? tdRes.trim() : '';
+      } catch (retryTdErr) {
+        if (isUserRejectedError(retryTdErr)) {
+          throw new EvmWalletPartialConnectError(
+            `Tanda tangan login di ${label} dibatalkan.`,
+            providerType,
+            resolvedChain,
+            address
+          );
+        }
+        freshMethod = 'evm_personal_sign';
+        const pRes = await withTimeout(
+          ethProv.request({
+            method: 'personal_sign',
+            params: [utf8ToHex(freshCh.message), address],
+          }),
+          30_000,
+          `Tanda tangan personal_sign di ${label} timeout.`
+        );
+        freshSig = typeof pRes === 'string' ? pRes.trim() : '';
+      }
+      if (/^0x[0-9a-fA-F]{130,}$/.test(freshSig)) {
+        signature = freshSig;
+        usedAuthMethod = freshMethod;
+        verifyRes = await fetch('/api/auth/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            address,
+            signature,
+            provider: providerType,
+            walletChain: resolvedChain,
+            authMethod: usedAuthMethod,
+            typedData: usedAuthMethod === 'evm_typed_data_v4' ? freshTyped : undefined,
+            message: usedAuthMethod === 'evm_personal_sign' ? freshCh.message : undefined,
+            nonce: freshCh.nonce,
+            nonceToken: freshCh.nonceToken,
+            preLoginWhales: options?.preLoginWhales,
+          }),
+        });
+      }
+    } catch (err) {
+      if (err instanceof EvmWalletPartialConnectError) throw err;
+    }
+  }
+
+  let verifiedPayload: {
     verified: boolean;
     address: string;
     walletChain?: string;
@@ -2904,7 +3038,25 @@ export async function connectAndAuthenticateEvmWallet(
     verifiedAt: string;
     sessionToken?: string;
     profile?: WalletProfileState;
-  }>(verifyRes, 'Verifikasi tanda tangan wallet EVM gagal');
+  };
+  try {
+    verifiedPayload = await safeParseJsonResponse<{
+      verified: boolean;
+      address: string;
+      walletChain?: string;
+      authMethod?: 'evm_typed_data_v4' | 'evm_personal_sign';
+      verifiedAt: string;
+      sessionToken?: string;
+      profile?: WalletProfileState;
+    }>(verifyRes, 'Verifikasi tanda tangan wallet EVM gagal');
+  } catch (verifyErr) {
+    throw new EvmWalletPartialConnectError(
+      verifyErr instanceof Error ? verifyErr.message : 'Verifikasi tanda tangan wallet EVM gagal.',
+      providerType,
+      resolvedChain,
+      address
+    );
+  }
 
   return {
     address: verifiedPayload.address || address,
@@ -3056,6 +3208,16 @@ export function buildDeterministicQrSignMessage(params: {
   ].join('\n');
 }
 
+export type DirectQrWalletId =
+  | 'phantom'
+  | 'metamask'
+  | 'okx'
+  | 'coinbase'
+  | 'trust'
+  | 'bitget'
+  | 'solflare'
+  | 'universal';
+
 export function buildMultiChainWalletDeepLinks(targetUrl: string): QrWalletDeepLinkOption[] {
   let parsed: URL;
   try {
@@ -3066,56 +3228,102 @@ export function buildMultiChainWalletDeepLinks(targetUrl: string): QrWalletDeepL
   } catch {
     return [];
   }
-  const cleanHref = parsed.toString();
-  const encUrl = encodeURIComponent(cleanHref);
-  const encOrigin = encodeURIComponent(parsed.origin);
-  const strippedProto = cleanHref.replace(/^https?:\/\//i, '');
-  const okxDapp = encodeURIComponent(`okx://wallet/dapp/url?dappUrl=${encUrl}`);
+
+  const makeWalletUrl = (walletId: DirectQrWalletId): string => {
+    const u = new URL(parsed.toString());
+    u.searchParams.set('wallet', walletId);
+    u.searchParams.set('autoSign', '1');
+    return u.toString();
+  };
+
+  const buildFor = (walletId: Exclude<DirectQrWalletId, 'universal'>) => {
+    const cleanHref = makeWalletUrl(walletId);
+    const encUrl = encodeURIComponent(cleanHref);
+    const encOrigin = encodeURIComponent(parsed.origin);
+    const strippedProto = cleanHref.replace(/^https?:\/\//i, '');
+    const okxDapp = encodeURIComponent(`okx://wallet/dapp/url?dappUrl=${encUrl}`);
+    return { cleanHref, encUrl, encOrigin, strippedProto, okxDapp };
+  };
+
+  const p = buildFor('phantom');
+  const m = buildFor('metamask');
+  const o = buildFor('okx');
+  const c = buildFor('coinbase');
+  const t = buildFor('trust');
+  const b = buildFor('bitget');
+  const s = buildFor('solflare');
 
   return [
     {
       id: 'phantom',
       name: 'Phantom',
       chainsLabel: 'Solana · ETH · Base · Polygon',
-      href: `https://phantom.app/ul/browse/${encUrl}?ref=${encOrigin}`,
+      href: `https://phantom.app/ul/browse/${p.encUrl}?ref=${p.encOrigin}`,
     },
     {
       id: 'metamask',
       name: 'MetaMask',
       chainsLabel: 'ETH · Base · BSC · Arbitrum · EVM',
-      href: `https://metamask.app.link/dapp/${strippedProto}`,
+      href: `https://metamask.app.link/dapp/${m.strippedProto}`,
     },
     {
       id: 'okx',
       name: 'OKX Wallet',
       chainsLabel: 'Multi-Chain EVM & Solana',
-      href: `https://www.okx.com/download?appendQuery=true&deeplink=${okxDapp}`,
+      href: `https://www.okx.com/download?appendQuery=true&deeplink=${o.okxDapp}`,
     },
     {
       id: 'coinbase',
       name: 'Coinbase Wallet',
       chainsLabel: 'Base · Ethereum · Arbitrum · EVM',
-      href: `https://go.cb-w.com/dapp?cb_url=${encUrl}`,
+      href: `https://go.cb-w.com/dapp?cb_url=${c.encUrl}`,
     },
     {
       id: 'trust',
       name: 'Trust Wallet',
       chainsLabel: 'Multi-Chain EVM · BSC · Solana',
-      href: `https://link.trustwallet.com/open_url?coin_id=60&url=${encUrl}`,
+      href: `https://link.trustwallet.com/open_url?coin_id=60&url=${t.encUrl}`,
     },
     {
       id: 'bitget',
       name: 'Bitget Wallet',
       chainsLabel: 'Solana · BSC · Base · ETH',
-      href: `https://bkcode.vip?action=dapp&url=${encUrl}`,
+      href: `https://bkcode.vip?action=dapp&url=${b.encUrl}`,
     },
     {
       id: 'solflare',
       name: 'Solflare',
       chainsLabel: 'Solana Mainnet',
-      href: `https://solflare.com/ul/v1/browse/${encUrl}?ref=${encOrigin}`,
+      href: `https://solflare.com/ul/v1/browse/${s.encUrl}?ref=${s.encOrigin}`,
     },
   ];
+}
+
+export function buildDirectWalletQrUrl(
+  approveUrl: string,
+  walletId: DirectQrWalletId
+): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(approveUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return approveUrl;
+    }
+  } catch {
+    return approveUrl;
+  }
+
+  parsed.searchParams.set('wallet', walletId);
+  parsed.searchParams.set('autoSign', '1');
+  const cleanApproveUrl = parsed.toString();
+
+  if (walletId === 'universal') {
+    return cleanApproveUrl;
+  }
+
+  const links = buildMultiChainWalletDeepLinks(cleanApproveUrl);
+  const matched = links.find((l) => l.id === walletId);
+  return matched ? matched.href : cleanApproveUrl;
 }
 
 export async function createQrAuthSession(
@@ -3299,16 +3507,29 @@ export async function signAndCompleteQrChallenge(params: {
   if (params.family === 'solana') {
     const provType: ExtensionWalletType = params.solanaProvider || 'phantom';
     const label = getProviderDisplayName(provType);
-    const prov = getWalletProvider(provType);
-    const std = getWalletStandardProvider(provType);
+    let prov = getWalletProvider(provType);
+    let std = getWalletStandardProvider(provType);
     if (!prov && !std) {
-      throw new Error(`${label} tidak terdeteksi di browser HP ini. Buka halaman QR ini langsung di browser aplikasi wallet ${label}.`);
+      refreshWalletDiscovery();
+      await new Promise((r) => window.setTimeout(r, 150));
+      prov = getWalletProvider(provType);
+      std = getWalletStandardProvider(provType);
+    }
+    if (!prov && !std) {
+      throw new Error(`${label} tidak terdeteksi di browser HP ini. Gunakan tombol Buka Langsung di App Wallet di bawah.`);
     }
     params.onStep?.(`Menghubungkan ${label} Solana...`);
     let stdAccount: WalletStandardAccount | null = null;
+    let useStandardOnly = !prov;
     if (prov) {
-      address = await connectInjectedProviderSpecific(prov, provType, label);
-    } else if (std) {
+      try {
+        address = await connectInjectedProviderSpecific(prov, provType, label);
+      } catch (err) {
+        if (isUserRejectedError(err) || !std) throw err;
+        useStandardOnly = true;
+      }
+    }
+    if (useStandardOnly && std) {
       const conn = std.features?.['standard:connect']?.connect;
       if (!conn) throw new Error(`${label} belum siap menerima koneksi.`);
       const res = await withTimeout(conn({ silent: false }), 25_000, `Koneksi ${label} timeout.`);
@@ -3316,19 +3537,42 @@ export async function signAndCompleteQrChallenge(params: {
       if (!acc?.address) throw new Error(`Tidak ada akun Solana aktif pada ${label}.`);
       stdAccount = acc;
       address = acc.address;
+    } else if (std && !stdAccount) {
+      stdAccount =
+        std.accounts?.find((acc) => acc.address === address) ??
+        std.accounts?.[0] ??
+        (isValidSolanaAddress(address) ? { address, publicKey: bs58.decode(address) } : null);
     }
     if (!isValidSolanaAddress(address)) {
       throw new Error(`Alamat Solana dari ${label} tidak valid.`);
     }
     params.onStep?.(`Setujui tanda tangan QR Login di ${label} (gratis)...`);
     const encoded = new TextEncoder().encode(params.message);
-    if (prov && typeof prov.signMessage === 'function') {
-      const signRes = await withTimeout(
-        prov.signMessage(encoded, 'utf8'),
-        30_000,
-        `Tanda tangan QR di ${label} timeout.`
-      );
-      const parsedSig = normalizeSignatureToBase58(signRes);
+    if (!useStandardOnly && prov && typeof prov.signMessage === 'function') {
+      let parsedSig: string | null = null;
+      try {
+        const signRes =
+          provType === 'bitget'
+            ? await withTimeout(prov.signMessage(encoded), 30_000, `Tanda tangan QR di ${label} timeout.`)
+            : await withTimeout(prov.signMessage(encoded, 'utf8'), 30_000, `Tanda tangan QR di ${label} timeout.`);
+        parsedSig = normalizeSignatureToBase58(signRes);
+      } catch (signErr) {
+        if (isUserRejectedError(signErr)) throw signErr;
+        try {
+          const fallbackRes =
+            provType === 'bitget'
+              ? await withTimeout(prov.signMessage(encoded, 'utf8'), 30_000, `Tanda tangan QR di ${label} timeout.`)
+              : await withTimeout(prov.signMessage(encoded), 30_000, `Tanda tangan QR di ${label} timeout.`);
+          parsedSig = normalizeSignatureToBase58(fallbackRes);
+        } catch (innerErr) {
+          if (isUserRejectedError(innerErr)) throw innerErr;
+          if (std && stdAccount) {
+            parsedSig = await signWithWalletStandard(std, stdAccount, encoded, label);
+          } else {
+            throw innerErr;
+          }
+        }
+      }
       if (!parsedSig) {
         throw new Error(`Tanda tangan dari ${label} kosong atau tidak valid.`);
       }
@@ -3349,7 +3593,12 @@ export async function signAndCompleteQrChallenge(params: {
   } else {
     const evmType: EvmWalletType = params.evmProvider || 'metamask';
     const label = getEvmProviderDisplayName(evmType);
-    const ethProv = getEvmProvider(evmType) ?? getEvmProvider('evm');
+    let ethProv = getEvmProvider(evmType) ?? getEvmProvider('evm');
+    if (!ethProv) {
+      refreshWalletDiscovery();
+      await new Promise((r) => window.setTimeout(r, 150));
+      ethProv = getEvmProvider(evmType) ?? getEvmProvider('evm');
+    }
     if (!ethProv) {
       throw new Error(`Wallet EVM (${label}) tidak terdeteksi di browser HP ini. Gunakan tombol Buka di Wallet App di bawah.`);
     }
@@ -3368,15 +3617,28 @@ export async function signAndCompleteQrChallenge(params: {
     const chosenChain: EvmChainKey = params.evmChain || 'base';
     const netCfg = EVM_NETWORK_PARAMS[chosenChain];
     let chainHex = netCfg?.chainIdHex || '0x1';
-    if (netCfg) {
+    try {
+      const activeChain = await withTimeout(
+        ethProv.request({ method: 'eth_chainId' }),
+        2_000,
+        'Timeout chainId'
+      );
+      if (typeof activeChain === 'string' && /^0x[0-9a-fA-F]+$/.test(activeChain)) {
+        chainHex = activeChain.toLowerCase();
+      }
+    } catch {
+      // keep fallback
+    }
+    if (netCfg && chainHex !== netCfg.chainIdHex.toLowerCase()) {
       try {
-        await ethProv.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: netCfg.chainIdHex }] });
+        await withTimeout(
+          ethProv.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: netCfg.chainIdHex }] }),
+          7_000,
+          'Timeout switch chain'
+        );
         chainHex = netCfg.chainIdHex;
       } catch {
-        const curHex = await ethProv.request({ method: 'eth_chainId' }).catch(() => '0x1');
-        if (typeof curHex === 'string' && /^0x[0-9a-fA-F]+$/.test(curHex)) {
-          chainHex = curHex;
-        }
+        // Keep active chainHex so EIP-712 domain.chainId always matches the mobile wallet's active chain
       }
     }
 
@@ -3396,7 +3658,7 @@ export async function signAndCompleteQrChallenge(params: {
         30_000,
         `Tanda tangan EIP-712 QR di ${label} timeout.`
       );
-      if (typeof tdSig === 'string' && /^0x[0-9a-fA-F]{130}$/.test(tdSig.trim())) {
+      if (typeof tdSig === 'string' && /^0x[0-9a-fA-F]{130,}$/.test(tdSig.trim())) {
         signature = tdSig.trim();
         authMethod = 'evm_typed_data_v4';
         typedDataUsed = typedData;
@@ -3408,19 +3670,34 @@ export async function signAndCompleteQrChallenge(params: {
     }
 
     if (!signature) {
-      const pSig = await withTimeout(
-        ethProv.request({
-          method: 'personal_sign',
-          params: [params.message, address],
-        }),
-        30_000,
-        `Tanda tangan personal_sign QR di ${label} timeout.`
-      );
-      signature = typeof pSig === 'string' ? pSig.trim() : '';
+      try {
+        const pSig = await withTimeout(
+          ethProv.request({
+            method: 'personal_sign',
+            params: [utf8ToHex(params.message), address],
+          }),
+          30_000,
+          `Tanda tangan personal_sign QR di ${label} timeout.`
+        );
+        signature = typeof pSig === 'string' ? pSig.trim() : '';
+      } catch (hexErr) {
+        if (isUserRejectedError(hexErr)) {
+          throw new Error(`Tanda tangan QR Login dibatalkan di ${label}.`);
+        }
+        const pSigRaw = await withTimeout(
+          ethProv.request({
+            method: 'personal_sign',
+            params: [params.message, address],
+          }),
+          30_000,
+          `Tanda tangan personal_sign QR di ${label} timeout.`
+        );
+        signature = typeof pSigRaw === 'string' ? pSigRaw.trim() : '';
+      }
       authMethod = 'evm_personal_sign';
     }
 
-    if (!/^0x[0-9a-fA-F]{130}$/.test(signature)) {
+    if (!/^0x[0-9a-fA-F]{130,}$/.test(signature)) {
       throw new Error(`${label} tidak mengembalikan tanda tangan valid.`);
     }
     usedProvider = evmType;

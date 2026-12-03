@@ -445,6 +445,8 @@ export default function App() {
     sessionId: string;
     challengeNonce: string;
     targetChain: string;
+    walletHint?: string;
+    autoSign?: boolean;
     tsParam?: number;
   } | null>(() => {
     if (typeof window === 'undefined') return null;
@@ -454,11 +456,16 @@ export default function App() {
       const challenge = params.get('challenge')?.trim() || '';
       if (!qrSession || !challenge) return null;
       const chain = params.get('chain')?.trim() || 'all';
+      const walletHint = params.get('wallet')?.trim().toLowerCase() || undefined;
+      const autoSignRaw = params.get('autoSign')?.trim();
+      const autoSign = autoSignRaw === undefined ? true : autoSignRaw !== '0' && autoSignRaw !== 'false';
       const tsRaw = Number(params.get('ts'));
       return {
         sessionId: qrSession,
         challengeNonce: challenge,
         targetChain: chain,
+        walletHint,
+        autoSign,
         tsParam: Number.isFinite(tsRaw) && tsRaw > 0 ? tsRaw : undefined,
       };
     } catch {
@@ -3980,6 +3987,8 @@ export default function App() {
         cleanUrl.searchParams.delete('qrSession');
         cleanUrl.searchParams.delete('challenge');
         cleanUrl.searchParams.delete('chain');
+        cleanUrl.searchParams.delete('wallet');
+        cleanUrl.searchParams.delete('autoSign');
         cleanUrl.searchParams.delete('ts');
         window.history.replaceState(
           {},
@@ -4020,6 +4029,8 @@ export default function App() {
           sessionId={qrApproveParams.sessionId}
           challengeNonce={qrApproveParams.challengeNonce}
           targetChain={qrApproveParams.targetChain}
+          walletHint={qrApproveParams.walletHint}
+          autoSign={qrApproveParams.autoSign}
           tsParam={qrApproveParams.tsParam}
           onProceedToDashboard={handleProceedFromQrApprove}
         />

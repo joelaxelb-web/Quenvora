@@ -3212,7 +3212,7 @@ async function dispatchStaticApiFallback(
       expiresAt,
     };
     writeQrMap(map);
-    const qrPath = `?qrSession=${encodeURIComponent(sessionId)}&challenge=${encodeURIComponent(nonce)}&chain=${encodeURIComponent(targetChain)}&ts=${now}`;
+    const qrPath = `?qrSession=${encodeURIComponent(sessionId)}&challenge=${encodeURIComponent(nonce)}&chain=${encodeURIComponent(targetChain)}&wallet=${encodeURIComponent(walletHint || 'multi')}&autoSign=1&ts=${now}`;
     return jsonResponse({
       sessionId,
       nonce,
@@ -5669,7 +5669,8 @@ export function installApiFallbackTransport(): void {
     try {
       const res = await nativeFetch(targetUrl, init);
       const contentType = (res.headers.get('content-type') || '').toLowerCase();
-      const isStaticFailureStatus = res.status === 404 || res.status === 405;
+      const isJsonResponse = contentType.includes('application/json');
+      const isStaticFailureStatus = res.status === 405 || (res.status === 404 && !isJsonResponse);
       const isHtmlFallback = res.ok && contentType.includes('text/html');
 
       if (!apiBase && (isStaticFailureStatus || isHtmlFallback)) {
