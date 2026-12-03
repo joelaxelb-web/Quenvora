@@ -1,6 +1,7 @@
 import bs58 from 'bs58';
 import type { Transaction } from '@solana/web3.js';
 import type {
+  PumpFunChainId,
   SavedWalletLoginRecord,
   WalletProfileState,
   WalletProviderType,
@@ -8,7 +9,18 @@ import type {
 
 export type ExtensionWalletType = 'phantom' | 'solflare' | 'bitget';
 export type EvmWalletType = 'metamask' | 'okx' | 'coinbase' | 'evm' | 'phantom' | 'bitget';
-export type EvmChainKey = 'ethereum' | 'base' | 'bsc' | 'elysium' | 'arc' | 'ink';
+export type EvmChainKey =
+  | 'ethereum'
+  | 'base'
+  | 'bsc'
+  | 'arbitrum'
+  | 'polygon'
+  | 'avalanche'
+  | 'optimism'
+  | 'elysium'
+  | 'hyperevm'
+  | 'ink'
+  | 'arc';
 
 export interface SolanaPublicKeyLike {
   toString(): string;
@@ -706,8 +718,22 @@ export function isValidEvmAddress(address: string): boolean {
   return /^0x[0-9a-fA-F]{40}$/.test(address.trim());
 }
 
+export function isValidMoveOrSuiAddress(address: string): boolean {
+  const trimmed = address.trim();
+  return /^0x[0-9a-fA-F]{1,64}::[A-Za-z0-9_]+::[A-Za-z0-9_<>]+$/.test(trimmed) || /^0x[0-9a-fA-F]{64}$/.test(trimmed);
+}
+
+export function isValidTonAddress(address: string): boolean {
+  return /^(EQ|UQ|kQ|0Q)[A-Za-z0-9_-]{46}$/.test(address.trim());
+}
+
 export function isValidSupportedAddress(address: string): boolean {
-  return isValidSolanaAddress(address) || isValidEvmAddress(address);
+  return (
+    isValidSolanaAddress(address) ||
+    isValidEvmAddress(address) ||
+    isValidMoveOrSuiAddress(address) ||
+    isValidTonAddress(address)
+  );
 }
 
 export function shortenAddress(address: string, chars = 4): string {
@@ -765,7 +791,7 @@ export function buildJupiterSwapUrl(params: {
 }
 
 export interface PumpFunChainMeta {
-  id: 'all' | 'solana' | 'elysium' | 'base' | 'ethereum' | 'bsc' | 'arc' | 'ink';
+  id: PumpFunChainId;
   label: string;
   shortLabel: string;
   nativeSymbol: string;
@@ -775,7 +801,7 @@ export interface PumpFunChainMeta {
 export const PUMPFUN_CHAIN_LIST: PumpFunChainMeta[] = [
   {
     id: 'all',
-    label: 'Semua Chain Pump.fun',
+    label: 'Semua Chain',
     shortLabel: 'ALL',
     nativeSymbol: 'MULTI',
     badgeClass: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
@@ -788,11 +814,11 @@ export const PUMPFUN_CHAIN_LIST: PumpFunChainMeta[] = [
     badgeClass: 'border-purple-500/40 bg-purple-500/15 text-purple-300',
   },
   {
-    id: 'elysium',
-    label: 'Elysium (HyperEVM)',
-    shortLabel: 'ELYS',
-    nativeSymbol: 'HYPE',
-    badgeClass: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200',
+    id: 'ethereum',
+    label: 'Ethereum',
+    shortLabel: 'ETH',
+    nativeSymbol: 'ETH',
+    badgeClass: 'border-indigo-500/40 bg-indigo-500/15 text-indigo-300',
   },
   {
     id: 'base',
@@ -802,18 +828,123 @@ export const PUMPFUN_CHAIN_LIST: PumpFunChainMeta[] = [
     badgeClass: 'border-sky-500/40 bg-sky-500/15 text-sky-300',
   },
   {
-    id: 'ethereum',
-    label: 'Ethereum',
-    shortLabel: 'ETH',
-    nativeSymbol: 'ETH',
-    badgeClass: 'border-indigo-500/40 bg-indigo-500/15 text-indigo-300',
-  },
-  {
     id: 'bsc',
     label: 'BNB Chain',
     shortLabel: 'BSC',
     nativeSymbol: 'BNB',
     badgeClass: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
+  },
+  {
+    id: 'elysium',
+    label: 'Elysium',
+    shortLabel: 'ELYS',
+    nativeSymbol: 'LAVA',
+    badgeClass: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200',
+  },
+  {
+    id: 'hyperevm',
+    label: 'HyperEVM',
+    shortLabel: 'HYPE',
+    nativeSymbol: 'HYPE',
+    badgeClass: 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200',
+  },
+  {
+    id: 'arbitrum',
+    label: 'Arbitrum',
+    shortLabel: 'ARB',
+    nativeSymbol: 'ETH',
+    badgeClass: 'border-blue-500/40 bg-blue-500/15 text-blue-300',
+  },
+  {
+    id: 'polygon',
+    label: 'Polygon',
+    shortLabel: 'POL',
+    nativeSymbol: 'POL',
+    badgeClass: 'border-violet-500/40 bg-violet-500/15 text-violet-300',
+  },
+  {
+    id: 'avalanche',
+    label: 'Avalanche',
+    shortLabel: 'AVAX',
+    nativeSymbol: 'AVAX',
+    badgeClass: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
+  },
+  {
+    id: 'optimism',
+    label: 'Optimism',
+    shortLabel: 'OP',
+    nativeSymbol: 'ETH',
+    badgeClass: 'border-red-500/40 bg-red-500/15 text-red-300',
+  },
+  {
+    id: 'sui',
+    label: 'Sui',
+    shortLabel: 'SUI',
+    nativeSymbol: 'SUI',
+    badgeClass: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300',
+  },
+  {
+    id: 'ton',
+    label: 'TON',
+    shortLabel: 'TON',
+    nativeSymbol: 'TON',
+    badgeClass: 'border-sky-400/40 bg-sky-500/15 text-sky-200',
+  },
+  {
+    id: 'unichain',
+    label: 'Unichain',
+    shortLabel: 'UNI',
+    nativeSymbol: 'ETH',
+    badgeClass: 'border-pink-500/40 bg-pink-500/15 text-pink-300',
+  },
+  {
+    id: 'berachain',
+    label: 'Berachain',
+    shortLabel: 'BERA',
+    nativeSymbol: 'BERA',
+    badgeClass: 'border-yellow-500/40 bg-yellow-500/15 text-yellow-200',
+  },
+  {
+    id: 'sonic',
+    label: 'Sonic',
+    shortLabel: 'S',
+    nativeSymbol: 'S',
+    badgeClass: 'border-teal-500/40 bg-teal-500/15 text-teal-200',
+  },
+  {
+    id: 'abstract',
+    label: 'Abstract',
+    shortLabel: 'ABS',
+    nativeSymbol: 'ETH',
+    badgeClass: 'border-lime-500/40 bg-lime-500/15 text-lime-200',
+  },
+  {
+    id: 'monad',
+    label: 'Monad',
+    shortLabel: 'MON',
+    nativeSymbol: 'MON',
+    badgeClass: 'border-purple-400/40 bg-purple-500/15 text-purple-200',
+  },
+  {
+    id: 'cronos',
+    label: 'Cronos',
+    shortLabel: 'CRO',
+    nativeSymbol: 'CRO',
+    badgeClass: 'border-slate-500/40 bg-slate-500/15 text-slate-200',
+  },
+  {
+    id: 'linea',
+    label: 'Linea',
+    shortLabel: 'LINEA',
+    nativeSymbol: 'ETH',
+    badgeClass: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200',
+  },
+  {
+    id: 'blast',
+    label: 'Blast',
+    shortLabel: 'BLAST',
+    nativeSymbol: 'ETH',
+    badgeClass: 'border-yellow-400/40 bg-yellow-500/15 text-yellow-200',
   },
   {
     id: 'arc',
@@ -831,23 +962,92 @@ export const PUMPFUN_CHAIN_LIST: PumpFunChainMeta[] = [
   },
 ];
 
+export function normalizeCanonicalChainId(raw?: string): string {
+  const c = (raw ?? '').trim().toLowerCase();
+  if (!c) return '';
+  if (c === 'eth') return 'ethereum';
+  if (c === 'bnb') return 'bsc';
+  if (c === 'avax') return 'avalanche';
+  if (c === 'matic' || c === 'polygon_pos') return 'polygon';
+  if (c === 'arb') return 'arbitrum';
+  if (c === 'op') return 'optimism';
+  if (c === 'hyperliquid' || c === 'hyperevm') return 'hyperevm';
+  if (c === 'sui-network') return 'sui';
+  return c;
+}
+
 export function getPumpFunChainMeta(chainId?: string, address?: string): PumpFunChainMeta {
-  const normalized = (chainId ?? '').trim().toLowerCase();
-  const matched = PUMPFUN_CHAIN_LIST.find((c) => c.id === normalized);
-  if (matched) return matched;
-  if (address && /^0x[0-9a-fA-F]{40}$/.test(address.trim())) {
-    return PUMPFUN_CHAIN_LIST.find((c) => c.id === 'elysium')!;
+  const normalized = normalizeCanonicalChainId(chainId);
+  if (normalized) {
+    const matched = PUMPFUN_CHAIN_LIST.find((c) => c.id === normalized);
+    if (matched) return matched;
+    if (normalized !== 'all') {
+      const label = normalized.charAt(0).toUpperCase() + normalized.slice(1);
+      const shortLabel = normalized.replace(/[^a-z0-9]/gi, '').slice(0, 5).toUpperCase() || 'CHAIN';
+      const nativeSymbol =
+        normalized === 'sui'
+          ? 'SUI'
+          : normalized === 'ton'
+          ? 'TON'
+          : normalized === 'aptos'
+          ? 'APT'
+          : normalized === 'tron'
+          ? 'TRX'
+          : normalized === 'xrpl'
+          ? 'XRP'
+          : normalized === 'seiv2' || normalized === 'sei'
+          ? 'SEI'
+          : normalized === 'pulsechain'
+          ? 'PLS'
+          : normalized === 'celo'
+          ? 'CELO'
+          : normalized === 'mantle'
+          ? 'MNT'
+          : 'ETH';
+      return {
+        id: normalized,
+        label,
+        shortLabel,
+        nativeSymbol,
+        badgeClass: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200',
+      };
+    }
+  }
+  const cleanAddr = address?.trim() ?? '';
+  if (cleanAddr.includes('::')) {
+    return PUMPFUN_CHAIN_LIST.find((c) => c.id === 'sui')!;
+  }
+  if (/^(EQ|UQ|kQ|0Q)[A-Za-z0-9_-]{46}$/.test(cleanAddr)) {
+    return PUMPFUN_CHAIN_LIST.find((c) => c.id === 'ton')!;
+  }
+  if (/^0x[0-9a-fA-F]{40}$/.test(cleanAddr)) {
+    return PUMPFUN_CHAIN_LIST.find((c) => c.id === 'ethereum')!;
   }
   return PUMPFUN_CHAIN_LIST.find((c) => c.id === 'solana')!;
 }
 
-export function buildPumpFunTradeUrl(mint: string, _chainId?: string): string {
+export function buildPumpFunTradeUrl(mint: string, chainId?: string): string {
   const targetMint = mint.trim();
+  const chain = normalizeCanonicalChainId(chainId);
   if (!targetMint || targetMint === SOL_NATIVE_MINT) {
     return 'https://pump.fun/board';
   }
+  if (chain && chain !== 'solana') {
+    return `https://dexscreener.com/${encodeURIComponent(chain)}/${encodeURIComponent(targetMint)}`;
+  }
   return `https://pump.fun/coin/${encodeURIComponent(targetMint)}`;
 }
+
+const UNISWAP_CHAIN_SLUG_MAP: Record<string, string> = {
+  ethereum: 'mainnet',
+  base: 'base',
+  bsc: 'bnb',
+  arbitrum: 'arbitrum',
+  polygon: 'polygon',
+  avalanche: 'avalanche',
+  optimism: 'optimism',
+  unichain: 'unichain',
+};
 
 export function buildChainDexTradeUrl(params: {
   action: 'buy' | 'sell';
@@ -857,7 +1057,7 @@ export function buildChainDexTradeUrl(params: {
   dexUrl?: string;
   amountSol?: number | null;
 }): string {
-  const chain = (params.chainId ?? '').trim().toLowerCase();
+  const chain = normalizeCanonicalChainId(params.chainId);
   const targetMint = params.mint.trim();
   if (!chain || chain === 'solana') {
     return buildJupiterSwapUrl({
@@ -867,14 +1067,26 @@ export function buildChainDexTradeUrl(params: {
       amountSol: params.amountSol,
     });
   }
-  if (chain === 'base' || chain === 'ethereum' || chain === 'bsc') {
-    const uniChain = chain === 'bsc' ? 'bnb' : chain === 'ethereum' ? 'mainnet' : 'base';
+  const uniChain = UNISWAP_CHAIN_SLUG_MAP[chain];
+  if (uniChain && /^0x[0-9a-fA-F]{40}$/.test(targetMint)) {
     return params.action === 'buy'
       ? `https://app.uniswap.org/swap?chain=${uniChain}&outputCurrency=${encodeURIComponent(targetMint)}`
       : `https://app.uniswap.org/swap?chain=${uniChain}&inputCurrency=${encodeURIComponent(targetMint)}`;
   }
+  if (chain === 'sui') {
+    return `https://app.cetus.ag/swap?from=0x2::sui::SUI&to=${encodeURIComponent(targetMint)}`;
+  }
+  if (chain === 'ton') {
+    return `https://app.ston.fi/swap?chartVisible=false&ft=TON&tt=${encodeURIComponent(targetMint)}`;
+  }
+  if (chain === 'hyperevm' && /^0x[0-9a-fA-F]{40}$/.test(targetMint)) {
+    return `https://app.hyperswap.exchange/#/swap?outputCurrency=${encodeURIComponent(targetMint)}`;
+  }
   if (params.dexUrl && params.dexUrl.startsWith('http')) {
     return params.dexUrl;
+  }
+  if (params.pairAddress) {
+    return `https://dexscreener.com/${encodeURIComponent(chain)}/${encodeURIComponent(params.pairAddress)}`;
   }
   return buildPumpFunTradeUrl(targetMint, chain);
 }
@@ -888,33 +1100,73 @@ export function isPumpFunToken(params: {
   const mintLower = (params.mint ?? '').trim().toLowerCase();
   const dexLower = (params.dexId ?? '').trim().toLowerCase();
   const urlLower = (params.url ?? '').trim().toLowerCase();
-  const chainLower = (params.chainId ?? '').trim().toLowerCase();
   return (
     mintLower.endsWith('pump') ||
     dexLower.includes('pump') ||
-    urlLower.includes('pump.fun') ||
-    chainLower === 'elysium'
+    urlLower.includes('pump.fun')
   );
 }
 
 export function getChainDexLabel(chainId?: string, address?: string): string {
   const chain = getPumpFunChainMeta(chainId, address).id;
   if (chain === 'solana') return 'Jupiter';
-  if (chain === 'base' || chain === 'ethereum' || chain === 'bsc') return 'Uniswap';
-  if (chain === 'elysium') return 'Pump.fun / HyperEVM';
-  return 'DEX Pool';
+  if (chain in UNISWAP_CHAIN_SLUG_MAP) return 'Uniswap';
+  if (chain === 'sui') return 'Cetus DEX';
+  if (chain === 'ton') return 'STON.fi';
+  if (chain === 'hyperevm') return 'HyperSwap';
+  if (chain === 'elysium') return 'Elysium DEX';
+  return `${getPumpFunChainMeta(chainId, address).shortLabel} DEX`;
 }
 
+const EXPLORER_LABEL_MAP: Record<string, string> = {
+  solana: 'Solscan',
+  ethereum: 'Etherscan',
+  base: 'BaseScan',
+  bsc: 'BscScan',
+  elysium: 'ElysiumScan',
+  hyperevm: 'HyperEVMScan',
+  arbitrum: 'Arbiscan',
+  polygon: 'PolygonScan',
+  avalanche: 'SnowScan',
+  optimism: 'OP Etherscan',
+  sui: 'Suiscan',
+  ton: 'Tonviewer',
+  unichain: 'Uniscan',
+  berachain: 'Berascan',
+  sonic: 'SonicScan',
+  abstract: 'Abscan',
+  monad: 'MonadVision',
+  cronos: 'Cronoscan',
+  linea: 'Lineascan',
+  blast: 'Blastscan',
+  ink: 'InkScan',
+};
+
 export function getChainExplorerLabel(chainId?: string, address?: string): string {
-  const chain = getPumpFunChainMeta(chainId, address).id;
-  if (chain === 'solana') return 'Solscan';
-  if (chain === 'base') return 'BaseScan';
-  if (chain === 'ethereum') return 'Etherscan';
-  if (chain === 'bsc') return 'BscScan';
-  if (chain === 'elysium') return 'HyperEVM';
-  if (chain === 'ink') return 'InkScan';
-  return 'Explorer';
+  const chain = String(getPumpFunChainMeta(chainId, address).id);
+  return EXPLORER_LABEL_MAP[chain] ?? 'Explorer';
 }
+
+const EVM_EXPLORER_BASE_MAP: Record<string, string> = {
+  base: 'https://basescan.org',
+  ethereum: 'https://etherscan.io',
+  bsc: 'https://bscscan.com',
+  elysium: 'https://blockscout.l1.elysiumchain.tech',
+  hyperevm: 'https://hyperevmscan.io',
+  arbitrum: 'https://arbiscan.io',
+  polygon: 'https://polygonscan.com',
+  avalanche: 'https://snowscan.xyz',
+  optimism: 'https://optimistic.etherscan.io',
+  unichain: 'https://uniscan.xyz',
+  berachain: 'https://berascan.com',
+  sonic: 'https://sonicscan.org',
+  abstract: 'https://abscan.org',
+  monad: 'https://monadvision.com',
+  cronos: 'https://cronoscan.com',
+  linea: 'https://lineascan.build',
+  blast: 'https://blastscan.io',
+  ink: 'https://explorer.inkonchain.com',
+};
 
 export function buildChainExplorerAccountUrl(
   address: string,
@@ -922,16 +1174,19 @@ export function buildChainExplorerAccountUrl(
   fallbackUrl?: string
 ): string {
   const addr = address.trim();
-  const chain = getPumpFunChainMeta(chainId, addr).id;
+  const chain = String(getPumpFunChainMeta(chainId, addr).id);
   if (chain === 'solana') return `https://solscan.io/account/${encodeURIComponent(addr)}`;
-  if (chain === 'base') return `https://basescan.org/address/${encodeURIComponent(addr)}`;
-  if (chain === 'ethereum') return `https://etherscan.io/address/${encodeURIComponent(addr)}`;
-  if (chain === 'bsc') return `https://bscscan.com/address/${encodeURIComponent(addr)}`;
-  if (chain === 'elysium') return `https://hyperevmscan.io/address/${encodeURIComponent(addr)}`;
-  if (chain === 'ink') return `https://explorer.inkonchain.com/address/${encodeURIComponent(addr)}`;
+  if (chain === 'sui') {
+    return addr.includes('::')
+      ? `https://suiscan.xyz/mainnet/coin/${encodeURIComponent(addr)}`
+      : `https://suiscan.xyz/mainnet/account/${encodeURIComponent(addr)}`;
+  }
+  if (chain === 'ton') return `https://tonviewer.com/${encodeURIComponent(addr)}`;
+  const evmBase = EVM_EXPLORER_BASE_MAP[chain];
+  if (evmBase) return `${evmBase}/address/${encodeURIComponent(addr)}`;
   return fallbackUrl && fallbackUrl.startsWith('http')
     ? fallbackUrl
-    : buildPumpFunTradeUrl(addr, chain);
+    : `https://dexscreener.com/${encodeURIComponent(chain)}/${encodeURIComponent(addr)}`;
 }
 
 export function buildChainExplorerTxUrl(
@@ -942,18 +1197,17 @@ export function buildChainExplorerTxUrl(
   const hash = txHash.trim();
   const inferredChain =
     chainId && chainId.trim()
-      ? getPumpFunChainMeta(chainId).id
+      ? String(getPumpFunChainMeta(chainId).id)
       : hash.startsWith('0x')
-      ? 'elysium'
+      ? 'ethereum'
       : 'solana';
   if (inferredChain === 'solana' && !hash.startsWith('0x')) {
     return `https://solscan.io/tx/${encodeURIComponent(hash)}`;
   }
-  if (inferredChain === 'base') return `https://basescan.org/tx/${encodeURIComponent(hash)}`;
-  if (inferredChain === 'ethereum') return `https://etherscan.io/tx/${encodeURIComponent(hash)}`;
-  if (inferredChain === 'bsc') return `https://bscscan.com/tx/${encodeURIComponent(hash)}`;
-  if (inferredChain === 'elysium') return `https://hyperevmscan.io/tx/${encodeURIComponent(hash)}`;
-  if (inferredChain === 'ink') return `https://explorer.inkonchain.com/tx/${encodeURIComponent(hash)}`;
+  if (inferredChain === 'sui') return `https://suiscan.xyz/mainnet/tx/${encodeURIComponent(hash)}`;
+  if (inferredChain === 'ton') return `https://tonviewer.com/transaction/${encodeURIComponent(hash)}`;
+  const evmBase = EVM_EXPLORER_BASE_MAP[inferredChain];
+  if (evmBase) return `${evmBase}/tx/${encodeURIComponent(hash)}`;
   return fallbackUrl && fallbackUrl.startsWith('http')
     ? fallbackUrl
     : `https://dexscreener.com/search?q=${encodeURIComponent(hash)}`;
@@ -2167,19 +2421,54 @@ export const EVM_NETWORK_PARAMS: Record<
     chainIdHex: '0x2105',
     chainName: 'Base Mainnet',
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-    rpcUrls: ['https://mainnet.base.org'],
+    rpcUrls: ['https://base-rpc.publicnode.com'],
     blockExplorerUrls: ['https://basescan.org'],
   },
   bsc: {
     chainIdHex: '0x38',
     chainName: 'BNB Smart Chain',
     nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
-    rpcUrls: ['https://bsc-dataseed.binance.org'],
+    rpcUrls: ['https://bsc-rpc.publicnode.com'],
     blockExplorerUrls: ['https://bscscan.com'],
   },
+  arbitrum: {
+    chainIdHex: '0xa4b1',
+    chainName: 'Arbitrum One',
+    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+    rpcUrls: ['https://arbitrum-one-rpc.publicnode.com'],
+    blockExplorerUrls: ['https://arbiscan.io'],
+  },
+  polygon: {
+    chainIdHex: '0x89',
+    chainName: 'Polygon PoS',
+    nativeCurrency: { name: 'POL', symbol: 'POL', decimals: 18 },
+    rpcUrls: ['https://polygon-bor-rpc.publicnode.com'],
+    blockExplorerUrls: ['https://polygonscan.com'],
+  },
+  avalanche: {
+    chainIdHex: '0xa86a',
+    chainName: 'Avalanche C-Chain',
+    nativeCurrency: { name: 'AVAX', symbol: 'AVAX', decimals: 18 },
+    rpcUrls: ['https://avalanche-c-chain-rpc.publicnode.com'],
+    blockExplorerUrls: ['https://snowscan.xyz'],
+  },
+  optimism: {
+    chainIdHex: '0xa',
+    chainName: 'Optimism Mainnet',
+    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+    rpcUrls: ['https://optimism-rpc.publicnode.com'],
+    blockExplorerUrls: ['https://optimistic.etherscan.io'],
+  },
   elysium: {
+    chainIdHex: '0x1863d',
+    chainName: 'Elysium Chain',
+    nativeCurrency: { name: 'LAVA', symbol: 'LAVA', decimals: 18 },
+    rpcUrls: ['https://elysium-rpc.publicnode.com'],
+    blockExplorerUrls: ['https://blockscout.l1.elysiumchain.tech'],
+  },
+  hyperevm: {
     chainIdHex: '0x3e7',
-    chainName: 'HyperEVM (Elysium)',
+    chainName: 'HyperEVM (Hyperliquid)',
     nativeCurrency: { name: 'HYPE', symbol: 'HYPE', decimals: 18 },
     rpcUrls: ['https://rpc.hyperliquid.xyz/evm'],
     blockExplorerUrls: ['https://hyperevmscan.io'],
@@ -2204,7 +2493,12 @@ function mapHexChainIdToKey(hexChain?: string): EvmChainKey {
   const norm = (hexChain || '').toLowerCase();
   if (norm === '0x2105' || norm === '8453') return 'base';
   if (norm === '0x38' || norm === '56') return 'bsc';
-  if (norm === '0x3e7' || norm === '999') return 'elysium';
+  if (norm === '0xa4b1' || norm === '42161') return 'arbitrum';
+  if (norm === '0x89' || norm === '137') return 'polygon';
+  if (norm === '0xa86a' || norm === '43114') return 'avalanche';
+  if (norm === '0xa' || norm === '10') return 'optimism';
+  if (norm === '0x1863d' || norm === '99901') return 'elysium';
+  if (norm === '0x3e7' || norm === '999') return 'hyperevm';
   if (norm === '0xdef1' || norm === '57073') return 'ink';
   return 'ethereum';
 }

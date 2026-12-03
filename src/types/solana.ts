@@ -141,12 +141,29 @@ export interface AntiRugExecutiveSummary {
 export type PumpFunChainId =
   | 'all'
   | 'solana'
-  | 'elysium'
-  | 'base'
   | 'ethereum'
+  | 'base'
   | 'bsc'
+  | 'elysium'
+  | 'hyperevm'
+  | 'arbitrum'
+  | 'polygon'
+  | 'avalanche'
+  | 'optimism'
+  | 'sui'
+  | 'ton'
+  | 'unichain'
+  | 'berachain'
+  | 'sonic'
+  | 'abstract'
+  | 'monad'
+  | 'cronos'
+  | 'linea'
+  | 'blast'
+  | 'pulsechain'
   | 'arc'
-  | 'ink';
+  | 'ink'
+  | (string & {});
 
 export interface SolanaTokenMarket {
   chainId?: string;
@@ -1608,4 +1625,14 @@ export interface SwingBacktestResponse {
   trades: SwingBacktestTrade[];
   generatedAt: string;
 }
+
+export interface TrendingTickerResponse {
+  tokens: SolanaTokenMarket[];
+  updatedAt: string;
+  nextUpdateAt: string;
+  intervalMs: number;
+  cached?: boolean;
+  sourceSummary?: string;
+}
+
 

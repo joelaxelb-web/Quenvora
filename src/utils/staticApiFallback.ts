@@ -73,9 +73,6 @@ const SOLANA_PUBLIC_RPCS = [
     ? [String(import.meta.env.VITE_SOLANA_RPC_URL).trim()]
     : []),
   'https://solana-rpc.publicnode.com',
-  'https://solana.drpc.org',
-  'https://rpc.ankr.com/solana',
-  'https://api.mainnet-beta.solana.com',
 ].filter(Boolean);
 
 const EVM_CHAIN_CONFIG: Record<
@@ -83,28 +80,58 @@ const EVM_CHAIN_CONFIG: Record<
   { rpcUrls: string[]; nativeSymbol: string; priceMint: string; chainLabel: string }
 > = {
   ethereum: {
-    rpcUrls: ['https://ethereum-rpc.publicnode.com', 'https://eth.llamarpc.com'],
+    rpcUrls: ['https://ethereum-rpc.publicnode.com'],
     nativeSymbol: 'ETH',
     priceMint: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
     chainLabel: 'Ethereum',
   },
   base: {
-    rpcUrls: ['https://base-rpc.publicnode.com', 'https://mainnet.base.org'],
+    rpcUrls: ['https://base-rpc.publicnode.com'],
     nativeSymbol: 'ETH',
     priceMint: '0x4200000000000000000000000000000000000006',
     chainLabel: 'Base',
   },
   bsc: {
-    rpcUrls: ['https://bsc-rpc.publicnode.com', 'https://bsc-dataseed.binance.org'],
+    rpcUrls: ['https://bsc-rpc.publicnode.com'],
     nativeSymbol: 'BNB',
     priceMint: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
     chainLabel: 'BNB Chain',
   },
+  arbitrum: {
+    rpcUrls: ['https://arbitrum-one-rpc.publicnode.com'],
+    nativeSymbol: 'ETH',
+    priceMint: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
+    chainLabel: 'Arbitrum',
+  },
+  polygon: {
+    rpcUrls: ['https://polygon-bor-rpc.publicnode.com'],
+    nativeSymbol: 'POL',
+    priceMint: '0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270',
+    chainLabel: 'Polygon',
+  },
+  avalanche: {
+    rpcUrls: ['https://avalanche-c-chain-rpc.publicnode.com'],
+    nativeSymbol: 'AVAX',
+    priceMint: '0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7',
+    chainLabel: 'Avalanche',
+  },
+  optimism: {
+    rpcUrls: ['https://optimism-rpc.publicnode.com'],
+    nativeSymbol: 'ETH',
+    priceMint: '0x4200000000000000000000000000000000000006',
+    chainLabel: 'Optimism',
+  },
   elysium: {
+    rpcUrls: ['https://elysium-rpc.publicnode.com'],
+    nativeSymbol: 'LAVA',
+    priceMint: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
+    chainLabel: 'Elysium',
+  },
+  hyperevm: {
     rpcUrls: ['https://rpc.hyperliquid.xyz/evm'],
     nativeSymbol: 'HYPE',
     priceMint: '0x5555555555555555555555555555555555555555',
-    chainLabel: 'Elysium (HyperEVM)',
+    chainLabel: 'HyperEVM',
   },
   ink: {
     rpcUrls: ['https://rpc-gel.inkonchain.com'],
@@ -122,13 +149,32 @@ const EVM_CHAIN_CONFIG: Record<
 
 const CHAIN_TO_GECKO_NET: Record<string, string> = {
   solana: 'solana',
-  base: 'base',
   ethereum: 'eth',
+  base: 'base',
   bsc: 'bsc',
-  elysium: 'hyperevm',
+  elysium: 'elysium',
   hyperevm: 'hyperevm',
+  arbitrum: 'arbitrum',
+  polygon: 'polygon_pos',
+  avalanche: 'avax',
+  optimism: 'optimism',
+  sui: 'sui-network',
+  ton: 'ton',
+  unichain: 'unichain',
+  berachain: 'berachain',
+  sonic: 'sonic',
+  abstract: 'abstract',
+  monad: 'monad',
+  cronos: 'cro',
+  linea: 'linea',
+  blast: 'blast',
+  pulsechain: 'pulsechain',
+  seiv2: 'sei-evm',
+  scroll: 'scroll',
+  mantle: 'mantle',
+  celo: 'celo',
   ink: 'ink',
-  arc: 'eth',
+  arc: 'arc',
 };
 
 const STORAGE_KEYS = {
@@ -391,33 +437,40 @@ function writeWalletProfileLocal(walletKey: string, patch: Partial<WalletProfile
 async function callSolanaPublicRpc<T>(method: string, params: unknown[]): Promise<{ result: T; endpoint: string }> {
   let lastErr: Error | null = null;
   for (const endpoint of SOLANA_PUBLIC_RPCS) {
-    try {
-      const resp = await baseFetch(
-        endpoint,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-        },
-        4800
-      );
-      if (!resp.ok) {
-        lastErr = new Error(`Solana RPC HTTP ${resp.status}`);
-        continue;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const resp = await baseFetch(
+          endpoint,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+          },
+          5500
+        );
+        if (resp.status === 429 && attempt === 0) {
+          await new Promise((r) => window.setTimeout(r, 450));
+          continue;
+        }
+        if (!resp.ok) {
+          lastErr = new Error(`Solana RPC HTTP ${resp.status}`);
+          break;
+        }
+        const json = (await resp.json()) as { result?: T; error?: { message?: string } };
+        if (json.error) {
+          lastErr = new Error(json.error.message || 'Solana RPC error');
+          break;
+        }
+        if (json.result !== undefined) {
+          return { result: json.result, endpoint };
+        }
+      } catch (err) {
+        lastErr = err instanceof Error ? err : new Error('Solana RPC unreachable');
+        break;
       }
-      const json = (await resp.json()) as { result?: T; error?: { message?: string } };
-      if (json.error) {
-        lastErr = new Error(json.error.message || 'Solana RPC error');
-        continue;
-      }
-      if (json.result !== undefined) {
-        return { result: json.result, endpoint };
-      }
-    } catch (err) {
-      lastErr = err instanceof Error ? err : new Error('Solana RPC unreachable');
     }
   }
-  throw lastErr ?? new Error('Semua Solana RPC publik sedang sibuk.');
+  throw lastErr ?? new Error('Solana RPC publik sedang sibuk.');
 }
 
 async function inspectSolanaMintAuthorities(mint: string): Promise<MintSecurityAudit> {
@@ -509,8 +562,15 @@ interface DexScreenerPairRaw {
 
 function normalizeChainId(raw?: string): string {
   const lower = (raw ?? 'solana').trim().toLowerCase();
-  if (lower === 'hyperevm' || lower === 'hyperliquid') return 'elysium';
+  if (!lower) return 'solana';
   if (lower === 'eth') return 'ethereum';
+  if (lower === 'bnb') return 'bsc';
+  if (lower === 'avax') return 'avalanche';
+  if (lower === 'matic' || lower === 'polygon_pos') return 'polygon';
+  if (lower === 'arb') return 'arbitrum';
+  if (lower === 'op') return 'optimism';
+  if (lower === 'hyperliquid' || lower === 'hyperevm') return 'hyperevm';
+  if (lower === 'sui-network') return 'sui';
   return lower;
 }
 
@@ -737,7 +797,7 @@ async function fetchDexScreenerMarkets(
   customMints: string[] = [],
   maxAgeMs = 12_000
 ): Promise<SolanaTokenMarket[]> {
-  const targetChain = chainParam.trim().toLowerCase() || 'all';
+  const targetChain = normalizeChainId(chainParam || 'all');
   const cacheKey = `dex-markets:${targetChain}:${customMints.slice(0, 8).join(',')}`;
   const cached = getCached<SolanaTokenMarket[]>(cacheKey, maxAgeMs);
   if (cached && cached.length > 0) return cached;
@@ -749,90 +809,121 @@ async function fetchDexScreenerMarkets(
     const collectedPairs: DexScreenerPairRaw[] = [];
     const fetchTasks: Promise<void>[] = [];
 
-  if (customMints.length > 0) {
-    const chunk = customMints.slice(0, 20).join(',');
-    fetchTasks.push(
-      baseFetch(`https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(chunk)}`)
-        .then(async (r) => {
-          if (!r.ok) return;
-          const j = (await r.json()) as { pairs?: DexScreenerPairRaw[] };
-          if (Array.isArray(j.pairs)) collectedPairs.push(...j.pairs);
-        })
-        .catch(() => {})
-    );
-  }
+    if (customMints.length > 0) {
+      const chunks: string[][] = [];
+      for (let i = 0; i < customMints.length && chunks.length < 2; i += 25) {
+        chunks.push(customMints.slice(i, i + 25));
+      }
+      for (const ch of chunks) {
+        fetchTasks.push(
+          baseFetch(`https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(ch.join(','))}`)
+            .then(async (r) => {
+              if (!r.ok) return;
+              const j = (await r.json()) as { pairs?: DexScreenerPairRaw[] };
+              if (Array.isArray(j.pairs)) collectedPairs.push(...j.pairs);
+            })
+            .catch(() => {})
+        );
+      }
+    }
 
-  const queriesByChain: Record<string, string[]> = {
-    all: ['pump', 'solana', 'base', 'hyperevm', 'bsc'],
-    solana: ['pump', 'solana raydium'],
-    elysium: ['hyperevm', 'hype'],
-    base: ['base virtual', 'base meme'],
-    ethereum: ['ethereum pepe', 'ethereum meme'],
-    bsc: ['bsc four', 'bnb meme'],
-    arc: ['arc', 'usdc'],
-    ink: ['ink'],
-  };
-  const queries = queriesByChain[targetChain] ?? [targetChain, 'pump'];
+    const queriesByChain: Record<string, string[]> = {
+      all: ['solana', 'ethereum', 'base', 'bsc', 'arbitrum', 'sui', 'ton', 'elysium'],
+      solana: ['pump', 'solana raydium', 'bonk'],
+      ethereum: ['ethereum pepe', 'ethereum uniswap'],
+      base: ['base virtual', 'base brett'],
+      bsc: ['bsc four', 'bnb cake'],
+      elysium: ['elysium', 'lava'],
+      hyperevm: ['hyperevm', 'hype'],
+      arbitrum: ['arbitrum', 'gmx'],
+      polygon: ['polygon', 'quickswap'],
+      avalanche: ['avalanche', 'traderjoe'],
+      optimism: ['optimism', 'velodrome'],
+      sui: ['sui', 'cetus'],
+      ton: ['ton', 'ston'],
+      unichain: ['unichain'],
+      berachain: ['berachain', 'bera'],
+      sonic: ['sonic'],
+      abstract: ['abstract'],
+      monad: ['monad'],
+      cronos: ['cronos'],
+      linea: ['linea'],
+      blast: ['blast'],
+      arc: ['arc'],
+      ink: ['ink'],
+    };
+    const queries = queriesByChain[targetChain] ?? [targetChain, 'uniswap'];
 
-  for (const q of queries) {
-    fetchTasks.push(
-      baseFetch(`https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(q)}`)
-        .then(async (r) => {
-          if (!r.ok) return;
-          const j = (await r.json()) as { pairs?: DexScreenerPairRaw[] };
-          if (Array.isArray(j.pairs)) collectedPairs.push(...j.pairs);
-        })
-        .catch(() => {})
-    );
-  }
-
-  // Also grab top boosted tokens from DexScreener and resolve their pairs
-  fetchTasks.push(
-    baseFetch('https://api.dexscreener.com/token-boosts/top/v1')
-      .then(async (r) => {
-        if (!r.ok) return;
-        const items = (await r.json()) as Array<{ tokenAddress?: string; chainId?: string }>;
-        if (!Array.isArray(items)) return;
-        const filtered = items
-          .filter((it) => {
-            if (!it.tokenAddress) return false;
-            if (targetChain === 'all') return true;
-            return normalizeChainId(it.chainId) === targetChain;
+    for (const q of queries) {
+      fetchTasks.push(
+        baseFetch(`https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(q)}`)
+          .then(async (r) => {
+            if (!r.ok) return;
+            const j = (await r.json()) as { pairs?: DexScreenerPairRaw[] };
+            if (Array.isArray(j.pairs)) collectedPairs.push(...j.pairs);
           })
-          .slice(0, 15)
-          .map((it) => it.tokenAddress!)
-          .filter(Boolean);
-        if (filtered.length > 0) {
-          const pr = await baseFetch(
-            `https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(filtered.join(','))}`
-          );
-          if (pr.ok) {
-            const pj = (await pr.json()) as { pairs?: DexScreenerPairRaw[] };
-            if (Array.isArray(pj.pairs)) collectedPairs.push(...pj.pairs);
+          .catch(() => {})
+      );
+    }
+
+    // Grab top boosted, latest boosted, & latest profiles from DexScreener across ALL chains
+    fetchTasks.push(
+      Promise.allSettled([
+        baseFetch('https://api.dexscreener.com/token-boosts/top/v1'),
+        baseFetch('https://api.dexscreener.com/token-boosts/latest/v1'),
+        baseFetch('https://api.dexscreener.com/token-profiles/latest/v1'),
+      ])
+        .then(async (responses) => {
+          const collectedAddrs = new Set<string>();
+          for (const res of responses) {
+            if (res.status !== 'fulfilled' || !res.value.ok) continue;
+            const items = (await res.value.json().catch(() => [])) as Array<{
+              tokenAddress?: string;
+              chainId?: string;
+            }>;
+            if (!Array.isArray(items)) continue;
+            for (const it of items) {
+              if (!it.tokenAddress) continue;
+              if (targetChain === 'all' || normalizeChainId(it.chainId) === targetChain) {
+                collectedAddrs.add(it.tokenAddress.trim());
+                if (collectedAddrs.size >= 30) break;
+              }
+            }
           }
-        }
-      })
-      .catch(() => {})
-  );
+          const addrList = Array.from(collectedAddrs);
+          if (addrList.length > 0) {
+            const pr = await baseFetch(
+              `https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(addrList.join(','))}`
+            );
+            if (pr.ok) {
+              const pj = (await pr.json()) as { pairs?: DexScreenerPairRaw[] };
+              if (Array.isArray(pj.pairs)) collectedPairs.push(...pj.pairs);
+            }
+          }
+        })
+        .catch(() => {})
+    );
 
-  await Promise.all(fetchTasks);
+    await Promise.all(fetchTasks);
 
-  const byMint = new Map<string, SolanaTokenMarket>();
-  for (const raw of collectedPairs) {
-    const norm = normalizeDexPairToMarket(raw);
-    if (!norm) continue;
-    if (targetChain !== 'all' && norm.chainId !== targetChain && !customMints.includes(norm.mint)) {
-      continue;
+    const customSet = new Set(customMints.map((m) => m.toLowerCase()));
+    const byKey = new Map<string, SolanaTokenMarket>();
+    for (const raw of collectedPairs) {
+      const norm = normalizeDexPairToMarket(raw);
+      if (!norm) continue;
+      if (targetChain !== 'all' && norm.chainId !== targetChain && !customSet.has(norm.mint.toLowerCase())) {
+        continue;
+      }
+      const key = `${norm.chainId || 'solana'}:${norm.mint.toLowerCase()}`;
+      const existing = byKey.get(key);
+      if (!existing || norm.liquidityUsd > existing.liquidityUsd) {
+        byKey.set(key, norm);
+      }
     }
-    const existing = byMint.get(norm.mint);
-    if (!existing || norm.liquidityUsd > existing.liquidityUsd) {
-      byMint.set(norm.mint, norm);
-    }
-  }
 
-    const result = Array.from(byMint.values())
+    const result = Array.from(byKey.values())
       .sort((a, b) => b.volume24h - a.volume24h || b.liquidityUsd - a.liquidityUsd)
-      .slice(0, 60);
+      .slice(0, 90);
 
     return setCached(cacheKey, result);
   })().finally(() => {
@@ -904,18 +995,13 @@ async function fetchBinanceSpotKlines(
 }
 
 async function fetchDexPairSnapshot(pairAddress: string, chainId = 'solana'): Promise<DexScreenerPairRaw | null> {
-  const cacheKey = `dex-pair:${chainId}:${pairAddress}`;
+  const normChain = normalizeChainId(chainId);
+  const cacheKey = `dex-pair:${normChain}:${pairAddress}`;
   const cached = getCached<DexScreenerPairRaw>(cacheKey, 20_000);
   if (cached) return cached;
-  const dexChain =
-    chainId === 'elysium'
-      ? 'hyperevm'
-      : chainId === 'eth'
-      ? 'ethereum'
-      : chainId;
   try {
     const resp = await baseFetch(
-      `https://api.dexscreener.com/latest/dex/pairs/${encodeURIComponent(dexChain)}/${encodeURIComponent(pairAddress)}`,
+      `https://api.dexscreener.com/latest/dex/pairs/${encodeURIComponent(normChain)}/${encodeURIComponent(pairAddress)}`,
       undefined,
       6000
     );
@@ -924,8 +1010,21 @@ async function fetchDexPairSnapshot(pairAddress: string, chainId = 'solana'): Pr
       const pair = json.pair ?? json.pairs?.[0] ?? null;
       if (pair) return setCached(cacheKey, pair);
     }
+    const fallbackResp = await baseFetch(
+      `https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(pairAddress)}`,
+      undefined,
+      6000
+    );
+    if (fallbackResp.ok) {
+      const sJson = (await fallbackResp.json()) as { pairs?: DexScreenerPairRaw[] };
+      const pair =
+        (sJson.pairs ?? []).find((p) => p.pairAddress?.toLowerCase() === pairAddress.toLowerCase()) ??
+        sJson.pairs?.[0] ??
+        null;
+      if (pair) return setCached(cacheKey, pair);
+    }
   } catch {
-    // try search fallback below
+    // ignore snapshot error
   }
   return null;
 }
@@ -1014,7 +1113,8 @@ async function fetchGeckoOhlcv(
   }
 
   const runPromise = (async (): Promise<OhlcvCandle[]> => {
-    const net = CHAIN_TO_GECKO_NET[chainId.toLowerCase()] ?? 'solana';
+    const cleanChain = normalizeChainId(chainId);
+    const net = CHAIN_TO_GECKO_NET[cleanChain] ?? cleanChain;
     const tfMap: Record<OhlcvTimeframe, { tf: string; agg: number }> = {
       '1m': { tf: 'minute', agg: 1 },
       '5m': { tf: 'minute', agg: 5 },
@@ -1087,7 +1187,8 @@ async function fetchGeckoTrades(
   }
 
   const runPromise = (async (): Promise<{ trades: PoolRecentTrade[]; spotPriceUsd: number }> => {
-    const net = CHAIN_TO_GECKO_NET[chainId.toLowerCase()] ?? 'solana';
+    const cleanChain = normalizeChainId(chainId);
+    const net = CHAIN_TO_GECKO_NET[cleanChain] ?? cleanChain;
     const url = `https://api.geckoterminal.com/api/v2/networks/${encodeURIComponent(
       net
     )}/pools/${encodeURIComponent(pairAddress)}/trades`;
@@ -2369,15 +2470,229 @@ async function dispatchStaticApiFallback(
     return jsonResponse({ tokens, updatedAt: new Date().toISOString() });
   }
 
+  if (path === '/api/market/trending-ticker') {
+    const forceRefresh = urlObj.searchParams.get('refresh') === '1';
+    const INTERVAL_MS = 3_600_000;
+    const STATIC_TRENDING_STORAGE_KEY = 'quenvora_static_trending_ticker_v1';
+    if (!forceRefresh) {
+      const memHit = getCached<{
+        tokens: SolanaTokenMarket[];
+        updatedAt: string;
+        nextUpdateAt: string;
+        intervalMs: number;
+        sourceSummary: string;
+      }>('static-trending-ticker', INTERVAL_MS);
+      if (memHit && memHit.tokens.length > 0) {
+        return jsonResponse({ ...memHit, cached: true });
+      }
+      const stored = safeReadJson<{
+        tokens?: SolanaTokenMarket[];
+        updatedAt?: string;
+        nextUpdateAt?: string;
+        sourceSummary?: string;
+      } | null>(STATIC_TRENDING_STORAGE_KEY, null);
+      if (
+        stored &&
+        Array.isArray(stored.tokens) &&
+        stored.tokens.length > 0 &&
+        stored.updatedAt &&
+        Date.now() - new Date(stored.updatedAt).getTime() < INTERVAL_MS
+      ) {
+        setCached('static-trending-ticker', stored);
+        return jsonResponse({ ...stored, intervalMs: INTERVAL_MS, cached: true });
+      }
+    }
+
+    const [cgRes, topBoostRes, latestBoostRes, profilesRes] = await Promise.allSettled([
+      baseFetch('https://api.coingecko.com/api/v3/search/trending', undefined, 7000),
+      baseFetch('https://api.dexscreener.com/token-boosts/top/v1', undefined, 7000),
+      baseFetch('https://api.dexscreener.com/token-boosts/latest/v1', undefined, 7000),
+      baseFetch('https://api.dexscreener.com/token-profiles/latest/v1', undefined, 7000),
+    ]);
+
+    const cgSymbols: string[] = [];
+    if (cgRes.status === 'fulfilled' && cgRes.value.ok) {
+      const cgJson = (await cgRes.value.json().catch(() => ({}))) as {
+        coins?: Array<{ item?: { symbol?: string } }>;
+      };
+      for (const item of cgJson.coins ?? []) {
+        const s = item.item?.symbol?.trim();
+        if (s) cgSymbols.push(s);
+      }
+    }
+
+    const boostedAddrs = new Set<string>();
+    for (const r of [topBoostRes, latestBoostRes, profilesRes]) {
+      if (r.status !== 'fulfilled' || !r.value.ok) continue;
+      const items = (await r.value.json().catch(() => [])) as Array<{ tokenAddress?: string }>;
+      if (!Array.isArray(items)) continue;
+      for (const it of items) {
+        if (it.tokenAddress) boostedAddrs.add(it.tokenAddress.trim());
+        if (boostedAddrs.size >= 30) break;
+      }
+    }
+
+    const collectedPairs: DexScreenerPairRaw[] = [];
+    const addrList = Array.from(boostedAddrs);
+    await Promise.all([
+      addrList.length > 0
+        ? baseFetch(`https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(addrList.join(','))}`)
+            .then(async (r) => {
+              if (!r.ok) return;
+              const j = (await r.json().catch(() => ({}))) as { pairs?: DexScreenerPairRaw[] };
+              if (Array.isArray(j.pairs)) collectedPairs.push(...j.pairs);
+            })
+            .catch(() => {})
+        : Promise.resolve(),
+      ...cgSymbols.slice(0, 6).map((sym) =>
+        baseFetch(`https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(sym)}`)
+          .then(async (r) => {
+            if (!r.ok) return;
+            const j = (await r.json().catch(() => ({}))) as { pairs?: DexScreenerPairRaw[] };
+            const symUp = sym.toUpperCase();
+            if (Array.isArray(j.pairs)) {
+              collectedPairs.push(
+                ...j.pairs.filter((p) => (p.baseToken?.symbol ?? '').trim().toUpperCase() === symUp).slice(0, 3)
+              );
+            }
+          })
+          .catch(() => {})
+      ),
+    ]);
+
+    const cgSet = new Set(cgSymbols.map((s) => s.toUpperCase()));
+    const byKey = new Map<string, { tok: SolanaTokenMarket; score: number }>();
+    for (const raw of collectedPairs) {
+      const tok = normalizeDexPairToMarket(raw);
+      if (!tok || tok.liquidityUsd < 2_500) continue;
+      const key = `${tok.chainId || 'solana'}:${tok.mint.toLowerCase()}`;
+      const score =
+        (cgSet.has(tok.symbol.toUpperCase()) ? 2_500_000 : 0) +
+        Math.max(0, tok.volume1h) * 2 +
+        Math.max(0, tok.volume24h) * 0.25;
+      const existing = byKey.get(key);
+      if (!existing || tok.liquidityUsd > existing.tok.liquidityUsd) {
+        byKey.set(key, { tok, score });
+      }
+    }
+
+    const sorted = Array.from(byKey.values()).sort((a, b) => b.score - a.score);
+    const chosen: SolanaTokenMarket[] = [];
+    const seenKeys = new Set<string>();
+    const seenChains = new Set<string>();
+    for (const item of sorted) {
+      const ch = (item.tok.chainId || 'solana').toLowerCase();
+      const key = `${ch}:${item.tok.mint.toLowerCase()}`;
+      if (!seenChains.has(ch) && !seenKeys.has(key)) {
+        seenChains.add(ch);
+        seenKeys.add(key);
+        chosen.push(item.tok);
+        if (chosen.length >= 12) break;
+      }
+    }
+    for (const item of sorted) {
+      if (chosen.length >= 24) break;
+      const ch = (item.tok.chainId || 'solana').toLowerCase();
+      const key = `${ch}:${item.tok.mint.toLowerCase()}`;
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        chosen.push(item.tok);
+      }
+    }
+
+    const nowMs = Date.now();
+    const payload = {
+      tokens: chosen,
+      updatedAt: new Date(nowMs).toISOString(),
+      nextUpdateAt: new Date(nowMs + INTERVAL_MS).toISOString(),
+      intervalMs: INTERVAL_MS,
+      cached: false,
+      sourceSummary: `CoinGecko Trending + DexScreener Boosts (${seenChains.size} chain)`,
+    };
+    if (payload.tokens.length > 0) {
+      setCached('static-trending-ticker', payload);
+      safeWriteJson(STATIC_TRENDING_STORAGE_KEY, payload);
+    }
+    return jsonResponse(payload);
+  }
+
   if (path === '/api/solana/search') {
-    const q = urlObj.searchParams.get('q') || '';
-    const resp = await baseFetch(`https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(q)}`);
-    const json = (await resp.json().catch(() => ({ pairs: [] }))) as { pairs?: DexScreenerPairRaw[] };
-    const tokens = (json.pairs ?? [])
-      .map(normalizeDexPairToMarket)
-      .filter((t): t is SolanaTokenMarket => t !== null)
-      .slice(0, 25);
-    return jsonResponse({ tokens });
+    const q = (urlObj.searchParams.get('q') || '').trim();
+    const rawChain = normalizeChainId(urlObj.searchParams.get('chain') || 'all');
+    const scope = (urlObj.searchParams.get('scope') || 'global').trim().toLowerCase();
+    if (q.length < 2) {
+      return jsonResponse({ results: [], tokens: [] });
+    }
+    const isAddressLike =
+      /^0x[0-9a-fA-F]{16,}/.test(q) ||
+      isValidSolAddr(q) ||
+      q.includes('::') ||
+      /^(EQ|UQ|kQ|0Q)[A-Za-z0-9_-]{32,}$/.test(q);
+
+    const searchTasks: Promise<DexScreenerPairRaw[]>[] = [
+      baseFetch(`https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(q)}`)
+        .then(async (r) => {
+          if (!r.ok) return [];
+          const j = (await r.json().catch(() => ({ pairs: [] }))) as { pairs?: DexScreenerPairRaw[] };
+          return Array.isArray(j.pairs) ? j.pairs : [];
+        })
+        .catch(() => []),
+    ];
+
+    if (isAddressLike) {
+      searchTasks.push(
+        baseFetch(`https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(q)}`)
+          .then(async (r) => {
+            if (!r.ok) return [];
+            const j = (await r.json().catch(() => ({ pairs: [] }))) as { pairs?: DexScreenerPairRaw[] };
+            return Array.isArray(j.pairs) ? j.pairs : [];
+          })
+          .catch(() => [])
+      );
+    }
+
+    const pairLists = await Promise.all(searchTasks);
+    const mergedPairs = pairLists.flat();
+    const byKey = new Map<string, SolanaTokenMarket>();
+    for (const raw of mergedPairs) {
+      const norm = normalizeDexPairToMarket(raw);
+      if (!norm) continue;
+      if (scope === 'chain' && rawChain && rawChain !== 'all' && norm.chainId !== rawChain) {
+        continue;
+      }
+      const key = `${norm.chainId || 'solana'}:${norm.mint.toLowerCase()}`;
+      const existing = byKey.get(key);
+      if (!existing || norm.liquidityUsd > existing.liquidityUsd) {
+        byKey.set(key, norm);
+      }
+    }
+
+    const qLower = q.toLowerCase();
+    const results = Array.from(byKey.values())
+      .sort((a, b) => {
+        const aExact =
+          a.mint.toLowerCase() === qLower ||
+          a.pairAddress.toLowerCase() === qLower ||
+          a.symbol.toLowerCase() === qLower
+            ? 1
+            : 0;
+        const bExact =
+          b.mint.toLowerCase() === qLower ||
+          b.pairAddress.toLowerCase() === qLower ||
+          b.symbol.toLowerCase() === qLower
+            ? 1
+            : 0;
+        if (bExact !== aExact) return bExact - aExact;
+        if (rawChain && rawChain !== 'all') {
+          const aChain = (a.chainId || '').toLowerCase() === rawChain ? 1 : 0;
+          const bChain = (b.chainId || '').toLowerCase() === rawChain ? 1 : 0;
+          if (bChain !== aChain) return bChain - aChain;
+        }
+        return b.liquidityUsd - a.liquidityUsd || b.volume24h - a.volume24h;
+      })
+      .slice(0, 40);
+
+    return jsonResponse({ results, tokens: results });
   }
 
   if (path === '/api/solana/new-listings') {

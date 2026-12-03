@@ -76,7 +76,12 @@ const EVM_CHAIN_CHOICES: Array<{ id: EvmChainKey; label: string; symbol: string 
   { id: 'base', label: 'Base', symbol: 'ETH' },
   { id: 'ethereum', label: 'Ethereum', symbol: 'ETH' },
   { id: 'bsc', label: 'BNB Chain', symbol: 'BNB' },
-  { id: 'elysium', label: 'HyperEVM (Elysium)', symbol: 'HYPE' },
+  { id: 'arbitrum', label: 'Arbitrum', symbol: 'ETH' },
+  { id: 'polygon', label: 'Polygon', symbol: 'POL' },
+  { id: 'avalanche', label: 'Avalanche', symbol: 'AVAX' },
+  { id: 'optimism', label: 'Optimism', symbol: 'ETH' },
+  { id: 'elysium', label: 'Elysium', symbol: 'LAVA' },
+  { id: 'hyperevm', label: 'HyperEVM', symbol: 'HYPE' },
   { id: 'ink', label: 'Ink', symbol: 'ETH' },
   { id: 'arc', label: 'Arc', symbol: 'ARC' },
 ];

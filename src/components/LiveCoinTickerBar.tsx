@@ -1,6 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { SolanaTokenMarket } from '../types/solana';
-import { formatCompactUsd, formatPrice, formatSignedPct } from '../utils/solanaWallet';
+import {
+  formatCompactUsd,
+  formatPrice,
+  formatSignedPct,
+  getPumpFunChainMeta,
+} from '../utils/solanaWallet';
 
 interface LiveCoinTickerBarProps {
   tokens: SolanaTokenMarket[];
@@ -9,19 +14,13 @@ interface LiveCoinTickerBarProps {
   totalTokensCount: number;
   watchlistCount: number;
   lastUpdated: string | null;
+  trendingUpdatedAt?: string | null;
+  trendingNextUpdateAt?: string | null;
+  trendingSourceSummary?: string | null;
+  isTrendingFeed?: boolean;
   isAutoRefreshPaused: boolean;
   onSelectToken: (token: SolanaTokenMarket) => void;
 }
-
-const CHAIN_BADGE_MAP: Record<string, string> = {
-  solana: 'SOL',
-  base: 'BASE',
-  ethereum: 'ETH',
-  bsc: 'BSC',
-  elysium: 'HYPE',
-  arc: 'ARC',
-  ink: 'INK',
-};
 
 export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
   ({
@@ -31,41 +30,77 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
     totalTokensCount,
     watchlistCount,
     lastUpdated,
+    trendingUpdatedAt,
+    trendingNextUpdateAt,
+    trendingSourceSummary,
+    isTrendingFeed = false,
     isAutoRefreshPaused,
     onSelectToken,
   }) => {
     const [touchPaused, setTouchPaused] = useState(false);
 
-    const tickerTokens = useMemo(() => tokens.slice(0, 16), [tokens]);
+    const tickerTokens = useMemo(() => tokens.slice(0, 24), [tokens]);
 
     // Keep duration quantized to avoid restarting the CSS marquee on minor count shifts
     const durationSec = useMemo(() => {
-      const count = Math.max(8, tickerTokens.length);
-      return Math.round(count * 2.5);
+      const count = Math.max(10, tickerTokens.length);
+      return Math.round(count * 2.4);
     }, [tickerTokens.length]);
 
+    const effectiveUpdatedAt = trendingUpdatedAt || lastUpdated;
+
     const updatedTimeLabel = useMemo(() => {
-      if (!lastUpdated) return 'Sinkronisasi pasar multi-chain...';
-      try {
-        return `Update ${new Date(lastUpdated).toLocaleTimeString('id-ID')} · Multi-Chain`;
-      } catch {
-        return 'Live · Multi-Chain';
+      if (!effectiveUpdatedAt) {
+        return isTrendingFeed
+          ? 'Memuat tren multi-chain...'
+          : 'Sinkronisasi pasar multi-chain...';
       }
-    }, [lastUpdated]);
+      try {
+        const updatedText = new Date(effectiveUpdatedAt).toLocaleTimeString('id-ID', {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+        if (isTrendingFeed && trendingNextUpdateAt) {
+          const nextText = new Date(trendingNextUpdateAt).toLocaleTimeString('id-ID', {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+          return `Tren ${updatedText} · Auto 1 jam (${nextText})`;
+        }
+        return `Update ${updatedText} · Multi-Chain`;
+      } catch {
+        return isTrendingFeed ? 'Trending · Update 1 Jam' : 'Live · Multi-Chain';
+      }
+    }, [effectiveUpdatedAt, isTrendingFeed, trendingNextUpdateAt]);
 
     const tickerTrackStyle = useMemo(
       () => ({ '--qv-ticker-duration': `${durationSec}s` }) as React.CSSProperties,
       [durationSec]
     );
 
+    const badgeText = isAutoRefreshPaused
+      ? 'JEDA'
+      : isTrendingFeed
+      ? 'TRENDING'
+      : 'LIVE';
+
     return (
       <div
-        aria-label="Live Coin Ticker Real-Time"
+        aria-label="Trending Multi-Chain Coin Ticker"
         className="border-b border-white/[0.08] bg-[#090F1C] select-none"
       >
         <div className="mx-auto flex max-w-[1440px] items-center">
-          {/* Compact LIVE status anchor */}
-          <div className="shrink-0 flex items-center gap-1.5 border-r border-white/[0.08] bg-[#090F1C] px-3 sm:px-4 py-2 text-[10px] sm:text-[11px] font-mono font-semibold tracking-wider">
+          {/* Compact TRENDING / LIVE status anchor */}
+          <div
+            title={
+              isTrendingFeed
+                ? `Koin Trending Multi-Chain · Update otomatis setiap 1 jam${
+                    trendingSourceSummary ? ` (${trendingSourceSummary})` : ''
+                  }`
+                : 'Feed Harga Multi-Chain Real-Time'
+            }
+            className="shrink-0 flex items-center gap-1.5 border-r border-white/[0.08] bg-[#090F1C] px-2.5 sm:px-4 py-2 text-[10px] sm:text-[11px] font-mono font-semibold tracking-wider"
+          >
             <span
               aria-hidden="true"
               className={`h-1.5 w-1.5 rounded-full ${
@@ -75,7 +110,7 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
               }`}
             />
             <span className={isAutoRefreshPaused ? 'text-amber-300' : 'text-[#2DE2B1]'}>
-              {isAutoRefreshPaused ? 'JEDA' : 'LIVE'}
+              {badgeText}
             </span>
           </div>
 
@@ -98,28 +133,42 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
                     aria-hidden={passIdx === 1}
                     className="flex shrink-0 items-center gap-5 sm:gap-7 pr-5 sm:pr-7"
                   >
-                    {tickerTokens.map((tok) => {
-                      const pct = Number.isFinite(tok.priceChange5m) ? tok.priceChange5m : 0;
+                    {tickerTokens.map((tok, idx) => {
+                      const pct =
+                        isTrendingFeed &&
+                        Number.isFinite(tok.priceChange1h) &&
+                        Math.abs(tok.priceChange1h) >= 0.01
+                          ? tok.priceChange1h
+                          : Number.isFinite(tok.priceChange5m) &&
+                            Math.abs(tok.priceChange5m) >= 0.01
+                          ? tok.priceChange5m
+                          : Number.isFinite(tok.priceChange24h)
+                          ? tok.priceChange24h
+                          : 0;
                       const isPos = pct >= 0;
-                      const chainShort =
-                        CHAIN_BADGE_MAP[(tok.chainId || 'solana').toLowerCase()] ||
-                        (tok.chainId || 'SOL').slice(0, 4).toUpperCase();
+                      const chainMeta = getPumpFunChainMeta(tok.chainId, tok.mint);
+                      const chainShort = chainMeta.shortLabel;
                       const mcapOrLiq =
                         tok.marketCap > 0 ? tok.marketCap : tok.liquidityUsd;
 
                       return (
                         <button
-                          key={`${passIdx}-${tok.mint}`}
+                          key={`${passIdx}-${tok.chainId || 'chain'}-${tok.mint}-${idx}`}
                           type="button"
                           tabIndex={passIdx === 1 ? -1 : undefined}
                           onClick={() => onSelectToken(tok)}
                           className="group inline-flex items-baseline gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 text-left text-xs transition-opacity hover:opacity-90 focus-visible:outline-1 focus-visible:outline-[#2DE2B1] rounded px-1 py-0.5"
-                          title={`Buka chart ${tok.symbol} (${chainShort}) · ${formatPrice(tok.priceUsd)}`}
+                          title={`#${idx + 1} ${tok.symbol} (${chainMeta.label}) · ${formatPrice(
+                            tok.priceUsd
+                          )} · Vol 24j ${formatCompactUsd(tok.volume24h)} · Klik untuk chart & analisa`}
                         >
+                          <span className="font-mono text-[10px] text-[#7C5CFF] font-semibold">
+                            #{idx + 1}
+                          </span>
                           <span className="font-display font-semibold tracking-tight text-[#F2F6FC] group-hover:text-[#2DE2B1] transition-colors">
                             {tok.symbol}
                           </span>
-                          <span className="font-mono text-[10px] text-slate-500">
+                          <span className="font-mono text-[10px] text-slate-400">
                             {chainShort}
                           </span>
                           <span className="font-mono text-slate-200 tabular-nums">
@@ -161,16 +210,18 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
           )}
         </div>
 
-        {/* Context Strip Directly Under Live Coin Bar */}
+        {/* Context Strip Directly Under Trending Coin Bar */}
         <div className="border-t border-white/[0.06] bg-[#0B1220]">
           <div className="mx-auto flex max-w-[1440px] flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3 px-3.5 sm:px-6 py-1.5 text-[11px] text-slate-400">
             <div className="flex items-center gap-2.5 min-w-0 max-w-full">
               <span className="font-semibold text-[#F2F6FC] whitespace-nowrap shrink-0">
-                {isSwingWorkspace ? 'Mode Swing' : 'Mode Harian'}
+                {isSwingWorkspace ? 'Mode Swing' : isTrendingFeed ? 'Trending Multi-Chain' : 'Mode Harian'}
               </span>
               <span className="truncate font-mono">
                 {isSwingWorkspace
                   ? 'Fib 0.618–0.786 + Konfirmasi Oversold Stochastic'
+                  : isTrendingFeed
+                  ? `Update otomatis tiap 1 jam · ${tickerTokens.length} koin tren · ${totalTokensCount} aktif · ${watchlistCount} watchlist`
                   : `Target +25%–50% · ${totalTokensCount} token aktif · ${watchlistCount} watchlist`}
               </span>
             </div>

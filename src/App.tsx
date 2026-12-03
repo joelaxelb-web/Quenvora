@@ -29,6 +29,7 @@ import type {
   SwingTradeTimeframe,
   TelegramDetectedChat,
   TelegramStatusResponse,
+  TrendingTickerResponse,
   VolumeAlertEvent,
   WalletProfileResponse,
   WalletProfileState,
@@ -39,6 +40,7 @@ import type {
   WeeklyPnlBarPoint,
 } from './types/solana';
 import {
+  PUMPFUN_CHAIN_LIST,
   buildChainDexTradeUrl,
   buildChainExplorerTxUrl,
   buildJupiterSwapUrl,
@@ -445,17 +447,12 @@ export default function App() {
   const [selectedPumpChain, setSelectedPumpChain] = useState<PumpFunChainId>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_PUMPFUN_CHAIN_KEY) as PumpFunChainId | null;
-      const valid: PumpFunChainId[] = [
-        'all',
-        'solana',
-        'elysium',
-        'base',
-        'ethereum',
-        'bsc',
-        'arc',
-        'ink',
-      ];
-      if (saved && valid.includes(saved)) return saved;
+      if (
+        saved &&
+        (PUMPFUN_CHAIN_LIST.some((c) => c.id === saved) || /^[a-z0-9_-]{2,28}$/.test(saved))
+      ) {
+        return saved;
+      }
     } catch {
       // Ignore storage error
     }
@@ -509,6 +506,38 @@ export default function App() {
   const [marketError, setMarketError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [selectedMint, setSelectedMint] = useState<string | null>(null);
+
+  const TRENDING_TICKER_INTERVAL_MS = 3_600_000;
+  const STORAGE_TRENDING_TICKER_KEY = 'quenvora_trending_ticker_v1';
+  const [trendingTickerMeta, setTrendingTickerMeta] = useState<{
+    tokens: SolanaTokenMarket[];
+    updatedAt: string | null;
+    nextUpdateAt: string | null;
+    sourceSummary: string | null;
+  }>(() => {
+    try {
+      const raw = localStorage.getItem('quenvora_trending_ticker_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<TrendingTickerResponse>;
+        if (Array.isArray(parsed.tokens) && parsed.tokens.length > 0 && parsed.updatedAt) {
+          return {
+            tokens: parsed.tokens,
+            updatedAt: parsed.updatedAt,
+            nextUpdateAt: parsed.nextUpdateAt ?? null,
+            sourceSummary: parsed.sourceSummary ?? null,
+          };
+        }
+      }
+    } catch {
+      // Ignore storage parse error
+    }
+    return {
+      tokens: [],
+      updatedAt: null,
+      nextUpdateAt: null,
+      sourceSummary: null,
+    };
+  });
 
   const [watchlistMints, setWatchlistMints] = useState<string[]>(() => {
     try {
@@ -2704,6 +2733,49 @@ export default function App() {
     }
   }, []);
 
+  const trendingInFlightRef = useRef(false);
+  const fetchTrendingTicker = useCallback(async (forceRefresh = false) => {
+    if (trendingInFlightRef.current && !forceRefresh) return;
+    trendingInFlightRef.current = true;
+    try {
+      const url = forceRefresh
+        ? '/api/market/trending-ticker?refresh=1'
+        : '/api/market/trending-ticker';
+      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!res.ok) return;
+      const data = await safeParseJsonResponse<TrendingTickerResponse>(
+        res,
+        'Gagal memuat koin trending multi-chain.'
+      );
+      if (Array.isArray(data.tokens) && data.tokens.length > 0) {
+        const payload = {
+          tokens: data.tokens,
+          updatedAt: data.updatedAt ?? new Date().toISOString(),
+          nextUpdateAt:
+            data.nextUpdateAt ??
+            new Date(Date.now() + TRENDING_TICKER_INTERVAL_MS).toISOString(),
+          sourceSummary: data.sourceSummary ?? null,
+        };
+        setTrendingTickerMeta(payload);
+        try {
+          localStorage.setItem(
+            STORAGE_TRENDING_TICKER_KEY,
+            JSON.stringify({
+              ...payload,
+              intervalMs: TRENDING_TICKER_INTERVAL_MS,
+            })
+          );
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
+    } catch {
+      // Non-blocking: marquee keeps cached/market fallback
+    } finally {
+      trendingInFlightRef.current = false;
+    }
+  }, []);
+
   const fetchWalletTransactions = useCallback(async (address: string, walletChain?: string) => {
     const cleanAddress = address?.trim();
     if (!cleanAddress || !isValidSupportedAddress(cleanAddress)) return;
@@ -3505,6 +3577,48 @@ export default function App() {
     fetchCoinActivities,
   ]);
 
+  // Dedicated 1-hour (3,600,000ms) automatic update loop for the top trending coins marquee
+  useEffect(() => {
+    const updatedMs = trendingTickerMeta.updatedAt
+      ? Date.parse(trendingTickerMeta.updatedAt)
+      : NaN;
+    const isStale =
+      !Number.isFinite(updatedMs) ||
+      Date.now() - updatedMs >= TRENDING_TICKER_INTERVAL_MS ||
+      trendingTickerMeta.tokens.length === 0;
+
+    let cancelInitial: (() => void) | null = null;
+    if (isStale) {
+      cancelInitial = scheduleIdleWork(
+        () => {
+          void fetchTrendingTicker(false);
+        },
+        { delayMs: 120, timeoutMs: 750 }
+      );
+    }
+
+    const hourlyTimer = window.setInterval(() => {
+      void fetchTrendingTicker(true);
+    }, TRENDING_TICKER_INTERVAL_MS);
+
+    const onVisibilityResume = () => {
+      if (typeof document === 'undefined' || document.hidden) return;
+      const lastMs = trendingTickerMeta.updatedAt
+        ? Date.parse(trendingTickerMeta.updatedAt)
+        : NaN;
+      if (!Number.isFinite(lastMs) || Date.now() - lastMs >= TRENDING_TICKER_INTERVAL_MS) {
+        void fetchTrendingTicker(true);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityResume);
+
+    return () => {
+      cancelInitial?.();
+      window.clearInterval(hourlyTimer);
+      document.removeEventListener('visibilitychange', onVisibilityResume);
+    };
+  }, [fetchTrendingTicker, trendingTickerMeta.updatedAt, trendingTickerMeta.tokens.length]);
+
   // Fetch wallet transaction history & weekly PNL whenever a wallet session is active
   const activeWalletAddress = walletSession?.address;
   const activeWalletChain = walletSession?.walletChain;
@@ -3987,14 +4101,18 @@ export default function App() {
         </div>
       </header>
 
-      {/* Auto-Running Live Coin Marquee Bar + Context Strip Directly Below Menu */}
+      {/* Auto-Running Trending Coin Marquee Bar (1-Hour Auto-Update) + Context Strip Directly Below Menu */}
       <LiveCoinTickerBar
-        tokens={tokens}
+        tokens={trendingTickerMeta.tokens.length > 0 ? trendingTickerMeta.tokens : tokens}
         loading={marketLoading}
         isSwingWorkspace={isSwingWorkspace}
         totalTokensCount={tokens.length}
         watchlistCount={watchlistMints.length}
         lastUpdated={lastUpdated}
+        trendingUpdatedAt={trendingTickerMeta.updatedAt}
+        trendingNextUpdateAt={trendingTickerMeta.nextUpdateAt}
+        trendingSourceSummary={trendingTickerMeta.sourceSummary}
+        isTrendingFeed={trendingTickerMeta.tokens.length > 0}
         isAutoRefreshPaused={isAutoRefreshPaused}
         onSelectToken={handleOpenMarketChart}
       />

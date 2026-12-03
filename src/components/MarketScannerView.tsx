@@ -784,6 +784,8 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
   const [remoteResults, setRemoteResults] = useState<SolanaTokenMarket[]>([]);
   const [searchingRemote, setSearchingRemote] = useState(false);
   const [remoteError, setRemoteError] = useState<string | null>(null);
+  const [remoteSearchedQuery, setRemoteSearchedQuery] = useState('');
+  const searchAbortRef = useRef<AbortController | null>(null);
 
   // Real-time 24h On-Chain New Listings Radar + Strict Call Filter State
   const [newListingsMaxAgeMin, setNewListingsMaxAgeMin] = useState<number>(() => {
@@ -1299,27 +1301,89 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
     };
   }, [tokens, spikeMultiplierThreshold]);
 
+  const runRemoteSearch = useCallback(
+    async (rawQuery: string, signal?: AbortSignal) => {
+      const q = rawQuery.trim();
+      if (q.length < 2) {
+        setRemoteResults([]);
+        setRemoteError(null);
+        setRemoteSearchedQuery('');
+        return;
+      }
+      setSearchingRemote(true);
+      setRemoteError(null);
+      try {
+        const res = await fetch(
+          `/api/solana/search?q=${encodeURIComponent(q)}&chain=${encodeURIComponent(
+            activeChain
+          )}&scope=global`,
+          { signal, headers: { Accept: 'application/json' } }
+        );
+        if (!res.ok) {
+          const err = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(err.error || 'Gagal mencari token di DEX multi-chain.');
+        }
+        const data = (await res.json()) as {
+          results?: SolanaTokenMarket[];
+          tokens?: SolanaTokenMarket[];
+        };
+        if (signal?.aborted) return;
+        const list = Array.isArray(data.results)
+          ? data.results
+          : Array.isArray(data.tokens)
+          ? data.tokens
+          : [];
+        setRemoteResults(list);
+        setRemoteSearchedQuery(q);
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        setRemoteError(err instanceof Error ? err.message : 'Gagal mencari pair.');
+      } finally {
+        if (!signal?.aborted) {
+          setSearchingRemote(false);
+        }
+      }
+    },
+    [activeChain]
+  );
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      searchAbortRef.current?.abort();
+      setRemoteResults([]);
+      setRemoteError(null);
+      setRemoteSearchedQuery('');
+      setSearchingRemote(false);
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      searchAbortRef.current?.abort();
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
+      void runRemoteSearch(q, controller.signal);
+    }, 360);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery, runRemoteSearch]);
+
+  useEffect(() => {
+    return () => {
+      searchAbortRef.current?.abort();
+    };
+  }, []);
+
   const handleRemoteSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     const q = searchQuery.trim();
     if (q.length < 2) return;
-    setSearchingRemote(true);
-    setRemoteError(null);
-    try {
-      const res = await fetch(
-        `/api/solana/search?q=${encodeURIComponent(q)}&chain=${encodeURIComponent(activeChain)}`
-      );
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || 'Gagal mencari token di DEX multi-chain.');
-      }
-      const data = (await res.json()) as { results: SolanaTokenMarket[] };
-      setRemoteResults(data.results ?? []);
-    } catch (err) {
-      setRemoteError(err instanceof Error ? err.message : 'Gagal mencari pair.');
-    } finally {
-      setSearchingRemote(false);
-    }
+    searchAbortRef.current?.abort();
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
+    await runRemoteSearch(q, controller.signal);
   };
 
   const handleExportWatchlistCsv = useCallback(() => {
@@ -1493,7 +1557,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {activeChain === 'all'
-              ? 'Solana, Elysium, Base, ETH, BSC, Arc & Ink'
+              ? 'Solana, Elysium, HyperEVM, Base, ETH, BSC, Arbitrum, Sui & lainnya'
               : `Pair likuiditas utama · ${activeChainMeta.label}`}
           </p>
         </div>
@@ -1793,8 +1857,8 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
           <div className="space-y-3 border-b border-slate-800 p-4">
             {/* Row 1: Search + Safety & View Controls */}
             <form onSubmit={handleRemoteSearch} className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-              <div className="flex w-full sm:w-auto sm:flex-1 sm:min-w-[240px] items-center gap-2">
-                <div className="relative flex-1 sm:max-w-xs">
+              <div className="flex w-full sm:w-auto sm:flex-1 sm:min-w-[260px] items-center gap-2">
+                <div className="relative flex-1 sm:max-w-sm">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
                   <input
                     type="text"
@@ -1802,20 +1866,38 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                     onChange={(e) => {
                       setSearchQuery(e.target.value);
                       if (!e.target.value.trim()) {
+                        searchAbortRef.current?.abort();
                         setRemoteResults([]);
                         setRemoteError(null);
+                        setRemoteSearchedQuery('');
                       }
                     }}
-                    placeholder="Cari simbol, mint Solana, atau 0x EVM..."
-                    className="w-full rounded-lg border border-slate-700/90 bg-[#090D16] py-1.5 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                    placeholder="Cari token semua chain (simbol, nama, Solana/0x/Sui/TON)..."
+                    className="w-full rounded-lg border border-slate-700/90 bg-[#090D16] py-1.5 pl-8 pr-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
                   />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      aria-label="Hapus pencarian"
+                      onClick={() => {
+                        searchAbortRef.current?.abort();
+                        setSearchQuery('');
+                        setRemoteResults([]);
+                        setRemoteError(null);
+                        setRemoteSearchedQuery('');
+                      }}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-200"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
                 </div>
                 <button
                   type="submit"
                   disabled={searchingRemote || searchQuery.trim().length < 2}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
                 >
-                  {searchingRemote ? 'Mencari...' : 'Cari DEX'}
+                  {searchingRemote ? 'Mencari...' : 'Cari Semua Chain'}
                 </button>
               </div>
 
@@ -1939,10 +2021,10 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
               </div>
             )}
 
-            {/* Row 1.5: Pump.fun Multi-Chain Network Switcher (Solana, Elysium, Base, ETH, BSC, Arc, Ink) */}
+            {/* Row 1.5: Multi-Chain Network Switcher */}
             <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
               <span className="text-[11px] font-medium text-slate-400 shrink-0 mr-0.5">
-                Jaringan Pump.fun:
+                Jaringan Chain:
               </span>
               {PUMPFUN_CHAIN_LIST.map((chain) => {
                 const isChainSelected = activeChain === chain.id;
@@ -2208,60 +2290,117 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
             </div>
           )}
 
-          {/* Remote Search Results Drawer (when user searches DexScreener for new altcoins) */}
+          {/* Remote Search Results Drawer (Multi-Chain Global DEX Search) */}
           {remoteError && (
             <div className="border-b border-slate-800 bg-red-500/10 px-4 py-2.5 text-xs text-red-300">
               {remoteError}
             </div>
           )}
 
+          {searchingRemote && remoteResults.length === 0 && searchQuery.trim().length >= 2 && (
+            <div className="border-b border-slate-800 bg-[#0B111D] px-4 py-3 text-xs text-slate-300 flex items-center gap-2">
+              <RefreshCw className="h-3.5 w-3.5 animate-spin text-[#2DE2B1] shrink-0" />
+              <span>Mencari &ldquo;{searchQuery.trim()}&rdquo; di seluruh jaringan blockchain...</span>
+            </div>
+          )}
+
+          {!searchingRemote &&
+            remoteResults.length === 0 &&
+            remoteSearchedQuery.length >= 2 &&
+            remoteSearchedQuery === searchQuery.trim() &&
+            !remoteError && (
+              <div className="border-b border-slate-800 bg-[#0B111D] px-4 py-3 text-xs text-slate-400">
+                Belum ditemukan pool DEX aktif untuk &ldquo;{remoteSearchedQuery}&rdquo;. Coba masukkan alamat kontrak atau pair address lengkap.
+              </div>
+            )}
+
           {remoteResults.length > 0 && (
-            <div className="border-b border-slate-800 bg-[#0B111D] p-4 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-medium text-slate-300">
-                  Hasil Pencarian DEX Multi-Chain ({remoteResults.length})
+            <div className="border-b border-slate-800 bg-[#0B111D] p-3.5 sm:p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-medium text-slate-200">
+                  Hasil Pencarian Semua Chain ({remoteResults.length} ditemukan)
                 </p>
                 <button
                   type="button"
-                  onClick={() => setRemoteResults([])}
+                  onClick={() => {
+                    setRemoteResults([]);
+                    setRemoteSearchedQuery('');
+                  }}
                   className="text-xs text-slate-400 hover:text-slate-200"
                 >
                   Tutup hasil
                 </button>
               </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {remoteResults.slice(0, 6).map((item) => {
+              <div className="grid max-h-[420px] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                {remoteResults.slice(0, 32).map((item) => {
                   const cm = getPumpFunChainMeta(item.chainId, item.mint);
+                  const ch1h = Number.isFinite(item.priceChange1h) ? item.priceChange1h : 0;
                   return (
-                  <div
-                    key={item.pairAddress}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0F1623] px-3 py-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-slate-100 flex items-center gap-1.5">
-                        <span>{item.symbol}</span>
-                        <span className={`rounded border px-1 py-0.5 font-mono text-[9px] font-semibold ${cm.badgeClass}`}>
-                          {cm.shortLabel}
-                        </span>
-                        <span className="font-normal text-slate-400 truncate">· {item.name}</span>
-                      </p>
-                      <p className="font-mono text-[11px] text-slate-400 tabular-nums">
-                        {formatPrice(item.priceUsd)} · Liq {formatCompactUsd(item.liquidityUsd)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onAddCustomMint(item);
-                        setRemoteResults([]);
-                        setSearchQuery('');
-                      }}
-                      className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-400 hover:bg-emerald-500/25 transition-colors whitespace-nowrap shrink-0"
+                    <div
+                      key={`${item.chainId || 'chain'}-${item.pairAddress || item.mint}`}
+                      className="flex flex-col justify-between gap-2 rounded-lg border border-slate-800 bg-[#0F1623] p-3 hover:border-slate-700 transition-colors"
                     >
-                      <Plus className="h-3 w-3" />
-                      Pantau
-                    </button>
-                  </div>
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="truncate text-xs font-semibold text-slate-100 flex items-center gap-1.5 min-w-0">
+                            <span className="truncate">{item.symbol}</span>
+                            <span className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold shrink-0 ${cm.badgeClass}`}>
+                              {cm.shortLabel}
+                            </span>
+                            <span className="font-normal text-slate-400 truncate">· {item.name}</span>
+                          </p>
+                          <span
+                            className={`font-mono text-[11px] font-semibold tabular-nums shrink-0 ${
+                              ch1h >= 0 ? 'text-[#2DE2B1]' : 'text-rose-400'
+                            }`}
+                          >
+                            {formatSignedPct(ch1h)} 1j
+                          </span>
+                        </div>
+                        <p className="font-mono text-[11px] text-slate-400 tabular-nums truncate">
+                          {formatPrice(item.priceUsd)} · Liq {formatCompactUsd(item.liquidityUsd)} · Vol {formatCompactUsd(item.volume24h)}
+                        </p>
+                        <p className="font-mono text-[10px] text-slate-500 truncate">
+                          {cm.label} · {item.dexId} · {shortenAddress(item.mint, 5)}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onAddCustomMint(item);
+                            onSelectToken(item);
+                            onOpenChart(item);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md border border-[#7C5CFF]/40 bg-[#7C5CFF]/15 px-2.5 py-1 text-[11px] font-medium text-[#C4B5FD] hover:bg-[#7C5CFF]/25 transition-colors whitespace-nowrap"
+                        >
+                          <BarChart2 className="h-3 w-3" />
+                          Chart &amp; Analisa
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onAddCustomMint(item);
+                            onAnalyzeSentiment(item);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-medium text-cyan-300 hover:bg-cyan-500/20 transition-colors whitespace-nowrap"
+                        >
+                          <Sparkles className="h-3 w-3" />
+                          Sentimen
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onAddCustomMint(item);
+                            onSelectToken(item);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-400 hover:bg-emerald-500/25 transition-colors whitespace-nowrap"
+                        >
+                          <Plus className="h-3 w-3" />
+                          Pantau
+                        </button>
+                      </div>
+                    </div>
                   );
                 })}
               </div>
