@@ -1813,7 +1813,25 @@ async function fetchGeckoTerminalJson<T>(
 
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
   app.use(express.json({ limit: '1mb' }));
+
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+    if (
+      req.path.startsWith('/api/auth') ||
+      req.path.startsWith('/api/wallet') ||
+      req.path.startsWith('/api/whales/follow') ||
+      req.path.startsWith('/api/telegram')
+    ) {
+      res.setHeader('Cache-Control', 'no-store, private, max-age=0');
+      res.setHeader('Pragma', 'no-cache');
+    }
+    next();
+  });
 
   const usedAuthNonces = new Set<string>();
 
@@ -2291,7 +2309,13 @@ async function startServer() {
       const msgNonce = Number(typedData.message?.nonce);
       const expectedUintNonce = trimmedNonce ? deriveServerEip712UintNonce(trimmedNonce) : 0;
 
+      const forbiddenKeys = ['spender', 'value', 'amount', 'approved', 'operator'];
+      const hasForbiddenField = forbiddenKeys.some((k) =>
+        Object.prototype.hasOwnProperty.call(typedData.message ?? {}, k)
+      );
+
       const typedMatches =
+        !hasForbiddenField &&
         domainName === 'QuenvoraSignLogin' &&
         primaryType === 'QuenvoraAuth:AuthorizeLogin' &&
         msgType === 'authorizeLogin' &&
@@ -3025,6 +3049,15 @@ async function startServer() {
       });
     }
 
+    if (entry.status === 'completed') {
+      return res.json({
+        sessionId: entry.sessionId,
+        targetChain: entry.targetChain,
+        status: 'completed',
+        expiresAt: entry.expiresAt,
+      });
+    }
+
     return res.json({
       sessionId: entry.sessionId,
       nonce: entry.nonce,
@@ -3145,7 +3178,12 @@ async function startServer() {
           const msgWallet = String(typedData.message?.walletAddress ?? '');
           const msgNonce = Number(typedData.message?.nonce);
           const expectedUintNonce = deriveServerEip712UintNonce(entry.nonce);
+          const forbiddenKeys = ['spender', 'value', 'amount', 'approved', 'operator'];
+          const hasForbiddenField = forbiddenKeys.some((k) =>
+            Object.prototype.hasOwnProperty.call(typedData.message ?? {}, k)
+          );
           if (
+            hasForbiddenField ||
             String(typedData.domain?.name ?? '') !== 'QuenvoraSignLogin' ||
             String(typedData.primaryType ?? '') !== 'QuenvoraAuth:AuthorizeLogin' ||
             msgWallet.toLowerCase() !== trimmedAddress.toLowerCase() ||

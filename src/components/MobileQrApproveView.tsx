@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import {
   AlertCircle,
   ArrowRight,
@@ -6,6 +7,7 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  Lock,
   QrCode,
   RefreshCw,
   ShieldCheck,
@@ -14,16 +16,19 @@ import {
 } from 'lucide-react';
 import {
   buildDeterministicQrSignMessage,
+  buildDirectWalletQrUrl,
   buildMultiChainWalletDeepLinks,
   detectInstalledWallets,
   EVM_NETWORK_PARAMS,
   fetchQrAuthSessionPublic,
+  hasOkxSolanaInjected,
   initializeNonPhantomProvidersDeferred,
   markQrAuthScanned,
   refreshWalletDiscovery,
   shortenAddress,
   signAndCompleteQrChallenge,
   type DetectedWalletsState,
+  type DirectQrWalletId,
   type EvmChainKey,
   type EvmWalletType,
   type ExtensionWalletType,
@@ -62,6 +67,79 @@ const EVM_CHAINS: Array<{ id: EvmChainKey; label: string }> = [
   { id: 'arc', label: 'Arc' },
 ];
 
+const MOBILE_WALLET_CHOICES: Array<{
+  id: DirectQrWalletId;
+  label: string;
+  shortTag: string;
+  defaultFamily: 'solana' | 'evm';
+  accentClass: string;
+}> = [
+  {
+    id: 'phantom',
+    label: 'Phantom',
+    shortTag: 'SOL + EVM',
+    defaultFamily: 'solana',
+    accentClass: 'border-violet-400/60 bg-violet-500/15 text-violet-100',
+  },
+  {
+    id: 'solflare',
+    label: 'Solflare',
+    shortTag: 'Solana',
+    defaultFamily: 'solana',
+    accentClass: 'border-yellow-400/60 bg-yellow-500/15 text-yellow-100',
+  },
+  {
+    id: 'okx',
+    label: 'OKX Wallet',
+    shortTag: 'Multi-Chain',
+    defaultFamily: 'evm',
+    accentClass: 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100',
+  },
+  {
+    id: 'metamask',
+    label: 'MetaMask',
+    shortTag: 'EVM',
+    defaultFamily: 'evm',
+    accentClass: 'border-amber-400/60 bg-amber-500/15 text-amber-100',
+  },
+  {
+    id: 'bitget',
+    label: 'Bitget Wallet',
+    shortTag: 'SOL + EVM',
+    defaultFamily: 'evm',
+    accentClass: 'border-teal-400/60 bg-teal-500/15 text-teal-100',
+  },
+  {
+    id: 'universal',
+    label: 'Lainnya (Trust / Coinbase)',
+    shortTag: 'Universal',
+    defaultFamily: 'evm',
+    accentClass: 'border-[#2DE2B1]/60 bg-[#2DE2B1]/15 text-emerald-100',
+  },
+];
+
+const VALID_WALLET_IDS = new Set<string>([
+  'okx',
+  'phantom',
+  'solflare',
+  'metamask',
+  'bitget',
+  'coinbase',
+  'trust',
+  'universal',
+]);
+
+const HINT_DISPLAY_NAMES: Record<string, string> = {
+  okx: 'OKX Wallet',
+  phantom: 'Phantom',
+  metamask: 'MetaMask',
+  bitget: 'Bitget Wallet',
+  coinbase: 'Coinbase Wallet',
+  trust: 'Trust Wallet',
+  solflare: 'Solflare',
+  universal: 'Wallet Lainnya',
+};
+
 export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
   sessionId,
   challengeNonce,
@@ -71,7 +149,17 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
   tsParam,
   onProceedToDashboard,
 }) => {
-  const hintLower = (walletHint || '').toLowerCase();
+  const normalizedInitialHint = (walletHint || '').trim().toLowerCase();
+  const initialSelectedWallet: DirectQrWalletId | '' = VALID_WALLET_IDS.has(normalizedInitialHint)
+    ? (normalizedInitialHint as DirectQrWalletId)
+    : '';
+
+  const [selectedWallet, setSelectedWallet] = useState<DirectQrWalletId | ''>(initialSelectedWallet);
+  const [qrScanMode, setQrScanMode] = useState<'wallet_scanner' | 'phone_camera'>('wallet_scanner');
+  const [dynamicQrDataUrl, setDynamicQrDataUrl] = useState<string>('');
+  const [qrGenerating, setQrGenerating] = useState<boolean>(false);
+
+  const hintLower = (selectedWallet || normalizedInitialHint || '').toLowerCase();
   const chainLower = (targetChain || 'all').toLowerCase();
   const initialIsEvm =
     hintLower === 'metamask' ||
@@ -98,6 +186,9 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
   const [detectedWallets, setDetectedWallets] = useState<DetectedWalletsState>(() =>
     detectInstalledWallets()
   );
+  const [okxSolanaDetected, setOkxSolanaDetected] = useState<boolean>(() =>
+    hasOkxSolanaInjected()
+  );
   const [providersReady, setProvidersReady] = useState(false);
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
   const [stepText, setStepText] = useState<string | null>(null);
@@ -115,29 +206,116 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
 
   const autoSignTriggeredRef = useRef(false);
 
-  const deepLinks = useMemo(() => {
-    if (typeof window === 'undefined') return [];
-    return buildMultiChainWalletDeepLinks(window.location.href);
+  const currentApproveUrl = useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    return window.location.href;
   }, []);
 
-  // Discover injected mobile wallet providers cleanly inside Wallet DApp browser
+  const dynamicQrTargetUrl = useMemo(() => {
+    if (!selectedWallet || !currentApproveUrl) return '';
+    return buildDirectWalletQrUrl(currentApproveUrl, selectedWallet, qrScanMode);
+  }, [selectedWallet, currentApproveUrl, qrScanMode]);
+
+  // Dynamically generate QR Code whenever selectedWallet (or scanMode) changes
   useEffect(() => {
-    refreshWalletDiscovery();
-    setDetectedWallets(detectInstalledWallets());
-    const cancel = initializeNonPhantomProvidersDeferred(
+    if (!selectedWallet || !dynamicQrTargetUrl) {
+      setDynamicQrDataUrl('');
+      setQrGenerating(false);
+      return;
+    }
+    let active = true;
+    setQrGenerating(true);
+    void QRCode.toDataURL(dynamicQrTargetUrl, {
+      width: 216,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+      color: {
+        dark: '#0B1220',
+        light: '#F2F6FC',
+      },
+    })
+      .then((pngUrl) => {
+        if (!active) return;
+        if (pngUrl.startsWith('data:image/png;base64,')) {
+          setDynamicQrDataUrl(pngUrl);
+        }
+      })
+      .catch(() => {
+        if (active) setDynamicQrDataUrl('');
+      })
+      .finally(() => {
+        if (active) setQrGenerating(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedWallet, dynamicQrTargetUrl]);
+
+  const deepLinks = useMemo(() => {
+    if (!currentApproveUrl) return [];
+    const list = buildMultiChainWalletDeepLinks(currentApproveUrl);
+    if (!hintLower) return list;
+    return [...list].sort((a, b) => (a.id === hintLower ? -1 : b.id === hintLower ? 1 : 0));
+  }, [currentApproveUrl, hintLower]);
+
+  // Multi-stage provider discovery inside Mobile Wallet WebViews (OKX/Bitget/MetaMask inject asynchronously)
+  useEffect(() => {
+    const syncDiscovery = () => {
+      const next = refreshWalletDiscovery();
+      const okxSol = hasOkxSolanaInjected();
+      setDetectedWallets(next);
+      setOkxSolanaDetected(okxSol);
+      return (
+        next.phantom ||
+        next.solflare ||
+        next.bitget ||
+        next.evmAny ||
+        okxSol
+      );
+    };
+
+    const immediate = syncDiscovery();
+    if (immediate) {
+      setProvidersReady(true);
+    }
+
+    const cancelIdle = initializeNonPhantomProvidersDeferred(
       (state) => {
         setDetectedWallets(state);
-        setProvidersReady(true);
+        setOkxSolanaDetected(hasOkxSolanaInjected());
+        if (state.phantom || state.solflare || state.bitget || state.evmAny || hasOkxSolanaInjected()) {
+          setProvidersReady(true);
+        }
       },
-      { initialDelayMs: 60 }
+      { initialDelayMs: 50 }
     );
-    const fallbackReadyTimer = window.setTimeout(() => {
-      setDetectedWallets(refreshWalletDiscovery());
+
+    const onAnnounce = () => {
+      if (syncDiscovery()) {
+        setProvidersReady(true);
+      }
+    };
+    window.addEventListener('eip6963:announceProvider', onAnnounce);
+    window.addEventListener('ethereum#initialized', onAnnounce);
+
+    const t1 = window.setTimeout(() => {
+      if (syncDiscovery()) setProvidersReady(true);
+    }, 280);
+    const t2 = window.setTimeout(() => {
+      if (syncDiscovery()) setProvidersReady(true);
+    }, 680);
+    const t3 = window.setTimeout(() => {
+      syncDiscovery();
       setProvidersReady(true);
-    }, 380);
+    }, 1250);
+
     return () => {
-      cancel();
-      window.clearTimeout(fallbackReadyTimer);
+      cancelIdle();
+      window.removeEventListener('eip6963:announceProvider', onAnnounce);
+      window.removeEventListener('ethereum#initialized', onAnnounce);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
     };
   }, []);
 
@@ -189,8 +367,21 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
     };
   }, [sessionId, challengeNonce]);
 
+  const handleWalletChoiceChange = (nextWallet: DirectQrWalletId | '') => {
+    setSelectedWallet(nextWallet);
+    setError(null);
+    if (!nextWallet) return;
+    if (nextWallet === 'solflare') {
+      setFamily('solana');
+    } else if (nextWallet === 'metamask' || nextWallet === 'coinbase' || nextWallet === 'okx') {
+      setFamily(chainLower === 'solana' ? 'solana' : 'evm');
+    } else if (nextWallet === 'phantom') {
+      setFamily(chainLower !== 'all' && chainLower !== 'solana' ? 'evm' : 'solana');
+    }
+  };
+
   const handleSignSolana = useCallback(
-    async (prov: ExtensionWalletType) => {
+    async (prov: ExtensionWalletType | 'okx') => {
       setError(null);
       setBusyLabel(`sol:${prov}`);
       try {
@@ -246,7 +437,8 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
       return;
     }
 
-    const hasSolana = detectedWallets.phantom || detectedWallets.solflare || detectedWallets.bitget;
+    const hasSolana =
+      detectedWallets.phantom || detectedWallets.solflare || detectedWallets.bitget || okxSolanaDetected;
     const hasEvm = detectedWallets.evmAny;
     if (!hasSolana && !hasEvm) {
       return;
@@ -262,7 +454,26 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
       hintLower === 'trust' ||
       hintLower === 'okx';
 
-    // Prefer EVM if explicitly requested and available; otherwise prefer Solana when Phantom/Solflare/Bitget Solana is present
+    if (wantsSolanaExplicit && hasSolana) {
+      const targetSolProv: ExtensionWalletType | 'okx' =
+        hintLower === 'okx' && okxSolanaDetected
+          ? 'okx'
+          : hintLower === 'solflare' && detectedWallets.solflare
+          ? 'solflare'
+          : hintLower === 'bitget' && detectedWallets.bitget
+          ? 'bitget'
+          : detectedWallets.phantom
+          ? 'phantom'
+          : okxSolanaDetected
+          ? 'okx'
+          : detectedWallets.solflare
+          ? 'solflare'
+          : 'bitget';
+      setFamily('solana');
+      void handleSignSolana(targetSolProv);
+      return;
+    }
+
     if ((wantsEvmExplicit && hasEvm) || (!hasSolana && hasEvm)) {
       const targetEvmProv: EvmWalletType =
         hintLower === 'metamask' && detectedWallets.metamask
@@ -275,6 +486,8 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
           ? 'coinbase'
           : hintLower === 'bitget' && detectedWallets.bitgetEvm
           ? 'bitget'
+          : hintLower === 'okx'
+          ? 'okx'
           : detectedWallets.phantomEvm
           ? 'phantom'
           : detectedWallets.metamask
@@ -291,14 +504,18 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
       return;
     }
 
-    if ((wantsSolanaExplicit && hasSolana) || hasSolana) {
-      const targetSolProv: ExtensionWalletType =
-        hintLower === 'solflare' && detectedWallets.solflare
+    if (hasSolana) {
+      const targetSolProv: ExtensionWalletType | 'okx' =
+        hintLower === 'okx' && okxSolanaDetected
+          ? 'okx'
+          : hintLower === 'solflare' && detectedWallets.solflare
           ? 'solflare'
           : hintLower === 'bitget' && detectedWallets.bitget
           ? 'bitget'
           : detectedWallets.phantom
           ? 'phantom'
+          : okxSolanaDetected
+          ? 'okx'
           : detectedWallets.solflare
           ? 'solflare'
           : 'bitget';
@@ -310,6 +527,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
     providersReady,
     sessionStatus,
     detectedWallets,
+    okxSolanaDetected,
     chainLower,
     hintLower,
     handleSignEvm,
@@ -331,7 +549,52 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
     detectedWallets.phantom ||
     detectedWallets.solflare ||
     detectedWallets.bitget ||
-    detectedWallets.evmAny;
+    detectedWallets.evmAny ||
+    okxSolanaDetected;
+
+  const hintedWalletName = selectedWallet
+    ? HINT_DISPLAY_NAMES[selectedWallet] || selectedWallet.toUpperCase()
+    : normalizedInitialHint
+    ? HINT_DISPLAY_NAMES[normalizedInitialHint] || normalizedInitialHint.toUpperCase()
+    : null;
+
+  const currentDomainHost =
+    typeof window !== 'undefined' && window.location?.host ? window.location.host : 'quenvora.app';
+
+  const triggerPrimaryHintSign = () => {
+    if (chainLower === 'solana' || hintLower === 'solflare') {
+      const solProv: ExtensionWalletType | 'okx' =
+        hintLower === 'okx' && okxSolanaDetected
+          ? 'okx'
+          : hintLower === 'solflare'
+          ? 'solflare'
+          : hintLower === 'bitget'
+          ? 'bitget'
+          : 'phantom';
+      setFamily('solana');
+      void handleSignSolana(solProv);
+      return;
+    }
+    if (hintLower === 'phantom' && detectedWallets.phantom && chainLower === 'all') {
+      setFamily('solana');
+      void handleSignSolana('phantom');
+      return;
+    }
+    const evmProv: EvmWalletType =
+      hintLower === 'okx'
+        ? 'okx'
+        : hintLower === 'metamask'
+        ? 'metamask'
+        : hintLower === 'coinbase'
+        ? 'coinbase'
+        : hintLower === 'bitget'
+        ? 'bitget'
+        : hintLower === 'phantom'
+        ? 'phantom'
+        : 'evm';
+    setFamily('evm');
+    void handleSignEvm(evmProv);
+  };
 
   return (
     <div className="min-h-screen bg-[#0B1220] text-[#F2F6FC] px-4 py-6 sm:py-10">
@@ -344,7 +607,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
               </div>
               <div className="min-w-0">
                 <h1 className="font-display text-base font-bold text-[#F2F6FC]">
-                  Konfirmasi QR Login Multi-Chain
+                  {hintedWalletName ? `Konfirmasi QR · ${hintedWalletName}` : 'Konfirmasi QR Login'}
                 </h1>
                 <p className="text-[11px] font-mono text-slate-400 truncate">
                   Quenvora · Sesi #{sessionId.slice(0, 8)}
@@ -372,7 +635,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
               </button>
             </div>
           ) : completedResult || sessionStatus === 'completed' ? (
-            <div className="space-y-4">
+            <div className="space-y-4 qv-qr-reveal">
               <div className="rounded-xl border border-emerald-500/45 bg-emerald-500/10 p-4 space-y-2.5">
                 <div className="flex items-center gap-2 text-emerald-300 font-semibold text-sm">
                   <CheckCircle2 className="h-5 w-5 shrink-0" />
@@ -385,7 +648,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                       {shortenAddress(completedResult.address, 6)}
                     </span>{' '}
                     ({completedResult.provider.toUpperCase()} · {completedResult.walletChain.toUpperCase()})
-                    sudah terverifikasi. Halaman Quenvora di Google Chrome / Desktop Anda langsung masuk otomatis — Anda boleh menutup jendela wallet ini sekarang.
+                    sudah terverifikasi. Halaman Quenvora di Google Chrome Anda otomatis langsung masuk — Anda boleh menutup jendela wallet ini sekarang.
                   </p>
                 ) : (
                   <p className="text-xs text-slate-200 leading-relaxed">
@@ -397,7 +660,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
               {completedResult && (
                 <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-2">
                   <p className="text-[11px] font-semibold text-slate-300">
-                    Kode Bukti QR (Hanya jika memakai GitHub Pages statis tanpa server):
+                    Kode Bukti QR (Jika memakai GitHub Pages statis tanpa server):
                   </p>
                   <div className="flex items-center gap-2">
                     <code className="flex-1 truncate rounded border border-slate-700 bg-[#0F1623] px-2.5 py-1.5 font-mono text-[10px] text-[#2DE2B1]">
@@ -447,26 +710,183 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                 </div>
               )}
 
-              {/* If opened inside normal mobile browser without injected wallet, surface direct wallet launchers FIRST */}
+              {/* Konfirmasi Keamanan Wallet (Read-Only Guarantee) */}
+              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1.5">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
+                  <Lock className="h-3.5 w-3.5 shrink-0" />
+                  <span>Konfirmasi Keamanan Wallet · Read-Only Auth</span>
+                </div>
+                <p className="text-[11px] text-slate-200 leading-relaxed">
+                  Domain terverifikasi: <span className="font-mono text-emerald-200">{currentDomainHost}</span>. Tanda tangan login ini hanya membuktikan kepemilikan alamat — <strong className="text-white">0 biaya gas, 0 transfer aset, 0 izin approval token</strong>, dan data sesi terisolasi privat.
+                </p>
+              </div>
+
+              {/* Wallet Selector (Icons + Dropdown) controlling dynamic QR */}
+              <div className="rounded-xl border border-white/[0.08] bg-[#090D16] p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="mobile-qr-wallet-select"
+                    className="text-xs font-semibold text-[#F2F6FC]"
+                  >
+                    Pilih Wallet untuk QR / Sign:
+                  </label>
+                  {selectedWallet && (
+                    <button
+                      type="button"
+                      onClick={() => handleWalletChoiceChange('')}
+                      className="text-[11px] text-slate-400 hover:text-[#2DE2B1]"
+                    >
+                      Reset Pilihan
+                    </button>
+                  )}
+                </div>
+
+                {/* Dropdown selector */}
+                <select
+                  id="mobile-qr-wallet-select"
+                  value={selectedWallet}
+                  onChange={(e) => handleWalletChoiceChange(e.target.value as DirectQrWalletId | '')}
+                  className="w-full rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-2 text-xs font-medium text-[#F2F6FC] focus:border-[#2DE2B1] focus:outline-none"
+                >
+                  <option value="">— Pilih Wallet (Phantom / Solflare / OKX / Lainnya) —</option>
+                  {MOBILE_WALLET_CHOICES.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.label} ({w.shortTag})
+                    </option>
+                  ))}
+                </select>
+
+                {/* Quick Icon Wallet Buttons */}
+                <div className="grid grid-cols-2 gap-1.5">
+                  {MOBILE_WALLET_CHOICES.map((w) => {
+                    const isSelected = selectedWallet === w.id;
+                    return (
+                      <button
+                        key={w.id}
+                        type="button"
+                        onClick={() => handleWalletChoiceChange(w.id)}
+                        className={`flex items-center justify-between rounded-lg border px-2.5 py-2 text-left transition-colors ${
+                          isSelected
+                            ? w.accentClass
+                            : 'border-slate-800 bg-[#0F1623] text-slate-300 hover:border-slate-700'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1.5 min-w-0">
+                          <Wallet className="h-3.5 w-3.5 shrink-0 text-[#2DE2B1]" />
+                          <span className="text-[11px] font-semibold truncate">{w.label}</span>
+                        </span>
+                        <span className="font-mono text-[9px] text-slate-400 shrink-0 ml-1">
+                          {w.shortTag}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Dynamic Wallet-Specific QR Code with Fade-In / Slide-Up Animation */}
+                {!selectedWallet ? (
+                  <div className="rounded-lg border border-dashed border-slate-700 bg-[#0F1623]/70 px-3 py-4 text-center text-[11px] text-slate-400">
+                    Pilih salah satu wallet di atas terlebih dahulu untuk memunculkan kode QR khusus wallet tersebut.
+                  </div>
+                ) : (
+                  <div
+                    key={`${selectedWallet}-${qrScanMode}`}
+                    className="qv-qr-reveal rounded-lg border border-[#2DE2B1]/35 bg-[#0F1623] p-3.5 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#F2F6FC]">
+                        QR Dinamis · {hintedWalletName}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setQrScanMode('wallet_scanner')}
+                          className={`rounded border px-2 py-0.5 text-[10px] font-medium ${
+                            qrScanMode === 'wallet_scanner'
+                              ? 'border-[#2DE2B1]/70 bg-[#2DE2B1]/15 text-[#2DE2B1]'
+                              : 'border-slate-700 text-slate-400'
+                          }`}
+                        >
+                          App Scan
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setQrScanMode('phone_camera')}
+                          className={`rounded border px-2 py-0.5 text-[10px] font-medium ${
+                            qrScanMode === 'phone_camera'
+                              ? 'border-[#7C5CFF]/70 bg-[#7C5CFF]/15 text-violet-200'
+                              : 'border-slate-700 text-slate-400'
+                          }`}
+                        >
+                          Kamera
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex justify-center">
+                      <div className="flex h-[184px] w-[184px] items-center justify-center rounded-xl border border-[#2DE2B1]/45 bg-[#F2F6FC] p-2">
+                        {qrGenerating || !dynamicQrDataUrl ? (
+                          <RefreshCw className="h-5 w-5 animate-spin text-[#7C5CFF]" />
+                        ) : (
+                          <img
+                            src={dynamicQrDataUrl}
+                            alt={`QR ${hintedWalletName || 'Wallet'}`}
+                            className="h-full w-full rounded object-contain"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Primary 1-tap Sign CTA when wallet provider is injected inside WebView */}
+              {hasAnyInjectedWallet && selectedWallet && (
+                <button
+                  type="button"
+                  disabled={busyLabel !== null || sessionStatus === 'loading'}
+                  onClick={triggerPrimaryHintSign}
+                  className="btn-primary w-full inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-bold disabled:opacity-50"
+                >
+                  <Wallet className="h-4 w-4 shrink-0" />
+                  <span>
+                    {busyLabel !== null
+                      ? `Meminta Tanda Tangan ${hintedWalletName}...`
+                      : `Hubungkan & Sign dengan ${hintedWalletName}`}
+                  </span>
+                </button>
+              )}
+
+              {/* If opened inside normal mobile browser without injected wallet, surface direct wallet launchers */}
               {providersReady && !hasAnyInjectedWallet && (
                 <div className="rounded-xl border border-[#7C5CFF]/45 bg-[#121931] p-3.5 space-y-2.5">
                   <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-200">
                     <Smartphone className="h-4 w-4 text-[#2DE2B1] shrink-0" />
-                    <span>Buka di Aplikasi Wallet (Auto-Sign):</span>
+                    <span>
+                      {hintedWalletName
+                        ? `Buka Halaman Ini di Aplikasi ${hintedWalletName}:`
+                        : 'Buka di Aplikasi Wallet (Auto-Sign):'}
+                    </span>
                   </p>
                   <p className="text-[11px] text-slate-300 leading-relaxed">
-                    Browser ini belum menyuntikkan provider wallet. Ketuk wallet Anda di bawah untuk langsung memicu tanda tangan &amp; otomatis login di Desktop:
+                    Browser biasa belum menyuntikkan provider wallet. Ketuk tombol wallet di bawah untuk langsung membuka halaman Sign di dalam app wallet Anda:
                   </p>
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                     {deepLinks.map((dl) => (
                       <a
                         key={dl.id}
                         href={dl.href}
                         rel="noopener noreferrer"
-                        className="flex items-center justify-between rounded-lg border border-[#7C5CFF]/40 bg-[#090D16] px-2.5 py-2 text-[11px] font-semibold text-slate-100 hover:border-[#2DE2B1]"
+                        className={`flex items-center justify-between rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors ${
+                          dl.id === hintLower
+                            ? 'border-[#2DE2B1] bg-[#2DE2B1]/15 text-white'
+                            : 'border-[#7C5CFF]/40 bg-[#090D16] text-slate-100 hover:border-[#2DE2B1]'
+                        }`}
                       >
-                        <span className="truncate">{dl.name}</span>
-                        <ExternalLink className="h-3 w-3 text-[#2DE2B1] shrink-0" />
+                        <span className="truncate">
+                          {dl.id === hintLower ? `Buka ${dl.name}` : dl.name}
+                        </span>
+                        <ExternalLink className="h-3.5 w-3.5 text-[#2DE2B1] shrink-0" />
                       </a>
                     ))}
                   </div>
@@ -508,11 +928,12 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
               {family === 'solana' ? (
                 <div className="space-y-2">
                   <p className="text-[11px] font-medium text-slate-300">
-                    Sign Cepat Solana (jika popup belum muncul, ketuk wallet di bawah):
+                    Pilih Wallet Solana di HP:
                   </p>
                   <div className="grid grid-cols-1 gap-2">
                     {(
                       [
+                        { id: 'okx', label: 'OKX Wallet (Solana)' },
                         { id: 'phantom', label: 'Phantom Wallet' },
                         { id: 'solflare', label: 'Solflare Wallet' },
                         { id: 'bitget', label: 'Bitget Wallet' },
@@ -558,9 +979,9 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                   <div className="grid grid-cols-1 gap-2">
                     {(
                       [
+                        { id: 'okx', label: 'OKX Wallet (EVM)' },
                         { id: 'metamask', label: 'MetaMask / EIP-1193' },
                         { id: 'phantom', label: 'Phantom EVM' },
-                        { id: 'okx', label: 'OKX Wallet' },
                         { id: 'coinbase', label: 'Coinbase Wallet' },
                         { id: 'bitget', label: 'Bitget Wallet EVM' },
                         { id: 'evm', label: 'Wallet EVM Lainnya (Trust / Rainbow)' },

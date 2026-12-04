@@ -62,9 +62,26 @@
         "tags": [],
         "active": true,
         "autoTelegramNotify": true,
-        "lastSeenSignature": "4oRt3Hrog8YrPzNHQVrmUkFeQwpSDCtzVyqvg94UFvs636TjXJHvwg6HrCLw1Z9rfqM12Y4DHCyCJ4eQs6oKBqaW",
+        "lastSeenSignature": "2kikmDMKquDLkW4MMcY6igXdTsX2s5pznvnu4qXGiFALLYrBENFkqc2NfNT2bK7h8ZAm1LjhitatF9jWRdcXCGo6",
         "lastActivitySummary": "BELI / SWAP SOL · Delta +0.0000 SOL",
         "recentActivities": [
+          {
+            "signature": "2kikmDMKquDLkW4MMcY6igXdTsX2s5pznvnu4qXGiFALLYrBENFkqc2NfNT2bK7h8ZAm1LjhitatF9jWRdcXCGo6",
+            "timestamp": "2026-12-04T00:36:26.000Z",
+            "actionLabel": "BELI / SWAP SOL",
+            "tradeSide": "buy",
+            "coinSymbol": "SOL",
+            "coinMint": "So11111111111111111111111111111111111111112",
+            "tokenAmount": 0,
+            "preTradeTokenAmount": 72.027437245,
+            "postTradeTokenAmount": 72.027437245,
+            "isSignificantDump": false,
+            "estimatedUsd": 0,
+            "solDelta": 0,
+            "feeSol": 0.000005,
+            "status": "Success",
+            "explorerUrl": "https://solscan.io/tx/2kikmDMKquDLkW4MMcY6igXdTsX2s5pznvnu4qXGiFALLYrBENFkqc2NfNT2bK7h8ZAm1LjhitatF9jWRdcXCGo6"
+          },
           {
             "signature": "4oRt3Hrog8YrPzNHQVrmUkFeQwpSDCtzVyqvg94UFvs636TjXJHvwg6HrCLw1Z9rfqM12Y4DHCyCJ4eQs6oKBqaW",
             "timestamp": "2026-12-03T12:18:35.000Z",
@@ -149,28 +166,11 @@
             "feeSol": 0.000015,
             "status": "Success",
             "explorerUrl": "https://solscan.io/tx/5YuyQeFZE9LuFRqhXJmFnrSJvavmq1HGufTpUoL4FKWfTdGqHpbxfCbcV8nT5e1oePTu19ktqFp9oKWomYUdQDXR"
-          },
-          {
-            "signature": "52FEnuQ2MPbBCAxJvigWPuQuMDarTzj7Dfk51Gu36ZCatmS1ebXthpCUmtfxpEnTMoxFvjztXTypdeKsiWmnLuxw",
-            "timestamp": "2026-12-03T12:16:44.000Z",
-            "actionLabel": "BELI / SWAP SOL",
-            "tradeSide": "buy",
-            "coinSymbol": "SOL",
-            "coinMint": "So11111111111111111111111111111111111111112",
-            "tokenAmount": 0,
-            "preTradeTokenAmount": 72.027437245,
-            "postTradeTokenAmount": 72.027437245,
-            "isSignificantDump": false,
-            "estimatedUsd": 0,
-            "solDelta": 0,
-            "feeSol": 0.000005,
-            "status": "Success",
-            "explorerUrl": "https://solscan.io/tx/52FEnuQ2MPbBCAxJvigWPuQuMDarTzj7Dfk51Gu36ZCatmS1ebXthpCUmtfxpEnTMoxFvjztXTypdeKsiWmnLuxw"
           }
         ],
-        "lastCheckedAt": "2026-12-03T12:18:46.310Z",
+        "lastCheckedAt": "2026-12-04T00:47:51.267Z",
         "createdAt": "2026-12-02T07:47:42.828Z",
-        "updatedAt": "2026-12-03T12:18:46.310Z"
+        "updatedAt": "2026-12-04T00:47:51.267Z"
       }
     ],
     "copyTradeStrategies": [],
@@ -1435,7 +1435,6 @@
     "dismissedEntryCoins": [],
     "customPriceAlerts": {},
     "earlyPushEnabled": true,
-    "updatedAt": "2026-12-03T12:24:34.915Z",
     "privateWalletMeta": {
       "address": "NjLkUJQYgaLcH5dHM8srfGTgDEbqaVc1Z6ThbkLeuJ3",
       "provider": "phantom",
@@ -1445,7 +1444,8 @@
       "firstLoginAt": "2026-12-03T12:24:34.546Z",
       "lastLoginAt": "2026-12-03T12:24:34.915Z",
       "loginCount": 3
-    }
+    },
+    "updatedAt": "2026-12-03T12:24:34.915Z"
   },
   "0x45a6e1729E682071DbeE8c634De74B51EB9F7FC8": {
     "walletKey": "0x45a6e1729E682071DbeE8c634De74B51EB9F7FC8",
@@ -1456,7 +1456,6 @@
     "dismissedEntryCoins": [],
     "customPriceAlerts": {},
     "earlyPushEnabled": true,
-    "updatedAt": "2026-12-03T12:24:34.947Z",
     "privateWalletMeta": {
       "address": "0x45a6e1729E682071DbeE8c634De74B51EB9F7FC8",
       "provider": "metamask",
@@ -1466,6 +1465,91 @@
       "firstLoginAt": "2026-12-03T12:24:34.871Z",
       "lastLoginAt": "2026-12-03T12:24:34.947Z",
       "loginCount": 2
+    },
+    "updatedAt": "2026-12-03T12:24:34.947Z"
+  },
+  "0xBEcda7C2069E7727196cB5e70A9520473Ba1Eda8": {
+    "walletKey": "0xBEcda7C2069E7727196cB5e70A9520473Ba1Eda8",
+    "followedWhales": [],
+    "copyTradeStrategies": [],
+    "watchlistMints": [],
+    "customMints": [],
+    "dismissedEntryCoins": [],
+    "customPriceAlerts": {},
+    "earlyPushEnabled": true,
+    "privateWalletMeta": {
+      "address": "0xBEcda7C2069E7727196cB5e70A9520473Ba1Eda8",
+      "provider": "okx",
+      "walletChain": "base",
+      "authMethod": "evm_typed_data_v4",
+      "onChainVerified": false,
+      "firstLoginAt": "2026-12-04T00:57:46.983Z",
+      "lastLoginAt": "2026-12-04T00:57:46.983Z",
+      "loginCount": 1
+    },
+    "updatedAt": "2026-12-04T00:57:46.983Z"
+  },
+  "CBgyWYGTBpGtaukRFJ7SKmFChaEXzjFZ1cdSKmo4j9Lu": {
+    "walletKey": "CBgyWYGTBpGtaukRFJ7SKmFChaEXzjFZ1cdSKmo4j9Lu",
+    "followedWhales": [],
+    "copyTradeStrategies": [],
+    "watchlistMints": [],
+    "customMints": [],
+    "dismissedEntryCoins": [],
+    "customPriceAlerts": {},
+    "earlyPushEnabled": true,
+    "privateWalletMeta": {
+      "address": "CBgyWYGTBpGtaukRFJ7SKmFChaEXzjFZ1cdSKmo4j9Lu",
+      "provider": "okx",
+      "walletChain": "solana",
+      "authMethod": "ed25519_sig",
+      "onChainVerified": false,
+      "firstLoginAt": "2026-12-04T00:57:47.182Z",
+      "lastLoginAt": "2026-12-04T00:57:47.182Z",
+      "loginCount": 1
+    },
+    "updatedAt": "2026-12-04T00:57:47.182Z"
+  },
+  "0xC422c55017B831998703c16A71b071A1d2a73c16": {
+    "walletKey": "0xC422c55017B831998703c16A71b071A1d2a73c16",
+    "followedWhales": [],
+    "copyTradeStrategies": [],
+    "watchlistMints": [],
+    "customMints": [],
+    "dismissedEntryCoins": [],
+    "customPriceAlerts": {},
+    "earlyPushEnabled": true,
+    "updatedAt": "2026-12-04T01:05:10.742Z",
+    "privateWalletMeta": {
+      "address": "0xC422c55017B831998703c16A71b071A1d2a73c16",
+      "provider": "okx",
+      "walletChain": "base",
+      "authMethod": "evm_typed_data_v4",
+      "onChainVerified": false,
+      "firstLoginAt": "2026-12-04T01:05:10.742Z",
+      "lastLoginAt": "2026-12-04T01:05:10.742Z",
+      "loginCount": 1
+    }
+  },
+  "GjNWMSwCwkkoFNmp9KUXzBCbwkhQ3NtmyQAqpfMnoYUX": {
+    "walletKey": "GjNWMSwCwkkoFNmp9KUXzBCbwkhQ3NtmyQAqpfMnoYUX",
+    "followedWhales": [],
+    "copyTradeStrategies": [],
+    "watchlistMints": [],
+    "customMints": [],
+    "dismissedEntryCoins": [],
+    "customPriceAlerts": {},
+    "earlyPushEnabled": true,
+    "updatedAt": "2026-12-04T01:05:10.900Z",
+    "privateWalletMeta": {
+      "address": "GjNWMSwCwkkoFNmp9KUXzBCbwkhQ3NtmyQAqpfMnoYUX",
+      "provider": "okx",
+      "walletChain": "solana",
+      "authMethod": "ed25519_sig",
+      "onChainVerified": false,
+      "firstLoginAt": "2026-12-04T01:05:10.900Z",
+      "lastLoginAt": "2026-12-04T01:05:10.900Z",
+      "loginCount": 1
     }
   }
 }

@@ -3223,6 +3223,7 @@ async function dispatchStaticApiFallback(
       qrPath,
       status: 'pending',
       expiresAt,
+      staticMode: true,
     });
   }
 

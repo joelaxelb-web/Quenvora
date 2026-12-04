@@ -90,6 +90,8 @@ export interface Eip1193Provider {
   isOkxWallet?: boolean;
   isOKExWallet?: boolean;
   isCoinbaseWallet?: boolean;
+  isTrust?: boolean;
+  isTrustWallet?: boolean;
   providers?: Eip1193Provider[];
   selectedAddress?: string | null;
   chainId?: string;
@@ -127,7 +129,11 @@ declare global {
       solana?: SolanaWalletProvider;
       ethereum?: Eip1193Provider;
     };
-    okxwallet?: Eip1193Provider;
+    okxwallet?: Eip1193Provider & { solana?: SolanaWalletProvider };
+    trustwallet?: {
+      ethereum?: Eip1193Provider;
+      solana?: SolanaWalletProvider;
+    };
     coinbaseWalletExtension?: Eip1193Provider;
     ethereum?: Eip1193Provider;
     solana?: SolanaWalletProvider;
@@ -458,7 +464,11 @@ export function getEvmProvider(type: EvmWalletType): Eip1193Provider | null {
   }
 
   if (type === 'evm') {
+    if (window.trustwallet?.ethereum && typeof window.trustwallet.ethereum.request === 'function') {
+      return window.trustwallet.ethereum;
+    }
     if (window.ethereum && typeof window.ethereum.request === 'function') return window.ethereum;
+    if (window.okxwallet && typeof window.okxwallet.request === 'function') return window.okxwallet;
     const first = Array.from(eip6963Registry.values())[0];
     if (first) return first.provider;
   }
@@ -2605,7 +2615,8 @@ export interface QuenvoraEip712TypedDataPayload {
     signatureChainId: string;
     walletAddress: string;
     appName: 'Quenvora';
-    sessionScope: 'Private Read-Only Session';
+    domainHost: string;
+    sessionScope: 'Private Read-Only Auth (No Gas / No Transfer)';
     nonce: number;
     type: 'authorizeLogin';
   };
@@ -2642,6 +2653,10 @@ export function buildQuenvoraEip712LoginPayload(params: {
   }
   const normalizedHex = `0x${chainIdNum.toString(16)}`;
   const numericNonce = deriveEip712UintNonce(params.nonceHex);
+  const resolvedHost =
+    typeof window !== 'undefined' && window.location?.host
+      ? window.location.host
+      : 'quenvora.app';
 
   return {
     domain: {
@@ -2655,7 +2670,8 @@ export function buildQuenvoraEip712LoginPayload(params: {
       signatureChainId: normalizedHex,
       walletAddress: params.address,
       appName: 'Quenvora',
-      sessionScope: 'Private Read-Only Session',
+      domainHost: resolvedHost,
+      sessionScope: 'Private Read-Only Auth (No Gas / No Transfer)',
       nonce: numericNonce,
       type: 'authorizeLogin',
     },
@@ -2672,6 +2688,7 @@ export function buildQuenvoraEip712LoginPayload(params: {
         { name: 'signatureChainId', type: 'string' },
         { name: 'walletAddress', type: 'address' },
         { name: 'appName', type: 'string' },
+        { name: 'domainHost', type: 'string' },
         { name: 'sessionScope', type: 'string' },
         { name: 'nonce', type: 'uint64' },
         { name: 'type', type: 'string' },
@@ -3159,6 +3176,7 @@ export interface QrAuthSessionCreateResponse {
   qrUrl: string;
   status: 'pending' | 'scanned' | 'completed' | 'expired';
   expiresAt: number;
+  staticMode?: boolean;
 }
 
 export interface QrAuthSessionPollResponse {
@@ -3218,6 +3236,8 @@ export type DirectQrWalletId =
   | 'solflare'
   | 'universal';
 
+export type QrScanMode = 'wallet_scanner' | 'phone_camera';
+
 export function buildMultiChainWalletDeepLinks(targetUrl: string): QrWalletDeepLinkOption[] {
   let parsed: URL;
   try {
@@ -3255,6 +3275,12 @@ export function buildMultiChainWalletDeepLinks(targetUrl: string): QrWalletDeepL
 
   return [
     {
+      id: 'okx',
+      name: 'OKX Wallet',
+      chainsLabel: 'Multi-Chain EVM & Solana',
+      href: `https://www.okx.com/download?appendQuery=true&deeplink=${o.okxDapp}`,
+    },
+    {
       id: 'phantom',
       name: 'Phantom',
       chainsLabel: 'Solana · ETH · Base · Polygon',
@@ -3264,13 +3290,13 @@ export function buildMultiChainWalletDeepLinks(targetUrl: string): QrWalletDeepL
       id: 'metamask',
       name: 'MetaMask',
       chainsLabel: 'ETH · Base · BSC · Arbitrum · EVM',
-      href: `https://metamask.app.link/dapp/${m.strippedProto}`,
+      href: `https://link.metamask.io/dapp/${m.strippedProto}`,
     },
     {
-      id: 'okx',
-      name: 'OKX Wallet',
-      chainsLabel: 'Multi-Chain EVM & Solana',
-      href: `https://www.okx.com/download?appendQuery=true&deeplink=${o.okxDapp}`,
+      id: 'bitget',
+      name: 'Bitget Wallet',
+      chainsLabel: 'Solana · BSC · Base · ETH',
+      href: `https://bkcode.vip?action=url&url=${b.encUrl}`,
     },
     {
       id: 'coinbase',
@@ -3285,12 +3311,6 @@ export function buildMultiChainWalletDeepLinks(targetUrl: string): QrWalletDeepL
       href: `https://link.trustwallet.com/open_url?coin_id=60&url=${t.encUrl}`,
     },
     {
-      id: 'bitget',
-      name: 'Bitget Wallet',
-      chainsLabel: 'Solana · BSC · Base · ETH',
-      href: `https://bkcode.vip?action=dapp&url=${b.encUrl}`,
-    },
-    {
       id: 'solflare',
       name: 'Solflare',
       chainsLabel: 'Solana Mainnet',
@@ -3301,7 +3321,8 @@ export function buildMultiChainWalletDeepLinks(targetUrl: string): QrWalletDeepL
 
 export function buildDirectWalletQrUrl(
   approveUrl: string,
-  walletId: DirectQrWalletId
+  walletId: DirectQrWalletId,
+  scanMode: QrScanMode = 'wallet_scanner'
 ): string {
   let parsed: URL;
   try {
@@ -3318,6 +3339,16 @@ export function buildDirectWalletQrUrl(
   const cleanApproveUrl = parsed.toString();
 
   if (walletId === 'universal') {
+    return cleanApproveUrl;
+  }
+
+  if (scanMode === 'wallet_scanner') {
+    // In-app wallet scanners (OKX, Phantom, Bitget, Trust, Coinbase, Solflare) open clean HTTPS URLs directly in their DApp browser without landing on external download pages.
+    // MetaMask's built-in QR scanner routes HTTPS dApps reliably via link.metamask.io/dapp/<host/path>.
+    if (walletId === 'metamask') {
+      const strippedProto = cleanApproveUrl.replace(/^https?:\/\//i, '');
+      return `https://link.metamask.io/dapp/${strippedProto}`;
+    }
     return cleanApproveUrl;
   }
 
@@ -3477,12 +3508,24 @@ export function verifySignedQrProofAgainstSession(
   return parsed;
 }
 
+export function hasOkxSolanaInjected(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (window.okxwallet?.solana && typeof window.okxwallet.solana.connect === 'function') {
+    return true;
+  }
+  ensureWalletStandardDiscovery();
+  for (const name of walletStandardRegistry.keys()) {
+    if (name.includes('okx')) return true;
+  }
+  return false;
+}
+
 export async function signAndCompleteQrChallenge(params: {
   sessionId: string;
   nonce: string;
   message: string;
   family: 'solana' | 'evm';
-  solanaProvider?: ExtensionWalletType;
+  solanaProvider?: ExtensionWalletType | 'okx';
   evmProvider?: EvmWalletType;
   evmChain?: EvmChainKey;
   onStep?: (text: string) => void;
@@ -3505,25 +3548,42 @@ export async function signAndCompleteQrChallenge(params: {
   let typedDataUsed: QuenvoraEip712TypedDataPayload | undefined;
 
   if (params.family === 'solana') {
-    const provType: ExtensionWalletType = params.solanaProvider || 'phantom';
-    const label = getProviderDisplayName(provType);
-    let prov = getWalletProvider(provType);
-    let std = getWalletStandardProvider(provType);
+    const provType: ExtensionWalletType | 'okx' = params.solanaProvider || 'phantom';
+    const label = provType === 'okx' ? 'OKX Wallet' : getProviderDisplayName(provType);
+    const findSolanaPair = () => {
+      if (provType === 'okx') {
+        const okxSol =
+          window.okxwallet?.solana && typeof window.okxwallet.solana.connect === 'function'
+            ? window.okxwallet.solana
+            : null;
+        let okxStd: WalletStandardWallet | null = null;
+        ensureWalletStandardDiscovery();
+        for (const [name, wallet] of walletStandardRegistry.entries()) {
+          if (name.includes('okx')) {
+            okxStd = wallet;
+            break;
+          }
+        }
+        return { p: okxSol ?? (window.solana && typeof window.solana.connect === 'function' ? window.solana : null), s: okxStd };
+      }
+      return { p: getWalletProvider(provType), s: getWalletStandardProvider(provType) };
+    };
+    let { p: prov, s: std } = findSolanaPair();
     if (!prov && !std) {
       refreshWalletDiscovery();
-      await new Promise((r) => window.setTimeout(r, 150));
-      prov = getWalletProvider(provType);
-      std = getWalletStandardProvider(provType);
+      await new Promise((r) => window.setTimeout(r, 200));
+      ({ p: prov, s: std } = findSolanaPair());
     }
     if (!prov && !std) {
-      throw new Error(`${label} tidak terdeteksi di browser HP ini. Gunakan tombol Buka Langsung di App Wallet di bawah.`);
+      throw new Error(`${label} Solana tidak terdeteksi di browser HP ini. Gunakan tombol Buka Langsung di App Wallet atau pilih EVM Multi-Chain.`);
     }
     params.onStep?.(`Menghubungkan ${label} Solana...`);
     let stdAccount: WalletStandardAccount | null = null;
     let useStandardOnly = !prov;
     if (prov) {
       try {
-        address = await connectInjectedProviderSpecific(prov, provType, label);
+        const helperType: ExtensionWalletType = provType === 'okx' ? 'phantom' : provType;
+        address = await connectInjectedProviderSpecific(prov, helperType, label);
       } catch (err) {
         if (isUserRejectedError(err) || !std) throw err;
         useStandardOnly = true;
