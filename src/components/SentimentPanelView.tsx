@@ -35,6 +35,7 @@ import type {
 import { formatCompactUsd, formatPrice, formatSignedPct, getPumpFunChainMeta } from '../utils/solanaWallet';
 import { TokenChartPanel } from './TokenChartPanel';
 import { DeepMarketInsight } from './DeepMarketInsight';
+import { CoinAndLayer1NewsPanel } from './CoinAndLayer1NewsPanel';
 
 interface SentimentPanelViewProps {
   tokens: SolanaTokenMarket[];
@@ -1015,6 +1016,14 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
           </p>
         </div>
       )}
+
+      {/* Live Per-Coin & Layer-1 X/Google News & Interest Gauge (1-Hour Auto-Update) */}
+      <CoinAndLayer1NewsPanel
+        symbol={active?.symbol ?? 'SOL'}
+        name={active?.name ?? 'Solana'}
+        mint={active?.mint}
+        chainId={active?.chainId}
+      />
 
       {/* DeepMarketInsight: AI Correlation Between Twitter/Reddit & Volume Spikes */}
       <DeepMarketInsight selectedToken={active} />

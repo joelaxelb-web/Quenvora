@@ -2314,10 +2314,11 @@ async function startServer() {
         Object.prototype.hasOwnProperty.call(typedData.message ?? {}, k)
       );
 
+      const allowedPrimary = primaryType === 'AuthorizeLogin' || primaryType === 'QuenvoraAuth:AuthorizeLogin';
       const typedMatches =
         !hasForbiddenField &&
         domainName === 'QuenvoraSignLogin' &&
-        primaryType === 'QuenvoraAuth:AuthorizeLogin' &&
+        allowedPrimary &&
         msgType === 'authorizeLogin' &&
         msgWallet.toLowerCase() === trimmedAddress.toLowerCase() &&
         Number.isFinite(msgNonce) &&
@@ -2358,13 +2359,19 @@ async function startServer() {
       if (isEvmAddr) {
         const trimmedSig = signature.trim();
         if (isTypedDataFlow && typedData?.domain && typedData?.message && typedData?.types) {
-          const authStructFields = typedData.types['QuenvoraAuth:AuthorizeLogin'];
+          const tdTypes = typedData.types as Record<string, Array<{ name: string; type: string }>>;
+          const activeTypeKey = tdTypes['AuthorizeLogin']
+            ? 'AuthorizeLogin'
+            : tdTypes['QuenvoraAuth:AuthorizeLogin']
+            ? 'QuenvoraAuth:AuthorizeLogin'
+            : '';
+          const authStructFields = activeTypeKey ? tdTypes[activeTypeKey] : undefined;
           if (!Array.isArray(authStructFields) || authStructFields.length === 0) {
             return res.status(400).json({ error: 'Skema EIP-712 QuenvoraSignLogin tidak lengkap.' });
           }
           const recoveredAddr = verifyTypedData(
             typedData.domain as Parameters<typeof verifyTypedData>[0],
-            { 'QuenvoraAuth:AuthorizeLogin': authStructFields },
+            { [activeTypeKey]: authStructFields },
             typedData.message,
             trimmedSig
           );
@@ -3174,7 +3181,13 @@ async function startServer() {
           requestedAuthMethod === 'evm_typed_data_v4' &&
           Boolean(typedData && typeof typedData === 'object');
         if (isTypedDataFlow && typedData?.domain && typedData?.message && typedData?.types) {
-          const authStructFields = typedData.types['QuenvoraAuth:AuthorizeLogin'];
+          const tdTypes = typedData.types as Record<string, Array<{ name: string; type: string }>>;
+          const activeTypeKey = tdTypes['AuthorizeLogin']
+            ? 'AuthorizeLogin'
+            : tdTypes['QuenvoraAuth:AuthorizeLogin']
+            ? 'QuenvoraAuth:AuthorizeLogin'
+            : '';
+          const authStructFields = activeTypeKey ? tdTypes[activeTypeKey] : undefined;
           const msgWallet = String(typedData.message?.walletAddress ?? '');
           const msgNonce = Number(typedData.message?.nonce);
           const expectedUintNonce = deriveServerEip712UintNonce(entry.nonce);
@@ -3182,10 +3195,11 @@ async function startServer() {
           const hasForbiddenField = forbiddenKeys.some((k) =>
             Object.prototype.hasOwnProperty.call(typedData.message ?? {}, k)
           );
+          const pType = String(typedData.primaryType ?? '');
           if (
             hasForbiddenField ||
             String(typedData.domain?.name ?? '') !== 'QuenvoraSignLogin' ||
-            String(typedData.primaryType ?? '') !== 'QuenvoraAuth:AuthorizeLogin' ||
+            (pType !== 'AuthorizeLogin' && pType !== 'QuenvoraAuth:AuthorizeLogin') ||
             msgWallet.toLowerCase() !== trimmedAddress.toLowerCase() ||
             !Number.isFinite(msgNonce) ||
             msgNonce !== expectedUintNonce ||
@@ -3195,7 +3209,7 @@ async function startServer() {
           }
           const recovered = verifyTypedData(
             typedData.domain as Parameters<typeof verifyTypedData>[0],
-            { 'QuenvoraAuth:AuthorizeLogin': authStructFields },
+            { [activeTypeKey]: authStructFields },
             typedData.message,
             trimmedSig
           );
@@ -3328,55 +3342,103 @@ async function startServer() {
 
   const EVM_CHAIN_RPC_MAP: Record<
     string,
-    { rpcUrls: string[]; nativeSymbol: string; priceMint: string; priceChain: string }
+    {
+      rpcUrls: string[];
+      nativeSymbol: string;
+      priceMint: string;
+      priceChain: string;
+      binanceSymbol?: string;
+      blockscoutApi?: string;
+      topTokens?: Array<{ address: string; symbol: string; name: string; decimals: number; stablePrice?: number }>;
+    }
   > = {
     ethereum: {
-      rpcUrls: ['https://ethereum-rpc.publicnode.com', 'https://eth.llamarpc.com'],
+      rpcUrls: ['https://ethereum-rpc.publicnode.com', 'https://eth.llamarpc.com', 'https://cloudflare-eth.com'],
       nativeSymbol: 'ETH',
       priceMint: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
       priceChain: 'ethereum',
+      binanceSymbol: 'ETHUSDT',
+      blockscoutApi: 'https://eth.blockscout.com/api/v2',
+      topTokens: [
+        { address: '0xdAC17F958D2ee523a2206206994597C13D831ec7', symbol: 'USDT', name: 'Tether USD', decimals: 6, stablePrice: 1 },
+        { address: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', symbol: 'USDC', name: 'USD Coin', decimals: 6, stablePrice: 1 },
+        { address: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2', symbol: 'WETH', name: 'Wrapped Ether', decimals: 18 },
+        { address: '0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599', symbol: 'WBTC', name: 'Wrapped BTC', decimals: 8 },
+      ],
     },
     base: {
-      rpcUrls: ['https://base-rpc.publicnode.com', 'https://mainnet.base.org'],
+      rpcUrls: ['https://base-rpc.publicnode.com', 'https://mainnet.base.org', 'https://base.llamarpc.com'],
       nativeSymbol: 'ETH',
       priceMint: '0x4200000000000000000000000000000000000006',
       priceChain: 'base',
+      binanceSymbol: 'ETHUSDT',
+      blockscoutApi: 'https://base.blockscout.com/api/v2',
+      topTokens: [
+        { address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', symbol: 'USDC', name: 'USD Coin', decimals: 6, stablePrice: 1 },
+        { address: '0x4200000000000000000000000000000000000006', symbol: 'WETH', name: 'Wrapped Ether', decimals: 18 },
+      ],
     },
     bsc: {
-      rpcUrls: ['https://bsc-rpc.publicnode.com', 'https://bsc-dataseed.binance.org'],
+      rpcUrls: ['https://bsc-rpc.publicnode.com', 'https://bsc-dataseed.binance.org', 'https://1rpc.io/bnb'],
       nativeSymbol: 'BNB',
       priceMint: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
       priceChain: 'bsc',
+      binanceSymbol: 'BNBUSDT',
+      topTokens: [
+        { address: '0x55d398326f99059fF775485246999027B3197955', symbol: 'USDT', name: 'Tether USD (BSC)', decimals: 18, stablePrice: 1 },
+        { address: '0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d', symbol: 'USDC', name: 'USD Coin (BSC)', decimals: 18, stablePrice: 1 },
+        { address: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c', symbol: 'WBNB', name: 'Wrapped BNB', decimals: 18 },
+      ],
     },
     arbitrum: {
-      rpcUrls: ['https://arbitrum-one-rpc.publicnode.com'],
+      rpcUrls: ['https://arbitrum-one-rpc.publicnode.com', 'https://arb1.arbitrum.io/rpc'],
       nativeSymbol: 'ETH',
       priceMint: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
       priceChain: 'arbitrum',
+      binanceSymbol: 'ETHUSDT',
+      blockscoutApi: 'https://arbitrum.blockscout.com/api/v2',
+      topTokens: [
+        { address: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831', symbol: 'USDC', name: 'USD Coin', decimals: 6, stablePrice: 1 },
+        { address: '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9', symbol: 'USDT', name: 'Tether USD', decimals: 6, stablePrice: 1 },
+      ],
     },
     polygon: {
-      rpcUrls: ['https://polygon-bor-rpc.publicnode.com'],
+      rpcUrls: ['https://polygon-bor-rpc.publicnode.com', 'https://polygon-rpc.com'],
       nativeSymbol: 'POL',
       priceMint: '0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270',
       priceChain: 'polygon',
+      binanceSymbol: 'POLUSDT',
+      blockscoutApi: 'https://polygon.blockscout.com/api/v2',
+      topTokens: [
+        { address: '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359', symbol: 'USDC', name: 'USD Coin', decimals: 6, stablePrice: 1 },
+        { address: '0xc2132D05D31c914a87C6611C10748AEb04B58e8F', symbol: 'USDT', name: 'Tether USD', decimals: 6, stablePrice: 1 },
+      ],
     },
     avalanche: {
-      rpcUrls: ['https://avalanche-c-chain-rpc.publicnode.com'],
+      rpcUrls: ['https://avalanche-c-chain-rpc.publicnode.com', 'https://api.avax.network/ext/bc/C/rpc'],
       nativeSymbol: 'AVAX',
       priceMint: '0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7',
       priceChain: 'avalanche',
+      binanceSymbol: 'AVAXUSDT',
     },
     optimism: {
-      rpcUrls: ['https://optimism-rpc.publicnode.com'],
+      rpcUrls: ['https://optimism-rpc.publicnode.com', 'https://mainnet.optimism.io'],
       nativeSymbol: 'ETH',
       priceMint: '0x4200000000000000000000000000000000000006',
       priceChain: 'optimism',
+      binanceSymbol: 'ETHUSDT',
+      blockscoutApi: 'https://optimism.blockscout.com/api/v2',
+      topTokens: [
+        { address: '0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85', symbol: 'USDC', name: 'USD Coin', decimals: 6, stablePrice: 1 },
+        { address: '0x94b008aA00579c1307B0EF2c499aD98a8ce58e58', symbol: 'USDT', name: 'Tether USD', decimals: 6, stablePrice: 1 },
+      ],
     },
     elysium: {
-      rpcUrls: ['https://elysium-rpc.publicnode.com'],
+      rpcUrls: ['https://rpc.elysiumchain.tech', 'https://elysium-rpc.publicnode.com'],
       nativeSymbol: 'LAVA',
       priceMint: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
       priceChain: 'ethereum',
+      blockscoutApi: 'https://blockscout.l1.elysiumchain.tech/api/v2',
     },
     hyperevm: {
       rpcUrls: ['https://rpc.hyperliquid.xyz/evm'],
@@ -3389,6 +3451,8 @@ async function startServer() {
       nativeSymbol: 'ETH',
       priceMint: '0x4200000000000000000000000000000000000006',
       priceChain: 'ink',
+      binanceSymbol: 'ETHUSDT',
+      blockscoutApi: 'https://explorer.inkonchain.com/api/v2',
     },
     arc: {
       rpcUrls: ['https://ethereum-rpc.publicnode.com'],
@@ -3397,6 +3461,109 @@ async function startServer() {
       priceChain: 'ethereum',
     },
   };
+
+  async function fetchEvmNativeUsdPrice(cfg: (typeof EVM_CHAIN_RPC_MAP)[string]): Promise<number> {
+    try {
+      const pxResp = await fetch(
+        `https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(cfg.priceMint)}`,
+        { signal: AbortSignal.timeout(4500) }
+      );
+      if (pxResp.ok) {
+        const pxJson = (await pxResp.json()) as {
+          pairs?: Array<{ priceUsd?: string; liquidity?: { usd?: number } }>;
+        };
+        const sorted = (pxJson.pairs ?? [])
+          .filter((p) => Number(p.priceUsd) > 0)
+          .sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0));
+        if (sorted[0]?.priceUsd && Number(sorted[0].priceUsd) > 0) {
+          return Number(sorted[0].priceUsd);
+        }
+      }
+    } catch {
+      // Fallback to Binance ticker below
+    }
+    if (cfg.binanceSymbol) {
+      try {
+        const bn = await fetch(
+          `https://data-api.binance.vision/api/v3/ticker/price?symbol=${encodeURIComponent(cfg.binanceSymbol)}`,
+          { signal: AbortSignal.timeout(3500) }
+        );
+        if (bn.ok) {
+          const pj = (await bn.json()) as { price?: string };
+          const val = Number(pj.price ?? 0);
+          if (Number.isFinite(val) && val > 0) return val;
+        }
+      } catch {
+        // Non-fatal
+      }
+    }
+    return 0;
+  }
+
+  async function queryEvmChainBalance(
+    address: string,
+    chainId: string,
+    cfg: (typeof EVM_CHAIN_RPC_MAP)[string]
+  ): Promise<{ chainId: string; nativeBalance: number; usedRpcHost: string | null }> {
+    for (const rpcUrl of cfg.rpcUrls) {
+      try {
+        const rpcResp = await fetch(rpcUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'eth_getBalance',
+            params: [address, 'latest'],
+          }),
+          signal: AbortSignal.timeout(4200),
+        });
+        if (rpcResp.ok) {
+          const rpcJson = (await rpcResp.json()) as { result?: string };
+          if (typeof rpcJson.result === 'string' && rpcJson.result.startsWith('0x')) {
+            const wei = BigInt(rpcJson.result);
+            const bal = Number(wei) / 1e18;
+            return { chainId, nativeBalance: bal, usedRpcHost: new URL(rpcUrl).hostname };
+          }
+        }
+      } catch {
+        // Try next RPC
+      }
+    }
+    return { chainId, nativeBalance: 0, usedRpcHost: null };
+  }
+
+  async function queryErc20BalanceOf(
+    rpcUrl: string,
+    tokenAddr: string,
+    walletAddr: string,
+    decimals: number
+  ): Promise<number> {
+    try {
+      const padded = walletAddr.toLowerCase().replace(/^0x/, '').padStart(64, '0');
+      const data = `0x70a08231${padded}`;
+      const resp = await fetch(rpcUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'eth_call',
+          params: [{ to: tokenAddr, data }, 'latest'],
+        }),
+        signal: AbortSignal.timeout(3800),
+      });
+      if (!resp.ok) return 0;
+      const json = (await resp.json()) as { result?: string };
+      if (typeof json.result === 'string' && json.result.startsWith('0x') && json.result.length > 2) {
+        const raw = BigInt(json.result);
+        return Number(raw) / Math.pow(10, decimals);
+      }
+    } catch {
+      // Ignore single token failure
+    }
+    return 0;
+  }
 
   // 3. Real-Time On-Chain Wallet Balances (SOL + SPL + Token-2022) + Multi-Chain EVM Inspection
   app.get('/api/solana/wallet/:address', async (req, res) => {
@@ -3411,72 +3578,238 @@ async function startServer() {
           ? req.query.chain.trim().toLowerCase()
           : 'base';
       const evmCfg = EVM_CHAIN_RPC_MAP[chainHint] ?? EVM_CHAIN_RPC_MAP.ethereum;
-      let nativeBalance = 0;
-      let usedRpcHost = 'EVM Multi-Chain';
 
-      for (const rpcUrl of evmCfg.rpcUrls) {
-        try {
-          const rpcResp = await fetch(rpcUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              jsonrpc: '2.0',
-              id: 1,
-              method: 'eth_getBalance',
-              params: [address, 'latest'],
-            }),
-            signal: AbortSignal.timeout(5000),
-          });
-          if (rpcResp.ok) {
-            const rpcJson = (await rpcResp.json()) as { result?: string };
-            if (typeof rpcJson.result === 'string' && rpcJson.result.startsWith('0x')) {
-              const wei = BigInt(rpcJson.result);
-              nativeBalance = Number(wei) / 1e18;
-              usedRpcHost = new URL(rpcUrl).hostname;
-              break;
+      const scanChains = Array.from(
+        new Set([
+          chainHint in EVM_CHAIN_RPC_MAP ? chainHint : 'ethereum',
+          'ethereum',
+          'base',
+          'bsc',
+          'arbitrum',
+          'polygon',
+          'optimism',
+          'avalanche',
+          'hyperevm',
+          'ink',
+          'elysium',
+        ])
+      );
+
+      // Query native balances across ALL major EVM chains in parallel + Blockscout indexed ERC-20s + top stable/bluechip ERC-20s
+      const [chainBalanceResults, ...tokenResults] = await Promise.all([
+        Promise.all(scanChains.map((ch) => queryEvmChainBalance(address, ch, EVM_CHAIN_RPC_MAP[ch]))),
+        // Blockscout v2 real on-chain token balances on supported chains
+        ...scanChains
+          .filter((ch) => Boolean(EVM_CHAIN_RPC_MAP[ch]?.blockscoutApi))
+          .map(async (ch) => {
+            const apiBase = EVM_CHAIN_RPC_MAP[ch].blockscoutApi!;
+            try {
+              const r = await fetch(`${apiBase}/addresses/${encodeURIComponent(address)}/token-balances`, {
+                signal: AbortSignal.timeout(4500),
+              });
+              if (!r.ok) return [] as Array<{ chainId: string; mint: string; symbol: string; name: string; amount: number; decimals: number; priceUsd: number; logoUri?: string }>;
+              const arr = (await r.json()) as Array<{
+                value?: string;
+                token?: { address?: string; address_hash?: string; symbol?: string; name?: string; decimals?: string; exchange_rate?: string; icon_url?: string; type?: string };
+              }>;
+              if (!Array.isArray(arr)) return [];
+              const parsed: Array<{ chainId: string; mint: string; symbol: string; name: string; amount: number; decimals: number; priceUsd: number; logoUri?: string }> = [];
+              for (const item of arr) {
+                if (item.token?.type && item.token.type !== 'ERC-20') continue;
+                const dec = Number(item.token?.decimals ?? 18);
+                const rawVal = item.value ?? '0';
+                const mint = item.token?.address_hash || item.token?.address || '';
+                if (!mint || !Number.isFinite(dec) || dec < 0 || dec > 36) continue;
+                const amt = Number(rawVal) / Math.pow(10, dec);
+                if (!Number.isFinite(amt) || amt <= 0) continue;
+                const px = Number(item.token?.exchange_rate ?? 0) || 0;
+                parsed.push({
+                  chainId: ch,
+                  mint,
+                  symbol: item.token?.symbol?.trim() || 'ERC20',
+                  name: item.token?.name?.trim() || 'ERC-20 Token',
+                  amount: amt,
+                  decimals: dec,
+                  priceUsd: px,
+                  logoUri: item.token?.icon_url || undefined,
+                });
+              }
+              return parsed;
+            } catch {
+              return [];
             }
-          }
-        } catch {
-          // Try next EVM RPC
+          }),
+        // Direct eth_call balanceOf for canonical stablecoins & wrapped majors (Ethereum, Base, BSC, Arbitrum, Polygon, Optimism)
+        ...(['ethereum', 'base', 'bsc', 'arbitrum', 'polygon', 'optimism'] as const).flatMap((ch) => {
+          const cfg = EVM_CHAIN_RPC_MAP[ch];
+          const rpc = cfg.rpcUrls[0];
+          return (cfg.topTokens ?? []).map(async (tok) => {
+            const amt = await queryErc20BalanceOf(rpc, tok.address, address, tok.decimals);
+            if (amt <= 0) return null;
+            return {
+              chainId: ch,
+              mint: tok.address,
+              symbol: tok.symbol,
+              name: tok.name,
+              amount: amt,
+              decimals: tok.decimals,
+              priceUsd: tok.stablePrice ?? 0,
+            };
+          });
+        }),
+      ]);
+
+      // Resolve native USD prices only for chains that have > 0 balance OR the primary chainHint
+      const fundedChains = chainBalanceResults.filter((r) => r.nativeBalance > 0);
+      const chainsNeedingPrice = Array.from(
+        new Set([chainHint in EVM_CHAIN_RPC_MAP ? chainHint : 'ethereum', ...fundedChains.map((c) => c.chainId)])
+      );
+      const priceEntries = await Promise.all(
+        chainsNeedingPrice.map(async (ch) => [ch, await fetchEvmNativeUsdPrice(EVM_CHAIN_RPC_MAP[ch])] as const)
+      );
+      const nativePriceByChain = new Map<string, number>(priceEntries);
+
+      // Deduplicate discovered ERC-20 holdings across Blockscout + direct balanceOf
+      const erc20Map = new Map<
+        string,
+        {
+          chainId: string;
+          mint: string;
+          symbol: string;
+          name: string;
+          amount: number;
+          decimals: number;
+          priceUsd: number;
+          logoUri?: string;
+        }
+      >();
+      for (const item of tokenResults.flat()) {
+        if (!item || item.amount <= 0) continue;
+        const key = `${item.chainId}:${item.mint.toLowerCase()}`;
+        const prev = erc20Map.get(key);
+        if (!prev || item.priceUsd > prev.priceUsd) {
+          const itemLogo = 'logoUri' in item ? item.logoUri : undefined;
+          erc20Map.set(key, {
+            ...item,
+            amount: Math.max(prev?.amount ?? 0, item.amount),
+            priceUsd: item.priceUsd || prev?.priceUsd || 0,
+            logoUri: itemLogo || prev?.logoUri,
+          });
         }
       }
 
-      let nativePriceUsd = 0;
-      try {
-        const pxResp = await fetch(
-          `https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(evmCfg.priceMint)}`,
-          { signal: AbortSignal.timeout(5000) }
-        );
-        if (pxResp.ok) {
-          const pxJson = (await pxResp.json()) as {
-            pairs?: Array<{ priceUsd?: string; liquidity?: { usd?: number } }>;
-          };
-          const sorted = (pxJson.pairs ?? [])
-            .filter((p) => Number(p.priceUsd) > 0)
-            .sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0));
-          if (sorted[0]?.priceUsd) {
-            nativePriceUsd = Number(sorted[0].priceUsd) || 0;
+      // Price unpriced ERC-20s via DexScreener
+      const unpricedMints = Array.from(erc20Map.values())
+        .filter((t) => t.priceUsd <= 0)
+        .map((t) => t.mint)
+        .slice(0, 20);
+      if (unpricedMints.length > 0) {
+        const pairs = await fetchDexPairsByAnyMints(unpricedMints).catch(() => [] as DexPairRaw[]);
+        const bestMap = selectBestPairPerMint(pairs);
+        for (const t of erc20Map.values()) {
+          if (t.priceUsd <= 0) {
+            const p = bestMap.get(t.mint.toLowerCase()) ?? bestMap.get(t.mint);
+            if (p?.priceUsd) t.priceUsd = Number(p.priceUsd) || 0;
           }
         }
-      } catch {
-        // Non-fatal price fetch error
       }
 
+      const activeChainBal = chainBalanceResults.find((r) => r.chainId === chainHint);
+      const primaryNative =
+        activeChainBal && activeChainBal.nativeBalance > 0
+          ? activeChainBal
+          : fundedChains.sort((a, b) => {
+              const usdA = a.nativeBalance * (nativePriceByChain.get(a.chainId) ?? 0);
+              const usdB = b.nativeBalance * (nativePriceByChain.get(b.chainId) ?? 0);
+              return usdB - usdA || b.nativeBalance - a.nativeBalance;
+            })[0] ?? activeChainBal ?? { chainId: chainHint, nativeBalance: 0, usedRpcHost: null };
+
+      const primaryChainId = primaryNative.chainId;
+      const primaryCfg = EVM_CHAIN_RPC_MAP[primaryChainId] ?? evmCfg;
+      const nativeBalance = primaryNative.nativeBalance;
+      const nativePriceUsd = nativePriceByChain.get(primaryChainId) ?? 0;
       const nativeUsdValue = nativeBalance * nativePriceUsd;
+      const usedRpcHost =
+        primaryNative.usedRpcHost ||
+        chainBalanceResults.find((r) => r.usedRpcHost)?.usedRpcHost ||
+        'EVM Multi-Chain';
+
+      const tokensList: Array<{
+        mint: string;
+        symbol: string;
+        name: string;
+        amount: number;
+        decimals: number;
+        priceUsd: number;
+        valueUsd: number;
+        change24h: number;
+        volume24h: number;
+        liquidityUsd: number;
+        logoUri?: string;
+        chainId?: string;
+      }> = [];
+
+      // Include native balances on OTHER funded EVM chains as portfolio holdings so multi-chain balances are always visible
+      let otherNativeUsdTotal = 0;
+      for (const chBal of fundedChains) {
+        if (chBal.chainId === primaryChainId) continue;
+        const cCfg = EVM_CHAIN_RPC_MAP[chBal.chainId];
+        if (!cCfg) continue;
+        const px = nativePriceByChain.get(chBal.chainId) ?? 0;
+        const valUsd = chBal.nativeBalance * px;
+        otherNativeUsdTotal += valUsd;
+        tokensList.push({
+          mint: cCfg.priceMint,
+          symbol: `${cCfg.nativeSymbol} (${chBal.chainId.toUpperCase()})`,
+          name: `Native ${cCfg.nativeSymbol} · ${chBal.chainId.toUpperCase()}`,
+          amount: chBal.nativeBalance,
+          decimals: 18,
+          priceUsd: px,
+          valueUsd: valUsd,
+          change24h: 0,
+          volume24h: 0,
+          liquidityUsd: 0,
+          chainId: chBal.chainId,
+        });
+      }
+
+      let erc20UsdTotal = 0;
+      for (const t of erc20Map.values()) {
+        const valUsd = t.amount * t.priceUsd;
+        erc20UsdTotal += valUsd;
+        tokensList.push({
+          mint: t.mint,
+          symbol: `${t.symbol} (${t.chainId.toUpperCase()})`,
+          name: t.name,
+          amount: t.amount,
+          decimals: t.decimals,
+          priceUsd: t.priceUsd,
+          valueUsd: valUsd,
+          change24h: 0,
+          volume24h: 0,
+          liquidityUsd: 0,
+          logoUri: t.logoUri,
+          chainId: t.chainId,
+        });
+      }
+
+      tokensList.sort((a, b) => b.valueUsd - a.valueUsd || b.amount - a.amount);
+      const totalUsdValue = nativeUsdValue + otherNativeUsdTotal + erc20UsdTotal;
+
       return res.json({
         address,
-        walletChain: chainHint,
-        chainId: chainHint,
+        walletChain: primaryChainId,
+        chainId: primaryChainId,
         isEvm: true,
-        nativeSymbol: evmCfg.nativeSymbol,
+        nativeSymbol: primaryCfg.nativeSymbol,
         nativeBalance,
         nativePriceUsd,
         nativeUsdValue,
         solBalance: nativeBalance,
         solPriceUsd: nativePriceUsd,
         solUsdValue: nativeUsdValue,
-        totalUsdValue: nativeUsdValue,
-        tokens: [],
+        totalUsdValue,
+        tokens: tokensList,
         rpcEndpoint: `https://${usedRpcHost}`,
         fetchedAt: new Date().toISOString(),
       });
@@ -3618,7 +3951,20 @@ async function startServer() {
       const bestPairs = selectBestPairPerMint(dexPairs);
 
       const solPair = bestPairs.get(SOL_MINT);
-      const solPriceUsd = Number(solPair?.priceUsd ?? 0) || 0;
+      let solPriceUsd = Number(solPair?.priceUsd ?? 0) || 0;
+      if (solPriceUsd <= 0) {
+        try {
+          const bn = await fetch('https://data-api.binance.vision/api/v3/ticker/price?symbol=SOLUSDT', {
+            signal: AbortSignal.timeout(3500),
+          });
+          if (bn.ok) {
+            const pj = (await bn.json()) as { price?: string };
+            solPriceUsd = Number(pj.price ?? 0) || 0;
+          }
+        } catch {
+          // Non-fatal SOL price fallback
+        }
+      }
       const solUsdValue = solBalance * solPriceUsd;
 
       const tokens = Array.from(holdingsMap.entries())
@@ -3645,6 +3991,13 @@ async function startServer() {
       const tokensUsdTotal = tokens.reduce((acc, t) => acc + t.valueUsd, 0);
       const payload = {
         address,
+        walletChain: 'solana',
+        chainId: 'solana',
+        isEvm: false,
+        nativeSymbol: 'SOL',
+        nativeBalance: solBalance,
+        nativePriceUsd: solPriceUsd,
+        nativeUsdValue: solUsdValue,
         solBalance,
         solPriceUsd,
         solUsdValue,
@@ -3654,7 +4007,9 @@ async function startServer() {
         fetchedAt: new Date().toISOString(),
       };
 
-      walletCache.set(address, { data: payload, timestamp: Date.now() });
+      if (balanceRes) {
+        walletCache.set(address, { data: payload, timestamp: Date.now() });
+      }
       return res.json(payload);
     } catch (err) {
       if (cached) {
@@ -7589,64 +7944,117 @@ ${topWhalesText || '  Belum ada transaksi whale signifikan di jendela terbaru.'}
 Berikan penilaian objektif dalam Bahasa Indonesia dalam format JSON terstruktur.
 `;
 
-      const parsed = await generateGeminiJson<{
-        verdict: 'Akumulasi Kuat 2x' | 'Pantau Konfirmasi' | 'Waspada Distribusi';
-        thesis2x: string;
-        whaleBehaviorRead: string;
-        chartStructureRead: string;
-        invalidationLevel: string;
-        riskFactors: string[];
-      }>({
-        prompt,
-        systemInstruction:
-          'Anda adalah analis on-chain smart money dan teknikal DEX multi-chain (Solana, Elysium, Base, Ethereum, BSC, Arc, Ink). Evaluasi apakah pola akumulasi rutin whale pada koin yang belum bagger mendukung peluang kenaikan 2x (+100%) berdasarkan likuiditas, struktur harga OHLCV, dan net flow whale. Jangan berhalusinasi angka di luar data.',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            verdict: {
-              type: Type.STRING,
-              description:
-                "Salah satu dari: 'Akumulasi Kuat 2x', 'Pantau Konfirmasi', 'Waspada Distribusi'",
+      try {
+        const parsed = await generateGeminiJson<{
+          verdict: 'Akumulasi Kuat 2x' | 'Pantau Konfirmasi' | 'Waspada Distribusi';
+          thesis2x: string;
+          whaleBehaviorRead: string;
+          chartStructureRead: string;
+          invalidationLevel: string;
+          riskFactors: string[];
+        }>({
+          prompt,
+          systemInstruction:
+            'Anda adalah analis on-chain smart money dan teknikal DEX multi-chain (Solana, Elysium, Base, Ethereum, BSC, Arc, Ink). Evaluasi apakah pola akumulasi rutin whale pada koin yang belum bagger mendukung peluang kenaikan 2x (+100%) berdasarkan likuiditas, struktur harga OHLCV, dan net flow whale. Jangan berhalusinasi angka di luar data.',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              verdict: {
+                type: Type.STRING,
+                description:
+                  "Salah satu dari: 'Akumulasi Kuat 2x', 'Pantau Konfirmasi', 'Waspada Distribusi'",
+              },
+              thesis2x: {
+                type: Type.STRING,
+                description:
+                  'Ringkasan tesis peluang naik 2x berdasarkan market cap, likuiditas, dan tahap harga saat ini.',
+              },
+              whaleBehaviorRead: {
+                type: Type.STRING,
+                description:
+                  'Analisa perilaku wallet whale (apakah rutin akumulasi bertahap atau cenderung jual).',
+              },
+              chartStructureRead: {
+                type: Type.STRING,
+                description:
+                  'Pembacaan struktur harga dari range high/low OHLCV dan posisi harga terhadap resistance/support.',
+              },
+              invalidationLevel: {
+                type: Type.STRING,
+                description:
+                  'Kondisi harga atau arus balik jual whale yang membatalkan skenario 2x.',
+              },
+              riskFactors: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: '2-3 risiko utama yang harus dicek sebelum ikut masuk.',
+              },
             },
-            thesis2x: {
-              type: Type.STRING,
-              description: 'Ringkasan tesis peluang naik 2x berdasarkan market cap, likuiditas, dan tahap harga saat ini.',
-            },
-            whaleBehaviorRead: {
-              type: Type.STRING,
-              description: 'Analisa perilaku wallet whale (apakah rutin akumulasi bertahap atau cenderung jual).',
-            },
-            chartStructureRead: {
-              type: Type.STRING,
-              description: 'Pembacaan struktur harga dari range high/low OHLCV dan posisi harga terhadap resistance/support.',
-            },
-            invalidationLevel: {
-              type: Type.STRING,
-              description: 'Kondisi harga atau arus balik jual whale yang membatalkan skenario 2x.',
-            },
-            riskFactors: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: '2-3 risiko utama yang harus dicek sebelum ikut masuk.',
-            },
+            required: [
+              'verdict',
+              'thesis2x',
+              'whaleBehaviorRead',
+              'chartStructureRead',
+              'invalidationLevel',
+              'riskFactors',
+            ],
           },
-          required: [
-            'verdict',
-            'thesis2x',
-            'whaleBehaviorRead',
-            'chartStructureRead',
-            'invalidationLevel',
-            'riskFactors',
-          ],
-        },
-      });
+        });
 
-      return res.json({
-        mint: candidate.mint,
-        symbol: candidate.symbol,
-        ...parsed,
-        analyzedAt: new Date().toISOString(),
-      });
+        const safeVerdict: 'Akumulasi Kuat 2x' | 'Pantau Konfirmasi' | 'Waspada Distribusi' =
+          parsed.verdict === 'Akumulasi Kuat 2x' || parsed.verdict === 'Waspada Distribusi'
+            ? parsed.verdict
+            : 'Pantau Konfirmasi';
+
+        return res.json({
+          mint: candidate.mint,
+          symbol: candidate.symbol,
+          verdict: safeVerdict,
+          thesis2x:
+            parsed.thesis2x?.trim() ||
+            `Arus akumulasi ${candidate.symbol} pada jaringan ${chainLabel} tercatat $${Math.round(candidate.totalWhaleNetBuyUsd).toLocaleString('en-US')}.`,
+          whaleBehaviorRead:
+            parsed.whaleBehaviorRead?.trim() ||
+            `${candidate.whaleBuyCount} order beli whale vs ${candidate.whaleSellCount} jual.`,
+          chartStructureRead: parsed.chartStructureRead?.trim() || candleSummary,
+          invalidationLevel:
+            parsed.invalidationLevel?.trim() ||
+            `Penurunan di bawah $${(candidate.priceUsd * 0.85).toPrecision(5)} (-15%).`,
+          riskFactors:
+            Array.isArray(parsed.riskFactors) && parsed.riskFactors.length > 0
+              ? parsed.riskFactors.map((r) => String(r)).filter(Boolean)
+              : ['Pantau jika rasio jual whale melebihi 40% dari total akumulasi.'],
+          analyzedAt: new Date().toISOString(),
+        });
+      } catch {
+        const netBuy = Number(candidate.totalWhaleNetBuyUsd) || 0;
+        const buyCount = Number(candidate.whaleBuyCount) || 0;
+        const sellCount = Number(candidate.whaleSellCount) || 0;
+        const buyDom = buyCount + sellCount > 0 ? Math.round((buyCount / (buyCount + sellCount)) * 100) : candidate.buyRatio1h;
+        const verdict: 'Akumulasi Kuat 2x' | 'Pantau Konfirmasi' | 'Waspada Distribusi' =
+          netBuy > 0 && buyDom >= 58 && candidate.routineWhaleCount >= 1
+            ? 'Akumulasi Kuat 2x'
+            : netBuy < 0 || buyDom < 42
+            ? 'Waspada Distribusi'
+            : 'Pantau Konfirmasi';
+
+        return res.json({
+          mint: candidate.mint,
+          symbol: candidate.symbol,
+          verdict,
+          thesis2x: `${candidate.symbol} (${chainLabel}) memiliki market cap $${Math.round(candidate.marketCap).toLocaleString('en-US')} dengan likuiditas $${Math.round(candidate.liquidityUsd).toLocaleString('en-US')}. Net flow whale sebesar $${Math.round(netBuy).toLocaleString('en-US')} memberi peluang uji target 2x di $${candidate.target2xPriceUsd.toPrecision(5)} jika likuiditas bertahan.`,
+          whaleBehaviorRead: `Terdeteksi ${candidate.routineWhaleCount} wallet akumulasi rutin dengan ${buyCount} transaksi beli besar vs ${sellCount} transaksi jual (dominasi beli ${Math.round(buyDom)}%).`,
+          chartStructureRead: candleSummary,
+          invalidationLevel: `Skenario 2x batal jika harga menembus support $${(candidate.priceUsd * 0.85).toPrecision(5)} (-15%) disertai arus jual whale dominan.`,
+          riskFactors: [
+            candidate.liquidityUsd < 50_000
+              ? `Likuiditas pool relatif tipis ($${Math.round(candidate.liquidityUsd).toLocaleString('en-US')}), rawan slippage tinggi.`
+              : `Jaga ukuran posisi agar terhindar dari fluktuasi volatilitas jangka pendek.`,
+            `Pantau perpindahan arus whale jika rasio jual meningkat di atas 45%.`,
+          ],
+          analyzedAt: new Date().toISOString(),
+        });
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Gagal menganalisa data whale 2x.';
       return res.status(502).json({ error: message });
@@ -7939,10 +8347,21 @@ Berikan penilaian objektif dalam Bahasa Indonesia dalam format JSON terstruktur.
 
   // 15. Follow-Whale Price Opportunity Analysis (OHLCV Chart + Whale Buyer Flow)
   app.post('/api/chart/analyze', async (req, res) => {
-    const { symbol, name, mint, currentPrice, timeframe, candles, whales, recentTrades } = req.body as {
+    const {
+      symbol,
+      name,
+      mint,
+      chainId,
+      currentPrice,
+      timeframe,
+      candles,
+      whales,
+      recentTrades,
+    } = (req.body ?? {}) as {
       symbol?: string;
       name?: string;
       mint?: string;
+      chainId?: string;
       currentPrice?: number;
       timeframe?: string;
       candles?: Array<{ open: number; high: number; low: number; close: number; volume: number }>;
@@ -7961,50 +8380,153 @@ Berikan penilaian objektif dalam Bahasa Indonesia dalam format JSON terstruktur.
       return res.status(400).json({ error: 'Data koin wajib dikirim.' });
     }
 
+    const safeCandles = Array.isArray(candles)
+      ? candles
+          .filter(
+            (c) =>
+              c &&
+              Number.isFinite(Number(c.high)) &&
+              Number.isFinite(Number(c.low)) &&
+              Number.isFinite(Number(c.close)) &&
+              Number(c.close) > 0
+          )
+          .slice(-24)
+      : [];
+    const safeWhales = Array.isArray(whales) ? whales : [];
+    const safeTrades = Array.isArray(recentTrades) ? recentTrades : [];
+    const spotPrice =
+      Number.isFinite(Number(currentPrice)) && Number(currentPrice) > 0
+        ? Number(currentPrice)
+        : safeCandles.length > 0
+        ? Number(safeCandles[safeCandles.length - 1].close)
+        : 0;
+    const chainLabel = (chainId || (isValidEvmAddress(mint) ? 'EVM' : 'Solana')).toUpperCase();
+
+    const buildQuantitativeFollowWhale = () => {
+      const highMax =
+        safeCandles.length > 0
+          ? Math.max(...safeCandles.map((c) => Number(c.high)))
+          : spotPrice * 1.15;
+      const lowMin =
+        safeCandles.length > 0
+          ? Math.min(...safeCandles.map((c) => Number(c.low)))
+          : spotPrice * 0.9;
+      const firstOpen =
+        safeCandles.length > 0 && Number(safeCandles[0].open) > 0
+          ? Number(safeCandles[0].open)
+          : spotPrice;
+      const lastClose =
+        safeCandles.length > 0 ? Number(safeCandles[safeCandles.length - 1].close) : spotPrice;
+      const pctMove = firstOpen > 0 ? ((lastClose - firstOpen) / firstOpen) * 100 : 0;
+
+      const whaleBuyers = safeWhales.filter((w) => Number(w.totalBuyUsd) > 0);
+      const totalWhaleNet = whaleBuyers.reduce((s, w) => s + (Number(w.netBuyUsd) || 0), 0);
+      const totalWhaleBuys = whaleBuyers.reduce((s, w) => s + (Number(w.buyCount) || 0), 0);
+      const totalWhaleSells = whaleBuyers.reduce((s, w) => s + (Number(w.sellCount) || 0), 0);
+      const routineWhales = whaleBuyers.filter((w) => w.isRoutineAccumulator).length;
+
+      const recentBuys = safeTrades.filter((t) => t.kind === 'buy');
+      const recentSells = safeTrades.filter((t) => t.kind === 'sell');
+      const recentBuyUsd = recentBuys.reduce((s, t) => s + (Number(t.usdValue) || 0), 0);
+      const recentSellUsd = recentSells.reduce((s, t) => s + (Number(t.usdValue) || 0), 0);
+      const buyRatioPct =
+        recentBuyUsd + recentSellUsd > 0
+          ? Math.round((recentBuyUsd / (recentBuyUsd + recentSellUsd)) * 100)
+          : totalWhaleBuys + totalWhaleSells > 0
+          ? Math.round((totalWhaleBuys / (totalWhaleBuys + totalWhaleSells)) * 100)
+          : 50;
+
+      const signal: 'Follow Whale (Peluang Naik)' | 'Tunggu Konfirmasi' | 'Hindari / Distribusi' =
+        (totalWhaleNet > 0 && buyRatioPct >= 56) || (routineWhales >= 1 && buyRatioPct >= 52)
+          ? 'Follow Whale (Peluang Naik)'
+          : totalWhaleNet < 0 || buyRatioPct <= 42
+          ? 'Hindari / Distribusi'
+          : 'Tunggu Konfirmasi';
+
+      const fmt = (v: number) =>
+        v > 0 ? `$${v < 0.01 ? v.toFixed(6) : v < 1 ? v.toFixed(4) : v.toFixed(3)}` : '-';
+      const targetLow = spotPrice > 0 ? spotPrice * 1.12 : 0;
+      const targetHigh = spotPrice > 0 ? Math.max(highMax * 1.05, spotPrice * 1.28) : 0;
+      const stopPrice = lowMin > 0 ? Math.min(lowMin * 0.97, spotPrice * 0.91) : spotPrice * 0.91;
+
+      return {
+        mint,
+        symbol,
+        signal,
+        targetUpsideRange:
+          spotPrice > 0
+            ? `${fmt(targetLow)} – ${fmt(targetHigh)} (+12% s.d. +28% menuju uji resistance ${fmt(highMax)})`
+            : 'Menunggu harga spot live untuk estimasi rentang target.',
+        chartRead:
+          safeCandles.length > 0
+            ? `Timeframe ${timeframe || '1h'} (${safeCandles.length} candle): Perubahan ${pctMove.toFixed(2)}% dengan support range di ${fmt(lowMin)} dan resistance di ${fmt(highMax)}.`
+            : `Harga spot saat ini ${fmt(spotPrice)}; menunggu riwayat candle OHLCV pool ${symbol} untuk konfirmasi level teknikal.`,
+        whaleFlowRead:
+          whaleBuyers.length > 0
+            ? `Terpantau ${whaleBuyers.length} whale pembeli (${routineWhales} akumulasi rutin) dengan total net buy $${Math.round(totalWhaleNet).toLocaleString('en-US')}. Order flow terbaru: ${buyRatioPct}% beli ($${Math.round(recentBuyUsd).toLocaleString('en-US')} vs $${Math.round(recentSellUsd).toLocaleString('en-US')} jual).`
+            : `Order flow pool terbaru mencatat ${recentBuys.length} beli ($${Math.round(recentBuyUsd).toLocaleString('en-US')}) vs ${recentSells.length} jual ($${Math.round(recentSellUsd).toLocaleString('en-US')}); belum ada dompet whale dominan terakumulasi.`,
+        followStrategy:
+          signal === 'Follow Whale (Peluang Naik)'
+            ? `Pertimbangkan entry bertahap di dekat area support ${fmt(lowMin > 0 ? lowMin : spotPrice * 0.96)} selama arus beli whale tetap positif, dengan batas invalidasi ketat di bawah ${fmt(stopPrice)}.`
+            : signal === 'Hindari / Distribusi'
+            ? `Tahan entry baru terlebih dahulu karena tekanan jual (${100 - buyRatioPct}%) mendominasi. Tunggu reclaim di atas ${fmt(spotPrice * 1.03)} disertai arus masuk whale baru.`
+            : `Pantau konfirmasi candle penutupan di atas ${fmt(spotPrice * 1.02)} dan peningkatan rasio beli whale sebelum eksekusi entry bertahap dengan stop-loss di ${fmt(stopPrice)}.`,
+        riskNotes: [
+          `Tetapkan batas invalidasi/stop-loss di sekitar ${fmt(stopPrice)} jika struktur support jebol.`,
+          whaleBuyers.length === 0
+            ? `Belum terdeteksi dompet whale akumulasi rutin pada pool ${chainLabel} ini; ukuran posisi harus dibatasi.`
+            : `Waspadai aksi take-profit mendadak dari top whale pembeli jika harga mendekati resistance ${fmt(highMax)}.`,
+          `Verifikasi slippage dan likuiditas pool sebelum mengirim transaksi swap di DEX ${chainLabel}.`,
+        ],
+        analyzedAt: new Date().toISOString(),
+      };
+    };
+
     try {
-      const candleSlice = (candles ?? []).slice(-24);
       const candleText =
-        candleSlice.length > 0
+        safeCandles.length > 0
           ? (() => {
-              const highMax = Math.max(...candleSlice.map((c) => c.high));
-              const lowMin = Math.min(...candleSlice.map((c) => c.low));
-              const first = candleSlice[0];
-              const last = candleSlice[candleSlice.length - 1];
+              const highMax = Math.max(...safeCandles.map((c) => Number(c.high)));
+              const lowMin = Math.min(...safeCandles.map((c) => Number(c.low)));
+              const first = safeCandles[0];
+              const last = safeCandles[safeCandles.length - 1];
               const avgVol =
-                candleSlice.reduce((s, c) => s + c.volume, 0) / candleSlice.length;
+                safeCandles.reduce((s, c) => s + (Number(c.volume) || 0), 0) / safeCandles.length;
               const pctMove =
-                first.open > 0 ? ((last.close - first.open) / first.open) * 100 : 0;
-              return `Timeframe ${timeframe || '1h'} (${candleSlice.length} candle): Perubahan ${pctMove.toFixed(2)}%, High $${highMax}, Low $${lowMin}, Close terbaru $${last.close}, Rata-rata Vol/candle $${Math.round(avgVol).toLocaleString('en-US')}, Vol candle terakhir $${Math.round(last.volume).toLocaleString('en-US')}`;
+                Number(first.open) > 0
+                  ? ((Number(last.close) - Number(first.open)) / Number(first.open)) * 100
+                  : 0;
+              return `Timeframe ${timeframe || '1h'} (${safeCandles.length} candle): Perubahan ${pctMove.toFixed(2)}%, High $${highMax}, Low $${lowMin}, Close terbaru $${last.close}, Rata-rata Vol/candle $${Math.round(avgVol).toLocaleString('en-US')}, Vol candle terakhir $${Math.round(Number(last.volume) || 0).toLocaleString('en-US')}`;
             })()
           : 'Data candle tidak tersedia.';
 
-      const buyersOnly = (whales ?? []).filter((w) => w.totalBuyUsd > 0).slice(0, 6);
+      const buyersOnly = safeWhales.filter((w) => Number(w.totalBuyUsd) > 0).slice(0, 6);
       const whaleText =
         buyersOnly.length > 0
           ? buyersOnly
               .map(
                 (w, idx) =>
-                  `  ${idx + 1}. ${w.walletAddress.slice(0, 6)}...${w.walletAddress.slice(-4)}: ${w.buyCount}x Beli ($${Math.round(w.totalBuyUsd).toLocaleString('en-US')}), ${w.sellCount}x Jual, Net $${Math.round(w.netBuyUsd).toLocaleString('en-US')}${w.isRoutineAccumulator ? ' [Akumulasi Rutin]' : ''}`
+                  `  ${idx + 1}. ${(w.walletAddress || '').slice(0, 6)}...${(w.walletAddress || '').slice(-4)}: ${w.buyCount}x Beli ($${Math.round(Number(w.totalBuyUsd) || 0).toLocaleString('en-US')}), ${w.sellCount}x Jual, Net $${Math.round(Number(w.netBuyUsd) || 0).toLocaleString('en-US')}${w.isRoutineAccumulator ? ' [Akumulasi Rutin]' : ''}`
               )
               .join('\n')
           : '  Belum ada whale buyer signifikan di pool.';
 
-      const recentBuys = (recentTrades ?? []).filter((t) => t.kind === 'buy').length;
-      const recentSells = (recentTrades ?? []).filter((t) => t.kind === 'sell').length;
-      const recentBuyVol = (recentTrades ?? [])
+      const recentBuys = safeTrades.filter((t) => t.kind === 'buy').length;
+      const recentSells = safeTrades.filter((t) => t.kind === 'sell').length;
+      const recentBuyVol = safeTrades
         .filter((t) => t.kind === 'buy')
-        .reduce((s, t) => s + t.usdValue, 0);
-      const recentSellVol = (recentTrades ?? [])
+        .reduce((s, t) => s + (Number(t.usdValue) || 0), 0);
+      const recentSellVol = safeTrades
         .filter((t) => t.kind === 'sell')
-        .reduce((s, t) => s + t.usdValue, 0);
+        .reduce((s, t) => s + (Number(t.usdValue) || 0), 0);
 
       const prompt = `
-Lakukan analisa peluang harga untuk strategi "Follow Whale" pada koin Solana berikut dengan menggabungkan struktur Chart OHLCV dan arus pembelian dari wallet whale:
+Lakukan analisa peluang harga untuk strategi "Follow Whale" pada koin ${chainLabel} berikut dengan menggabungkan struktur Chart OHLCV dan arus pembelian dari wallet whale:
 
-Koin: ${symbol} (${name || symbol})
-Harga Saat Ini: $${currentPrice ?? 0}
+Koin: ${symbol} (${name || symbol}) · Jaringan: ${chainLabel}
+Harga Saat Ini: $${spotPrice}
 Ringkasan Chart: ${candleText}
-Ringkasan 10 Transaksi Terakhir: ${recentBuys} Beli ($${Math.round(recentBuyVol).toLocaleString('en-US')}) vs ${recentSells} Jual ($${Math.round(recentSellVol).toLocaleString('en-US')})
+Ringkasan Transaksi Terakhir: ${recentBuys} Beli ($${Math.round(recentBuyVol).toLocaleString('en-US')}) vs ${recentSells} Jual ($${Math.round(recentSellVol).toLocaleString('en-US')})
 Daftar Wallet Whale Pembeli di Pool:
 ${whaleText}
 
@@ -8016,67 +8538,89 @@ Tugas Anda:
 5. Cantumkan 2-3 catatan risiko penting (riskNotes).
 `;
 
-      const parsed = await generateGeminiJson<{
-        signal: 'Follow Whale (Peluang Naik)' | 'Tunggu Konfirmasi' | 'Hindari / Distribusi';
-        targetUpsideRange: string;
-        chartRead: string;
-        whaleFlowRead: string;
-        followStrategy: string;
-        riskNotes: string[];
-      }>({
-        prompt,
-        systemInstruction:
-          'Anda adalah analis teknikal & on-chain smart money tracker untuk DEX Solana. Berikan analisa follow whale berbasis data candle OHLCV dan arus wallet pembeli dalam Bahasa Indonesia yang ringkas, jelas, dan objektif.',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            signal: {
-              type: Type.STRING,
-              description:
-                "Harus salah satu dari: 'Follow Whale (Peluang Naik)', 'Tunggu Konfirmasi', 'Hindari / Distribusi'",
+      try {
+        const parsed = await generateGeminiJson<{
+          signal: 'Follow Whale (Peluang Naik)' | 'Tunggu Konfirmasi' | 'Hindari / Distribusi';
+          targetUpsideRange: string;
+          chartRead: string;
+          whaleFlowRead: string;
+          followStrategy: string;
+          riskNotes: string[];
+        }>({
+          prompt,
+          systemInstruction:
+            'Anda adalah analis teknikal & on-chain smart money tracker untuk DEX multi-chain. Berikan analisa follow whale berbasis data candle OHLCV dan arus wallet pembeli dalam Bahasa Indonesia yang ringkas, jelas, dan objektif.',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              signal: {
+                type: Type.STRING,
+                description:
+                  "Harus salah satu dari: 'Follow Whale (Peluang Naik)', 'Tunggu Konfirmasi', 'Hindari / Distribusi'",
+              },
+              targetUpsideRange: {
+                type: Type.STRING,
+                description:
+                  'Estimasi rentang target kenaikan dari harga sekarang beserta level harga kuncinya.',
+              },
+              chartRead: {
+                type: Type.STRING,
+                description: 'Analisa struktur candlestick OHLCV, support/resistance, dan konfirmasi volume.',
+              },
+              whaleFlowRead: {
+                type: Type.STRING,
+                description: 'Analisa kekuatan akumulasi atau distribusi dari wallet-wallet whale pembeli.',
+              },
+              followStrategy: {
+                type: Type.STRING,
+                description: 'Taktik entry bertahap dan batas invalidasi/stop-loss jika skenario follow whale gagal.',
+              },
+              riskNotes: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: '2-3 poin risiko spesifik.',
+              },
             },
-            targetUpsideRange: {
-              type: Type.STRING,
-              description: 'Estimasi rentang target kenaikan dari harga sekarang beserta level harga kuncinya.',
-            },
-            chartRead: {
-              type: Type.STRING,
-              description: 'Analisa struktur candlestick OHLCV, support/resistance, dan konfirmasi volume.',
-            },
-            whaleFlowRead: {
-              type: Type.STRING,
-              description: 'Analisa kekuatan akumulasi atau distribusi dari wallet-wallet whale pembeli.',
-            },
-            followStrategy: {
-              type: Type.STRING,
-              description: 'Taktik entry bertahap dan batas invalidasi/stop-loss jika skenario follow whale gagal.',
-            },
-            riskNotes: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: '2-3 poin risiko spesifik.',
-            },
+            required: [
+              'signal',
+              'targetUpsideRange',
+              'chartRead',
+              'whaleFlowRead',
+              'followStrategy',
+              'riskNotes',
+            ],
           },
-          required: [
-            'signal',
-            'targetUpsideRange',
-            'chartRead',
-            'whaleFlowRead',
-            'followStrategy',
-            'riskNotes',
-          ],
-        },
-      });
+        });
 
-      return res.json({
-        mint,
-        symbol,
-        ...parsed,
-        analyzedAt: new Date().toISOString(),
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Gagal menganalisa peluang follow whale.';
-      return res.status(502).json({ error: message });
+        const fallback = buildQuantitativeFollowWhale();
+        const safeSignal:
+          | 'Follow Whale (Peluang Naik)'
+          | 'Tunggu Konfirmasi'
+          | 'Hindari / Distribusi' =
+          parsed.signal === 'Follow Whale (Peluang Naik)' ||
+          parsed.signal === 'Hindari / Distribusi'
+            ? parsed.signal
+            : 'Tunggu Konfirmasi';
+
+        return res.json({
+          mint,
+          symbol,
+          signal: safeSignal,
+          targetUpsideRange: parsed.targetUpsideRange?.trim() || fallback.targetUpsideRange,
+          chartRead: parsed.chartRead?.trim() || fallback.chartRead,
+          whaleFlowRead: parsed.whaleFlowRead?.trim() || fallback.whaleFlowRead,
+          followStrategy: parsed.followStrategy?.trim() || fallback.followStrategy,
+          riskNotes:
+            Array.isArray(parsed.riskNotes) && parsed.riskNotes.length > 0
+              ? parsed.riskNotes.map((r) => String(r)).filter(Boolean)
+              : fallback.riskNotes,
+          analyzedAt: new Date().toISOString(),
+        });
+      } catch {
+        return res.json(buildQuantitativeFollowWhale());
+      }
+    } catch {
+      return res.json(buildQuantitativeFollowWhale());
     }
   });
 
@@ -12868,26 +13412,17 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         return dexId ? `${dexId.toUpperCase()} (${c.toUpperCase()})` : `${c.toUpperCase()} DEX Pool`;
       };
 
-      const buildPoolSwapUrl = (dexId: string, pairAddr: string, chainId = 'solana', rawDexUrl?: string) => {
+      const buildPoolSwapUrl = (dexId: string, pairAddr: string, chainId = 'solana', _rawDexUrl?: string) => {
         const d = dexId.toLowerCase();
         const c = chainId.toLowerCase();
+        // Cross-chain tokens route directly to Pump.fun
         if (c !== 'solana') {
-          if (c === 'base' || c === 'ethereum' || c === 'bsc') {
-            const uniChain = c === 'bsc' ? 'bnb' : c === 'ethereum' ? 'mainnet' : 'base';
-            return `https://app.uniswap.org/swap?chain=${uniChain}&outputCurrency=${encodeURIComponent(mint)}`;
-          }
-          if (rawDexUrl && rawDexUrl.startsWith('http')) return rawDexUrl;
-          return `https://pump.fun/coin/${encodeURIComponent(mint)}`;
+          return `https://pump.fun/coin/${encodeURIComponent(mint)}?chain=${encodeURIComponent(c)}`;
         }
         if (d.includes('pump')) {
           return `https://pump.fun/coin/${encodeURIComponent(mint)}`;
         }
-        if (d.includes('raydium')) {
-          return `https://raydium.io/swap/?inputMint=sol&outputMint=${encodeURIComponent(mint)}`;
-        }
-        if (d.includes('orca')) {
-          return `https://www.orca.so/?tokenIn=${SOL_MINT}&tokenOut=${encodeURIComponent(mint)}`;
-        }
+        // Solana coins prioritize Jupiter directly
         return buildJupUrl(pairAddr);
       };
 
@@ -12960,34 +13495,22 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
           : null;
 
       const bestPool = topPool ?? requestedMatch;
-      const bestDexId = String(bestPool?.dexId ?? (resolvedChain === 'solana' ? 'jupiter' : 'uniswap')).toLowerCase();
+      const bestDexId = String(bestPool?.dexId ?? (resolvedChain === 'solana' ? 'jupiter' : 'pumpfun')).toLowerCase();
       const totalLiquidityUsd = scopedPools
         .slice(0, 5)
         .reduce((sum, p) => sum + (Number(p.liquidity?.usd ?? 0) || 0), 0);
 
-      let optimalDexId = resolvedChain === 'solana' ? 'jupiter' : bestDexId;
-      let optimalDexLabel =
+      const optimalDexId = resolvedChain === 'solana' ? 'jupiter' : 'pumpfun';
+      const optimalDexLabel =
         resolvedChain !== 'solana'
-          ? formatDexLabel(bestDexId, resolvedChain)
+          ? `Pump.fun (${resolvedChain.toUpperCase()})`
           : jupiterRouteLabels.length > 0
           ? `Jupiter Aggregator (${jupiterRouteLabels.slice(0, 2).join(' + ')})`
-          : `Jupiter Optimal (${formatDexLabel(bestDexId, 'solana')})`;
-      let optimalSwapUrl =
+          : 'Jupiter (Solana Priority)';
+      const optimalSwapUrl =
         resolvedChain !== 'solana'
-          ? buildPoolSwapUrl(bestDexId, bestPool?.pairAddress || requestedPair || '', resolvedChain, bestPool?.url)
+          ? `https://pump.fun/coin/${encodeURIComponent(mint)}?chain=${encodeURIComponent(resolvedChain)}`
           : buildJupUrl(bestPool?.pairAddress || requestedPair || undefined);
-
-      if (resolvedChain === 'solana' && !jupiterQuoteVerified && scopedPools.length === 1 && bestPool) {
-        if (bestDexId.includes('raydium')) {
-          optimalDexId = 'raydium';
-          optimalDexLabel = 'Raydium Direct Pool (Terverifikasi)';
-          optimalSwapUrl = buildPoolSwapUrl('raydium', bestPool.pairAddress, 'solana', bestPool.url);
-        } else if (bestDexId.includes('orca')) {
-          optimalDexId = 'orca';
-          optimalDexLabel = 'Orca Whirlpool Direct (Terverifikasi)';
-          optimalSwapUrl = buildPoolSwapUrl('orca', bestPool.pairAddress, 'solana', bestPool.url);
-        }
-      }
 
       const poolCandidates = scopedPools.slice(0, 4).map((p) => {
         const pChain = (p.chainId ?? resolvedChain).toLowerCase();
@@ -12995,7 +13518,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
           pairAddress: p.pairAddress,
           dexId: String(p.dexId || pChain),
           dexLabel: formatDexLabel(String(p.dexId || ''), pChain),
-          quoteSymbol: p.quoteToken?.symbol || (pChain === 'elysium' ? 'HYPE' : pChain === 'bsc' ? 'BNB' : pChain === 'solana' ? 'SOL' : 'ETH'),
+          quoteSymbol: p.quoteToken?.symbol || (pChain === 'elysium' ? 'LAVA' : pChain === 'bsc' ? 'BNB' : pChain === 'solana' ? 'SOL' : 'ETH'),
           liquidityUsd: Number(p.liquidity?.usd ?? 0),
           volume24hUsd: Number(p.volume?.h24 ?? 0),
           priceUsd: Number(p.priceUsd ?? 0),
@@ -18828,18 +19351,32 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       url: string;
     }>
   > {
+    const cleanSym = symbol.trim().toUpperCase();
+    const cleanName = (name || cleanSym).trim();
+    const queryTerm =
+      cleanName && cleanName.toLowerCase() !== cleanSym.toLowerCase()
+        ? `(${cleanSym} OR "${cleanName}") crypto`
+        : `${cleanSym} crypto`;
     const queries = [
       {
         platform: 'Crypto News' as const,
-        url: `https://news.google.com/rss/search?q=${encodeURIComponent(
-          `(${symbol} OR "${name}") crypto`
-        )}&hl=en-US&gl=US&ceid=US:en`,
+        url: `https://news.google.com/rss/search?q=${encodeURIComponent(queryTerm)}&hl=en-US&gl=US&ceid=US:en`,
       },
       {
         platform: 'X (Twitter)' as const,
         url: `https://news.google.com/rss/search?q=${encodeURIComponent(
-          `(${symbol} crypto) (twitter OR "x.com" OR sentiment OR whale)`
+          `(${cleanSym} crypto) (twitter OR "x.com" OR sentiment OR whale)`
         )}&hl=en-US&gl=US&ceid=US:en`,
+      },
+      {
+        platform: 'Crypto News' as const,
+        url: `https://www.bing.com/news/search?q=${encodeURIComponent(queryTerm)}&format=rss`,
+      },
+      {
+        platform: 'X (Twitter)' as const,
+        url: `https://www.bing.com/news/search?q=${encodeURIComponent(
+          `${cleanSym} crypto twitter x.com`
+        )}&format=rss`,
       },
     ];
 
@@ -18858,7 +19395,10 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     await Promise.all(
       queries.map(async (q) => {
         try {
-          const resp = await fetch(q.url, { signal: AbortSignal.timeout(7000) });
+          const resp = await fetch(q.url, {
+            headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SolScopeNews/1.0)' },
+            signal: AbortSignal.timeout(7000),
+          });
           if (!resp.ok) return;
           const xml = await resp.text();
           const itemMatches = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
@@ -18867,21 +19407,30 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
             const rawTitle = block.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? '';
             const rawLink = block.match(/<link>([\s\S]*?)<\/link>/)?.[1] ?? '';
             const rawDate = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1] ?? '';
-            const rawSource = block.match(/<source[^>]*>([\s\S]*?)<\/source>/)?.[1] ?? '';
+            const rawSource =
+              block.match(/<source[^>]*>([\s\S]*?)<\/source>/)?.[1] ??
+              block.match(/<News:Source>([\s\S]*?)<\/News:Source>/i)?.[1] ??
+              '';
+            const rawDesc = block.match(/<description>([\s\S]*?)<\/description>/)?.[1] ?? '';
             const title = decodeXmlEntities(rawTitle);
             const link = rawLink.trim();
             if (!title || !link || seenTitles.has(title.toLowerCase())) continue;
             seenTitles.add(title.toLowerCase());
-            const author = decodeXmlEntities(rawSource) || (q.platform === 'X (Twitter)' ? 'X / Social Wire' : 'Crypto News');
+            const author =
+              decodeXmlEntities(rawSource) ||
+              (q.platform === 'X (Twitter)' ? 'X / Social Wire' : 'Google / Bing News');
+            const summaryText = decodeXmlEntities(rawDesc);
             const parsedDate = rawDate ? new Date(rawDate) : new Date();
             out.push({
               id: `rss-${q.platform}-${i}-${Buffer.from(title).toString('base64').slice(0, 8)}`,
               platform: q.platform,
               author,
               title,
-              summary: title,
-              sentiment: inferHeadlineSentiment(title),
-              publishedAt: Number.isNaN(parsedDate.getTime()) ? new Date().toISOString() : parsedDate.toISOString(),
+              summary: summaryText && summaryText.length > 20 ? summaryText.slice(0, 220) : title,
+              sentiment: inferHeadlineSentiment(`${title} ${summaryText}`),
+              publishedAt: Number.isNaN(parsedDate.getTime())
+                ? new Date().toISOString()
+                : parsedDate.toISOString(),
               url: link,
             });
           }
@@ -20100,6 +20649,568 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
     } catch (err) {
       return res.status(500).json({
         error: err instanceof Error ? err.message : 'Gagal menjalankan Backtest Simulator 30 hari.',
+      });
+    }
+  });
+
+  // Per-Coin & Layer-1 X + Google News & Market Interest Feed (1-Hour Auto-Refresh Cadence)
+  const NEWS_1H_TTL_MS = 3_600_000;
+  const L1_NEWS_UNIVERSE: ReadonlyArray<{ id: string; symbol: string; name: string }> = [
+    { id: 'bitcoin', symbol: 'BTC', name: 'Bitcoin' },
+    { id: 'ethereum', symbol: 'ETH', name: 'Ethereum' },
+    { id: 'solana', symbol: 'SOL', name: 'Solana' },
+    { id: 'binancecoin', symbol: 'BNB', name: 'BNB' },
+    { id: 'sui', symbol: 'SUI', name: 'Sui' },
+    { id: 'avalanche-2', symbol: 'AVAX', name: 'Avalanche' },
+    { id: 'the-open-network', symbol: 'TON', name: 'Toncoin' },
+    { id: 'cardano', symbol: 'ADA', name: 'Cardano' },
+    { id: 'near', symbol: 'NEAR', name: 'NEAR Protocol' },
+    { id: 'hyperliquid', symbol: 'HYPE', name: 'Hyperliquid' },
+  ];
+
+  const l1NewsGlobalCache: {
+    timestamp: number;
+    payload: {
+      coins: Array<{
+        symbol: string;
+        name: string;
+        priceUsd: number;
+        priceChange24h: number;
+        volume24hUsd: number;
+        interestScore: number;
+        interestLabel: 'Sangat Tinggi' | 'Tinggi' | 'Moderat' | 'Tenang';
+        sentiment: 'Bullish' | 'Bearish' | 'Netral';
+        newsMentionsCount: number;
+        isTrendingCoinGecko: boolean;
+        topHeadline?: string;
+        topHeadlineUrl?: string;
+        xSearchUrl: string;
+        googleSearchUrl: string;
+      }>;
+      items: Array<{
+        id: string;
+        coinSymbol: string;
+        platform: 'X (Twitter)' | 'Google News' | 'Crypto Media';
+        sourceName: string;
+        title: string;
+        summary: string;
+        sentiment: 'Bullish' | 'Bearish' | 'Netral';
+        publishedAt: string;
+        url: string;
+      }>;
+      fearGreedIndex: { value: number; classification: string } | null;
+    } | null;
+  } = { timestamp: 0, payload: null };
+
+  const coinNewsDetailCache = new Map<string, { timestamp: number; payload: unknown }>();
+
+  async function fetchLayer1NewsAndInterest(forceRefresh = false) {
+    if (!forceRefresh && l1NewsGlobalCache.payload && Date.now() - l1NewsGlobalCache.timestamp < NEWS_1H_TTL_MS) {
+      return l1NewsGlobalCache.payload;
+    }
+
+    const idsCsv = L1_NEWS_UNIVERSE.map((c) => c.id).join(',');
+    const [cgMarketsRes, cgTrendingRes, fngRes, rssItemsBatches] = await Promise.all([
+      fetch(
+        `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${encodeURIComponent(
+          idsCsv
+        )}&order=market_cap_desc&sparkline=false&price_change_percentage=24h`,
+        { signal: AbortSignal.timeout(7000) }
+      ).catch(() => null),
+      fetch('https://api.coingecko.com/api/v3/search/trending', {
+        signal: AbortSignal.timeout(6000),
+      }).catch(() => null),
+      fetch('https://api.alternative.me/fng/?limit=1', {
+        signal: AbortSignal.timeout(5000),
+      }).catch(() => null),
+      Promise.all(
+        [
+          {
+            platform: 'Google News' as const,
+            url: `https://news.google.com/rss/search?q=${encodeURIComponent(
+              'Bitcoin OR Ethereum OR Solana OR BNB OR Sui crypto layer 1'
+            )}&hl=en-US&gl=US&ceid=US:en`,
+          },
+          {
+            platform: 'X (Twitter)' as const,
+            url: `https://news.google.com/rss/search?q=${encodeURIComponent(
+              '(Bitcoin OR Solana OR Ethereum OR Sui OR Hyperliquid) ("x.com" OR twitter OR sentiment OR whale)'
+            )}&hl=en-US&gl=US&ceid=US:en`,
+          },
+          {
+            platform: 'Crypto Media' as const,
+            url: 'https://cointelegraph.com/rss',
+          },
+          {
+            platform: 'Crypto Media' as const,
+            url: 'https://www.coindesk.com/arc/outboundfeeds/rss/',
+          },
+          {
+            platform: 'Google News' as const,
+            url: `https://www.bing.com/news/search?q=${encodeURIComponent(
+              'Bitcoin Ethereum Solana Sui Avalanche crypto'
+            )}&format=rss`,
+          },
+        ].map(async (feed) => {
+          try {
+            const resp = await fetch(feed.url, {
+              headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SolScopeNews/1.0)' },
+              signal: AbortSignal.timeout(7000),
+            });
+            if (!resp.ok) return [];
+            const xml = await resp.text();
+            const itemMatches = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
+            const parsed: Array<{
+              id: string;
+              coinSymbol: string;
+              platform: 'X (Twitter)' | 'Google News' | 'Crypto Media';
+              sourceName: string;
+              title: string;
+              summary: string;
+              sentiment: 'Bullish' | 'Bearish' | 'Netral';
+              publishedAt: string;
+              url: string;
+            }> = [];
+            for (let i = 0; i < Math.min(8, itemMatches.length); i++) {
+              const block = itemMatches[i];
+              const rawTitle = block.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? '';
+              const rawLink = block.match(/<link>([\s\S]*?)<\/link>/)?.[1] ?? '';
+              const rawDate = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1] ?? '';
+              const rawSource =
+                block.match(/<source[^>]*>([\s\S]*?)<\/source>/)?.[1] ??
+                block.match(/<News:Source>([\s\S]*?)<\/News:Source>/i)?.[1] ??
+                '';
+              const rawDesc = block.match(/<description>([\s\S]*?)<\/description>/)?.[1] ?? '';
+              const title = decodeXmlEntities(rawTitle);
+              const link = rawLink.trim();
+              if (!title || !link) continue;
+              const desc = decodeXmlEntities(rawDesc);
+              const combined = `${title} ${desc}`.toLowerCase();
+              const matchedL1 = L1_NEWS_UNIVERSE.find(
+                (c) =>
+                  combined.includes(c.name.toLowerCase()) ||
+                  new RegExp(`\\b${c.symbol.toLowerCase()}\\b`).test(combined)
+              );
+              const parsedDate = rawDate ? new Date(rawDate) : new Date();
+              parsed.push({
+                id: `l1-${feed.platform}-${i}-${Buffer.from(title).toString('base64').slice(0, 8)}`,
+                coinSymbol: matchedL1?.symbol || 'L1',
+                platform: feed.platform,
+                sourceName:
+                  decodeXmlEntities(rawSource) ||
+                  (feed.url.includes('cointelegraph')
+                    ? 'Cointelegraph'
+                    : feed.url.includes('coindesk')
+                    ? 'CoinDesk'
+                    : feed.platform),
+                title,
+                summary: desc && desc.length > 20 ? desc.slice(0, 220) : title,
+                sentiment: inferHeadlineSentiment(`${title} ${desc}`),
+                publishedAt: Number.isNaN(parsedDate.getTime())
+                  ? new Date().toISOString()
+                  : parsedDate.toISOString(),
+                url: link,
+              });
+            }
+            return parsed;
+          } catch {
+            return [];
+          }
+        })
+      ),
+    ]);
+
+    const marketById = new Map<
+      string,
+      { current_price?: number; price_change_percentage_24h?: number; total_volume?: number }
+    >();
+    if (cgMarketsRes && cgMarketsRes.ok) {
+      const arr = (await cgMarketsRes.json().catch(() => [])) as Array<{
+        id?: string;
+        current_price?: number;
+        price_change_percentage_24h?: number;
+        total_volume?: number;
+      }>;
+      if (Array.isArray(arr)) {
+        for (const item of arr) {
+          if (item.id) marketById.set(item.id, item);
+        }
+      }
+    }
+
+    const trendingSymbols = new Set<string>();
+    if (cgTrendingRes && cgTrendingRes.ok) {
+      const trJson = (await cgTrendingRes.json().catch(() => ({}))) as {
+        coins?: Array<{ item?: { symbol?: string } }>;
+      };
+      for (const c of trJson.coins ?? []) {
+        const s = c.item?.symbol?.trim().toUpperCase();
+        if (s) trendingSymbols.add(s);
+      }
+    }
+
+    let fearGreedIndex: { value: number; classification: string } | null = null;
+    if (fngRes && fngRes.ok) {
+      const fngJson = (await fngRes.json().catch(() => ({}))) as {
+        data?: Array<{ value?: string; value_classification?: string }>;
+      };
+      const first = fngJson.data?.[0];
+      const val = Number(first?.value);
+      if (Number.isFinite(val)) {
+        fearGreedIndex = {
+          value: val,
+          classification: first?.value_classification || 'Neutral',
+        };
+      }
+    }
+
+    const seenTitles = new Set<string>();
+    const l1Items = rssItemsBatches
+      .flat()
+      .filter((item) => {
+        const key = item.title.toLowerCase();
+        if (seenTitles.has(key)) return false;
+        seenTitles.add(key);
+        return true;
+      })
+      .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime())
+      .slice(0, 24);
+
+    const l1Coins = L1_NEWS_UNIVERSE.map((coin) => {
+      const mk = marketById.get(coin.id);
+      const priceUsd = Number(mk?.current_price ?? 0) || 0;
+      const priceChange24h = Number(mk?.price_change_percentage_24h ?? 0) || 0;
+      const volume24hUsd = Number(mk?.total_volume ?? 0) || 0;
+      const relatedItems = l1Items.filter((it) => {
+        if (it.coinSymbol === coin.symbol) return true;
+        const txt = `${it.title} ${it.summary}`.toLowerCase();
+        return (
+          txt.includes(coin.name.toLowerCase()) ||
+          new RegExp(`\\b${coin.symbol.toLowerCase()}\\b`).test(txt)
+        );
+      });
+      const isTrending = trendingSymbols.has(coin.symbol);
+      const bullCount = relatedItems.filter((i) => i.sentiment === 'Bullish').length;
+      const bearCount = relatedItems.filter((i) => i.sentiment === 'Bearish').length;
+
+      const volScore = volume24hUsd > 0 ? Math.min(28, Math.log10(Math.max(1, volume24hUsd)) * 2.7) : 12;
+      const moveScore = Math.min(20, Math.abs(priceChange24h) * 2.2);
+      const newsScore = Math.min(24, relatedItems.length * 6);
+      const trendBoost = isTrending ? 16 : 0;
+      const interestScore = Math.round(
+        Math.min(98, Math.max(22, 20 + volScore + moveScore + newsScore + trendBoost))
+      );
+      const interestLabel: 'Sangat Tinggi' | 'Tinggi' | 'Moderat' | 'Tenang' =
+        interestScore >= 75
+          ? 'Sangat Tinggi'
+          : interestScore >= 58
+          ? 'Tinggi'
+          : interestScore >= 40
+          ? 'Moderat'
+          : 'Tenang';
+      const sentiment: 'Bullish' | 'Bearish' | 'Netral' =
+        bullCount > bearCount || (bullCount === bearCount && priceChange24h >= 1.5)
+          ? 'Bullish'
+          : bearCount > bullCount || (bullCount === bearCount && priceChange24h <= -2.0)
+          ? 'Bearish'
+          : 'Netral';
+
+      return {
+        symbol: coin.symbol,
+        name: coin.name,
+        priceUsd,
+        priceChange24h,
+        volume24hUsd,
+        interestScore,
+        interestLabel,
+        sentiment,
+        newsMentionsCount: relatedItems.length,
+        isTrendingCoinGecko: isTrending,
+        topHeadline: relatedItems[0]?.title,
+        topHeadlineUrl: relatedItems[0]?.url,
+        xSearchUrl: `https://x.com/search?q=${encodeURIComponent(
+          `$${coin.symbol} OR "${coin.name}"`
+        )}&src=typed_query&f=live`,
+        googleSearchUrl: `https://news.google.com/search?q=${encodeURIComponent(
+          `${coin.name} ${coin.symbol} crypto`
+        )}&hl=en-US&gl=US&ceid=US:en`,
+      };
+    }).sort((a, b) => b.interestScore - a.interestScore);
+
+    const payload = {
+      coins: l1Coins,
+      items: l1Items,
+      fearGreedIndex,
+    };
+    l1NewsGlobalCache.timestamp = Date.now();
+    l1NewsGlobalCache.payload = payload;
+    return payload;
+  }
+
+  app.get('/api/news/coin-and-l1', async (req, res) => {
+    try {
+      const symbolRaw = typeof req.query.symbol === 'string' ? req.query.symbol : 'SOL';
+      const symbol = symbolRaw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') || 'SOL';
+      const nameRaw = typeof req.query.name === 'string' ? req.query.name : symbol;
+      const name = nameRaw.trim() || symbol;
+      const mint = typeof req.query.mint === 'string' ? req.query.mint.trim() : '';
+      const chainId = typeof req.query.chainId === 'string' ? req.query.chainId.trim() : '';
+      const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+
+      const cacheKey = `${symbol}:${name.toLowerCase()}:${mint.slice(0, 16)}`;
+      const cachedEntry = coinNewsDetailCache.get(cacheKey);
+      if (!forceRefresh && cachedEntry && Date.now() - cachedEntry.timestamp < NEWS_1H_TTL_MS) {
+        return res.json({ ...(cachedEntry.payload as Record<string, unknown>), cached: true });
+      }
+
+      const [coinRssRaw, layer1Data, dexMetaRes] = await Promise.all([
+        fetchLiveGoogleNewsRssItems(symbol, name).catch(() => []),
+        fetchLayer1NewsAndInterest(forceRefresh),
+        mint
+          ? fetch(`https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(mint)}`, {
+              signal: AbortSignal.timeout(5000),
+            }).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+
+      let officialXUrl: string | null = null;
+      let dexBuzzBoost = 0;
+      if (dexMetaRes && dexMetaRes.ok) {
+        const dexJson = (await dexMetaRes.json().catch(() => ({}))) as {
+          pairs?: Array<{
+            txns?: { h1?: { buys?: number; sells?: number } };
+            volume?: { h1?: number };
+            info?: { socials?: Array<{ type?: string; url?: string }> };
+          }>;
+        };
+        const topPair = dexJson.pairs?.[0];
+        const xSoc = topPair?.info?.socials?.find((s) => s.type?.toLowerCase() === 'twitter');
+        if (xSoc?.url) officialXUrl = xSoc.url;
+        const txCount1h = (topPair?.txns?.h1?.buys ?? 0) + (topPair?.txns?.h1?.sells ?? 0);
+        if (txCount1h >= 250) dexBuzzBoost = 16;
+        else if (txCount1h >= 50) dexBuzzBoost = 9;
+      }
+
+      const mappedCoinRss = coinRssRaw.map((item) => ({
+        id: item.id,
+        coinSymbol: symbol,
+        platform: (item.platform === 'X (Twitter)' ? 'X (Twitter)' : 'Google News') as
+          | 'X (Twitter)'
+          | 'Google News'
+          | 'Crypto Media',
+        sourceName: item.author,
+        title: item.title,
+        summary: item.summary,
+        sentiment: item.sentiment,
+        publishedAt: item.publishedAt,
+        url: item.url,
+      }));
+
+      // Include any matching Layer-1 wire headlines if per-coin search returned few items
+      const matchingL1 = layer1Data.items.filter((it) => {
+        const txt = `${it.title} ${it.summary}`.toLowerCase();
+        return (
+          it.coinSymbol === symbol ||
+          txt.includes(name.toLowerCase()) ||
+          new RegExp(`\\b${symbol.toLowerCase()}\\b`).test(txt)
+        );
+      });
+
+      const mergedCoinItemsMap = new Map<string, (typeof mappedCoinRss)[number]>();
+      for (const item of [...mappedCoinRss, ...matchingL1]) {
+        const key = item.title.toLowerCase();
+        if (!mergedCoinItemsMap.has(key)) mergedCoinItemsMap.set(key, item);
+      }
+      let coinItems = Array.from(mergedCoinItemsMap.values())
+        .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime())
+        .slice(0, 12);
+
+      const bullN = coinItems.filter((i) => i.sentiment === 'Bullish').length;
+      const bearN = coinItems.filter((i) => i.sentiment === 'Bearish').length;
+      const matchedL1Stats = layer1Data.coins.find((c) => c.symbol === symbol);
+      const isTrending = matchedL1Stats?.isTrendingCoinGecko ?? false;
+      let interestScore = Math.round(
+        Math.min(
+          98,
+          Math.max(
+            24,
+            28 + coinItems.length * 5 + dexBuzzBoost + (isTrending ? 15 : 0) + (matchedL1Stats ? 12 : 0)
+          )
+        )
+      );
+      let coinSentiment: 'Bullish' | 'Bearish' | 'Netral' =
+        bullN > bearN ? 'Bullish' : bearN > bullN ? 'Bearish' : 'Netral';
+
+      let xBuzzSummary =
+        coinItems.some((i) => i.platform === 'X (Twitter)')
+          ? `Diskusi X (Twitter) untuk $${symbol} menyorot ${coinItems.find((i) => i.platform === 'X (Twitter)')?.title ?? `pergerakan ${symbol}`}.`
+          : `Pantauan arus minat komunitas X (Twitter) terhadap $${symbol} (${name}) siap dicek langsung melalui feed live X.`;
+      let googleNewsSummary =
+        coinItems.length > 0
+          ? `Tercatat ${coinItems.length} berita & liputan terbaru seputar ${symbol} (${name}) di Google/Bing News dan media kripto.`
+          : `Belum ada lonjakan headline media besar untuk ${symbol} dalam 1 jam terakhir; pantau katalis Layer-1 di bawah.`;
+
+      const groundingSources: Array<{ title: string; url: string }> = [];
+      let engine: 'gemini-search-grounding' | 'live-google-x-rss' = 'live-google-x-rss';
+      let warning: string | undefined;
+
+      if (process.env.GEMINI_API_KEY?.trim()) {
+        try {
+          const ai = getGeminiClient();
+          const rssCtx = coinItems
+            .slice(0, 5)
+            .map((i) => `- [${i.platform}/${i.sourceName}] ${i.title}`)
+            .join('\n');
+          const prompt = `Gunakan Google Search untuk mencari berita terbaru & tingkat minat komunitas di X (Twitter / x.com) dan Google News untuk koin ${name} (${symbol}) serta perkembangan Layer-1 (BTC, ETH, SOL, BNB, SUI, AVAX).
+${rssCtx ? `Headline terdeteksi:\n${rssCtx}\n` : ''}
+Kembalikan HANYA JSON VALID di dalam \`\`\`json ... \`\`\`:
+{
+  "interestScore": 0-100,
+  "sentiment": "Bullish" | "Bearish" | "Netral",
+  "xBuzzSummary": "Ringkasan 1-2 kalimat tentang bagaimana minat/diskusi koin ${symbol} di X (Twitter) saat ini (Bahasa Indonesia)",
+  "googleNewsSummary": "Ringkasan 1-2 kalimat berita Google News & sentimen pasar untuk ${symbol} (Bahasa Indonesia)",
+  "highlights": [
+    {
+      "platform": "X (Twitter)" | "Google News" | "Crypto Media",
+      "sourceName": "Nama media / akun X",
+      "title": "Judul berita atau topik X singkat",
+      "summary": "Ringkasan 1 kalimat Bahasa Indonesia",
+      "sentiment": "Bullish" | "Bearish" | "Netral"
+    }
+  ]
+}`;
+          const response = await ai.models.generateContent({
+            model: 'gemini-4-hydrogen',
+            contents: prompt,
+            config: {
+              tools: [{ googleSearch: {} }],
+            },
+          });
+
+          const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
+          for (const ch of chunks) {
+            const web = (ch as { web?: { uri?: string; title?: string } }).web;
+            if (web?.uri) {
+              groundingSources.push({
+                title: web.title?.trim() || web.uri,
+                url: web.uri,
+              });
+            }
+          }
+
+          const rawText = response.text ?? '';
+          const jsonMatch =
+            rawText.match(/```json\s*([\s\S]*?)```/i) ?? rawText.match(/(\{[\s\S]*\})/);
+          if (jsonMatch?.[1]) {
+            const parsed = JSON.parse(jsonMatch[1]) as {
+              interestScore?: number;
+              sentiment?: string;
+              xBuzzSummary?: string;
+              googleNewsSummary?: string;
+              highlights?: Array<{
+                platform?: string;
+                sourceName?: string;
+                title?: string;
+                summary?: string;
+                sentiment?: string;
+              }>;
+            };
+            if (typeof parsed.interestScore === 'number' && Number.isFinite(parsed.interestScore)) {
+              interestScore = Math.round(Math.min(99, Math.max(15, parsed.interestScore)));
+            }
+            if (
+              parsed.sentiment === 'Bullish' ||
+              parsed.sentiment === 'Bearish' ||
+              parsed.sentiment === 'Netral'
+            ) {
+              coinSentiment = parsed.sentiment;
+            }
+            if (parsed.xBuzzSummary?.trim()) xBuzzSummary = parsed.xBuzzSummary.trim();
+            if (parsed.googleNewsSummary?.trim()) {
+              googleNewsSummary = parsed.googleNewsSummary.trim();
+            }
+            if (Array.isArray(parsed.highlights)) {
+              const aiHighlights = parsed.highlights.slice(0, 4).map((h, idx) => {
+                const src = groundingSources[idx] ?? groundingSources[0];
+                const plat: 'X (Twitter)' | 'Google News' | 'Crypto Media' =
+                  h.platform === 'X (Twitter)'
+                    ? 'X (Twitter)'
+                    : h.platform === 'Crypto Media'
+                    ? 'Crypto Media'
+                    : 'Google News';
+                const sent: 'Bullish' | 'Bearish' | 'Netral' =
+                  h.sentiment === 'Bullish' || h.sentiment === 'Bearish'
+                    ? h.sentiment
+                    : 'Netral';
+                return {
+                  id: `gnd-${symbol}-${idx}`,
+                  coinSymbol: symbol,
+                  platform: plat,
+                  sourceName: h.sourceName?.trim() || 'Google Search',
+                  title: h.title?.trim() || `Update ${symbol}`,
+                  summary: h.summary?.trim() || h.title?.trim() || '',
+                  sentiment: sent,
+                  publishedAt: new Date().toISOString(),
+                  url:
+                    src?.url ||
+                    `https://x.com/search?q=${encodeURIComponent(`$${symbol} crypto`)}&src=typed_query&f=live`,
+                };
+              });
+              coinItems = [...aiHighlights, ...coinItems].slice(0, 12);
+            }
+            engine = 'gemini-search-grounding';
+          }
+        } catch (err) {
+          warning = `Pencarian AI Google/X sementara terkendala (${formatGeminiErrorMessage(
+            err
+          )}); menampilkan feed Google News & X Wire langsung.`;
+        }
+      }
+
+      const interestLabel: 'Sangat Tinggi' | 'Tinggi' | 'Moderat' | 'Tenang' =
+        interestScore >= 75
+          ? 'Sangat Tinggi'
+          : interestScore >= 58
+          ? 'Tinggi'
+          : interestScore >= 40
+          ? 'Moderat'
+          : 'Tenang';
+
+      const nowMs = Date.now();
+      const payload = {
+        coin: {
+          symbol,
+          name,
+          mint: mint || undefined,
+          chainId: chainId || undefined,
+          interestScore,
+          interestLabel,
+          sentiment: coinSentiment,
+          xBuzzSummary,
+          googleNewsSummary,
+          xSearchUrl: `https://x.com/search?q=${encodeURIComponent(
+            `$${symbol} OR "${name}"`
+          )}&src=typed_query&f=live`,
+          googleNewsUrl: `https://news.google.com/search?q=${encodeURIComponent(
+            `${name} ${symbol} crypto`
+          )}&hl=en-US&gl=US&ceid=US:en`,
+          officialXUrl,
+          items: coinItems,
+        },
+        layer1: layer1Data,
+        groundingSources: groundingSources.slice(0, 8),
+        engine,
+        ...(warning ? { warning } : {}),
+        updatedAt: new Date(nowMs).toISOString(),
+        nextUpdateAt: new Date(nowMs + NEWS_1H_TTL_MS).toISOString(),
+        intervalMs: NEWS_1H_TTL_MS,
+      };
+
+      coinNewsDetailCache.set(cacheKey, { timestamp: nowMs, payload });
+      return res.json(payload);
+    } catch (err) {
+      return res.status(500).json({
+        error: err instanceof Error ? err.message : 'Gagal memuat berita koin & Layer-1.',
       });
     }
   });

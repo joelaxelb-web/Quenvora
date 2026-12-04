@@ -40,14 +40,15 @@ import type {
   WeeklyPnlBarPoint,
 } from '../types/solana';
 import {
+  buildChainDexTradeUrl,
   buildChainExplorerAccountUrl,
   buildChainExplorerTxUrl,
-  buildJupiterSwapUrl,
   buildPumpFunTradeUrl,
   deleteSavedWalletRecord,
   formatCompactUsd,
   formatPrice,
   formatSignedPct,
+  getChainDexLabel,
   getChainExplorerLabel,
   getPumpFunChainMeta,
   getWalletEnvironmentDiagnostics,
@@ -710,14 +711,14 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-5">
           <p className="text-xs text-slate-400">
-            Kepemilikan Token {isEvmWallet ? chainMeta.shortLabel : 'SPL'}
+            Kepemilikan Token {isEvmWallet ? 'Multi-Chain (EVM)' : 'SPL'}
           </p>
           <p className="mt-1.5 font-mono text-2xl font-bold text-slate-50 tabular-nums">
             {session.tokens.length}
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {isEvmWallet
-              ? `Jaringan aktif: ${chainMeta.label}`
+              ? `Jaringan utama: ${chainMeta.label} · Lintas chain aktif`
               : 'SPL Token & Token-2022 aktif'}
           </p>
         </div>
@@ -844,39 +845,47 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                         {isSelected ? 'Sedang disorot di tabel ✓' : 'Klik untuk sorot di tabel'}
                       </span>
                       <div className="flex items-center gap-1.5">
-                        <a
-                          href={buildJupiterSwapUrl({ action: 'buy', mint: best.mint })}
-                          target="_blank"
-                          rel="noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          title="Buka Jupiter dengan pair beli SOL → token ini (eksekusi tetap manual)"
-                          className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 font-medium text-emerald-300 hover:bg-emerald-500/25"
-                        >
-                          <span>Beli Jup</span>
-                          <ExternalLink className="h-2.5 w-2.5" />
-                        </a>
-                        <a
-                          href={buildJupiterSwapUrl({ action: 'sell', mint: best.mint })}
-                          target="_blank"
-                          rel="noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          title="Buka Jupiter dengan pair jual token ini → SOL (eksekusi tetap manual)"
-                          className="inline-flex items-center gap-1 rounded border border-red-500/40 bg-red-500/15 px-2 py-1 font-medium text-red-300 hover:bg-red-500/25"
-                        >
-                          <span>Jual Jup</span>
-                          <ExternalLink className="h-2.5 w-2.5" />
-                        </a>
-                        <a
-                          href={buildPumpFunTradeUrl(best.mint)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          title="Trade token ini langsung di Pump.fun"
-                          className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 font-medium text-cyan-200 hover:bg-cyan-500/20"
-                        >
-                          <span>Pump.fun</span>
-                          <ExternalLink className="h-2.5 w-2.5" />
-                        </a>
+                        {(() => {
+                          const bestChain = best.chainId || session.walletChain;
+                          const bestDex = getChainDexLabel(bestChain, best.mint);
+                          return (
+                            <>
+                              <a
+                                href={buildChainDexTradeUrl({ action: 'buy', mint: best.mint, chainId: bestChain })}
+                                target="_blank"
+                                rel="noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                title={`Buka ${bestDex} untuk beli ${best.symbol}`}
+                                className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 font-medium text-emerald-300 hover:bg-emerald-500/25"
+                              >
+                                <span>Beli {bestDex === 'Jupiter' ? 'Jup' : 'Pump'}</span>
+                                <ExternalLink className="h-2.5 w-2.5" />
+                              </a>
+                              <a
+                                href={buildChainDexTradeUrl({ action: 'sell', mint: best.mint, chainId: bestChain })}
+                                target="_blank"
+                                rel="noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                title={`Buka ${bestDex} untuk jual ${best.symbol}`}
+                                className="inline-flex items-center gap-1 rounded border border-red-500/40 bg-red-500/15 px-2 py-1 font-medium text-red-300 hover:bg-red-500/25"
+                              >
+                                <span>Jual {bestDex === 'Jupiter' ? 'Jup' : 'Pump'}</span>
+                                <ExternalLink className="h-2.5 w-2.5" />
+                              </a>
+                              <a
+                                href={buildPumpFunTradeUrl(best.mint, bestChain)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                title="Trade token ini langsung di Pump.fun"
+                                className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 font-medium text-cyan-200 hover:bg-cyan-500/20"
+                              >
+                                <span>Pump.fun</span>
+                                <ExternalLink className="h-2.5 w-2.5" />
+                              </a>
+                            </>
+                          );
+                        })()}
                         <button
                           type="button"
                           onClick={(e) => {
@@ -967,39 +976,47 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                         {isSelected ? 'Sedang disorot di tabel ✓' : 'Klik untuk sorot di tabel'}
                       </span>
                       <div className="flex items-center gap-1.5">
-                        <a
-                          href={buildJupiterSwapUrl({ action: 'buy', mint: worst.mint })}
-                          target="_blank"
-                          rel="noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          title="Buka Jupiter dengan pair beli SOL → token ini (eksekusi tetap manual)"
-                          className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 font-medium text-emerald-300 hover:bg-emerald-500/25"
-                        >
-                          <span>Beli Jup</span>
-                          <ExternalLink className="h-2.5 w-2.5" />
-                        </a>
-                        <a
-                          href={buildJupiterSwapUrl({ action: 'sell', mint: worst.mint })}
-                          target="_blank"
-                          rel="noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          title="Buka Jupiter dengan pair jual token ini → SOL (eksekusi tetap manual)"
-                          className="inline-flex items-center gap-1 rounded border border-red-500/40 bg-red-500/15 px-2 py-1 font-medium text-red-300 hover:bg-red-500/25"
-                        >
-                          <span>Jual Jup</span>
-                          <ExternalLink className="h-2.5 w-2.5" />
-                        </a>
-                        <a
-                          href={buildPumpFunTradeUrl(worst.mint)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          title="Trade token ini langsung di Pump.fun"
-                          className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 font-medium text-cyan-200 hover:bg-cyan-500/20"
-                        >
-                          <span>Pump.fun</span>
-                          <ExternalLink className="h-2.5 w-2.5" />
-                        </a>
+                        {(() => {
+                          const worstChain = worst.chainId || session.walletChain;
+                          const worstDex = getChainDexLabel(worstChain, worst.mint);
+                          return (
+                            <>
+                              <a
+                                href={buildChainDexTradeUrl({ action: 'buy', mint: worst.mint, chainId: worstChain })}
+                                target="_blank"
+                                rel="noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                title={`Buka ${worstDex} untuk beli ${worst.symbol}`}
+                                className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 font-medium text-emerald-300 hover:bg-emerald-500/25"
+                              >
+                                <span>Beli {worstDex === 'Jupiter' ? 'Jup' : 'Pump'}</span>
+                                <ExternalLink className="h-2.5 w-2.5" />
+                              </a>
+                              <a
+                                href={buildChainDexTradeUrl({ action: 'sell', mint: worst.mint, chainId: worstChain })}
+                                target="_blank"
+                                rel="noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                title={`Buka ${worstDex} untuk jual ${worst.symbol}`}
+                                className="inline-flex items-center gap-1 rounded border border-red-500/40 bg-red-500/15 px-2 py-1 font-medium text-red-300 hover:bg-red-500/25"
+                              >
+                                <span>Jual {worstDex === 'Jupiter' ? 'Jup' : 'Pump'}</span>
+                                <ExternalLink className="h-2.5 w-2.5" />
+                              </a>
+                              <a
+                                href={buildPumpFunTradeUrl(worst.mint, worstChain)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                title="Trade token ini langsung di Pump.fun"
+                                className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 font-medium text-cyan-200 hover:bg-cyan-500/20"
+                              >
+                                <span>Pump.fun</span>
+                                <ExternalLink className="h-2.5 w-2.5" />
+                              </a>
+                            </>
+                          );
+                        })()}
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1285,10 +1302,10 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-5 py-4">
           <div>
             <h3 className="font-display text-sm font-semibold text-slate-100">
-              Aset Altcoin &amp; Token SPL di Wallet
+              Aset Altcoin &amp; Token {isEvmWallet ? 'Multi-Chain' : 'SPL'} di Wallet
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Tombol Beli/Jual mengarahkan langsung ke Jupiter dengan koin tujuan terpilih · Eksekusi transaksi tetap dilakukan manual di Jupiter Wallet demi keamanan
+              Koin Solana langsung diarahkan ke Jupiter, sedangkan token lintas-chain (Elysium, ETH, BNB, Base) langsung ke Pump.fun
             </p>
           </div>
         </div>
@@ -1400,36 +1417,44 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
 
                     <td className="py-2 pl-2 pr-5 text-right">
                       <div className="inline-flex items-center gap-1.5">
-                        <a
-                          href={buildJupiterSwapUrl({ action: 'buy', mint: token.mint })}
-                          target="_blank"
-                          rel="noreferrer"
-                          title={`Beli ${token.symbol} manual di Jupiter Wallet`}
-                          className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20 transition-colors whitespace-nowrap"
-                        >
-                          <span>Beli</span>
-                          <ExternalLink className="h-2.5 w-2.5" />
-                        </a>
-                        <a
-                          href={buildJupiterSwapUrl({ action: 'sell', mint: token.mint })}
-                          target="_blank"
-                          rel="noreferrer"
-                          title={`Jual ${token.symbol} ke SOL manual di Jupiter Wallet`}
-                          className="inline-flex items-center gap-1 rounded border border-red-500/40 bg-red-500/10 px-2 py-1 text-[11px] font-medium text-red-300 hover:bg-red-500/20 transition-colors whitespace-nowrap"
-                        >
-                          <span>Jual</span>
-                          <ExternalLink className="h-2.5 w-2.5" />
-                        </a>
-                        <a
-                          href={buildPumpFunTradeUrl(token.mint)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title={`Trade ${token.symbol} langsung di Pump.fun`}
-                          className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-[11px] font-medium text-cyan-200 hover:bg-cyan-500/20 transition-colors whitespace-nowrap"
-                        >
-                          <span>Pump</span>
-                          <ExternalLink className="h-2.5 w-2.5" />
-                        </a>
+                        {(() => {
+                          const tokenChain = token.chainId || session.walletChain;
+                          const tokenDex = getChainDexLabel(tokenChain, token.mint);
+                          return (
+                            <>
+                              <a
+                                href={buildChainDexTradeUrl({ action: 'buy', mint: token.mint, chainId: tokenChain })}
+                                target="_blank"
+                                rel="noreferrer"
+                                title={`Beli ${token.symbol} langsung di ${tokenDex}`}
+                                className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20 transition-colors whitespace-nowrap"
+                              >
+                                <span>Beli</span>
+                                <ExternalLink className="h-2.5 w-2.5" />
+                              </a>
+                              <a
+                                href={buildChainDexTradeUrl({ action: 'sell', mint: token.mint, chainId: tokenChain })}
+                                target="_blank"
+                                rel="noreferrer"
+                                title={`Jual ${token.symbol} langsung di ${tokenDex}`}
+                                className="inline-flex items-center gap-1 rounded border border-red-500/40 bg-red-500/10 px-2 py-1 text-[11px] font-medium text-red-300 hover:bg-red-500/20 transition-colors whitespace-nowrap"
+                              >
+                                <span>Jual</span>
+                                <ExternalLink className="h-2.5 w-2.5" />
+                              </a>
+                              <a
+                                href={buildPumpFunTradeUrl(token.mint, tokenChain)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={`Trade ${token.symbol} langsung di Pump.fun`}
+                                className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-[11px] font-medium text-cyan-200 hover:bg-cyan-500/20 transition-colors whitespace-nowrap"
+                              >
+                                <span>Pump</span>
+                                <ExternalLink className="h-2.5 w-2.5" />
+                              </a>
+                            </>
+                          );
+                        })()}
                         <button
                           type="button"
                           onClick={() => onInspectMint(token.mint)}

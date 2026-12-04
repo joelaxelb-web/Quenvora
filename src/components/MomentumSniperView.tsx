@@ -1128,7 +1128,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                   ).id;
                   const dexLabel = getChainDexLabel(activeCandidate.chainId, activeCandidate.mint);
                   return (
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <a
                         href={buildChainDexTradeUrl({
                           action: 'buy',
@@ -1142,7 +1142,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                         className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors whitespace-nowrap"
                       >
                         <Target className="h-3.5 w-3.5" />
-                        <span>{dexLabel}</span>
+                        <span>Beli via {dexLabel}</span>
                         <ArrowUpRight className="h-3.5 w-3.5" />
                       </a>
                       <a
@@ -1151,20 +1151,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                         rel="noopener noreferrer"
                         className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-3 py-2.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 transition-colors whitespace-nowrap"
                       >
-                        <span>Pump.fun</span>
-                        <ArrowUpRight className="h-3.5 w-3.5" />
-                      </a>
-                      <a
-                        href={
-                          candidateChain === 'solana'
-                            ? `https://raydium.io/swap/?inputMint=sol&outputMint=${activeCandidate.mint}`
-                            : activeCandidate.url
-                        }
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-xs font-semibold text-slate-100 hover:bg-slate-700 transition-colors whitespace-nowrap"
-                      >
-                        <span>{candidateChain === 'solana' ? 'Raydium' : 'DexScreener'}</span>
+                        <span>{candidateChain === 'solana' ? 'Pump.fun (SOL)' : 'Pump.fun Lintas Chain'}</span>
                         <ArrowUpRight className="h-3.5 w-3.5" />
                       </a>
                     </div>

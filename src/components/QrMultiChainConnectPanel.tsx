@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Download,
   KeyRound,
   QrCode,
   RefreshCw,
@@ -381,6 +382,16 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
     }
   };
 
+  const handleDownloadQrPng = () => {
+    if (!qrDataUrl || !selectedWalletMeta) return;
+    const link = document.createElement('a');
+    link.href = qrDataUrl;
+    link.download = `quenvora-qr-${selectedWalletMeta.id}-${targetChain || 'multi'}.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   const handleVerifyOfflineProof = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!session || !proofCodeInput.trim()) return;
@@ -450,10 +461,10 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
           </div>
           <div>
             <h3 className="font-display text-sm sm:text-base font-semibold text-[#F2F6FC]">
-              Langkah 1 — Pilih Aplikasi Wallet untuk Scan QR
+              Langkah 1 — Pilih Aplikasi Wallet HP untuk Scan QR
             </h3>
             <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
-              Pilih wallet HP yang ingin Anda pakai untuk scan (misalnya <strong className="text-cyan-200">OKX Wallet</strong>, <strong className="text-violet-200">Phantom</strong>, atau <strong className="text-amber-200">MetaMask</strong>). Kode QR akan dibuat khusus menyesuaikan wallet yang Anda pilih.
+              <strong className="text-[#2DE2B1]">Khusus untuk scan dari HP</strong> (di laptop tetap gunakan Ekstensi Chrome). Pilih wallet HP yang ingin Anda pakai (misalnya <strong className="text-cyan-200">OKX Wallet</strong>, <strong className="text-violet-200">Phantom</strong>, atau <strong className="text-amber-200">MetaMask</strong>) — QR dapat langsung di-scan atau diunduh sebagai PNG.
             </p>
           </div>
         </div>
@@ -695,7 +706,7 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
             ) : null}
           </div>
 
-          <div className="flex items-center gap-2 font-mono text-[11px] text-slate-400 tabular-nums">
+          <div className="flex flex-wrap items-center justify-center gap-2 font-mono text-[11px] text-slate-400 tabular-nums">
             <Clock className="h-3.5 w-3.5 text-[#2DE2B1]" />
             <span>Berlaku: {status === 'expired' ? '0:00' : countdownText}</span>
             <span>·</span>
@@ -705,8 +716,21 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
               className="inline-flex items-center gap-1 text-[#2DE2B1] hover:underline"
             >
               {copiedUrl ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-              <span>{copiedUrl ? 'Link Disalin' : 'Salin Link QR'}</span>
+              <span>{copiedUrl ? 'Link Disalin' : 'Salin Link'}</span>
             </button>
+            {qrDataUrl && (
+              <>
+                <span>·</span>
+                <button
+                  type="button"
+                  onClick={handleDownloadQrPng}
+                  className="inline-flex items-center gap-1 text-cyan-300 hover:underline"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>Unduh QR (PNG)</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 

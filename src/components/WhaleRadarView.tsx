@@ -323,8 +323,23 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
         const err = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(err.error || 'Gagal menjalankan analisa AI Whale 2x.');
       }
-      const data = (await res.json()) as Whale2xAnalysisResult;
-      setAiResult(data);
+      const data = (await res.json()) as Partial<Whale2xAnalysisResult>;
+      setAiResult({
+        mint: data.mint || activeCandidate.mint,
+        symbol: data.symbol || activeCandidate.symbol,
+        verdict:
+          data.verdict === 'Akumulasi Kuat 2x' || data.verdict === 'Waspada Distribusi'
+            ? data.verdict
+            : 'Pantau Konfirmasi',
+        thesis2x: data.thesis2x || 'Menunggu konfirmasi likuiditas dan akumulasi lanjutan.',
+        whaleBehaviorRead: data.whaleBehaviorRead || 'Memantau pola transaksi wallet whale pool.',
+        chartStructureRead: data.chartStructureRead || 'Struktur harga dipantau dari candle OHLCV.',
+        invalidationLevel: data.invalidationLevel || 'Batas stop-loss di bawah support terdekat.',
+        riskFactors: Array.isArray(data.riskFactors)
+          ? data.riskFactors.map((r) => String(r)).filter(Boolean)
+          : ['Pantau perubahan likuiditas dan aksi jual wallet besar.'],
+        analyzedAt: data.analyzedAt || new Date().toISOString(),
+      });
     } catch (err) {
       setAiError(err instanceof Error ? err.message : 'Gagal menganalisa aktivitas whale.');
     } finally {
@@ -986,7 +1001,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                   </div>
 
                   <ul className="space-y-1 text-slate-400">
-                    {aiResult.riskFactors.map((rf, i) => (
+                    {(Array.isArray(aiResult.riskFactors) ? aiResult.riskFactors : []).map((rf, i) => (
                       <li key={i} className="inline-flex items-start gap-1.5 block">
                         <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-400" />
                         <span>{rf}</span>

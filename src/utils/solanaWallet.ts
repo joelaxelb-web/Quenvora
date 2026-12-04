@@ -1045,21 +1045,10 @@ export function buildPumpFunTradeUrl(mint: string, chainId?: string): string {
     return 'https://pump.fun/board';
   }
   if (chain && chain !== 'solana') {
-    return `https://dexscreener.com/${encodeURIComponent(chain)}/${encodeURIComponent(targetMint)}`;
+    return `https://pump.fun/coin/${encodeURIComponent(targetMint)}?chain=${encodeURIComponent(chain)}`;
   }
   return `https://pump.fun/coin/${encodeURIComponent(targetMint)}`;
 }
-
-const UNISWAP_CHAIN_SLUG_MAP: Record<string, string> = {
-  ethereum: 'mainnet',
-  base: 'base',
-  bsc: 'bnb',
-  arbitrum: 'arbitrum',
-  polygon: 'polygon',
-  avalanche: 'avalanche',
-  optimism: 'optimism',
-  unichain: 'unichain',
-};
 
 export function buildChainDexTradeUrl(params: {
   action: 'buy' | 'sell';
@@ -1071,6 +1060,7 @@ export function buildChainDexTradeUrl(params: {
 }): string {
   const chain = normalizeCanonicalChainId(params.chainId);
   const targetMint = params.mint.trim();
+  // Solana coins prioritize Jupiter directly
   if (!chain || chain === 'solana') {
     return buildJupiterSwapUrl({
       action: params.action,
@@ -1079,27 +1069,7 @@ export function buildChainDexTradeUrl(params: {
       amountSol: params.amountSol,
     });
   }
-  const uniChain = UNISWAP_CHAIN_SLUG_MAP[chain];
-  if (uniChain && /^0x[0-9a-fA-F]{40}$/.test(targetMint)) {
-    return params.action === 'buy'
-      ? `https://app.uniswap.org/swap?chain=${uniChain}&outputCurrency=${encodeURIComponent(targetMint)}`
-      : `https://app.uniswap.org/swap?chain=${uniChain}&inputCurrency=${encodeURIComponent(targetMint)}`;
-  }
-  if (chain === 'sui') {
-    return `https://app.cetus.ag/swap?from=0x2::sui::SUI&to=${encodeURIComponent(targetMint)}`;
-  }
-  if (chain === 'ton') {
-    return `https://app.ston.fi/swap?chartVisible=false&ft=TON&tt=${encodeURIComponent(targetMint)}`;
-  }
-  if (chain === 'hyperevm' && /^0x[0-9a-fA-F]{40}$/.test(targetMint)) {
-    return `https://app.hyperswap.exchange/#/swap?outputCurrency=${encodeURIComponent(targetMint)}`;
-  }
-  if (params.dexUrl && params.dexUrl.startsWith('http')) {
-    return params.dexUrl;
-  }
-  if (params.pairAddress) {
-    return `https://dexscreener.com/${encodeURIComponent(chain)}/${encodeURIComponent(params.pairAddress)}`;
-  }
+  // Cross-chain tokens (Elysium, ETH, BNB/BSC, Base, etc.) route directly to Pump.fun
   return buildPumpFunTradeUrl(targetMint, chain);
 }
 
@@ -1122,12 +1092,7 @@ export function isPumpFunToken(params: {
 export function getChainDexLabel(chainId?: string, address?: string): string {
   const chain = getPumpFunChainMeta(chainId, address).id;
   if (chain === 'solana') return 'Jupiter';
-  if (chain in UNISWAP_CHAIN_SLUG_MAP) return 'Uniswap';
-  if (chain === 'sui') return 'Cetus DEX';
-  if (chain === 'ton') return 'STON.fi';
-  if (chain === 'hyperevm') return 'HyperSwap';
-  if (chain === 'elysium') return 'Elysium DEX';
-  return `${getPumpFunChainMeta(chainId, address).shortLabel} DEX`;
+  return 'Pump.fun';
 }
 
 const EXPLORER_LABEL_MAP: Record<string, string> = {
@@ -2524,10 +2489,10 @@ export const EVM_NETWORK_PARAMS: Record<
     blockExplorerUrls: ['https://optimistic.etherscan.io'],
   },
   elysium: {
-    chainIdHex: '0x1863d',
+    chainIdHex: '0x53b',
     chainName: 'Elysium Chain',
     nativeCurrency: { name: 'LAVA', symbol: 'LAVA', decimals: 18 },
-    rpcUrls: ['https://elysium-rpc.publicnode.com'],
+    rpcUrls: ['https://rpc.elysiumchain.tech', 'https://elysium-rpc.publicnode.com'],
     blockExplorerUrls: ['https://blockscout.l1.elysiumchain.tech'],
   },
   hyperevm: {
@@ -2561,7 +2526,7 @@ function mapHexChainIdToKey(hexChain?: string): EvmChainKey {
   if (norm === '0x89' || norm === '137') return 'polygon';
   if (norm === '0xa86a' || norm === '43114') return 'avalanche';
   if (norm === '0xa' || norm === '10') return 'optimism';
-  if (norm === '0x1863d' || norm === '99901') return 'elysium';
+  if (norm === '0x53b' || norm === '1339' || norm === '0x1863d' || norm === '99901') return 'elysium';
   if (norm === '0x3e7' || norm === '999') return 'hyperevm';
   if (norm === '0xdef1' || norm === '57073') return 'ink';
   return 'ethereum';
@@ -2620,10 +2585,10 @@ export interface QuenvoraEip712TypedDataPayload {
     nonce: number;
     type: 'authorizeLogin';
   };
-  primaryType: 'QuenvoraAuth:AuthorizeLogin';
+  primaryType: 'AuthorizeLogin';
   types: {
     EIP712Domain: Array<{ name: string; type: string }>;
-    'QuenvoraAuth:AuthorizeLogin': Array<{ name: string; type: string }>;
+    AuthorizeLogin: Array<{ name: string; type: string }>;
   };
 }
 
@@ -2675,7 +2640,7 @@ export function buildQuenvoraEip712LoginPayload(params: {
       nonce: numericNonce,
       type: 'authorizeLogin',
     },
-    primaryType: 'QuenvoraAuth:AuthorizeLogin',
+    primaryType: 'AuthorizeLogin',
     types: {
       EIP712Domain: [
         { name: 'name', type: 'string' },
@@ -2683,14 +2648,14 @@ export function buildQuenvoraEip712LoginPayload(params: {
         { name: 'chainId', type: 'uint256' },
         { name: 'verifyingContract', type: 'address' },
       ],
-      'QuenvoraAuth:AuthorizeLogin': [
+      AuthorizeLogin: [
         { name: 'quenvoraChain', type: 'string' },
         { name: 'signatureChainId', type: 'string' },
         { name: 'walletAddress', type: 'address' },
         { name: 'appName', type: 'string' },
         { name: 'domainHost', type: 'string' },
         { name: 'sessionScope', type: 'string' },
-        { name: 'nonce', type: 'uint64' },
+        { name: 'nonce', type: 'uint256' },
         { name: 'type', type: 'string' },
       ],
     },
@@ -2767,9 +2732,9 @@ export async function connectAndAuthenticateEvmWallet(
   }
 
   const resolvedChain: EvmChainKey = options?.targetChain || mapHexChainIdToKey(activeHex);
-  if (options?.targetChain) {
+  if (options?.targetChain && options.targetChain !== 'arc') {
     const netCfg = EVM_NETWORK_PARAMS[options.targetChain];
-    if (netCfg && activeHex !== netCfg.chainIdHex.toLowerCase()) {
+    if (netCfg && activeHex && activeHex !== netCfg.chainIdHex.toLowerCase()) {
       options?.onStep?.(`Menyelaraskan jaringan ke ${netCfg.chainName}...`);
       try {
         await withTimeout(
@@ -2777,15 +2742,9 @@ export async function connectAndAuthenticateEvmWallet(
             method: 'wallet_switchEthereumChain',
             params: [{ chainId: netCfg.chainIdHex }],
           }),
-          8_000,
+          4_500,
           'Timeout switch network'
         );
-        const refreshedHex = String(
-          (await withTimeout(ethProv.request({ method: 'eth_chainId' }), 2_000, 'Timeout chainId')) || ''
-        ).toLowerCase();
-        if (/^0x[0-9a-f]+$/.test(refreshedHex)) {
-          activeHex = refreshedHex;
-        }
       } catch (switchErr) {
         const code = (switchErr as { code?: number })?.code;
         if (code === 4902) {
@@ -2795,24 +2754,28 @@ export async function connectAndAuthenticateEvmWallet(
                 method: 'wallet_addEthereumChain',
                 params: [netCfg],
               }),
-              8_000,
+              4_500,
               'Timeout add network'
             );
-            const refreshedHex = String(
-              (await withTimeout(ethProv.request({ method: 'eth_chainId' }), 2_000, 'Timeout chainId')) || ''
-            ).toLowerCase();
-            if (/^0x[0-9a-f]+$/.test(refreshedHex)) {
-              activeHex = refreshedHex;
-            }
           } catch {
-            // Keep current wallet chain if user declines adding custom network
+            // Keep wallet's active chain so EIP-712 signing always opens immediately
           }
         }
+      }
+      try {
+        const refreshedHex = String(
+          (await withTimeout(ethProv.request({ method: 'eth_chainId' }), 2_000, 'Timeout chainId')) || ''
+        ).toLowerCase();
+        if (/^0x[0-9a-f]+$/.test(refreshedHex)) {
+          activeHex = refreshedHex;
+        }
+      } catch {
+        // Ignore refresh error
       }
     }
   }
 
-  // Ensure EIP-712 domain.chainId matches the wallet's active chainId so Phantom/MetaMask never reject it
+  // Ensure EIP-712 domain.chainId ALWAYS matches the wallet's live active chainId so extensions never reject it
   const signingChainIdHex =
     /^0x[0-9a-f]+$/i.test(activeHex) && activeHex !== '0x0'
       ? activeHex
@@ -3471,7 +3434,9 @@ export function verifySignedQrProofAgainstSession(
   if (parsed.isEvm) {
     if (!isValidEvmAddress(addr)) throw new Error('Alamat EVM pada kode bukti tidak valid.');
     if (parsed.authMethod === 'evm_typed_data_v4' && parsed.typedData?.domain && parsed.typedData?.message && parsed.typedData?.types) {
-      const fields = parsed.typedData.types['QuenvoraAuth:AuthorizeLogin'];
+      const tdTypes = parsed.typedData.types as Record<string, Array<{ name: string; type: string }>>;
+      const primaryKey = parsed.typedData.primaryType || 'AuthorizeLogin';
+      const fields = tdTypes[primaryKey] || tdTypes['AuthorizeLogin'] || tdTypes['QuenvoraAuth:AuthorizeLogin'];
       const expectedUint = deriveEip712UintNonce(expectedNonce);
       if (
         String(parsed.typedData.domain.name ?? '') !== 'QuenvoraSignLogin' ||
@@ -3481,9 +3446,10 @@ export function verifySignedQrProofAgainstSession(
       ) {
         throw new Error('Payload EIP-712 pada kode bukti QR tidak cocok.');
       }
+      const typeName = tdTypes['AuthorizeLogin'] ? 'AuthorizeLogin' : 'QuenvoraAuth:AuthorizeLogin';
       const recovered = verifyTypedData(
         parsed.typedData.domain as Parameters<typeof verifyTypedData>[0],
-        { 'QuenvoraAuth:AuthorizeLogin': fields },
+        { [typeName]: fields },
         parsed.typedData.message,
         sig
       );

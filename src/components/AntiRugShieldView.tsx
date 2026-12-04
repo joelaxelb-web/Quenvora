@@ -22,11 +22,12 @@ import type {
 } from '../types/solana';
 import {
   STORAGE_FOLLOWED_WHALES_KEY,
-  buildJupiterSwapUrl,
+  buildChainDexTradeUrl,
   buildPumpFunTradeUrl,
   formatCompactUsd,
   formatPrice,
   formatSignedPct,
+  getChainDexLabel,
   shortenAddress,
 } from '../utils/solanaWallet';
 import { evaluateCoinExpectancyProfile } from '../utils/expectancy';
@@ -1046,20 +1047,22 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                     <div className="flex flex-col justify-center gap-1.5">
                       <div className="grid grid-cols-2 gap-1.5">
                         <a
-                          href={buildJupiterSwapUrl({
+                          href={buildChainDexTradeUrl({
                             action: 'buy',
                             mint: activeCandidate.mint,
                             pairAddress: activeCandidate.pairAddress,
+                            chainId: activeCandidate.chainId,
+                            dexUrl: activeCandidate.url,
                           })}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center justify-center gap-1 rounded-md bg-emerald-500 px-2.5 py-1.5 font-sans text-xs font-semibold text-slate-950 hover:bg-emerald-400"
                         >
-                          <span>Jupiter</span>
+                          <span>{getChainDexLabel(activeCandidate.chainId, activeCandidate.mint)}</span>
                           <ExternalLink className="h-3 w-3" />
                         </a>
                         <a
-                          href={buildPumpFunTradeUrl(activeCandidate.mint)}
+                          href={buildPumpFunTradeUrl(activeCandidate.mint, activeCandidate.chainId)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center justify-center gap-1 rounded-md border border-emerald-500/45 bg-emerald-500/15 px-2.5 py-1.5 font-sans text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"

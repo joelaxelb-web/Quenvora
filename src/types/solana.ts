@@ -9,6 +9,7 @@ export type WalletProviderType =
   | 'manual';
 
 export interface WalletTokenHolding {
+  chainId?: string;
   mint: string;
   symbol: string;
   name: string;
@@ -1634,5 +1635,68 @@ export interface TrendingTickerResponse {
   cached?: boolean;
   sourceSummary?: string;
 }
+
+export interface CoinNewsFeedItem {
+  id: string;
+  coinSymbol: string;
+  platform: 'X (Twitter)' | 'Google News' | 'Crypto Media';
+  sourceName: string;
+  title: string;
+  summary: string;
+  sentiment: 'Bullish' | 'Bearish' | 'Netral';
+  publishedAt: string;
+  url: string;
+}
+
+export interface Layer1InterestSummary {
+  symbol: string;
+  name: string;
+  priceUsd: number;
+  priceChange24h: number;
+  volume24hUsd: number;
+  interestScore: number;
+  interestLabel: 'Sangat Tinggi' | 'Tinggi' | 'Moderat' | 'Tenang';
+  sentiment: 'Bullish' | 'Bearish' | 'Netral';
+  newsMentionsCount: number;
+  isTrendingCoinGecko: boolean;
+  topHeadline?: string;
+  topHeadlineUrl?: string;
+  xSearchUrl: string;
+  googleSearchUrl: string;
+}
+
+export interface CoinAndLayer1NewsResponse {
+  coin: {
+    symbol: string;
+    name: string;
+    mint?: string;
+    chainId?: string;
+    interestScore: number;
+    interestLabel: 'Sangat Tinggi' | 'Tinggi' | 'Moderat' | 'Tenang';
+    sentiment: 'Bullish' | 'Bearish' | 'Netral';
+    xBuzzSummary: string;
+    googleNewsSummary: string;
+    xSearchUrl: string;
+    googleNewsUrl: string;
+    officialXUrl?: string | null;
+    items: CoinNewsFeedItem[];
+  };
+  layer1: {
+    coins: Layer1InterestSummary[];
+    items: CoinNewsFeedItem[];
+    fearGreedIndex?: {
+      value: number;
+      classification: string;
+    } | null;
+  };
+  groundingSources: Array<{ title: string; url: string }>;
+  engine: 'gemini-search-grounding' | 'live-google-x-rss';
+  warning?: string;
+  updatedAt: string;
+  nextUpdateAt: string;
+  intervalMs: number;
+  cached?: boolean;
+}
+
 
 

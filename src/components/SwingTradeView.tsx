@@ -2261,9 +2261,16 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
       .slice(0, 6)
       .map((c) => c.symbol)
       .join(',');
-    if (lastSupportNewsKeyRef.current === key) return;
-    lastSupportNewsKeyRef.current = key;
-    void fetchSupportNews(supportAndOversoldCoins, false);
+    if (lastSupportNewsKeyRef.current !== key) {
+      lastSupportNewsKeyRef.current = key;
+      void fetchSupportNews(supportAndOversoldCoins, false);
+    }
+    const timerId = window.setInterval(() => {
+      void fetchSupportNews(supportAndOversoldCoins, true);
+    }, 3_600_000);
+    return () => {
+      window.clearInterval(timerId);
+    };
   }, [supportAndOversoldCoins, fetchSupportNews]);
 
   const fetchCoinSentiment = useCallback(
@@ -2301,9 +2308,16 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
 
   useEffect(() => {
     if (!selectedCandidate) return;
-    if (lastSentimentSymbolRef.current === selectedCandidate.symbol) return;
-    lastSentimentSymbolRef.current = selectedCandidate.symbol;
-    void fetchCoinSentiment(selectedCandidate, false);
+    if (lastSentimentSymbolRef.current !== selectedCandidate.symbol) {
+      lastSentimentSymbolRef.current = selectedCandidate.symbol;
+      void fetchCoinSentiment(selectedCandidate, false);
+    }
+    const timerId = window.setInterval(() => {
+      void fetchCoinSentiment(selectedCandidate, true);
+    }, 3_600_000);
+    return () => {
+      window.clearInterval(timerId);
+    };
   }, [selectedCandidate, fetchCoinSentiment]);
 
   const goldenPocketAlerts = useMemo(

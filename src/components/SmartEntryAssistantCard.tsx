@@ -22,10 +22,11 @@ import type {
 } from '../types/solana';
 import type { PivotPointLevels } from '../utils/pivotPoints';
 import {
-  buildJupiterSwapUrl,
+  buildChainDexTradeUrl,
   buildPumpFunTradeUrl,
   DEFAULT_JUPITER_ENTRY_SOL,
   formatPrice,
+  getChainDexLabel,
 } from '../utils/solanaWallet';
 import { calculateTradeExpectancy } from '../utils/expectancy';
 import type { SmartEntryChartLevels } from './LightweightTokenChart';
@@ -39,6 +40,7 @@ export type SmartStrategyPresetId =
 interface SmartEntryAssistantCardProps {
   mint: string;
   pairAddress: string;
+  chainId?: string;
   symbol: string;
   name?: string;
   currentPrice: number;
@@ -209,6 +211,7 @@ function computeQuantitativeDemandBaseline(
 export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = ({
   mint,
   pairAddress,
+  chainId,
   symbol,
   name,
   currentPrice,
@@ -570,10 +573,11 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
 
   const optimalBuyUrl =
     directRoute?.optimalSwapUrl ||
-    buildJupiterSwapUrl({
+    buildChainDexTradeUrl({
       action: 'buy',
       mint,
       pairAddress,
+      chainId,
       amountSol: effectiveSol,
     });
 
@@ -968,7 +972,7 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
             </button>
           )}
           <a
-            href={buildPumpFunTradeUrl(mint)}
+            href={buildPumpFunTradeUrl(mint, chainId)}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-3 py-1.5 font-semibold text-emerald-200 hover:bg-emerald-500/25 transition-colors"
@@ -983,7 +987,7 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
             className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 font-semibold text-slate-950 hover:bg-emerald-400 transition-colors"
           >
             <span>
-              Direct Entry {effectiveSol} SOL ({directRoute?.optimalDexLabel ?? 'Jupiter'})
+              Direct Entry {effectiveSol} SOL ({directRoute?.optimalDexLabel ?? getChainDexLabel(chainId, mint)})
             </span>
             <ExternalLink className="h-3 w-3" />
           </a>

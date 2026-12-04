@@ -10,13 +10,16 @@ import {
   Eye,
   KeyRound,
   Link2,
+  Monitor,
   QrCode,
   RefreshCw,
   ShieldCheck,
+  Smartphone,
   Trash2,
   Wallet,
   X,
 } from 'lucide-react';
+import { WalletPermissionsModal, type WalletPermissionsTarget } from './WalletPermissionsModal';
 import {
   buildChainExplorerAccountUrl,
   buildChainExplorerTxUrl,
@@ -176,6 +179,10 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
   const [editingAddress, setEditingAddress] = useState<string | null>(null);
   const [editingLabel, setEditingLabel] = useState('');
   const [busySavedAddress, setBusySavedAddress] = useState<string | null>(null);
+  const [pendingPermissions, setPendingPermissions] = useState<{
+    target: WalletPermissionsTarget;
+    execute: () => Promise<void>;
+  } | null>(null);
 
   const envDiagnostics = React.useMemo(() => getWalletEnvironmentDiagnostics(), []);
   const anyExtensionMissing =
@@ -437,6 +444,116 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
     }
   };
 
+  const getPassiveConnectedAddress = useCallback(
+    (family: 'solana' | 'evm', providerId: string): string | null => {
+      if (typeof window === 'undefined') return null;
+      try {
+        if (family === 'solana') {
+          const w = window as unknown as {
+            phantom?: { solana?: { isConnected?: boolean; publicKey?: { toString(): string } } };
+            solflare?: { isConnected?: boolean; publicKey?: { toString(): string } };
+            bitgetWallet?: { solana?: { isConnected?: boolean; publicKey?: { toString(): string } } };
+            bitkeep?: { solana?: { isConnected?: boolean; publicKey?: { toString(): string } } };
+            solana?: { isConnected?: boolean; publicKey?: { toString(): string } };
+          };
+          const cand =
+            providerId === 'phantom'
+              ? w.phantom?.solana
+              : providerId === 'solflare'
+              ? w.solflare
+              : w.bitgetWallet?.solana ?? w.bitkeep?.solana ?? w.solana;
+          const pk = cand?.publicKey?.toString();
+          return pk && pk.length >= 32 ? pk : null;
+        }
+        const w = window as unknown as {
+          ethereum?: { selectedAddress?: string | null };
+          okxwallet?: { selectedAddress?: string | null };
+          phantom?: { ethereum?: { selectedAddress?: string | null } };
+          coinbaseWalletExtension?: { selectedAddress?: string | null };
+          bitgetWallet?: { ethereum?: { selectedAddress?: string | null } };
+        };
+        const evmCand =
+          providerId === 'okx'
+            ? w.okxwallet
+            : providerId === 'phantom'
+            ? w.phantom?.ethereum
+            : providerId === 'coinbase'
+            ? w.coinbaseWalletExtension
+            : providerId === 'bitget'
+            ? w.bitgetWallet?.ethereum
+            : w.ethereum;
+        const addr = evmCand?.selectedAddress;
+        return typeof addr === 'string' && addr.startsWith('0x') && addr.length === 42 ? addr : null;
+      } catch {
+        return null;
+      }
+    },
+    []
+  );
+
+  const openSolanaPermissions = (
+    provider: ExtensionWalletType,
+    overrideMode?: 'onchain_tx' | 'ed25519_sig'
+  ) => {
+    const modeToUse = overrideMode ?? authMode;
+    const displayLabel =
+      provider === 'phantom'
+        ? 'Phantom'
+        : provider === 'bitget'
+        ? 'Bitget Wallet'
+        : 'Solflare';
+    setError(null);
+    setPartialConnect(null);
+    setSelectedProvider(provider);
+    void prefetchAuthNonce();
+    setPendingPermissions({
+      target: {
+        walletId: provider,
+        walletName: displayLabel,
+        networkFamily: 'solana',
+        chainLabel: 'Solana Mainnet',
+        authStandard: modeToUse === 'onchain_tx' ? 'On-Chain Memo' : 'Ed25519 Read-Only',
+        passiveAddress: getPassiveConnectedAddress('solana', provider),
+      },
+      execute: () => handleExtensionAuth(provider, modeToUse),
+    });
+  };
+
+  const openEvmPermissions = (provider: EvmWalletType, overrideChain?: EvmChainKey) => {
+    const chainToUse = overrideChain ?? selectedEvmChain;
+    const netLabel = EVM_NETWORK_PARAMS[chainToUse]?.chainName || chainToUse.toUpperCase();
+    const displayNames: Record<EvmWalletType, string> = {
+      metamask: 'MetaMask',
+      okx: 'OKX Wallet',
+      coinbase: 'Coinbase Wallet',
+      phantom: 'Phantom',
+      bitget: 'Bitget Wallet',
+      evm: 'Browser Web3',
+    };
+    setError(null);
+    setPartialConnect(null);
+    setSelectedProvider(provider);
+    void prefetchAuthNonce();
+    setPendingPermissions({
+      target: {
+        walletId: provider,
+        walletName: displayNames[provider] || 'Browser Web3',
+        networkFamily: 'evm',
+        chainLabel: netLabel,
+        authStandard: 'EIP-712 AuthorizeLogin',
+        passiveAddress: getPassiveConnectedAddress('evm', provider),
+      },
+      execute: () => handleEvmExtensionAuth(provider, chainToUse),
+    });
+  };
+
+  const handleConfirmPermissions = () => {
+    if (!pendingPermissions) return;
+    const fn = pendingPermissions.execute;
+    setPendingPermissions(null);
+    void fn();
+  };
+
   const handleContinueDetectedAddress = async () => {
     if (!partialConnect) return;
     setError(null);
@@ -553,13 +670,13 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
     if (isEvmRec) {
       setNetworkFamily('evm');
       if (chain in EVM_NETWORK_PARAMS) setSelectedEvmChain(chain);
-      await handleEvmExtensionAuth(rec.provider as EvmWalletType, chain);
+      openEvmPermissions(rec.provider as EvmWalletType, chain);
       return;
     }
 
     setNetworkFamily('solana');
     const preferredMode = authMode === 'onchain_tx' ? 'onchain_tx' : 'ed25519_sig';
-    await handleExtensionAuth(rec.provider as ExtensionWalletType, preferredMode);
+    openSolanaPermissions(rec.provider as ExtensionWalletType, preferredMode);
   };
 
   const handleSaveLabel = async (address: string) => {
@@ -646,11 +763,28 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
           <div className="rounded-xl border border-white/[0.10] bg-[#10192B] p-5 sm:p-7 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
               <div>
-                <h2 className="font-display text-lg font-semibold text-[#F2F6FC]">
-                  Pilih Jaringan, Ekstensi &amp; Tanda Tangan Wallet
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-display text-lg font-semibold text-[#F2F6FC]">
+                    Pilih Jaringan, Ekstensi &amp; Tanda Tangan Wallet
+                  </h2>
+                  <span className="inline-flex items-center gap-1 rounded border border-white/10 bg-[#090D16] px-2 py-0.5 font-mono text-[10px] text-slate-300">
+                    {envDiagnostics.isMobile ? (
+                      <>
+                        <Smartphone className="h-3 w-3 text-[#2DE2B1]" />
+                        <span>Perangkat: HP / Mobile</span>
+                      </>
+                    ) : (
+                      <>
+                        <Monitor className="h-3 w-3 text-cyan-300" />
+                        <span>Laptop Chrome · Ekstensi Utama</span>
+                      </>
+                    )}
+                  </span>
+                </div>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Mendukung Solana (Phantom, Bitget, Solflare) &amp; EVM Multi-Chain (MetaMask, Phantom, Bitget, OKX, Coinbase)
+                  {envDiagnostics.isMobile
+                    ? 'Khusus HP: Gunakan Scan QR / App Wallet HP (OKX, Phantom, Solflare, MetaMask). Laptop tetap memakai Ekstensi Chrome.'
+                    : 'Laptop memakai Ekstensi Wallet Chrome (Solana & EVM) dengan kontrak izin EIP-712/Ed25519. Tab QR disediakan khusus untuk scan dari HP.'}
                 </p>
               </div>
               <button
@@ -702,7 +836,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                   onMouseEnter={() => void prefetchAuthNonce()}
                   onClick={() => {
                     setNetworkFamily('evm');
-                    void handleEvmExtensionAuth('phantom', selectedEvmChain);
+                    openEvmPermissions('phantom', selectedEvmChain);
                   }}
                   className="btn-primary inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs disabled:opacity-50 whitespace-nowrap"
                 >
@@ -719,7 +853,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                   onMouseEnter={() => void prefetchAuthNonce()}
                   onClick={() => {
                     setNetworkFamily('solana');
-                    void handleExtensionAuth('phantom', 'ed25519_sig');
+                    openSolanaPermissions('phantom', 'ed25519_sig');
                   }}
                   className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#7C5CFF]/50 bg-[#7C5CFF]/15 px-3.5 py-2 text-xs font-semibold text-violet-100 hover:bg-[#7C5CFF]/25 disabled:opacity-50 transition-colors whitespace-nowrap"
                 >
@@ -729,26 +863,28 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       : 'Phantom Solana'}
                   </span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNetworkFamily('qr');
-                    setError(null);
-                    setPartialConnect(null);
-                  }}
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                    networkFamily === 'qr'
-                      ? 'border-[#2DE2B1] bg-[#2DE2B1]/15 text-[#2DE2B1]'
-                      : 'border-[#2DE2B1]/45 bg-[#2DE2B1]/10 text-[#2DE2B1] hover:bg-[#2DE2B1]/20'
-                  }`}
-                >
-                  <QrCode className="h-3.5 w-3.5" />
-                  <span>Scan QR HP</span>
-                </button>
+                {envDiagnostics.isMobile && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNetworkFamily('qr');
+                      setError(null);
+                      setPartialConnect(null);
+                    }}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                      networkFamily === 'qr'
+                        ? 'border-[#2DE2B1] bg-[#2DE2B1]/15 text-[#2DE2B1]'
+                        : 'border-[#2DE2B1]/45 bg-[#2DE2B1]/10 text-[#2DE2B1] hover:bg-[#2DE2B1]/20'
+                    }`}
+                  >
+                    <QrCode className="h-3.5 w-3.5" />
+                    <span>Login QR HP</span>
+                  </button>
+                )}
               </div>
             </div>
 
-            {/* Network Family Switcher: Solana Mainnet vs Multi-Chain EVM vs Scan QR */}
+            {/* Network Family Switcher: Desktop Chrome Extensions vs Mobile QR Only */}
             <div className="space-y-3">
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <button
@@ -765,7 +901,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                   }`}
                 >
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold">Solana Mainnet</p>
+                    <p className="text-xs font-semibold">Solana · Ekstensi Chrome</p>
                     <p className="text-[11px] text-slate-400 mt-0.5 truncate">
                       Phantom · Bitget · Solflare
                     </p>
@@ -787,7 +923,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                   }`}
                 >
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold">EVM Multi-Chain (0x)</p>
+                    <p className="text-xs font-semibold">EVM Multi-Chain · Chrome</p>
                     <p className="text-[11px] text-slate-400 mt-0.5 truncate">
                       MetaMask · Phantom · OKX · Base
                     </p>
@@ -811,13 +947,13 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                   <div className="min-w-0">
                     <p className="text-xs font-semibold inline-flex items-center gap-1.5">
                       <QrCode className="h-3.5 w-3.5 text-[#2DE2B1]" />
-                      <span>Scan QR Multi-Chain</span>
+                      <span>QR Khusus HP</span>
                     </p>
                     <p className="text-[11px] text-slate-400 mt-0.5 truncate">
-                      Semua Wallet HP &amp; Multi-Chain
+                      Scan &amp; Unduh QR untuk Ponsel
                     </p>
                   </div>
-                  <span className="font-mono text-[10px] font-semibold text-[#2DE2B1] shrink-0 ml-2">QR</span>
+                  <span className="font-mono text-[10px] font-semibold text-[#2DE2B1] shrink-0 ml-2">HP ONLY</span>
                 </button>
               </div>
 
@@ -961,9 +1097,9 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       disabled={loadingProvider !== null}
                       onClick={() => {
                         if (partialConnect.isEvm) {
-                          void handleEvmExtensionAuth(partialConnect.provider as EvmWalletType);
+                          openEvmPermissions(partialConnect.provider as EvmWalletType);
                         } else {
-                          void handleExtensionAuth(partialConnect.provider as ExtensionWalletType);
+                          openSolanaPermissions(partialConnect.provider as ExtensionWalletType);
                         }
                       }}
                       className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white transition-colors"
@@ -1070,7 +1206,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                         disabled={loadingProvider !== null}
                         onClick={(e) => {
                           e.stopPropagation();
-                          void handleExtensionAuth('phantom');
+                          openSolanaPermissions('phantom');
                         }}
                         className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors whitespace-nowrap"
                       >
@@ -1090,7 +1226,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                           disabled={loadingProvider !== null}
                           onClick={(e) => {
                             e.stopPropagation();
-                            void handleExtensionAuth('phantom');
+                            openSolanaPermissions('phantom');
                           }}
                           className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap"
                         >
@@ -1173,7 +1309,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                         disabled={loadingProvider !== null}
                         onClick={(e) => {
                           e.stopPropagation();
-                          void handleExtensionAuth('bitget');
+                          openSolanaPermissions('bitget');
                         }}
                         className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors whitespace-nowrap"
                       >
@@ -1193,7 +1329,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                           disabled={loadingProvider !== null}
                           onClick={(e) => {
                             e.stopPropagation();
-                            void handleExtensionAuth('bitget');
+                            openSolanaPermissions('bitget');
                           }}
                           className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap"
                         >
@@ -1252,7 +1388,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                         disabled={loadingProvider !== null}
                         onClick={(e) => {
                           e.stopPropagation();
-                          void handleExtensionAuth('solflare');
+                          openSolanaPermissions('solflare');
                         }}
                         className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors whitespace-nowrap"
                       >
@@ -1272,7 +1408,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                           disabled={loadingProvider !== null}
                           onClick={(e) => {
                             e.stopPropagation();
-                            void handleExtensionAuth('solflare');
+                            openSolanaPermissions('solflare');
                           }}
                           className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap"
                         >
@@ -1379,7 +1515,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                         disabled={loadingProvider !== null}
                         onClick={(e) => {
                           e.stopPropagation();
-                          void handleEvmExtensionAuth(item.id);
+                          openEvmPermissions(item.id);
                         }}
                         className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap disabled:opacity-50 ${
                           item.detected
@@ -1644,6 +1780,14 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
           </section>
         </div>
       </div>
+
+      <WalletPermissionsModal
+        open={Boolean(pendingPermissions)}
+        target={pendingPermissions?.target ?? null}
+        busy={loadingProvider !== null}
+        onCancel={() => setPendingPermissions(null)}
+        onConfirmConnect={handleConfirmPermissions}
+      />
     </div>
   );
 };

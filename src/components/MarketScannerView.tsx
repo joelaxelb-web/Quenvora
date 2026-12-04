@@ -57,6 +57,7 @@ import { MarketHeatAndVolumePanel } from './MarketHeatAndVolumePanel';
 import { WatchlistAiSentimentPanel } from './WatchlistAiSentimentPanel';
 import { PriceSparkline } from './PriceSparkline';
 import { DismissedCoinsManager } from './DismissedCoinsManager';
+import { CoinAndLayer1NewsPanel } from './CoinAndLayer1NewsPanel';
 
 interface MarketScannerViewProps {
   tokens: SolanaTokenMarket[];
@@ -3401,6 +3402,14 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                   </div>
                 );
               })()}
+
+              <CoinAndLayer1NewsPanel
+                symbol={activeToken.symbol}
+                name={activeToken.name}
+                mint={activeToken.mint}
+                chainId={activeToken.chainId}
+                compact
+              />
 
               <button
                 type="button"

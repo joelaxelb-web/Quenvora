@@ -8,6 +8,7 @@ import {
   Copy,
   ExternalLink,
   Gauge,
+  Newspaper,
   Receipt,
   RefreshCw,
   ShieldCheck,
@@ -62,6 +63,7 @@ import { PivotPointCalculator } from './PivotPointCalculator';
 import { PriceSparkline } from './PriceSparkline';
 import { SmartEntryAssistantCard } from './SmartEntryAssistantCard';
 import { TradingViewWidgetEmbed } from './TradingViewWidgetEmbed';
+import { CoinAndLayer1NewsPanel } from './CoinAndLayer1NewsPanel';
 
 export { STORAGE_PRICE_ALERTS_KEY, STORAGE_FOLLOWED_WHALES_KEY };
 
@@ -287,7 +289,7 @@ interface TokenChartModalProps {
   defaultShowFibonacci?: boolean;
 }
 
-type ModalSubTab = 'trades' | 'follow_whale' | 'pnl';
+type ModalSubTab = 'trades' | 'follow_whale' | 'news' | 'pnl';
 
 function formatSignedUsdValue(val: number): string {
   const abs = Math.abs(val);
@@ -1051,19 +1053,56 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
           symbol,
           name,
           mint,
-          currentPrice,
+          chainId: chainMeta.id,
+          pairAddress,
+          currentPrice: effectiveCurrentPrice,
           timeframe,
-          candles,
+          candles: candles.slice(-24),
           whales,
-          recentTrades,
+          recentTrades: recentTrades.slice(0, 25),
         }),
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(err.error || 'Gagal menjalankan analisa peluang follow whale.');
       }
-      const result = (await res.json()) as FollowWhaleChartAnalysis;
-      setFollowAnalysis(result);
+      const raw = (await res.json()) as Partial<FollowWhaleChartAnalysis> & {
+        summary?: string;
+        riskNote?: string;
+      };
+      const safeSignal: FollowWhaleChartAnalysis['signal'] =
+        raw.signal === 'Follow Whale (Peluang Naik)' ||
+        raw.signal === 'Hindari / Distribusi'
+          ? raw.signal
+          : 'Tunggu Konfirmasi';
+      const normalized: FollowWhaleChartAnalysis = {
+        mint: raw.mint || mint,
+        symbol: raw.symbol || symbol,
+        signal: safeSignal,
+        targetUpsideRange:
+          raw.targetUpsideRange ||
+          (effectiveCurrentPrice > 0
+            ? `${formatPrice(effectiveCurrentPrice * 1.12)} – ${formatPrice(effectiveCurrentPrice * 1.28)}`
+            : 'Menunggu harga spot live.'),
+        chartRead:
+          raw.chartRead ||
+          raw.summary ||
+          `Struktur chart ${symbol} timeframe ${timeframe} dipantau dari data OHLCV live.`,
+        whaleFlowRead:
+          raw.whaleFlowRead ||
+          `${whaleBuyers.length} wallet whale pembeli terdeteksi di pool ${symbol}.`,
+        followStrategy:
+          raw.followStrategy ||
+          'Gunakan entry bertahap saat konfirmasi candle dan batas stop-loss ketat.',
+        riskNotes:
+          Array.isArray(raw.riskNotes) && raw.riskNotes.length > 0
+            ? raw.riskNotes.map((r) => String(r)).filter(Boolean)
+            : raw.riskNote
+            ? [raw.riskNote]
+            : ['Selalu perhatikan likuiditas pool dan slippage DEX sebelum eksekusi.'],
+        analyzedAt: raw.analyzedAt || new Date().toISOString(),
+      };
+      setFollowAnalysis(normalized);
     } catch (err) {
       setFollowError(
         err instanceof Error ? err.message : 'Gagal menganalisa peluang chart dan flow whale.'
@@ -1794,6 +1833,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
         <SmartEntryAssistantCard
           mint={mint}
           pairAddress={pairAddress}
+          chainId={chainId}
           symbol={symbol}
           name={name}
           currentPrice={effectiveCurrentPrice}
@@ -2114,6 +2154,18 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                 </button>
                 <button
                   type="button"
+                  onClick={() => setSubTab('news')}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                    subTab === 'news'
+                      ? 'bg-slate-800 text-slate-50'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <Newspaper className="h-3.5 w-3.5 text-sky-400" />
+                  <span>Berita X &amp; Google</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setSubTab('pnl')}
                   className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     subTab === 'pnl'
@@ -2191,7 +2243,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                     : 'Analisa Peluang Harga (Follow Whale)'}
                 </span>
               </button>
-            ) : (
+            ) : subTab === 'news' ? null : (
               <div className="flex flex-wrap items-center gap-2">
                 {activeWalletAddress ? (
                   <>
@@ -2445,7 +2497,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                   </p>
 
                   <ul className="space-y-1 text-[11px] text-slate-400">
-                    {followAnalysis.riskNotes.map((note, idx) => (
+                    {(Array.isArray(followAnalysis.riskNotes) ? followAnalysis.riskNotes : []).map((note, idx) => (
                       <li key={idx}>· {note}</li>
                     ))}
                   </ul>
@@ -2526,6 +2578,16 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                   })}
                 </div>
               )}
+            </div>
+          ) : subTab === 'news' ? (
+            <div className="p-4">
+              <CoinAndLayer1NewsPanel
+                symbol={symbol}
+                name={name}
+                mint={mint}
+                chainId={chainId}
+                compact
+              />
             </div>
           ) : (() => {
             if (!activeWalletAddress) {
