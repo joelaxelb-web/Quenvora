@@ -209,6 +209,179 @@ button[data-qv-refreshed='true'] {
   animation: qv-qr-reveal 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes qv-snow-fall {
+  0% {
+    transform: translate3d(0, -8vh, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(var(--qv-fall-drift, 18px), 50vh, 0) rotate(140deg);
+  }
+  100% {
+    transform: translate3d(calc(var(--qv-fall-drift, 18px) * -0.45), 108vh, 0) rotate(320deg);
+  }
+}
+
+@keyframes qv-sparkle-fall {
+  0% {
+    transform: translate3d(0, -6vh, 0) scale(0.85);
+  }
+  50% {
+    transform: translate3d(var(--qv-fall-drift, 12px), 48vh, 0) scale(1.1);
+  }
+  100% {
+    transform: translate3d(calc(var(--qv-fall-drift, 12px) * -0.4), 106vh, 0) scale(0.9);
+  }
+}
+
+@keyframes qv-bauble-sway {
+  0%, 100% {
+    transform: rotate(-1.6deg);
+  }
+  50% {
+    transform: rotate(1.6deg);
+  }
+}
+
+@keyframes qv-fairy-twinkle {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+}
+
+.qv-snow-particle {
+  position: absolute;
+  top: -24px;
+  will-change: transform;
+  animation: qv-snow-fall var(--qv-fall-dur, 14s) linear var(--qv-fall-delay, 0s) infinite;
+}
+
+.qv-sparkle-particle {
+  position: absolute;
+  top: -24px;
+  will-change: transform;
+  animation: qv-sparkle-fall var(--qv-fall-dur, 12s) linear var(--qv-fall-delay, 0s) infinite;
+}
+
+.qv-bauble-sway {
+  transform-origin: top center;
+  animation: qv-bauble-sway 4.4s ease-in-out infinite;
+}
+
+.qv-fairy-twinkle {
+  transform-origin: center;
+  animation: qv-fairy-twinkle 2.6s ease-in-out infinite;
+}
+
+/* Holiday Theme Palettes */
+html[data-holiday-theme='natal'] {
+  --qv-mint: #34D399;
+  --qv-purple: #EF4444;
+  --qv-navy: #081311;
+  --qv-surface: #0F1E1A;
+  --qv-surface-soft: #0C1815;
+  --qv-white: #F8FAFC;
+  --qv-gradient: linear-gradient(135deg, #DC2626 0%, #991B1B 58%, #047857 100%);
+}
+
+html[data-holiday-theme='natal'] body {
+  background: #081311;
+}
+
+html[data-holiday-theme='natal'] .btn-primary,
+html[data-holiday-theme='natal'] button.bg-emerald-500,
+html[data-holiday-theme='natal'] a.bg-emerald-500,
+html[data-holiday-theme='natal'] .qv-snow-cap,
+html[data-holiday-theme='natal'] .qv-snow-cap-sm {
+  position: relative;
+  overflow: visible !important;
+}
+
+html[data-holiday-theme='natal'] .btn-primary,
+html[data-holiday-theme='natal'] button.bg-emerald-500,
+html[data-holiday-theme='natal'] a.bg-emerald-500 {
+  background: linear-gradient(135deg, #DC2626 0%, #B91C1C 60%, #065F46 100%) !important;
+  color: #FFFDF7 !important;
+  border: 1px solid rgba(251, 191, 36, 0.55) !important;
+  box-shadow: 0 4px 14px rgba(185, 28, 28, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+html[data-holiday-theme='natal'] .btn-primary:hover:not(:disabled),
+html[data-holiday-theme='natal'] button.bg-emerald-500:hover:not(:disabled),
+html[data-holiday-theme='natal'] a.bg-emerald-500:hover {
+  filter: brightness(1.1);
+  border-color: rgba(253, 224, 71, 0.85) !important;
+}
+
+/* Fluffy snow-cap SVG resting cleanly on top rim of Christmas buttons */
+html[data-holiday-theme='natal'] .btn-primary::before,
+html[data-holiday-theme='natal'] button.bg-emerald-500::before,
+html[data-holiday-theme='natal'] a.bg-emerald-500::before,
+html[data-holiday-theme='natal'] .qv-snow-cap::before,
+html[data-holiday-theme='natal'] .qv-snow-cap-sm::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: -5px;
+  height: 9px;
+  z-index: 2;
+  background-repeat: repeat-x;
+  background-size: 56px 9px;
+  background-position: top center;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 10' preserveAspectRatio='none'%3E%3Cpath d='M0,4 C4,0 10,0 14,3 C18,0 24,0 28,3 C33,0 39,0 43,3 C47,0 52,0 56,4 L56,5 C52,7 48,4 44,6 C40,8 35,4 30,6 C26,8 21,4 16,6 C11,8 6,4 0,6 Z' fill='%23F8FAFC' fill-opacity='0.96'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.55));
+}
+
+/* Tiny holly-berry & snowflake corner ornament on primary snow buttons */
+html[data-holiday-theme='natal'] .btn-primary::after,
+html[data-holiday-theme='natal'] .qv-snow-cap::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  right: -4px;
+  top: -6px;
+  width: 12px;
+  height: 12px;
+  z-index: 3;
+  background-repeat: no-repeat;
+  background-size: contain;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2c2 0 4 2 4 4-2 0-4-2-4-4zm0 0C6 2 4 4 4 6c2 0 4-2 4-4z' fill='%2310B981'/%3E%3Ccircle cx='6.2' cy='7.5' r='2.1' fill='%23EF4444'/%3E%3Ccircle cx='9.8' cy='7.5' r='2.1' fill='%23DC2626'/%3E%3Ccircle cx='8' cy='10' r='1.9' fill='%23F87171'/%3E%3C/svg%3E");
+}
+
+html[data-holiday-theme='tahun_baru'] {
+  --qv-mint: #FBBF24;
+  --qv-purple: #38BDF8;
+  --qv-navy: #070C18;
+  --qv-gradient: linear-gradient(135deg, #F59E0B, #38BDF8);
+}
+
+html[data-holiday-theme='imlek'] {
+  --qv-mint: #FACC15;
+  --qv-purple: #DC2626;
+  --qv-navy: #130709;
+  --qv-gradient: linear-gradient(135deg, #DC2626, #F59E0B);
+}
+
+html[data-holiday-theme='imlek'] .btn-primary,
+html[data-holiday-theme='imlek'] button.bg-emerald-500 {
+  background: linear-gradient(135deg, #DC2626, #B45309) !important;
+  color: #FFFDF7 !important;
+  border: 1px solid rgba(250, 204, 21, 0.5) !important;
+}
+
+html[data-holiday-theme='idul_fitri'] {
+  --qv-mint: #10B981;
+  --qv-purple: #EAB308;
+  --qv-navy: #06120E;
+  --qv-gradient: linear-gradient(135deg, #10B981, #EAB308);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -225,5 +398,11 @@ button[data-qv-refreshed='true'] {
   .qv-ticker-track {
     animation: none !important;
   }
-}
 
+  .qv-snow-particle,
+  .qv-sparkle-particle,
+  .qv-bauble-sway,
+  .qv-fairy-twinkle {
+    animation: none !important;
+  }
+}

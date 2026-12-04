@@ -75,6 +75,15 @@ import { beginGlobalRefresh } from './utils/refreshFeedback';
 import { GlobalRefreshBar } from './components/GlobalRefreshBar';
 import { LiveCoinTickerBar } from './components/LiveCoinTickerBar';
 import { QuenvoraHeroSection } from './components/QuenvoraHeroSection';
+import { FestiveAmbientBackdrop } from './components/FestiveThemeDecor';
+import {
+  applyHolidayThemeToDocument,
+  readStoredHolidayAmbientEnabled,
+  readStoredHolidayTheme,
+  writeStoredHolidayAmbientEnabled,
+  writeStoredHolidayTheme,
+  type HolidayThemeId,
+} from './utils/festiveTheme';
 import type { ChartFibonacciOverlayLevels } from './components/LightweightTokenChart';
 
 const WalletAuthView = React.lazy(() =>
@@ -531,6 +540,28 @@ export default function App() {
 
   const handleToggleAutoRefreshPause = useCallback(() => {
     setIsAutoRefreshPaused((prev) => !prev);
+  }, []);
+
+  const [holidayTheme, setHolidayTheme] = useState<HolidayThemeId>(readStoredHolidayTheme);
+  const [holidayAmbientEnabled, setHolidayAmbientEnabled] = useState<boolean>(
+    readStoredHolidayAmbientEnabled
+  );
+
+  useEffect(() => {
+    applyHolidayThemeToDocument(holidayTheme);
+  }, [holidayTheme]);
+
+  const handleSelectHolidayTheme = useCallback((nextTheme: HolidayThemeId) => {
+    setHolidayTheme(nextTheme);
+    writeStoredHolidayTheme(nextTheme);
+  }, []);
+
+  const handleToggleHolidayAmbient = useCallback(() => {
+    setHolidayAmbientEnabled((prev) => {
+      const next = !prev;
+      writeStoredHolidayAmbientEnabled(next);
+      return next;
+    });
   }, []);
 
   const [tokens, setTokens] = useState<SolanaTokenMarket[]>([]);
@@ -4038,11 +4069,48 @@ export default function App() {
     );
   }
 
+  const rootBgClass =
+    holidayTheme === 'natal'
+      ? 'bg-[#081311]'
+      : holidayTheme === 'tahun_baru'
+      ? 'bg-[#070C18]'
+      : holidayTheme === 'imlek'
+      ? 'bg-[#130709]'
+      : holidayTheme === 'idul_fitri'
+      ? 'bg-[#06120E]'
+      : 'bg-[#0B1220]';
+
+  const headerThemeClass =
+    holidayTheme === 'natal'
+      ? 'border-emerald-400/20 bg-[#081311]/92'
+      : holidayTheme === 'tahun_baru'
+      ? 'border-amber-400/20 bg-[#070C18]/92'
+      : holidayTheme === 'imlek'
+      ? 'border-amber-400/20 bg-[#130709]/92'
+      : holidayTheme === 'idul_fitri'
+      ? 'border-emerald-400/20 bg-[#06120E]/92'
+      : 'border-white/[0.08] bg-[#0B1220]/95';
+
+  const navUnderlineClass =
+    holidayTheme === 'natal'
+      ? 'bg-red-500'
+      : holidayTheme === 'tahun_baru'
+      ? 'bg-amber-400'
+      : holidayTheme === 'imlek'
+      ? 'bg-amber-400'
+      : holidayTheme === 'idul_fitri'
+      ? 'bg-emerald-400'
+      : 'bg-[#2DE2B1]';
+
   return (
-    <div id="top" className="min-h-screen bg-[#0B1220] text-[#F2F6FC] flex flex-col">
+    <div
+      id="top"
+      className={`relative min-h-screen text-[#F2F6FC] flex flex-col transition-colors duration-300 ${rootBgClass}`}
+    >
+      <FestiveAmbientBackdrop theme={holidayTheme} ambientEnabled={holidayAmbientEnabled} />
       <GlobalRefreshBar />
       {/* Montra-Inspired Clean 3-Zone Header with Quenvora Logo */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#0B1220]/95 backdrop-blur-sm">
+      <header className={`sticky top-0 z-30 border-b backdrop-blur-sm transition-colors duration-300 ${headerThemeClass}`}>
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 sm:gap-6 xl:gap-8 px-3.5 sm:px-6 py-2.5 sm:py-3">
           {/* Zone 1: Quenvora Brand Mark */}
           <a
@@ -4112,7 +4180,7 @@ export default function App() {
                 {navItem.isActive && (
                   <span
                     aria-hidden="true"
-                    className="absolute inset-x-0 -bottom-[13px] h-[2px] bg-[#2DE2B1]"
+                    className={`absolute inset-x-0 -bottom-[13px] h-[2px] ${navUnderlineClass}`}
                   />
                 )}
               </button>
@@ -4126,7 +4194,9 @@ export default function App() {
                 type="button"
                 onClick={() => setActiveView('portfolio')}
                 className={`inline-flex items-center gap-1.5 sm:gap-2 rounded-md border px-2.5 sm:px-3.5 py-1.5 sm:py-2 font-mono text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  activeView === 'portfolio'
+                  holidayTheme === 'natal'
+                    ? 'qv-snow-cap border-amber-300/50 bg-gradient-to-r from-emerald-900/90 to-red-900/80 text-white hover:brightness-110'
+                    : activeView === 'portfolio'
                     ? 'border-[#2DE2B1]/70 bg-[#111D33] text-[#F2F6FC]'
                     : 'border-white/15 bg-[#10192B] text-[#F2F6FC] hover:border-[#2DE2B1]/50'
                 }`}
@@ -4178,13 +4248,15 @@ export default function App() {
               onClick={() => setActiveView(item.id)}
               className={`relative py-0.5 whitespace-nowrap shrink-0 transition-colors ${
                 activeView === item.id
-                  ? 'text-[#2DE2B1] font-semibold'
+                  ? holidayTheme === 'natal'
+                    ? 'text-amber-300 font-semibold'
+                    : 'text-[#2DE2B1] font-semibold'
                   : 'text-slate-400 hover:text-[#F2F6FC]'
               }`}
             >
               {item.label}
               {activeView === item.id && (
-                <span aria-hidden="true" className="absolute inset-x-0 -bottom-[9px] h-[2px] bg-[#2DE2B1]" />
+                <span aria-hidden="true" className={`absolute inset-x-0 -bottom-[9px] h-[2px] ${navUnderlineClass}`} />
               )}
             </button>
           ))}
@@ -4204,6 +4276,7 @@ export default function App() {
         trendingSourceSummary={trendingTickerMeta.sourceSummary}
         isTrendingFeed={trendingTickerMeta.tokens.length > 0}
         isAutoRefreshPaused={isAutoRefreshPaused}
+        holidayTheme={holidayTheme}
         onSelectToken={handleOpenMarketChart}
       />
 
@@ -4813,7 +4886,7 @@ export default function App() {
       )}
 
       {/* Main Content Viewport (Full Access Without Mandatory Login Wall) */}
-      <main className="flex-1 min-w-0">
+      <main className="relative z-10 flex-1 min-w-0">
         <QuenvoraHeroSection
           heroUpright={heroCopy.upright}
           heroItalic={heroCopy.italic}
@@ -4827,6 +4900,10 @@ export default function App() {
           alertsCount={alerts.length}
           customPriceAlertsCount={customPriceAlertsCount}
           walletSession={walletSession}
+          holidayTheme={holidayTheme}
+          holidayAmbientEnabled={holidayAmbientEnabled}
+          onSelectHolidayTheme={handleSelectHolidayTheme}
+          onToggleHolidayAmbient={handleToggleHolidayAmbient}
           onSelectDailyTrade={handleSelectDailyTradeFromHero}
           onSelectSwingTrade={handleSelectSwingTradeFromHero}
           onToggleSentiment={handleToggleSentimentFromHero}
@@ -4857,7 +4934,9 @@ export default function App() {
                   onClick={() => setActiveView('market')}
                   className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     activeView === 'market'
-                      ? 'bg-[#1A2640] text-[#F2F6FC]'
+                      ? holidayTheme === 'natal'
+                        ? 'qv-snow-cap-sm bg-gradient-to-r from-red-600/90 to-emerald-700/90 text-white'
+                        : 'bg-[#1A2640] text-[#F2F6FC]'
                       : 'text-slate-400 hover:text-[#F2F6FC]'
                   }`}
                 >
@@ -4868,7 +4947,9 @@ export default function App() {
                   onClick={() => setActiveView('sentiment')}
                   className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     activeView === 'sentiment'
-                      ? 'bg-[#1A2640] text-[#F2F6FC]'
+                      ? holidayTheme === 'natal'
+                        ? 'qv-snow-cap-sm bg-gradient-to-r from-emerald-700/90 to-red-600/90 text-white'
+                        : 'bg-[#1A2640] text-[#F2F6FC]'
                       : 'text-slate-400 hover:text-[#F2F6FC]'
                   }`}
                 >

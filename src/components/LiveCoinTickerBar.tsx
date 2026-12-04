@@ -7,6 +7,8 @@ import {
   getPumpFunChainMeta,
 } from '../utils/solanaWallet';
 
+import type { HolidayThemeId } from '../utils/festiveTheme';
+
 interface LiveCoinTickerBarProps {
   tokens: SolanaTokenMarket[];
   loading: boolean;
@@ -19,6 +21,7 @@ interface LiveCoinTickerBarProps {
   trendingSourceSummary?: string | null;
   isTrendingFeed?: boolean;
   isAutoRefreshPaused: boolean;
+  holidayTheme?: HolidayThemeId;
   onSelectToken: (token: SolanaTokenMarket) => void;
 }
 
@@ -35,6 +38,7 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
     trendingSourceSummary,
     isTrendingFeed = false,
     isAutoRefreshPaused,
+    holidayTheme = 'natal',
     onSelectToken,
   }) => {
     const [touchPaused, setTouchPaused] = useState(false);
@@ -84,10 +88,21 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
       ? 'TRENDING'
       : 'LIVE';
 
+    const tickerShellBg =
+      holidayTheme === 'natal'
+        ? 'bg-[#07110F]'
+        : holidayTheme === 'tahun_baru'
+        ? 'bg-[#060B15]'
+        : holidayTheme === 'imlek'
+        ? 'bg-[#100608]'
+        : holidayTheme === 'idul_fitri'
+        ? 'bg-[#05100C]'
+        : 'bg-[#090F1C]';
+
     return (
       <div
         aria-label="Trending Multi-Chain Coin Ticker"
-        className="border-b border-white/[0.08] bg-[#090F1C] select-none"
+        className={`relative z-10 border-b border-white/[0.08] select-none transition-colors duration-300 ${tickerShellBg}`}
       >
         <div className="mx-auto flex max-w-[1440px] items-center">
           {/* Compact TRENDING / LIVE status anchor */}
@@ -99,17 +114,27 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
                   }`
                 : 'Feed Harga Multi-Chain Real-Time'
             }
-            className="shrink-0 flex items-center gap-1.5 border-r border-white/[0.08] bg-[#090F1C] px-2.5 sm:px-4 py-2 text-[10px] sm:text-[11px] font-mono font-semibold tracking-wider"
+            className={`shrink-0 flex items-center gap-1.5 border-r border-white/[0.08] px-2.5 sm:px-4 py-2 text-[10px] sm:text-[11px] font-mono font-semibold tracking-wider ${tickerShellBg}`}
           >
             <span
               aria-hidden="true"
               className={`h-1.5 w-1.5 rounded-full ${
                 isAutoRefreshPaused
                   ? 'bg-amber-400'
+                  : holidayTheme === 'natal'
+                  ? 'bg-red-400 animate-pulse'
                   : 'bg-[#2DE2B1] animate-pulse'
               }`}
             />
-            <span className={isAutoRefreshPaused ? 'text-amber-300' : 'text-[#2DE2B1]'}>
+            <span
+              className={
+                isAutoRefreshPaused
+                  ? 'text-amber-300'
+                  : holidayTheme === 'natal'
+                  ? 'text-amber-300'
+                  : 'text-[#2DE2B1]'
+              }
+            >
               {badgeText}
             </span>
           </div>
@@ -211,7 +236,19 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
         </div>
 
         {/* Context Strip Directly Under Trending Coin Bar */}
-        <div className="border-t border-white/[0.06] bg-[#0B1220]">
+        <div
+          className={`border-t border-white/[0.06] transition-colors duration-300 ${
+            holidayTheme === 'natal'
+              ? 'bg-[#081311]'
+              : holidayTheme === 'tahun_baru'
+              ? 'bg-[#070C18]'
+              : holidayTheme === 'imlek'
+              ? 'bg-[#130709]'
+              : holidayTheme === 'idul_fitri'
+              ? 'bg-[#06120E]'
+              : 'bg-[#0B1220]'
+          }`}
+        >
           <div className="mx-auto flex max-w-[1440px] flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3 px-3.5 sm:px-6 py-1.5 text-[11px] text-slate-400">
             <div className="flex items-center gap-2.5 min-w-0 max-w-full">
               <span className="font-semibold text-[#F2F6FC] whitespace-nowrap shrink-0">
