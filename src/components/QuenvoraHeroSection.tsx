@@ -2,8 +2,12 @@ import React from 'react';
 import { Snowflake, Target, TrendingUp } from 'lucide-react';
 import { WalletSession } from '../types/solana';
 import { formatCompactUsd, shortenAddress } from '../utils/solanaWallet';
-import { HOLIDAY_THEME_MAP, type HolidayThemeId } from '../utils/festiveTheme';
-import { FestiveHeroDecor, HolidayThemeSwitcher } from './FestiveThemeDecor';
+import {
+  HOLIDAY_THEME_MAP,
+  type HolidayDesignPreference,
+  type ScheduledHolidayResolution,
+} from '../utils/festiveTheme';
+import { FestiveHeroDecor, HolidayCalendarControls } from './FestiveThemeDecor';
 
 interface QuenvoraHeroSectionProps {
   heroUpright: string;
@@ -18,10 +22,11 @@ interface QuenvoraHeroSectionProps {
   alertsCount: number;
   customPriceAlertsCount: number;
   walletSession: WalletSession | null;
-  holidayTheme: HolidayThemeId;
+  holidayResolution: ScheduledHolidayResolution;
   holidayAmbientEnabled: boolean;
-  onSelectHolidayTheme: (theme: HolidayThemeId) => void;
+  onToggleHolidayPreference: (nextPref: HolidayDesignPreference) => void;
   onToggleHolidayAmbient: () => void;
+  onOpenHolidayCalendar: () => void;
   onSelectDailyTrade: () => void;
   onSelectSwingTrade: () => void;
   onToggleSentiment: () => void;
@@ -41,14 +46,16 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
     alertsCount,
     customPriceAlertsCount,
     walletSession,
-    holidayTheme,
+    holidayResolution,
     holidayAmbientEnabled,
-    onSelectHolidayTheme,
+    onToggleHolidayPreference,
     onToggleHolidayAmbient,
+    onOpenHolidayCalendar,
     onSelectDailyTrade,
     onSelectSwingTrade,
     onToggleSentiment,
   }) => {
+    const holidayTheme = holidayResolution.effectiveTheme;
     const themeMeta = HOLIDAY_THEME_MAP[holidayTheme];
     const isNatal = holidayTheme === 'natal';
 
@@ -140,12 +147,18 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
           >
             <div className="flex flex-col gap-4 sm:gap-5 lg:flex-row lg:items-end lg:justify-between">
               <div className="max-w-2xl space-y-2">
-                {holidayTheme !== 'default' && (
+                {holidayTheme !== 'default' ? (
                   <p className="inline-flex items-center gap-1.5 text-xs font-medium tracking-wide text-amber-300">
                     {isNatal && <Snowflake className="h-3.5 w-3.5 text-sky-200 shrink-0" />}
                     <span>{themeMeta.greeting}</span>
                   </p>
-                )}
+                ) : holidayResolution.preference === 'standard' && holidayResolution.activeEvent ? (
+                  <p className="inline-flex items-center gap-1.5 text-xs font-medium tracking-wide text-slate-400">
+                    <span>
+                      Mode Standar aktif · Event kalender: {holidayResolution.activeEvent.name}
+                    </span>
+                  </p>
+                ) : null}
                 <h1 className="font-editorial text-3xl sm:text-4xl lg:text-[2.75rem] leading-[1.08] tracking-tight text-[#F2F6FC] [text-wrap:balance]">
                   <span>{heroUpright} </span>
                   <em className="italic font-normal text-[#F2F6FC]">{heroItalic}</em>
@@ -156,12 +169,13 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
               </div>
 
               <div className="flex flex-col items-start lg:items-end gap-2.5 w-full lg:w-auto lg:shrink-0">
-                {/* Workspace Holiday Theme Selector */}
-                <HolidayThemeSwitcher
-                  activeTheme={holidayTheme}
+                {/* Automatic Official Calendar Controls & Standard-Mode Toggle */}
+                <HolidayCalendarControls
+                  resolution={holidayResolution}
                   ambientEnabled={holidayAmbientEnabled}
-                  onSelectTheme={onSelectHolidayTheme}
+                  onTogglePreference={onToggleHolidayPreference}
                   onToggleAmbient={onToggleHolidayAmbient}
+                  onOpenCalendar={onOpenHolidayCalendar}
                 />
 
                 <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto">

@@ -1,4 +1,6 @@
 export type HolidayThemeId = 'natal' | 'tahun_baru' | 'imlek' | 'idul_fitri' | 'default';
+export type HolidayEventThemeId = Exclude<HolidayThemeId, 'default'>;
+export type HolidayDesignPreference = 'auto' | 'standard';
 
 export interface HolidayThemeMeta {
   id: HolidayThemeId;
@@ -13,12 +15,32 @@ export interface HolidayThemeMeta {
   ambientMode: 'snow' | 'sparkle' | 'lantern' | 'crescent' | 'none';
 }
 
+export interface OfficialHolidayEvent {
+  id: string;
+  themeId: HolidayEventThemeId;
+  name: string;
+  calendarBasis: string;
+  ruleSummary: string;
+  eventDateKey: string; // YYYY-MM-DD (Hari-H resmi)
+  startDateKey: string; // YYYY-MM-DD (awal tampilan tema)
+  endDateKey: string; // YYYY-MM-DD (akhir tampilan tema inklusif)
+}
+
+export interface ScheduledHolidayResolution {
+  todayKey: string;
+  activeEvent: OfficialHolidayEvent | null;
+  effectiveTheme: HolidayThemeId;
+  preference: HolidayDesignPreference;
+  nextEvent: OfficialHolidayEvent | null;
+  daysUntilNext: number | null;
+}
+
 export const HOLIDAY_THEMES: HolidayThemeMeta[] = [
   {
     id: 'natal',
-    label: 'Natal & Salju',
+    label: 'Natal & Musim Dingin',
     shortLabel: 'Natal',
-    greeting: 'Edisi Spesial Natal · Musim Dingin',
+    greeting: 'Edisi Spesial Natal · Otomatis 1–26 Desember',
     accentHex: '#EF4444',
     secondaryHex: '#FBBF24',
     surfaceTintHex: '#0F1E1A',
@@ -28,9 +50,9 @@ export const HOLIDAY_THEMES: HolidayThemeMeta[] = [
   },
   {
     id: 'tahun_baru',
-    label: 'Tahun Baru',
+    label: 'Tahun Baru Masehi',
     shortLabel: 'Tahun Baru',
-    greeting: 'Edisi Tahun Baru · Kembang Api Emas',
+    greeting: 'Edisi Tahun Baru · Otomatis 27 Des–1 Jan',
     accentHex: '#F59E0B',
     secondaryHex: '#38BDF8',
     surfaceTintHex: '#0E172B',
@@ -42,7 +64,7 @@ export const HOLIDAY_THEMES: HolidayThemeMeta[] = [
     id: 'imlek',
     label: 'Tahun Baru Imlek',
     shortLabel: 'Imlek',
-    greeting: 'Edisi Imlek · Lentera & Keberuntungan',
+    greeting: 'Edisi Imlek · Otomatis H-3 s/d H+1',
     accentHex: '#DC2626',
     secondaryHex: '#FACC15',
     surfaceTintHex: '#1F0D10',
@@ -52,9 +74,9 @@ export const HOLIDAY_THEMES: HolidayThemeMeta[] = [
   },
   {
     id: 'idul_fitri',
-    label: 'Idul Fitri',
+    label: 'Hari Raya Idul Fitri',
     shortLabel: 'Idul Fitri',
-    greeting: 'Edisi Idul Fitri · Cahaya Kemenangan',
+    greeting: 'Edisi Idul Fitri · Otomatis H-3 s/d H+1',
     accentHex: '#10B981',
     secondaryHex: '#EAB308',
     surfaceTintHex: '#0B1D17',
@@ -64,9 +86,9 @@ export const HOLIDAY_THEMES: HolidayThemeMeta[] = [
   },
   {
     id: 'default',
-    label: 'Terminal Standar',
+    label: 'Desain Standar Website',
     shortLabel: 'Standar',
-    greeting: 'Tema Terminal Standar',
+    greeting: 'Desain Standar Website',
     accentHex: '#2DE2B1',
     secondaryHex: '#7C5CFF',
     surfaceTintHex: '#111A2E',
@@ -84,24 +106,315 @@ export const HOLIDAY_THEME_MAP: Record<HolidayThemeId, HolidayThemeMeta> = {
   default: HOLIDAY_THEMES[4],
 };
 
-export const STORAGE_HOLIDAY_THEME_KEY = 'quenvora_holiday_theme_v1';
+// Tanggal resmi Kemenag RI / SKB 3 Menteri (MABIMS) untuk 1 Syawal & verifikasi Imlek
+const OFFICIAL_IDUL_FITRI_SKB: Record<number, string> = {
+  2024: '2024-04-10',
+  2025: '2025-03-31',
+  2026: '2026-03-21',
+  2027: '2027-03-10',
+  2028: '2028-02-27',
+  2029: '2029-02-15',
+  2030: '2030-02-05',
+};
+
+const OFFICIAL_IMLEK_FALLBACK: Record<number, string> = {
+  2024: '2024-02-10',
+  2025: '2025-01-29',
+  2026: '2026-02-17',
+  2027: '2027-02-07',
+  2028: '2028-01-26',
+  2029: '2029-02-13',
+  2030: '2030-02-03',
+  2031: '2031-01-23',
+  2032: '2032-02-11',
+  2033: '2033-01-31',
+  2034: '2034-02-19',
+  2035: '2035-02-08',
+};
+
+export function toLocalDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function parseDateKey(dateKey: string): Date {
+  const [y, m, d] = dateKey.split('-').map((v) => Number(v));
+  return new Date(y, (m || 1) - 1, d || 1, 12, 0, 0, 0);
+}
+
+export function addDaysToDateKey(dateKey: string, offsetDays: number): string {
+  const dt = parseDateKey(dateKey);
+  dt.setDate(dt.getDate() + offsetDays);
+  return toLocalDateKey(dt);
+}
+
+export function diffDaysBetweenKeys(fromKey: string, toKey: string): number {
+  const a = parseDateKey(fromKey);
+  const b = parseDateKey(toKey);
+  return Math.round((b.getTime() - a.getTime()) / 86_400_000);
+}
+
+export function formatIndonesianDateKey(
+  dateKey: string,
+  options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }
+): string {
+  try {
+    return parseDateKey(dateKey).toLocaleDateString('id-ID', options);
+  } catch {
+    return dateKey;
+  }
+}
+
+export function formatMultiCalendarToday(date: Date = new Date()): {
+  gregorian: string;
+  hijri: string;
+  lunar: string;
+} {
+  const gregorian = date.toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
+  let hijri = 'Kalender Hijriah';
+  try {
+    hijri = new Intl.DateTimeFormat('id-ID-u-ca-islamic-umalqura', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }).format(date);
+  } catch {
+    // Ignore unsupported ICU calendar
+  }
+
+  let lunar = 'Kalender Imlek';
+  try {
+    lunar = new Intl.DateTimeFormat('id-ID-u-ca-chinese', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }).format(date);
+  } catch {
+    // Ignore unsupported ICU calendar
+  }
+
+  return { gregorian, hijri, lunar };
+}
+
+function findGregorianDateForChineseNewYear(year: number): string {
+  try {
+    const chFmt = new Intl.DateTimeFormat('en-US-u-ca-chinese', {
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      timeZone: 'Asia/Jakarta',
+    });
+    // Lunar New Year always falls between Jan 20 and Feb 22
+    for (let m = 0; m <= 1; m++) {
+      const daysInMonth = new Date(year, m + 1, 0).getDate();
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dt = new Date(Date.UTC(year, m, d, 5, 0, 0));
+        const parts = chFmt.formatToParts(dt);
+        const chM = parts.find((p) => p.type === 'month')?.value;
+        const chD = parts.find((p) => p.type === 'day')?.value;
+        if (chM === '1' && chD === '1') {
+          return `${year}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        }
+      }
+    }
+  } catch {
+    // Fall back to verified table
+  }
+  return OFFICIAL_IMLEK_FALLBACK[year] ?? `${year}-02-01`;
+}
+
+function findGregorianDatesForIdulFitri(year: number): string[] {
+  const official = OFFICIAL_IDUL_FITRI_SKB[year];
+  if (official) return [official];
+
+  const matches: string[] = [];
+  try {
+    const hjFmt = new Intl.DateTimeFormat('en-US-u-ca-islamic-umalqura', {
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      timeZone: 'Asia/Jakarta',
+    });
+    for (let m = 0; m < 12; m++) {
+      const daysInMonth = new Date(year, m + 1, 0).getDate();
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dt = new Date(Date.UTC(year, m, d, 5, 0, 0));
+        const parts = hjFmt.formatToParts(dt);
+        const hjM = parts.find((p) => p.type === 'month')?.value;
+        const hjD = parts.find((p) => p.type === 'day')?.value;
+        if (hjM === '10' && hjD === '1') {
+          matches.push(`${year}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+        }
+      }
+    }
+  } catch {
+    // Ignore ICU error
+  }
+  return matches;
+}
+
+const yearHolidaysCache = new Map<number, OfficialHolidayEvent[]>();
+
+export function getOfficialHolidaysForYear(year: number): OfficialHolidayEvent[] {
+  const cached = yearHolidaysCache.get(year);
+  if (cached) return cached;
+
+  const events: OfficialHolidayEvent[] = [];
+
+  // 1. Tahun Baru Masehi yang jatuh di 1 Januari tahun ini (periode aktif 27 Des tahun lalu - 1 Jan tahun ini)
+  const newYearJan1 = `${year}-01-01`;
+  events.push({
+    id: `tahun_baru_${year}`,
+    themeId: 'tahun_baru',
+    name: `Tahun Baru ${year}`,
+    calendarBasis: 'Kalender Masehi Resmi',
+    ruleSummary: '27 Des – 1 Jan (langsung setelah Natal selesai)',
+    eventDateKey: newYearJan1,
+    startDateKey: `${year - 1}-12-27`,
+    endDateKey: newYearJan1,
+  });
+
+  // 2. Tahun Baru Imlek (1 Zhengyue Kalender Lunar Resmi, aktif H-3 s/d H+1)
+  const imlekDate = findGregorianDateForChineseNewYear(year);
+  events.push({
+    id: `imlek_${year}`,
+    themeId: 'imlek',
+    name: `Tahun Baru Imlek ${year}`,
+    calendarBasis: 'Kalender Lunar Tionghoa (1 Zhengyue)',
+    ruleSummary: 'H-3 sebelum Imlek s/d H+1 sesudahnya',
+    eventDateKey: imlekDate,
+    startDateKey: addDaysToDateKey(imlekDate, -3),
+    endDateKey: addDaysToDateKey(imlekDate, 1),
+  });
+
+  // 3. Hari Raya Idul Fitri (1 Syawal Kalender Hijriah / Kemenag RI, aktif H-3 s/d H+1)
+  const eidDates = findGregorianDatesForIdulFitri(year);
+  eidDates.forEach((eidDate, idx) => {
+    events.push({
+      id: `idul_fitri_${year}_${idx}`,
+      themeId: 'idul_fitri',
+      name: `Idul Fitri ${year}`,
+      calendarBasis: 'Kalender Hijriah Resmi (1 Syawal)',
+      ruleSummary: 'H-3 sebelum Idul Fitri s/d H+1 sesudahnya',
+      eventDateKey: eidDate,
+      startDateKey: addDaysToDateKey(eidDate, -3),
+      endDateKey: addDaysToDateKey(eidDate, 1),
+    });
+  });
+
+  // 4. Hari Raya Natal (25 Desember Kalender Masehi, aktif otomatis 1 Des - 26 Des / H+1)
+  events.push({
+    id: `natal_${year}`,
+    themeId: 'natal',
+    name: `Hari Raya Natal ${year}`,
+    calendarBasis: 'Kalender Masehi Resmi',
+    ruleSummary: '1 Desember s/d 26 Desember (H+1 Natal)',
+    eventDateKey: `${year}-12-25`,
+    startDateKey: `${year}-12-01`,
+    endDateKey: `${year}-12-26`,
+  });
+
+  events.sort((a, b) => a.eventDateKey.localeCompare(b.eventDateKey));
+  yearHolidaysCache.set(year, events);
+  return events;
+}
+
+function getAllRelevantHolidayEventsAroundYear(year: number): OfficialHolidayEvent[] {
+  const map = new Map<string, OfficialHolidayEvent>();
+  for (const y of [year - 1, year, year + 1]) {
+    for (const ev of getOfficialHolidaysForYear(y)) {
+      map.set(ev.id, ev);
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => a.startDateKey.localeCompare(b.startDateKey));
+}
+
+export function resolveScheduledHolidayForDate(
+  date: Date = new Date(),
+  preference: HolidayDesignPreference = 'auto'
+): ScheduledHolidayResolution {
+  const todayKey = toLocalDateKey(date);
+  const year = date.getFullYear();
+  const candidates = getAllRelevantHolidayEventsAroundYear(year);
+
+  // Prioritaskan event dengan jendela H-3..H+1 spesifik (Imlek/Idul Fitri) apabila suatu tahun kebetulan bersinggungan dengan Desember/Januari
+  const matching = candidates.filter(
+    (ev) => todayKey >= ev.startDateKey && todayKey <= ev.endDateKey
+  );
+  const activeEvent =
+    matching.find((ev) => ev.themeId === 'idul_fitri' || ev.themeId === 'imlek') ??
+    matching[0] ??
+    null;
+
+  const upcoming = candidates
+    .filter((ev) => ev.startDateKey > todayKey)
+    .sort((a, b) => a.startDateKey.localeCompare(b.startDateKey));
+  const nextEvent = upcoming[0] ?? null;
+  const daysUntilNext = nextEvent ? diffDaysBetweenKeys(todayKey, nextEvent.startDateKey) : null;
+
+  const effectiveTheme: HolidayThemeId =
+    preference === 'standard' || !activeEvent ? 'default' : activeEvent.themeId;
+
+  return {
+    todayKey,
+    activeEvent,
+    effectiveTheme,
+    preference,
+    nextEvent,
+    daysUntilNext,
+  };
+}
+
+export function getEventsTouchingCalendarMonth(
+  year: number,
+  monthZeroIndexed: number
+): OfficialHolidayEvent[] {
+  const monthStart = `${year}-${String(monthZeroIndexed + 1).padStart(2, '0')}-01`;
+  const lastDay = new Date(year, monthZeroIndexed + 1, 0).getDate();
+  const monthEnd = `${year}-${String(monthZeroIndexed + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+
+  return getAllRelevantHolidayEventsAroundYear(year).filter(
+    (ev) => ev.endDateKey >= monthStart && ev.startDateKey <= monthEnd
+  );
+}
+
+export function findActiveEventForDateKey(dateKey: string): OfficialHolidayEvent | null {
+  const y = Number(dateKey.slice(0, 4)) || new Date().getFullYear();
+  const candidates = getAllRelevantHolidayEventsAroundYear(y);
+  const matching = candidates.filter(
+    (ev) => dateKey >= ev.startDateKey && dateKey <= ev.endDateKey
+  );
+  return (
+    matching.find((ev) => ev.themeId === 'idul_fitri' || ev.themeId === 'imlek') ??
+    matching[0] ??
+    null
+  );
+}
+
+export const STORAGE_HOLIDAY_PREFERENCE_KEY = 'quenvora_holiday_preference_v2';
 export const STORAGE_HOLIDAY_AMBIENT_KEY = 'quenvora_holiday_ambient_v1';
 
-export function readStoredHolidayTheme(): HolidayThemeId {
+export function readStoredHolidayPreference(): HolidayDesignPreference {
   try {
-    const raw = localStorage.getItem(STORAGE_HOLIDAY_THEME_KEY) as HolidayThemeId | null;
-    if (raw && raw in HOLIDAY_THEME_MAP) {
-      return raw;
-    }
+    const raw = localStorage.getItem(STORAGE_HOLIDAY_PREFERENCE_KEY);
+    if (raw === 'standard') return 'standard';
   } catch {
     // Ignore storage access errors
   }
-  return 'natal';
+  return 'auto';
 }
 
-export function writeStoredHolidayTheme(theme: HolidayThemeId): void {
+export function writeStoredHolidayPreference(pref: HolidayDesignPreference): void {
   try {
-    localStorage.setItem(STORAGE_HOLIDAY_THEME_KEY, theme);
+    localStorage.setItem(STORAGE_HOLIDAY_PREFERENCE_KEY, pref);
   } catch {
     // Ignore storage access errors
   }

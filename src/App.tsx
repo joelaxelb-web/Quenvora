@@ -75,14 +75,16 @@ import { beginGlobalRefresh } from './utils/refreshFeedback';
 import { GlobalRefreshBar } from './components/GlobalRefreshBar';
 import { LiveCoinTickerBar } from './components/LiveCoinTickerBar';
 import { QuenvoraHeroSection } from './components/QuenvoraHeroSection';
-import { FestiveAmbientBackdrop } from './components/FestiveThemeDecor';
+import { FestiveAmbientBackdrop, HolidayCalendarModal } from './components/FestiveThemeDecor';
 import {
   applyHolidayThemeToDocument,
   readStoredHolidayAmbientEnabled,
-  readStoredHolidayTheme,
+  readStoredHolidayPreference,
+  resolveScheduledHolidayForDate,
+  toLocalDateKey,
   writeStoredHolidayAmbientEnabled,
-  writeStoredHolidayTheme,
-  type HolidayThemeId,
+  writeStoredHolidayPreference,
+  type HolidayDesignPreference,
 } from './utils/festiveTheme';
 import type { ChartFibonacciOverlayLevels } from './components/LightweightTokenChart';
 
@@ -542,18 +544,46 @@ export default function App() {
     setIsAutoRefreshPaused((prev) => !prev);
   }, []);
 
-  const [holidayTheme, setHolidayTheme] = useState<HolidayThemeId>(readStoredHolidayTheme);
+  const [holidayPreference, setHolidayPreference] = useState<HolidayDesignPreference>(
+    readStoredHolidayPreference
+  );
+  const [calendarNow, setCalendarNow] = useState<Date>(() => new Date());
+  const [holidayCalendarOpen, setHolidayCalendarOpen] = useState(false);
   const [holidayAmbientEnabled, setHolidayAmbientEnabled] = useState<boolean>(
     readStoredHolidayAmbientEnabled
   );
+
+  // Sinkronisasi otomatis perubahan tanggal kalender (pergantian hari / balik ke tab)
+  useEffect(() => {
+    const syncDateIfChanged = () => {
+      const now = new Date();
+      const nextKey = toLocalDateKey(now);
+      setCalendarNow((prev) => (toLocalDateKey(prev) === nextKey ? prev : now));
+    };
+    const intervalId = window.setInterval(syncDateIfChanged, 60_000);
+    const onVisChange = () => {
+      if (document.visibilityState === 'visible') syncDateIfChanged();
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisChange);
+    };
+  }, []);
+
+  const holidayResolution = useMemo(
+    () => resolveScheduledHolidayForDate(calendarNow, holidayPreference),
+    [calendarNow, holidayPreference]
+  );
+  const holidayTheme = holidayResolution.effectiveTheme;
 
   useEffect(() => {
     applyHolidayThemeToDocument(holidayTheme);
   }, [holidayTheme]);
 
-  const handleSelectHolidayTheme = useCallback((nextTheme: HolidayThemeId) => {
-    setHolidayTheme(nextTheme);
-    writeStoredHolidayTheme(nextTheme);
+  const handleToggleHolidayPreference = useCallback((nextPref: HolidayDesignPreference) => {
+    setHolidayPreference(nextPref);
+    writeStoredHolidayPreference(nextPref);
   }, []);
 
   const handleToggleHolidayAmbient = useCallback(() => {
@@ -4900,10 +4930,11 @@ export default function App() {
           alertsCount={alerts.length}
           customPriceAlertsCount={customPriceAlertsCount}
           walletSession={walletSession}
-          holidayTheme={holidayTheme}
+          holidayResolution={holidayResolution}
           holidayAmbientEnabled={holidayAmbientEnabled}
-          onSelectHolidayTheme={handleSelectHolidayTheme}
+          onToggleHolidayPreference={handleToggleHolidayPreference}
           onToggleHolidayAmbient={handleToggleHolidayAmbient}
+          onOpenHolidayCalendar={() => setHolidayCalendarOpen(true)}
           onSelectDailyTrade={handleSelectDailyTradeFromHero}
           onSelectSwingTrade={handleSelectSwingTradeFromHero}
           onToggleSentiment={handleToggleSentimentFromHero}
@@ -5376,6 +5407,13 @@ export default function App() {
           </Suspense>
         );
       })()}
+
+      <HolidayCalendarModal
+        open={holidayCalendarOpen}
+        onClose={() => setHolidayCalendarOpen(false)}
+        resolution={holidayResolution}
+        onTogglePreference={handleToggleHolidayPreference}
+      />
     </div>
   );
 }
