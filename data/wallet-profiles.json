@@ -62,9 +62,43 @@
         "tags": [],
         "active": true,
         "autoTelegramNotify": true,
-        "lastSeenSignature": "4tqPr6YHnc6gAAXK7fvEcGSAm2iQt5Ug8cwkMorpZXMKYNAxFpactNhSP9GQiEsGDf1Kn41e3w4rBoqD8vbSa5DB",
+        "lastSeenSignature": "25qncq4nrudrKKT9PjwZ8jDBioDDRTXNaQ3Gac4kRQ9Cu1jCqms5TEke198YS1LZksv6obt6vo5MLBAF5PqeGMPK",
         "lastActivitySummary": "BELI / SWAP SOL · Delta +0.0000 SOL",
         "recentActivities": [
+          {
+            "signature": "25qncq4nrudrKKT9PjwZ8jDBioDDRTXNaQ3Gac4kRQ9Cu1jCqms5TEke198YS1LZksv6obt6vo5MLBAF5PqeGMPK",
+            "timestamp": "2026-12-06T01:38:42.000Z",
+            "actionLabel": "BELI / SWAP SOL",
+            "tradeSide": "buy",
+            "coinSymbol": "SOL",
+            "coinMint": "So11111111111111111111111111111111111111112",
+            "tokenAmount": 0,
+            "preTradeTokenAmount": 72.027437245,
+            "postTradeTokenAmount": 72.027437245,
+            "isSignificantDump": false,
+            "estimatedUsd": 0,
+            "solDelta": 0,
+            "feeSol": 0.000005,
+            "status": "Success",
+            "explorerUrl": "https://solscan.io/tx/25qncq4nrudrKKT9PjwZ8jDBioDDRTXNaQ3Gac4kRQ9Cu1jCqms5TEke198YS1LZksv6obt6vo5MLBAF5PqeGMPK"
+          },
+          {
+            "signature": "3RNNRMxPp6Uuz6f6iih7hgh8JiguBWZYjh3x5mJQLMbHf7E1mk964UrKyMsCmY9CeC2N9Y1pZ2Wp3BhFHoXecsTD",
+            "timestamp": "2026-12-06T01:35:44.000Z",
+            "actionLabel": "BELI / SWAP SOL",
+            "tradeSide": "buy",
+            "coinSymbol": "SOL",
+            "coinMint": "So11111111111111111111111111111111111111112",
+            "tokenAmount": 0,
+            "preTradeTokenAmount": 72.027437245,
+            "postTradeTokenAmount": 72.027437245,
+            "isSignificantDump": false,
+            "estimatedUsd": 0,
+            "solDelta": 0,
+            "feeSol": 0.000006,
+            "status": "Success",
+            "explorerUrl": "https://solscan.io/tx/3RNNRMxPp6Uuz6f6iih7hgh8JiguBWZYjh3x5mJQLMbHf7E1mk964UrKyMsCmY9CeC2N9Y1pZ2Wp3BhFHoXecsTD"
+          },
           {
             "signature": "4tqPr6YHnc6gAAXK7fvEcGSAm2iQt5Ug8cwkMorpZXMKYNAxFpactNhSP9GQiEsGDf1Kn41e3w4rBoqD8vbSa5DB",
             "timestamp": "2026-12-06T01:21:18.000Z",
@@ -132,45 +166,12 @@
             "feeSol": 0.000005,
             "status": "Success",
             "explorerUrl": "https://solscan.io/tx/32p7s84Wwc2BwyGTD5exaRRtQ6XwPe7NQEfTYgNMpijsGfqyzuUochuvp8Pd78FbLHjMQjwiEQcV7L3d2YpYXUzR"
-          },
-          {
-            "signature": "2epXc7B993oo4DjavPfHX3rLKi8PrNEapg4TRRkehjAsxS2JbHndn1nD4CCJwYex4wx9jdDUoi3Ey247dMxMVk5U",
-            "timestamp": "2026-12-06T01:18:12.000Z",
-            "actionLabel": "BELI / SWAP SOL",
-            "tradeSide": "buy",
-            "coinSymbol": "SOL",
-            "coinMint": "So11111111111111111111111111111111111111112",
-            "tokenAmount": 0,
-            "preTradeTokenAmount": 72.027437245,
-            "postTradeTokenAmount": 72.027437245,
-            "isSignificantDump": false,
-            "estimatedUsd": 0,
-            "solDelta": 0,
-            "feeSol": 0.000005,
-            "status": "Success",
-            "explorerUrl": "https://solscan.io/tx/2epXc7B993oo4DjavPfHX3rLKi8PrNEapg4TRRkehjAsxS2JbHndn1nD4CCJwYex4wx9jdDUoi3Ey247dMxMVk5U"
-          },
-          {
-            "signature": "4yS4WLt6TzNW14vpxgJXSoZyZChMZD8MhioWzTRZSyuKuVWKRJ5ykStHEn8LP6jfKajgy2CKSYGZXXW9My7qvutc",
-            "timestamp": "2026-12-06T01:17:07.000Z",
-            "actionLabel": "BELI / SWAP SOL",
-            "tradeSide": "buy",
-            "coinSymbol": "SOL",
-            "coinMint": "So11111111111111111111111111111111111111112",
-            "tokenAmount": 0,
-            "preTradeTokenAmount": 72.027437245,
-            "postTradeTokenAmount": 72.027437245,
-            "isSignificantDump": false,
-            "estimatedUsd": 0,
-            "solDelta": 0,
-            "feeSol": 0.000005,
-            "status": "Success",
-            "explorerUrl": "https://solscan.io/tx/4yS4WLt6TzNW14vpxgJXSoZyZChMZD8MhioWzTRZSyuKuVWKRJ5ykStHEn8LP6jfKajgy2CKSYGZXXW9My7qvutc"
           }
         ],
-        "lastCheckedAt": "2026-12-06T01:21:20.404Z",
+        "lastCheckedAt": "2026-12-06T01:38:45.030Z",
         "createdAt": "2026-12-02T07:47:42.828Z",
-        "updatedAt": "2026-12-06T01:21:20.404Z"
+        "updatedAt": "2026-12-06T01:38:45.030Z",
+        "ownerWalletAddress": "guest"
       }
     ],
     "copyTradeStrategies": [],
@@ -214,8 +215,8 @@
     "earlyPushEnabled": true,
     "updatedAt": "2026-11-24T10:19:04.719Z"
   },
-  "0x89B1902af5fe907de7FFfDb0375AdA72680FaB47": {
-    "walletKey": "0x89B1902af5fe907de7FFfDb0375AdA72680FaB47",
+  "0x89b1902af5fe907de7fffdb0375ada72680fab47": {
+    "walletKey": "0x89b1902af5fe907de7fffdb0375ada72680fab47",
     "followedWhales": [],
     "copyTradeStrategies": [],
     "watchlistMints": [],
@@ -235,8 +236,8 @@
     },
     "updatedAt": "2026-12-02T07:47:42.346Z"
   },
-  "0x31ed8BA9dacA644157b9DE30F3CcaE84f3029131": {
-    "walletKey": "0x31ed8BA9dacA644157b9DE30F3CcaE84f3029131",
+  "0x31ed8ba9daca644157b9de30f3ccae84f3029131": {
+    "walletKey": "0x31ed8ba9daca644157b9de30f3ccae84f3029131",
     "followedWhales": [
       {
         "id": "fw-1796197783841",
@@ -306,7 +307,8 @@
         ],
         "lastCheckedAt": "2026-12-02T07:49:43.841Z",
         "createdAt": "2026-12-02T07:49:43.841Z",
-        "updatedAt": "2026-12-02T07:49:43.841Z"
+        "updatedAt": "2026-12-02T07:49:43.841Z",
+        "ownerWalletAddress": "0x31ed8ba9daca644157b9de30f3ccae84f3029131"
       }
     ],
     "copyTradeStrategies": [],
@@ -317,8 +319,8 @@
     "earlyPushEnabled": true,
     "updatedAt": "2026-12-02T07:49:43.878Z"
   },
-  "0xEccf10B01329e899FaDB4835f83D960989057Cc5": {
-    "walletKey": "0xEccf10B01329e899FaDB4835f83D960989057Cc5",
+  "0xeccf10b01329e899fadb4835f83d960989057cc5": {
+    "walletKey": "0xeccf10b01329e899fadb4835f83d960989057cc5",
     "followedWhales": [],
     "copyTradeStrategies": [],
     "watchlistMints": [],
@@ -328,8 +330,8 @@
     "earlyPushEnabled": true,
     "updatedAt": "2026-12-02T07:49:43.880Z"
   },
-  "0xAc94D75cd1eD9f5E914048BE710DaD432f06A3D0": {
-    "walletKey": "0xAc94D75cd1eD9f5E914048BE710DaD432f06A3D0",
+  "0xac94d75cd1ed9f5e914048be710dad432f06a3d0": {
+    "walletKey": "0xac94d75cd1ed9f5e914048be710dad432f06a3d0",
     "followedWhales": [
       {
         "id": "fw-1796197854661",
@@ -399,7 +401,8 @@
         ],
         "lastCheckedAt": "2026-12-02T07:50:54.661Z",
         "createdAt": "2026-12-02T07:50:54.661Z",
-        "updatedAt": "2026-12-02T07:50:54.661Z"
+        "updatedAt": "2026-12-02T07:50:54.661Z",
+        "ownerWalletAddress": "0xac94d75cd1ed9f5e914048be710dad432f06a3d0"
       }
     ],
     "copyTradeStrategies": [],
@@ -410,8 +413,8 @@
     "earlyPushEnabled": true,
     "updatedAt": "2026-12-02T07:50:54.706Z"
   },
-  "0xA2AA9B06AcB66C4A56E86714990E4EFAB8E540f3": {
-    "walletKey": "0xA2AA9B06AcB66C4A56E86714990E4EFAB8E540f3",
+  "0xa2aa9b06acb66c4a56e86714990e4efab8e540f3": {
+    "walletKey": "0xa2aa9b06acb66c4a56e86714990e4efab8e540f3",
     "followedWhales": [],
     "copyTradeStrategies": [],
     "watchlistMints": [],
@@ -421,8 +424,8 @@
     "earlyPushEnabled": true,
     "updatedAt": "2026-12-02T07:50:54.708Z"
   },
-  "0x770732F16b95f0542276aBbcddcA1D821eC3A0b5": {
-    "walletKey": "0x770732F16b95f0542276aBbcddcA1D821eC3A0b5",
+  "0x770732f16b95f0542276abbcddca1d821ec3a0b5": {
+    "walletKey": "0x770732f16b95f0542276abbcddca1d821ec3a0b5",
     "followedWhales": [
       {
         "id": "fw-1796198051653",
@@ -492,7 +495,8 @@
         ],
         "lastCheckedAt": "2026-12-02T07:54:11.653Z",
         "createdAt": "2026-12-02T07:54:11.653Z",
-        "updatedAt": "2026-12-02T07:54:11.653Z"
+        "updatedAt": "2026-12-02T07:54:11.653Z",
+        "ownerWalletAddress": "0x770732f16b95f0542276abbcddca1d821ec3a0b5"
       }
     ],
     "copyTradeStrategies": [],
@@ -503,8 +507,8 @@
     "earlyPushEnabled": true,
     "updatedAt": "2026-12-02T07:54:11.702Z"
   },
-  "0xfac97d77504d029183A43666E17781b4f75c75BD": {
-    "walletKey": "0xfac97d77504d029183A43666E17781b4f75c75BD",
+  "0xfac97d77504d029183a43666e17781b4f75c75bd": {
+    "walletKey": "0xfac97d77504d029183a43666e17781b4f75c75bd",
     "followedWhales": [],
     "copyTradeStrategies": [],
     "watchlistMints": [],
@@ -514,8 +518,8 @@
     "earlyPushEnabled": true,
     "updatedAt": "2026-12-02T07:54:11.704Z"
   },
-  "0x66172996D6eBAdcF18512716D47719291aCEF785": {
-    "walletKey": "0x66172996D6eBAdcF18512716D47719291aCEF785",
+  "0x66172996d6ebadcf18512716d47719291acef785": {
+    "walletKey": "0x66172996d6ebadcf18512716d47719291acef785",
     "followedWhales": [
       {
         "id": "fw-1796197662828",
@@ -584,7 +588,8 @@
         ],
         "lastCheckedAt": "2026-12-02T07:47:42.828Z",
         "createdAt": "2026-12-02T07:47:42.828Z",
-        "updatedAt": "2026-12-02T07:47:42.828Z"
+        "updatedAt": "2026-12-02T07:47:42.828Z",
+        "ownerWalletAddress": "0x66172996d6ebadcf18512716d47719291acef785"
       }
     ],
     "copyTradeStrategies": [],
@@ -605,8 +610,8 @@
     },
     "updatedAt": "2026-12-02T07:54:14.380Z"
   },
-  "0x465315d0D3a5Dc0C6ef1eCFeaFB2a9804318B8Eb": {
-    "walletKey": "0x465315d0D3a5Dc0C6ef1eCFeaFB2a9804318B8Eb",
+  "0x465315d0d3a5dc0c6ef1ecfeafb2a9804318b8eb": {
+    "walletKey": "0x465315d0d3a5dc0c6ef1ecfeafb2a9804318b8eb",
     "followedWhales": [
       {
         "id": "fw-1796198095412",
@@ -676,7 +681,8 @@
         ],
         "lastCheckedAt": "2026-12-02T07:54:55.412Z",
         "createdAt": "2026-12-02T07:54:55.412Z",
-        "updatedAt": "2026-12-02T07:54:55.412Z"
+        "updatedAt": "2026-12-02T07:54:55.412Z",
+        "ownerWalletAddress": "0x465315d0d3a5dc0c6ef1ecfeafb2a9804318b8eb"
       }
     ],
     "copyTradeStrategies": [],
@@ -687,8 +693,8 @@
     "earlyPushEnabled": true,
     "updatedAt": "2026-12-02T07:54:55.470Z"
   },
-  "0x8AD8cCeB543f33411DB87b72109900DCa8874b43": {
-    "walletKey": "0x8AD8cCeB543f33411DB87b72109900DCa8874b43",
+  "0x8ad8cceb543f33411db87b72109900dca8874b43": {
+    "walletKey": "0x8ad8cceb543f33411db87b72109900dca8874b43",
     "followedWhales": [],
     "copyTradeStrategies": [],
     "watchlistMints": [],
@@ -698,8 +704,8 @@
     "earlyPushEnabled": true,
     "updatedAt": "2026-12-02T07:54:55.472Z"
   },
-  "0x8f6859cFD2405629704341f5e3f26573421046Ae": {
-    "walletKey": "0x8f6859cFD2405629704341f5e3f26573421046Ae",
+  "0x8f6859cfd2405629704341f5e3f26573421046ae": {
+    "walletKey": "0x8f6859cfd2405629704341f5e3f26573421046ae",
     "followedWhales": [
       {
         "id": "fw-1796197662828",
@@ -768,7 +774,8 @@
         ],
         "lastCheckedAt": "2026-12-02T07:47:42.828Z",
         "createdAt": "2026-12-02T07:47:42.828Z",
-        "updatedAt": "2026-12-02T07:47:42.828Z"
+        "updatedAt": "2026-12-02T07:47:42.828Z",
+        "ownerWalletAddress": "0x8f6859cfd2405629704341f5e3f26573421046ae"
       }
     ],
     "copyTradeStrategies": [],
@@ -789,8 +796,8 @@
     },
     "updatedAt": "2026-12-02T07:54:57.792Z"
   },
-  "0x630111F4E2561d5Ea6cC2E5549b02CE886173044": {
-    "walletKey": "0x630111F4E2561d5Ea6cC2E5549b02CE886173044",
+  "0x630111f4e2561d5ea6cc2e5549b02ce886173044": {
+    "walletKey": "0x630111f4e2561d5ea6cc2e5549b02ce886173044",
     "followedWhales": [
       {
         "id": "fw-1796198174733",
@@ -860,7 +867,8 @@
         ],
         "lastCheckedAt": "2026-12-02T07:56:14.733Z",
         "createdAt": "2026-12-02T07:56:14.733Z",
-        "updatedAt": "2026-12-02T07:56:14.733Z"
+        "updatedAt": "2026-12-02T07:56:14.733Z",
+        "ownerWalletAddress": "0x630111f4e2561d5ea6cc2e5549b02ce886173044"
       }
     ],
     "copyTradeStrategies": [],
@@ -871,8 +879,8 @@
     "earlyPushEnabled": true,
     "updatedAt": "2026-12-02T07:56:14.796Z"
   },
-  "0xF9C85b077376753F1cB0D7A8356b9cDBF15426A7": {
-    "walletKey": "0xF9C85b077376753F1cB0D7A8356b9cDBF15426A7",
+  "0xf9c85b077376753f1cb0d7a8356b9cdbf15426a7": {
+    "walletKey": "0xf9c85b077376753f1cb0d7a8356b9cdbf15426a7",
     "followedWhales": [],
     "copyTradeStrategies": [],
     "watchlistMints": [],
@@ -882,8 +890,8 @@
     "earlyPushEnabled": true,
     "updatedAt": "2026-12-02T07:56:14.799Z"
   },
-  "0x686e12BDB4e9960e3e1df62DB21025A6fF730dd1": {
-    "walletKey": "0x686e12BDB4e9960e3e1df62DB21025A6fF730dd1",
+  "0x686e12bdb4e9960e3e1df62db21025a6ff730dd1": {
+    "walletKey": "0x686e12bdb4e9960e3e1df62db21025a6ff730dd1",
     "followedWhales": [
       {
         "id": "fw-1796197662828",
@@ -952,7 +960,8 @@
         ],
         "lastCheckedAt": "2026-12-02T07:47:42.828Z",
         "createdAt": "2026-12-02T07:47:42.828Z",
-        "updatedAt": "2026-12-02T07:47:42.828Z"
+        "updatedAt": "2026-12-02T07:47:42.828Z",
+        "ownerWalletAddress": "0x686e12bdb4e9960e3e1df62db21025a6ff730dd1"
       }
     ],
     "copyTradeStrategies": [],
@@ -973,8 +982,8 @@
     },
     "updatedAt": "2026-12-02T07:56:17.134Z"
   },
-  "0x33c76802681D718836D9b0fd09018B9e588E735E": {
-    "walletKey": "0x33c76802681D718836D9b0fd09018B9e588E735E",
+  "0x33c76802681d718836d9b0fd09018b9e588e735e": {
+    "walletKey": "0x33c76802681d718836d9b0fd09018b9e588e735e",
     "followedWhales": [
       {
         "id": "fw-1796198372275",
@@ -1044,7 +1053,8 @@
         ],
         "lastCheckedAt": "2026-12-02T07:59:32.275Z",
         "createdAt": "2026-12-02T07:59:32.275Z",
-        "updatedAt": "2026-12-02T07:59:32.275Z"
+        "updatedAt": "2026-12-02T07:59:32.275Z",
+        "ownerWalletAddress": "0x33c76802681d718836d9b0fd09018b9e588e735e"
       }
     ],
     "copyTradeStrategies": [],
@@ -1055,8 +1065,8 @@
     "earlyPushEnabled": true,
     "updatedAt": "2026-12-02T07:59:32.317Z"
   },
-  "0x966e9D5CFb61575dCA4379cb1e49F90c5A84C260": {
-    "walletKey": "0x966e9D5CFb61575dCA4379cb1e49F90c5A84C260",
+  "0x966e9d5cfb61575dca4379cb1e49f90c5a84c260": {
+    "walletKey": "0x966e9d5cfb61575dca4379cb1e49f90c5a84c260",
     "followedWhales": [],
     "copyTradeStrategies": [],
     "watchlistMints": [],
@@ -1066,8 +1076,8 @@
     "earlyPushEnabled": true,
     "updatedAt": "2026-12-02T07:59:32.318Z"
   },
-  "0x3Dd25252363feFf6e8ae046c813f7cCC211615DD": {
-    "walletKey": "0x3Dd25252363feFf6e8ae046c813f7cCC211615DD",
+  "0x3dd25252363feff6e8ae046c813f7ccc211615dd": {
+    "walletKey": "0x3dd25252363feff6e8ae046c813f7ccc211615dd",
     "followedWhales": [
       {
         "id": "fw-1796197662828",
@@ -1136,7 +1146,8 @@
         ],
         "lastCheckedAt": "2026-12-02T07:47:42.828Z",
         "createdAt": "2026-12-02T07:47:42.828Z",
-        "updatedAt": "2026-12-02T07:47:42.828Z"
+        "updatedAt": "2026-12-02T07:47:42.828Z",
+        "ownerWalletAddress": "0x3dd25252363feff6e8ae046c813f7ccc211615dd"
       }
     ],
     "copyTradeStrategies": [],
@@ -1157,8 +1168,8 @@
     },
     "updatedAt": "2026-12-02T07:59:34.590Z"
   },
-  "0xDF240b669A5BF59D7243137109dbAC1C013ca8d7": {
-    "walletKey": "0xDF240b669A5BF59D7243137109dbAC1C013ca8d7",
+  "0xdf240b669a5bf59d7243137109dbac1c013ca8d7": {
+    "walletKey": "0xdf240b669a5bf59d7243137109dbac1c013ca8d7",
     "followedWhales": [
       {
         "id": "fw-1796198426185",
@@ -1228,7 +1239,8 @@
         ],
         "lastCheckedAt": "2026-12-02T08:00:26.185Z",
         "createdAt": "2026-12-02T08:00:26.185Z",
-        "updatedAt": "2026-12-02T08:00:26.185Z"
+        "updatedAt": "2026-12-02T08:00:26.185Z",
+        "ownerWalletAddress": "0xdf240b669a5bf59d7243137109dbac1c013ca8d7"
       }
     ],
     "copyTradeStrategies": [],
@@ -1239,8 +1251,8 @@
     "earlyPushEnabled": true,
     "updatedAt": "2026-12-02T08:00:26.233Z"
   },
-  "0xb36a8E6BeECe6717d3065f7A9Bc667ad52cf3279": {
-    "walletKey": "0xb36a8E6BeECe6717d3065f7A9Bc667ad52cf3279",
+  "0xb36a8e6beece6717d3065f7a9bc667ad52cf3279": {
+    "walletKey": "0xb36a8e6beece6717d3065f7a9bc667ad52cf3279",
     "followedWhales": [],
     "copyTradeStrategies": [],
     "watchlistMints": [],
@@ -1250,8 +1262,8 @@
     "earlyPushEnabled": true,
     "updatedAt": "2026-12-02T08:00:26.235Z"
   },
-  "0x649648D88A6b6A394B564594A58B05Ee5912a252": {
-    "walletKey": "0x649648D88A6b6A394B564594A58B05Ee5912a252",
+  "0x649648d88a6b6a394b564594a58b05ee5912a252": {
+    "walletKey": "0x649648d88a6b6a394b564594a58b05ee5912a252",
     "followedWhales": [
       {
         "id": "fw-1796197662828",
@@ -1321,7 +1333,8 @@
         ],
         "lastCheckedAt": "2026-12-02T07:47:42.828Z",
         "createdAt": "2026-12-02T07:47:42.828Z",
-        "updatedAt": "2026-12-02T07:47:42.828Z"
+        "updatedAt": "2026-12-02T07:47:42.828Z",
+        "ownerWalletAddress": "0x649648d88a6b6a394b564594a58b05ee5912a252"
       }
     ],
     "copyTradeStrategies": [],
@@ -1384,8 +1397,8 @@
     },
     "updatedAt": "2026-12-03T11:03:18.229Z"
   },
-  "0xb90DbED8F4ed7B2599586801408D5a6D3D252460": {
-    "walletKey": "0xb90DbED8F4ed7B2599586801408D5a6D3D252460",
+  "0xb90dbed8f4ed7b2599586801408d5a6d3d252460": {
+    "walletKey": "0xb90dbed8f4ed7b2599586801408d5a6d3d252460",
     "followedWhales": [],
     "copyTradeStrategies": [],
     "watchlistMints": [],
@@ -1405,8 +1418,8 @@
     },
     "updatedAt": "2026-12-03T11:03:18.496Z"
   },
-  "0x7BB1759217fD50c13DdD819beAF4D2459D12f4c8": {
-    "walletKey": "0x7BB1759217fD50c13DdD819beAF4D2459D12f4c8",
+  "0x7bb1759217fd50c13ddd819beaf4d2459d12f4c8": {
+    "walletKey": "0x7bb1759217fd50c13ddd819beaf4d2459d12f4c8",
     "followedWhales": [],
     "copyTradeStrategies": [],
     "watchlistMints": [],
@@ -1447,8 +1460,8 @@
     },
     "updatedAt": "2026-12-03T12:24:34.915Z"
   },
-  "0x45a6e1729E682071DbeE8c634De74B51EB9F7FC8": {
-    "walletKey": "0x45a6e1729E682071DbeE8c634De74B51EB9F7FC8",
+  "0x45a6e1729e682071dbee8c634de74b51eb9f7fc8": {
+    "walletKey": "0x45a6e1729e682071dbee8c634de74b51eb9f7fc8",
     "followedWhales": [],
     "copyTradeStrategies": [],
     "watchlistMints": [],
@@ -1468,8 +1481,8 @@
     },
     "updatedAt": "2026-12-03T12:24:34.947Z"
   },
-  "0xBEcda7C2069E7727196cB5e70A9520473Ba1Eda8": {
-    "walletKey": "0xBEcda7C2069E7727196cB5e70A9520473Ba1Eda8",
+  "0xbecda7c2069e7727196cb5e70a9520473ba1eda8": {
+    "walletKey": "0xbecda7c2069e7727196cb5e70a9520473ba1eda8",
     "followedWhales": [],
     "copyTradeStrategies": [],
     "watchlistMints": [],
@@ -1510,8 +1523,8 @@
     },
     "updatedAt": "2026-12-04T00:57:47.182Z"
   },
-  "0xC422c55017B831998703c16A71b071A1d2a73c16": {
-    "walletKey": "0xC422c55017B831998703c16A71b071A1d2a73c16",
+  "0xc422c55017b831998703c16a71b071a1d2a73c16": {
+    "walletKey": "0xc422c55017b831998703c16a71b071a1d2a73c16",
     "followedWhales": [],
     "copyTradeStrategies": [],
     "watchlistMints": [],
@@ -1552,8 +1565,8 @@
     },
     "updatedAt": "2026-12-04T01:05:10.900Z"
   },
-  "0xA672B361F00811dB9BE3B7d6380b6f3b15b0CE3b": {
-    "walletKey": "0xA672B361F00811dB9BE3B7d6380b6f3b15b0CE3b",
+  "0xa672b361f00811db9be3b7d6380b6f3b15b0ce3b": {
+    "walletKey": "0xa672b361f00811db9be3b7d6380b6f3b15b0ce3b",
     "followedWhales": [],
     "copyTradeStrategies": [],
     "watchlistMints": [],

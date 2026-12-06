@@ -40,10 +40,17 @@ jobs:
         id: pages
         uses: actions/configure-pages@v6
       - name: Install dependencies
-        run: npm ci --no-audit --no-fund
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+          fi
+      - name: Typecheck
+        run: npm run lint
       - name: Build static bundle
         env:
-          VITE_BASE_PATH: "${{ steps.pages.outputs.base_path }}/"
+          VITE_BASE_PATH: "${{ steps.pages.outputs.base_path }}"
         run: npm run build
       - name: Prepare Pages SPA fallback
         run: |
@@ -55,6 +62,7 @@ jobs:
         with:
           name: github-pages
           path: './dist'
+          include-hidden-files: true
 
   # Separate deploy job waits for build artifact indexing to complete
   deploy:

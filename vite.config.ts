@@ -2,11 +2,24 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import {defineConfig} from 'vite';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+function normalizeViteBasePath(rawBase?: string): string {
+  const trimmed = (rawBase ?? '').trim();
+  if (!trimmed || trimmed === '/' || trimmed === '//') {
+    return '/';
+  }
+  const stripped = trimmed.replace(/^\/+|\/+$/g, '');
+  return stripped ? `/${stripped}/` : '/';
+}
 
 export default defineConfig(() => {
   return {
-    base: process.env.VITE_BASE_PATH || '/',
+    base: normalizeViteBasePath(process.env.VITE_BASE_PATH),
     plugins: [
       react(),
       tailwindcss(),
