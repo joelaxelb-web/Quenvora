@@ -393,6 +393,7 @@ export interface WhaleLookupResult {
 export interface FollowedWhaleProfile {
   id: string;
   chainId?: string;
+  ownerWalletAddress?: string;
   walletAddress: string;
   label: string;
   tags?: string[];
@@ -1158,6 +1159,9 @@ export interface WalletProfileState {
 export interface WalletProfileResponse {
   walletKey: string;
   isAuthenticated: boolean;
+  ownerWalletAddress?: string | null;
+  ownerProvider?: string | null;
+  ownerWalletChain?: string | null;
   profile: WalletProfileState;
 }
 
@@ -1695,6 +1699,93 @@ export interface CoinAndLayer1NewsResponse {
   updatedAt: string;
   nextUpdateAt: string;
   intervalMs: number;
+  cached?: boolean;
+}
+
+export type WhaleHeatmapWindow = '5m' | '15m' | '1h';
+
+export interface WhaleHeatmapTradeEvent {
+  txHash: string;
+  walletAddress: string;
+  kind: 'buy' | 'sell';
+  usdValue: number;
+  timestamp: string;
+  explorerUrl: string;
+}
+
+export interface WhaleHeatmapWalletSummary {
+  walletAddress: string;
+  buyCount: number;
+  sellCount: number;
+  txCount: number;
+  totalBuyUsd: number;
+  totalSellUsd: number;
+  netFlowUsd: number;
+  lastTradeAt: string;
+  dominantSide: 'buy' | 'sell' | 'mixed';
+  explorerUrl: string;
+}
+
+export interface WhaleHeatmapCluster {
+  id: string;
+  chainId: string;
+  mint: string;
+  pairAddress: string;
+  symbol: string;
+  name: string;
+  dexId: string;
+  priceUsd: number;
+  priceChange5m: number;
+  priceChange1h: number;
+  liquidityUsd: number;
+  volume24h: number;
+  clusterHeatScore: number;
+  frequencyTier: 'Ekstrem' | 'Tinggi' | 'Aktif' | 'Moderat';
+  dominantBias: 'buy' | 'sell' | 'balanced';
+  whaleBuyCount: number;
+  whaleSellCount: number;
+  totalWhaleTxCount: number;
+  txPerMinute: number;
+  uniqueWhalesCount: number;
+  totalBuyUsd: number;
+  totalSellUsd: number;
+  totalVolumeUsd: number;
+  netFlowUsd: number;
+  buyDominancePct: number;
+  lastEventAt: string;
+  tradeUrl: string;
+  dexUrl: string;
+  topWallets: WhaleHeatmapWalletSummary[];
+  recentEvents: WhaleHeatmapTradeEvent[];
+}
+
+export interface WhaleHeatmapChainSummary {
+  chainId: string;
+  clusterCount: number;
+  totalBuyCount: number;
+  totalSellCount: number;
+  totalVolumeUsd: number;
+  netFlowUsd: number;
+  hottestSymbol?: string;
+}
+
+export interface WhaleHeatmapResponse {
+  window: WhaleHeatmapWindow;
+  activeChain: string;
+  totalClusters: number;
+  totalEvents: number;
+  totalWhaleVolumeUsd: number;
+  clusters: WhaleHeatmapCluster[];
+  chainSummaries: WhaleHeatmapChainSummary[];
+  hotFeed: Array<
+    WhaleHeatmapTradeEvent & {
+      chainId: string;
+      symbol: string;
+      mint: string;
+      pairAddress: string;
+    }
+  >;
+  updatedAt: string;
   cached?: boolean;
 }
 

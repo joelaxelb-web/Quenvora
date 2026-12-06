@@ -58,6 +58,7 @@ import { WatchlistAiSentimentPanel } from './WatchlistAiSentimentPanel';
 import { PriceSparkline } from './PriceSparkline';
 import { DismissedCoinsManager } from './DismissedCoinsManager';
 import { CoinAndLayer1NewsPanel } from './CoinAndLayer1NewsPanel';
+import { TokenRiskAssessmentModal } from './TokenRiskAssessmentModal';
 
 interface MarketScannerViewProps {
   tokens: SolanaTokenMarket[];
@@ -745,6 +746,14 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
   const [visibleRowLimit, setVisibleRowLimit] = useState<number>(15);
   const [showAllActivities, setShowAllActivities] = useState(false);
   const [showDismissedManager, setShowDismissedManager] = useState(false);
+  const [riskModalToken, setRiskModalToken] = useState<SolanaTokenMarket | null>(null);
+  const handleInspectAndSelectToken = useCallback(
+    (token: SolanaTokenMarket) => {
+      onSelectToken(token);
+      setRiskModalToken(token);
+    },
+    [onSelectToken]
+  );
   const [compactView, setCompactView] = useState<boolean>(() => {
     try {
       return localStorage.getItem(STORAGE_COMPACT_VIEW_KEY) === 'true';
@@ -2462,7 +2471,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                 return (
                   <div
                     key={token.mint}
-                    onClick={() => onSelectToken(token)}
+                    onClick={() => handleInspectAndSelectToken(token)}
                     className={`p-3.5 space-y-2.5 transition-colors cursor-pointer ${
                       isSelected ? 'bg-[#15223B]' : 'hover:bg-[#131D33]/70'
                     }`}
@@ -2692,7 +2701,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                         secFirstReason={sec.reasons[0]}
                         nlMeta={newListingByMint.get(token.mint)}
                         whaleList={topWhalesByMint[token.mint]}
-                        onSelectToken={onSelectToken}
+                        onSelectToken={handleInspectAndSelectToken}
                         onToggleWatchlist={onToggleWatchlist}
                         onOpenChart={onOpenChart}
                         onAnalyzeSentiment={onAnalyzeSentiment}
@@ -2858,9 +2867,18 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                         )}
                         <span>Keamanan: Risiko {activeTokenSecurity.level}</span>
                       </span>
-                      <span className="font-mono text-[11px] font-semibold text-slate-200 tabular-nums">
-                        Skor {activeTokenSecurity.score}/100
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[11px] font-semibold text-slate-200 tabular-nums">
+                          Skor {activeTokenSecurity.score}/100
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setRiskModalToken(activeToken)}
+                          className="rounded border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[10px] font-medium text-slate-200 hover:border-[#2DE2B1]/50 hover:text-[#2DE2B1] transition-colors whitespace-nowrap"
+                        >
+                          Rincian Risiko
+                        </button>
+                      </div>
                     </div>
                     {activeTokenSecurity.reasons.length > 0 && (
                       <p className="text-[11px] text-slate-400 leading-snug">
@@ -3574,6 +3592,17 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
           </div>
         )}
       </section>
+
+      <TokenRiskAssessmentModal
+        token={riskModalToken}
+        initialRiskHint={riskModalToken ? antiRugRiskByMint?.[riskModalToken.mint] : undefined}
+        initialWhales={riskModalToken ? topWhalesByMint[riskModalToken.mint] : undefined}
+        isWatched={riskModalToken ? watchlistMintSet.has(riskModalToken.mint) : false}
+        onClose={() => setRiskModalToken(null)}
+        onOpenChart={onOpenChart}
+        onAnalyzeSentiment={onAnalyzeSentiment}
+        onToggleWatchlist={onToggleWatchlist}
+      />
     </div>
   );
 });

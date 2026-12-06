@@ -127,6 +127,9 @@ interface WhaleRadarViewProps {
   onClearDismissedCoins?: () => void;
   refreshRateSec?: number;
   isAutoRefreshPaused?: boolean;
+  ownerWalletAddress?: string | null;
+  ownerProvider?: string | null;
+  ownerWalletChain?: string | null;
 }
 
 type WhaleFilterTab = 'all' | 'routine' | 'discount' | 'high_2x';
@@ -153,6 +156,9 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
   onClearDismissedCoins,
   refreshRateSec = 5,
   isAutoRefreshPaused = false,
+  ownerWalletAddress,
+  ownerProvider,
+  ownerWalletChain,
 }) => {
   const [localChain, setLocalChain] = useState<PumpFunChainId>('all');
   const activeChain = selectedChain ?? localChain;
@@ -1551,6 +1557,9 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
         onImportFollowedWhales={onImportFollowedWhales}
         onInspectMint={onInspectMint}
         onNewActivitiesDetected={onNewWhaleActivities}
+        ownerWalletAddress={ownerWalletAddress}
+        ownerProvider={ownerProvider}
+        ownerWalletChain={ownerWalletChain}
       />
     </div>
   );

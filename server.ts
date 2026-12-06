@@ -2016,6 +2016,19 @@ async function startServer() {
     };
   }
 
+  function normalizeProfileWalletKey(raw?: unknown): string {
+    if (typeof raw !== 'string') return 'guest';
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.toLowerCase() === 'guest') return 'guest';
+    if (isValidEvmAddress(trimmed)) return trimmed.toLowerCase();
+    return trimmed;
+  }
+
+  function normalizeWhaleAddressKey(addr: string): string {
+    const trimmed = addr.trim();
+    return isValidEvmAddress(trimmed) ? trimmed.toLowerCase() : trimmed;
+  }
+
   function recordPrivateWalletMetaInProfile(params: {
     address: string;
     provider: ServerWalletProvider;
@@ -2026,8 +2039,9 @@ async function startServer() {
   }): SavedWalletRegistryEntry | null {
     const cleanAddr = params.address.trim();
     if (!isValidSupportedTokenAddress(cleanAddr)) return null;
+    const profileKey = normalizeProfileWalletKey(cleanAddr);
     const nowIso = new Date().toISOString();
-    const profile = getMutableWalletProfile(cleanAddr);
+    const profile = getMutableWalletProfile(profileKey);
     const prev = profile.privateWalletMeta;
     const nextEntry: SavedWalletRegistryEntry = prev
       ? {
@@ -2062,7 +2076,7 @@ async function startServer() {
         };
     profile.privateWalletMeta = nextEntry;
     profile.updatedAt = nowIso;
-    saveWalletProfiles(cleanAddr);
+    saveWalletProfiles(profileKey);
     return sanitizeRegistryEntryForOwner(nextEntry);
   }
 
@@ -2170,7 +2184,7 @@ async function startServer() {
 
   function resolveRequestWalletKey(req: express.Request): string {
     const session = resolveAuthenticatedSession(req);
-    return session?.address || 'guest';
+    return normalizeProfileWalletKey(session?.address || 'guest');
   }
 
   function getMonitorWalletKey(): string {
@@ -2445,16 +2459,27 @@ async function startServer() {
         onChainVerified: false,
       });
 
+      const ownerKey = normalizeProfileWalletKey(trimmedAddress);
       if (Array.isArray(preLoginWhales) && preLoginWhales.length > 0) {
         const sanitizedPre: StoredFollowedWhale[] = [];
         for (const item of preLoginWhales) {
           const wAddr = typeof item?.walletAddress === 'string' ? item.walletAddress.trim() : '';
           if (!wAddr || !isValidSupportedTokenAddress(wAddr)) continue;
+          const itemOwner = normalizeProfileWalletKey(item?.ownerWalletAddress);
+          if (itemOwner !== 'guest' && itemOwner !== ownerKey) continue;
+          const inferredChain =
+            typeof item.chainId === 'string' && PUMPFUN_SUPPORTED_CHAINS.has(item.chainId.trim().toLowerCase())
+              ? item.chainId.trim().toLowerCase()
+              : isValidEvmAddress(wAddr)
+              ? 'base'
+              : 'solana';
           sanitizedPre.push({
             id:
               typeof item.id === 'string' && item.id.trim()
                 ? item.id.trim()
                 : `fw-${Date.now()}-${wAddr.slice(0, 4)}`,
+            chainId: inferredChain,
+            ownerWalletAddress: ownerKey,
             walletAddress: wAddr,
             label:
               typeof item.label === 'string' && item.label.trim()
@@ -2474,12 +2499,12 @@ async function startServer() {
           });
         }
         if (sanitizedPre.length > 0) {
-          const profile = getMutableWalletProfile(trimmedAddress);
-          profile.followedWhales = mergeFollowedWhaleLists(profile.followedWhales, sanitizedPre);
+          const profile = getMutableWalletProfile(ownerKey);
+          profile.followedWhales = mergeFollowedWhaleLists(profile.followedWhales, sanitizedPre, ownerKey);
         }
       }
 
-      syncFollowedWhalesAcrossLogin(trimmedAddress);
+      syncFollowedWhalesAcrossLogin(ownerKey);
       attachSessionCookie(res, sessionToken, req);
 
       return res.json({
@@ -2492,7 +2517,7 @@ async function startServer() {
         verifiedAt,
         lastActivityAt: nowMs,
         sessionToken,
-        profile: readWalletProfile(trimmedAddress),
+        profile: readWalletProfile(ownerKey),
       });
     } catch {
       return res.status(401).json({ error: 'Verifikasi tanda tangan wallet gagal.' });
@@ -2655,16 +2680,27 @@ async function startServer() {
         onChainTxSignature: trimmedTxSig,
       });
 
+      const ownerKey = normalizeProfileWalletKey(trimmedAddress);
       if (Array.isArray(preLoginWhales) && preLoginWhales.length > 0) {
         const sanitizedPre: StoredFollowedWhale[] = [];
         for (const item of preLoginWhales) {
           const wAddr = typeof item?.walletAddress === 'string' ? item.walletAddress.trim() : '';
-          if (!wAddr || !isValidSolanaPublicKey(wAddr)) continue;
+          if (!wAddr || !isValidSupportedTokenAddress(wAddr)) continue;
+          const itemOwner = normalizeProfileWalletKey(item?.ownerWalletAddress);
+          if (itemOwner !== 'guest' && itemOwner !== ownerKey) continue;
+          const inferredChain =
+            typeof item.chainId === 'string' && PUMPFUN_SUPPORTED_CHAINS.has(item.chainId.trim().toLowerCase())
+              ? item.chainId.trim().toLowerCase()
+              : isValidEvmAddress(wAddr)
+              ? 'base'
+              : 'solana';
           sanitizedPre.push({
             id:
               typeof item.id === 'string' && item.id.trim()
                 ? item.id.trim()
                 : `fw-${Date.now()}-${wAddr.slice(0, 4)}`,
+            chainId: inferredChain,
+            ownerWalletAddress: ownerKey,
             walletAddress: wAddr,
             label:
               typeof item.label === 'string' && item.label.trim()
@@ -2684,12 +2720,12 @@ async function startServer() {
           });
         }
         if (sanitizedPre.length > 0) {
-          const profile = getMutableWalletProfile(trimmedAddress);
-          profile.followedWhales = mergeFollowedWhaleLists(profile.followedWhales, sanitizedPre);
+          const profile = getMutableWalletProfile(ownerKey);
+          profile.followedWhales = mergeFollowedWhaleLists(profile.followedWhales, sanitizedPre, ownerKey);
         }
       }
 
-      syncFollowedWhalesAcrossLogin(trimmedAddress);
+      syncFollowedWhalesAcrossLogin(ownerKey);
       attachSessionCookie(res, sessionToken, req);
 
       return res.json({
@@ -2701,7 +2737,7 @@ async function startServer() {
         verifiedAt,
         lastActivityAt: nowMs,
         sessionToken,
-        profile: readWalletProfile(trimmedAddress),
+        profile: readWalletProfile(ownerKey),
       });
     } catch (err) {
       return res.status(500).json({
@@ -3277,16 +3313,27 @@ async function startServer() {
         onChainVerified: false,
       });
 
+      const ownerKey = normalizeProfileWalletKey(trimmedAddress);
       if (Array.isArray(preLoginWhales) && preLoginWhales.length > 0) {
         const sanitizedPre: StoredFollowedWhale[] = [];
         for (const item of preLoginWhales) {
           const wAddr = typeof item?.walletAddress === 'string' ? item.walletAddress.trim() : '';
           if (!wAddr || !isValidSupportedTokenAddress(wAddr)) continue;
+          const itemOwner = normalizeProfileWalletKey(item?.ownerWalletAddress);
+          if (itemOwner !== 'guest' && itemOwner !== ownerKey) continue;
+          const inferredChain =
+            typeof item.chainId === 'string' && PUMPFUN_SUPPORTED_CHAINS.has(item.chainId.trim().toLowerCase())
+              ? item.chainId.trim().toLowerCase()
+              : isValidEvmAddress(wAddr)
+              ? 'base'
+              : 'solana';
           sanitizedPre.push({
             id:
               typeof item.id === 'string' && item.id.trim()
                 ? item.id.trim()
                 : `fw-${Date.now()}-${wAddr.slice(0, 4)}`,
+            chainId: inferredChain,
+            ownerWalletAddress: ownerKey,
             walletAddress: wAddr,
             label:
               typeof item.label === 'string' && item.label.trim()
@@ -3302,14 +3349,14 @@ async function startServer() {
           });
         }
         if (sanitizedPre.length > 0) {
-          const profile = getMutableWalletProfile(trimmedAddress);
-          profile.followedWhales = mergeFollowedWhaleLists(profile.followedWhales, sanitizedPre);
+          const profile = getMutableWalletProfile(ownerKey);
+          profile.followedWhales = mergeFollowedWhaleLists(profile.followedWhales, sanitizedPre, ownerKey);
         }
       }
 
-      syncFollowedWhalesAcrossLogin(trimmedAddress);
+      syncFollowedWhalesAcrossLogin(ownerKey);
 
-      const profile = readWalletProfile(trimmedAddress);
+      const profile = readWalletProfile(ownerKey);
       entry.status = 'completed';
       entry.result = {
         verified: true,
@@ -7346,6 +7393,398 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
     }
   });
 
+  // 11b. Real-Time Cross-Chain Whale Activity Heatmap (High-Frequency Buy/Sell Clusters per Token & Chain)
+  const whaleHeatmapCache = new Map<string, { payload: unknown; timestamp: number }>();
+
+  app.get('/api/whales/heatmap', async (req, res) => {
+    const rawWindow = typeof req.query.window === 'string' ? req.query.window.trim().toLowerCase() : '15m';
+    const windowKey: '5m' | '15m' | '1h' =
+      rawWindow === '5m' ? '5m' : rawWindow === '1h' ? '1h' : '15m';
+    const windowMs = windowKey === '5m' ? 5 * 60_000 : windowKey === '1h' ? 60 * 60_000 : 15 * 60_000;
+    const windowMinutes = windowMs / 60_000;
+
+    const rawChainParam = typeof req.query.chain === 'string' ? req.query.chain.trim().toLowerCase() : 'all';
+    const targetChains = resolveTargetPumpFunChains(rawChainParam);
+    const forceRefresh = req.query.refresh === '1';
+    const cacheKey = `${Array.from(targetChains).sort().join(',')}:${windowKey}`;
+
+    if (!forceRefresh) {
+      const cached = whaleHeatmapCache.get(cacheKey);
+      if (cached && Date.now() - cached.timestamp < 10_000) {
+        return res.json({
+          ...(cached.payload as Record<string, unknown>),
+          cached: true,
+        });
+      }
+    }
+
+    try {
+      const [solPairs, multiChainPairs] = await Promise.all([
+        targetChains.has('solana')
+          ? (async () => {
+              const discoveryMints = await fetchDiscoverySolanaMints(forceRefresh);
+              const nonStableCore = CORE_SOLANA_MINTS.filter((m) => m !== SOL_MINT);
+              const allMints = Array.from(new Set([...nonStableCore, ...discoveryMints]));
+              return fetchDexPairsByMints(allMints);
+            })().catch(() => [] as DexPairRaw[])
+          : Promise.resolve([] as DexPairRaw[]),
+        fetchMultiChainPumpFunPairs(targetChains, forceRefresh).catch(() => [] as DexPairRaw[]),
+      ]);
+
+      const bestPairs = selectBestPairPerMint([...solPairs, ...multiChainPairs], targetChains);
+      const candidates = Array.from(bestPairs.values())
+        .map(normalizePair)
+        .filter((t) => t.priceUsd > 0 && t.liquidityUsd >= 10_000 && t.volume24h >= 5_000);
+
+      // Balance multi-chain coverage so Solana, Base, Ethereum, BSC, Arbitrum, Elysium, etc. all appear
+      const byChain = new Map<string, NormalizedTokenMarket[]>();
+      for (const tok of candidates) {
+        const tokChain = tok.chainId || 'solana';
+        const list = byChain.get(tokChain) ?? [];
+        list.push(tok);
+        byChain.set(tokChain, list);
+      }
+
+      const selectedTokens: NormalizedTokenMarket[] = [];
+      const seenPairs = new Set<string>();
+      const perChainCap = rawChainParam === 'all' ? 3 : 14;
+      for (const [, list] of Array.from(byChain.entries()).sort((a, b) => b[1].length - a[1].length)) {
+        list.sort((a, b) => b.volume1h + b.volume5m * 6 - (a.volume1h + a.volume5m * 6));
+        for (const tok of list.slice(0, perChainCap)) {
+          const pKey = `${tok.chainId || 'solana'}:${tok.pairAddress}`;
+          if (!seenPairs.has(pKey)) {
+            seenPairs.add(pKey);
+            selectedTokens.push(tok);
+          }
+        }
+      }
+      const scanPool = selectedTokens
+        .sort((a, b) => b.volume5m * 4 + b.volume1h - (a.volume5m * 4 + a.volume1h))
+        .slice(0, rawChainParam === 'all' ? 24 : 16);
+
+      const rawPools: Array<{
+        tok: NormalizedTokenMarket;
+        act: Awaited<ReturnType<typeof fetchPoolWhaleActivity>>;
+      }> = new Array(scanPool.length);
+      let poolCursor = 0;
+      const poolWorkers = Array.from(
+        { length: Math.min(4, Math.max(1, scanPool.length)) },
+        async () => {
+          while (poolCursor < scanPool.length) {
+            const idx = poolCursor++;
+            const tok = scanPool[idx];
+            if (!tok) continue;
+            const act = await fetchPoolWhaleActivity(
+              tok.pairAddress,
+              120,
+              tok.chainId || 'solana'
+            ).catch(() => ({
+              whales: [],
+              totalBuyUsd: 0,
+              totalSellUsd: 0,
+              whaleBuyCount: 0,
+              whaleSellCount: 0,
+            }));
+            rawPools[idx] = { tok, act };
+          }
+        }
+      );
+      await Promise.all(poolWorkers);
+
+      const nowMs = Date.now();
+      const clusters: Array<{
+        id: string;
+        chainId: string;
+        mint: string;
+        pairAddress: string;
+        symbol: string;
+        name: string;
+        dexId: string;
+        priceUsd: number;
+        priceChange5m: number;
+        priceChange1h: number;
+        liquidityUsd: number;
+        volume24h: number;
+        clusterHeatScore: number;
+        frequencyTier: 'Ekstrem' | 'Tinggi' | 'Aktif' | 'Moderat';
+        dominantBias: 'buy' | 'sell' | 'balanced';
+        whaleBuyCount: number;
+        whaleSellCount: number;
+        totalWhaleTxCount: number;
+        txPerMinute: number;
+        uniqueWhalesCount: number;
+        totalBuyUsd: number;
+        totalSellUsd: number;
+        totalVolumeUsd: number;
+        netFlowUsd: number;
+        buyDominancePct: number;
+        lastEventAt: string;
+        tradeUrl: string;
+        dexUrl: string;
+        topWallets: Array<{
+          walletAddress: string;
+          buyCount: number;
+          sellCount: number;
+          txCount: number;
+          totalBuyUsd: number;
+          totalSellUsd: number;
+          netFlowUsd: number;
+          lastTradeAt: string;
+          dominantSide: 'buy' | 'sell' | 'mixed';
+          explorerUrl: string;
+        }>;
+        recentEvents: Array<{
+          txHash: string;
+          walletAddress: string;
+          kind: 'buy' | 'sell';
+          usdValue: number;
+          timestamp: string;
+          explorerUrl: string;
+        }>;
+      }> = [];
+
+      const hotFeed: Array<{
+        txHash: string;
+        walletAddress: string;
+        kind: 'buy' | 'sell';
+        usdValue: number;
+        timestamp: string;
+        explorerUrl: string;
+        chainId: string;
+        symbol: string;
+        mint: string;
+        pairAddress: string;
+      }> = [];
+
+      for (const entry of rawPools) {
+        if (!entry) continue;
+        const { tok, act } = entry;
+        const tokChain = tok.chainId || 'solana';
+        if (!act.whales || act.whales.length === 0) continue;
+
+        const allRecentTrades: Array<{
+          txHash: string;
+          walletAddress: string;
+          kind: 'buy' | 'sell';
+          usdValue: number;
+          timestamp: string;
+        }> = [];
+        let windowFilteredTradesCount = 0;
+
+        for (const w of act.whales) {
+          for (const tr of w.recentTrades ?? []) {
+            const tsMs = Date.parse(tr.timestamp);
+            const inWindow = !Number.isFinite(tsMs) || nowMs - tsMs <= windowMs * 2.5;
+            if (inWindow) windowFilteredTradesCount += 1;
+            allRecentTrades.push({
+              txHash: tr.txHash,
+              walletAddress: w.walletAddress,
+              kind: tr.kind,
+              usdValue: tr.usdValue,
+              timestamp: tr.timestamp,
+            });
+          }
+        }
+
+        const totalWhaleTxCount = Math.max(
+          act.whaleBuyCount + act.whaleSellCount,
+          windowFilteredTradesCount,
+          allRecentTrades.length
+        );
+        if (totalWhaleTxCount === 0) continue;
+
+        const totalBuyUsd = act.totalBuyUsd;
+        const totalSellUsd = act.totalSellUsd;
+        const totalVolumeUsd = totalBuyUsd + totalSellUsd;
+        const netFlowUsd = totalBuyUsd - totalSellUsd;
+        const buyDominancePct =
+          totalVolumeUsd > 0
+            ? Math.round((totalBuyUsd / totalVolumeUsd) * 100)
+            : act.whaleBuyCount >= act.whaleSellCount
+            ? 65
+            : 35;
+
+        const dominantBias: 'buy' | 'sell' | 'balanced' =
+          buyDominancePct >= 58 ? 'buy' : buyDominancePct <= 42 ? 'sell' : 'balanced';
+
+        const txPerMinute = Number((totalWhaleTxCount / Math.max(1, windowMinutes)).toFixed(2));
+        const uniqueWhalesCount = act.whales.length;
+
+        // Heat Score (0–100) combining tx frequency, unique whale wallets, and dollar cluster size
+        const freqPts = Math.min(45, totalWhaleTxCount * 2.6 + (windowKey === '5m' ? 10 : 0));
+        const walletPts = Math.min(25, uniqueWhalesCount * 3.5);
+        const volPts = Math.min(30, Math.log10(Math.max(100, totalVolumeUsd)) * 6);
+        const clusterHeatScore = Math.min(100, Math.max(18, Math.round(freqPts + walletPts + volPts)));
+
+        const frequencyTier: 'Ekstrem' | 'Tinggi' | 'Aktif' | 'Moderat' =
+          clusterHeatScore >= 82
+            ? 'Ekstrem'
+            : clusterHeatScore >= 64
+            ? 'Tinggi'
+            : clusterHeatScore >= 44
+            ? 'Aktif'
+            : 'Moderat';
+
+        const sortedEvents = allRecentTrades
+          .sort((a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0))
+          .slice(0, 14)
+          .map((tr) => ({
+            ...tr,
+            explorerUrl: buildServerChainExplorerUrl(tr.txHash, tokChain, 'tx'),
+          }));
+
+        for (const ev of sortedEvents.slice(0, 4)) {
+          hotFeed.push({
+            ...ev,
+            chainId: tokChain,
+            symbol: tok.symbol,
+            mint: tok.mint,
+            pairAddress: tok.pairAddress,
+          });
+        }
+
+        const topWallets = act.whales
+          .slice(0, 8)
+          .map((w) => {
+            const dominantSide: 'buy' | 'sell' | 'mixed' =
+              w.buyCount > w.sellCount && w.netBuyUsd >= 0
+                ? 'buy'
+                : w.sellCount > w.buyCount && w.netBuyUsd <= 0
+                ? 'sell'
+                : 'mixed';
+            return {
+              walletAddress: w.walletAddress,
+              buyCount: w.buyCount,
+              sellCount: w.sellCount,
+              txCount: w.buyCount + w.sellCount,
+              totalBuyUsd: w.totalBuyUsd,
+              totalSellUsd: w.totalSellUsd,
+              netFlowUsd: w.netBuyUsd,
+              lastTradeAt: w.lastTradeAt,
+              dominantSide,
+              explorerUrl: buildServerChainExplorerUrl(w.walletAddress, tokChain, 'account'),
+            };
+          });
+
+        const tradeUrl =
+          tokChain === 'solana'
+            ? `https://jup.ag/swap?sell=${SOL_MINT}&buy=${encodeURIComponent(tok.mint)}&inputMint=${SOL_MINT}&outputMint=${encodeURIComponent(tok.mint)}`
+            : `https://pump.fun/coin/${encodeURIComponent(tok.mint)}?chain=${encodeURIComponent(tokChain)}`;
+
+        clusters.push({
+          id: `${tokChain}:${tok.pairAddress}`,
+          chainId: tokChain,
+          mint: tok.mint,
+          pairAddress: tok.pairAddress,
+          symbol: tok.symbol,
+          name: tok.name,
+          dexId: tok.dexId,
+          priceUsd: tok.priceUsd,
+          priceChange5m: tok.priceChange5m,
+          priceChange1h: tok.priceChange1h,
+          liquidityUsd: tok.liquidityUsd,
+          volume24h: tok.volume24h,
+          clusterHeatScore,
+          frequencyTier,
+          dominantBias,
+          whaleBuyCount: act.whaleBuyCount,
+          whaleSellCount: act.whaleSellCount,
+          totalWhaleTxCount,
+          txPerMinute,
+          uniqueWhalesCount,
+          totalBuyUsd,
+          totalSellUsd,
+          totalVolumeUsd,
+          netFlowUsd,
+          buyDominancePct,
+          lastEventAt: sortedEvents[0]?.timestamp || topWallets[0]?.lastTradeAt || new Date().toISOString(),
+          tradeUrl,
+          dexUrl: tok.url,
+          topWallets,
+          recentEvents: sortedEvents,
+        });
+      }
+
+      clusters.sort(
+        (a, b) =>
+          b.clusterHeatScore - a.clusterHeatScore ||
+          b.totalWhaleTxCount - a.totalWhaleTxCount ||
+          b.totalVolumeUsd - a.totalVolumeUsd
+      );
+
+      const chainMap = new Map<
+        string,
+        {
+          chainId: string;
+          clusterCount: number;
+          totalBuyCount: number;
+          totalSellCount: number;
+          totalVolumeUsd: number;
+          netFlowUsd: number;
+          hottestScore: number;
+          hottestSymbol?: string;
+        }
+      >();
+
+      for (const c of clusters) {
+        const prev = chainMap.get(c.chainId) ?? {
+          chainId: c.chainId,
+          clusterCount: 0,
+          totalBuyCount: 0,
+          totalSellCount: 0,
+          totalVolumeUsd: 0,
+          netFlowUsd: 0,
+          hottestScore: -1,
+          hottestSymbol: undefined,
+        };
+        prev.clusterCount += 1;
+        prev.totalBuyCount += c.whaleBuyCount;
+        prev.totalSellCount += c.whaleSellCount;
+        prev.totalVolumeUsd += c.totalVolumeUsd;
+        prev.netFlowUsd += c.netFlowUsd;
+        if (c.clusterHeatScore > prev.hottestScore) {
+          prev.hottestScore = c.clusterHeatScore;
+          prev.hottestSymbol = c.symbol;
+        }
+        chainMap.set(c.chainId, prev);
+      }
+
+      const chainSummaries = Array.from(chainMap.values())
+        .map(({ hottestScore: _hs, ...rest }) => rest)
+        .sort((a, b) => b.totalVolumeUsd - a.totalVolumeUsd || b.clusterCount - a.clusterCount);
+
+      hotFeed.sort((a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0));
+
+      const payload = {
+        window: windowKey,
+        activeChain: rawChainParam || 'all',
+        totalClusters: clusters.length,
+        totalEvents: clusters.reduce((sum, c) => sum + c.totalWhaleTxCount, 0),
+        totalWhaleVolumeUsd: clusters.reduce((sum, c) => sum + c.totalVolumeUsd, 0),
+        clusters: clusters.slice(0, 24),
+        chainSummaries,
+        hotFeed: hotFeed.slice(0, 30),
+        updatedAt: new Date().toISOString(),
+        cached: false,
+      };
+
+      if (clusters.length > 0) {
+        whaleHeatmapCache.set(cacheKey, { payload, timestamp: Date.now() });
+      } else {
+        const stale = whaleHeatmapCache.get(cacheKey);
+        if (stale) {
+          return res.json({ ...(stale.payload as Record<string, unknown>), cached: true });
+        }
+      }
+
+      return res.json(payload);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Gagal memuat heatmap aktivitas whale lintas chain.';
+      return res.status(502).json({ error: message });
+    }
+  });
+
   // 12. Inspect Live Whale Trades for Any Specific Pool Address (Multi-Chain)
   app.get('/api/solana/whales/pool/:pairAddress', async (req, res) => {
     const pairAddress = req.params.pairAddress?.trim();
@@ -11107,6 +11546,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
   interface StoredFollowedWhale {
     id: string;
     chainId?: string;
+    ownerWalletAddress?: string;
     walletAddress: string;
     label: string;
     tags?: string[];
@@ -11347,24 +11787,43 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
   function mergeFollowedWhaleLists(
     primary: StoredFollowedWhale[],
-    secondary: StoredFollowedWhale[]
+    secondary: StoredFollowedWhale[],
+    ownerWalletKey?: string
   ): StoredFollowedWhale[] {
+    const normalizedOwner = ownerWalletKey ? normalizeProfileWalletKey(ownerWalletKey) : undefined;
     const byAddr = new Map<string, StoredFollowedWhale>();
     for (const item of [...secondary, ...primary]) {
-      if (!item || typeof item !== 'object' || !isValidSolanaPublicKey(item.walletAddress)) {
+      if (!item || typeof item !== 'object' || typeof item.walletAddress !== 'string') {
         continue;
       }
-      const prev = byAddr.get(item.walletAddress);
+      const cleanAddr = item.walletAddress.trim();
+      if (!cleanAddr || !isValidSupportedTokenAddress(cleanAddr)) {
+        continue;
+      }
+      if (normalizedOwner && item.ownerWalletAddress) {
+        const itemOwner = normalizeProfileWalletKey(item.ownerWalletAddress);
+        if (itemOwner !== 'guest' && itemOwner !== normalizedOwner) {
+          continue;
+        }
+      }
+      const dedupeKey = normalizeWhaleAddressKey(cleanAddr);
+      const itemWithOwner: StoredFollowedWhale = {
+        ...item,
+        walletAddress: cleanAddr,
+        ownerWalletAddress: normalizedOwner ?? item.ownerWalletAddress,
+      };
+      const prev = byAddr.get(dedupeKey);
       if (!prev) {
-        byAddr.set(item.walletAddress, item);
+        byAddr.set(dedupeKey, itemWithOwner);
       } else {
         const prevTs = new Date(prev.updatedAt || prev.createdAt || 0).getTime();
-        const itemTs = new Date(item.updatedAt || item.createdAt || 0).getTime();
-        const newer = itemTs >= prevTs ? item : prev;
-        const older = itemTs >= prevTs ? prev : item;
-        byAddr.set(item.walletAddress, {
+        const itemTs = new Date(itemWithOwner.updatedAt || itemWithOwner.createdAt || 0).getTime();
+        const newer = itemTs >= prevTs ? itemWithOwner : prev;
+        const older = itemTs >= prevTs ? prev : itemWithOwner;
+        byAddr.set(dedupeKey, {
           ...older,
           ...newer,
+          ownerWalletAddress: normalizedOwner ?? newer.ownerWalletAddress ?? older.ownerWalletAddress,
           tags: (newer.tags && newer.tags.length > 0 ? newer.tags : older.tags) ?? [],
           notes: newer.notes ?? older.notes,
           recentActivities:
@@ -11397,32 +11856,59 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         const parsed = JSON.parse(raw) as Record<string, Partial<StoredWalletProfile>>;
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
           const normalized: Record<string, StoredWalletProfile> = {};
-          for (const [key, val] of Object.entries(parsed)) {
+          for (const [rawKey, val] of Object.entries(parsed)) {
             if (!val || typeof val !== 'object') continue;
-            if (key !== 'guest' && !isValidSupportedTokenAddress(key)) continue;
-            normalized[key] = {
-              walletKey: key,
-              followedWhales: Array.isArray(val.followedWhales) ? val.followedWhales : [],
-              copyTradeStrategies: Array.isArray(val.copyTradeStrategies)
-                ? val.copyTradeStrategies
-                : [],
-              watchlistMints: Array.isArray(val.watchlistMints) ? val.watchlistMints : [],
-              customMints: Array.isArray(val.customMints) ? val.customMints : [],
-              dismissedEntryCoins: Array.isArray(val.dismissedEntryCoins)
-                ? val.dismissedEntryCoins
-                : [],
-              customPriceAlerts:
-                val.customPriceAlerts && typeof val.customPriceAlerts === 'object'
-                  ? val.customPriceAlerts
-                  : {},
-              alertConfig: val.alertConfig,
-              earlyPushEnabled: val.earlyPushEnabled !== false,
-              privateWalletMeta:
-                key !== 'guest' && val.privateWalletMeta && typeof val.privateWalletMeta === 'object'
-                  ? val.privateWalletMeta
-                  : undefined,
-              updatedAt: typeof val.updatedAt === 'string' ? val.updatedAt : new Date().toISOString(),
-            };
+            if (rawKey !== 'guest' && !isValidSupportedTokenAddress(rawKey)) continue;
+            const key = normalizeProfileWalletKey(rawKey);
+            const incomingWhales = Array.isArray(val.followedWhales) ? val.followedWhales : [];
+            const prevEntry = normalized[key];
+            if (!prevEntry) {
+              normalized[key] = {
+                walletKey: key,
+                followedWhales: mergeFollowedWhaleLists(incomingWhales, [], key),
+                copyTradeStrategies: Array.isArray(val.copyTradeStrategies)
+                  ? val.copyTradeStrategies
+                  : [],
+                watchlistMints: Array.isArray(val.watchlistMints) ? val.watchlistMints : [],
+                customMints: Array.isArray(val.customMints) ? val.customMints : [],
+                dismissedEntryCoins: Array.isArray(val.dismissedEntryCoins)
+                  ? val.dismissedEntryCoins
+                  : [],
+                customPriceAlerts:
+                  val.customPriceAlerts && typeof val.customPriceAlerts === 'object'
+                    ? val.customPriceAlerts
+                    : {},
+                alertConfig: val.alertConfig,
+                earlyPushEnabled: val.earlyPushEnabled !== false,
+                privateWalletMeta:
+                  key !== 'guest' && val.privateWalletMeta && typeof val.privateWalletMeta === 'object'
+                    ? val.privateWalletMeta
+                    : undefined,
+                updatedAt: typeof val.updatedAt === 'string' ? val.updatedAt : new Date().toISOString(),
+              };
+            } else {
+              // Merge legacy mixed-case EVM profile keys into the normalized lowercase key cleanly
+              prevEntry.followedWhales = mergeFollowedWhaleLists(
+                prevEntry.followedWhales,
+                incomingWhales,
+                key
+              );
+              prevEntry.watchlistMints = Array.from(
+                new Set([
+                  ...prevEntry.watchlistMints,
+                  ...(Array.isArray(val.watchlistMints) ? val.watchlistMints : []),
+                ])
+              ).slice(0, 60);
+              prevEntry.customMints = Array.from(
+                new Set([
+                  ...prevEntry.customMints,
+                  ...(Array.isArray(val.customMints) ? val.customMints : []),
+                ])
+              ).slice(0, 40);
+              if (!prevEntry.privateWalletMeta && key !== 'guest' && val.privateWalletMeta) {
+                prevEntry.privateWalletMeta = val.privateWalletMeta;
+              }
+            }
           }
           return normalized;
         }
@@ -11438,7 +11924,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     if (legacyWhales.length > 0 || legacyStrategies.length > 0) {
       initial.guest = {
         ...createEmptyWalletProfile('guest'),
-        followedWhales: legacyWhales,
+        followedWhales: mergeFollowedWhaleLists(legacyWhales, [], 'guest'),
         copyTradeStrategies: legacyStrategies,
       };
     }
@@ -11467,10 +11953,12 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
   >();
 
   function syncFollowedWhalesAcrossLogin(walletKey: string): void {
-    if (!walletKey || walletKey === 'guest') return;
+    const normalizedKey = normalizeProfileWalletKey(walletKey);
+    if (!normalizedKey || normalizedKey === 'guest') return;
     // Keep authenticated wallet profiles strictly isolated per user; never copy back to guest or shared vault
-    getMutableWalletProfile(walletKey);
-    saveWalletProfiles(walletKey);
+    const profile = getMutableWalletProfile(normalizedKey);
+    profile.followedWhales = mergeFollowedWhaleLists(profile.followedWhales, [], normalizedKey);
+    saveWalletProfiles(normalizedKey);
   }
 
   function preserveFollowedWhalesOnLogout(_activeWalletKey: string): void {
@@ -11478,17 +11966,19 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
   }
 
   function readWalletProfile(walletKey: string): StoredWalletProfile {
-    const existing = Object.prototype.hasOwnProperty.call(walletProfiles, walletKey)
-      ? walletProfiles[walletKey]
-      : createEmptyWalletProfile(walletKey);
+    const normalizedKey = normalizeProfileWalletKey(walletKey);
+    const existing = Object.prototype.hasOwnProperty.call(walletProfiles, normalizedKey)
+      ? walletProfiles[normalizedKey]
+      : createEmptyWalletProfile(normalizedKey);
     return existing;
   }
 
   function getMutableWalletProfile(walletKey: string): StoredWalletProfile {
-    if (!Object.prototype.hasOwnProperty.call(walletProfiles, walletKey)) {
-      walletProfiles[walletKey] = createEmptyWalletProfile(walletKey);
+    const normalizedKey = normalizeProfileWalletKey(walletKey);
+    if (!Object.prototype.hasOwnProperty.call(walletProfiles, normalizedKey)) {
+      walletProfiles[normalizedKey] = createEmptyWalletProfile(normalizedKey);
     }
-    return walletProfiles[walletKey];
+    return walletProfiles[normalizedKey];
   }
 
   function saveWalletProfiles(invalidateKey?: string): void {
@@ -11598,11 +12088,15 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
   // Unified Per-Wallet Profile Endpoints (Isolates Followed Whales, Watchlist, Price Alerts & Preferences by Logged-In Wallet)
   app.get('/api/wallet/profile', (req, res) => {
+    const callerSession = resolveAuthenticatedSession(req);
     const walletKey = resolveRequestWalletKey(req);
     const profile = readWalletProfile(walletKey);
     return res.json({
       walletKey,
       isAuthenticated: walletKey !== 'guest',
+      ownerWalletAddress: callerSession?.address ?? (walletKey === 'guest' ? null : walletKey),
+      ownerProvider: callerSession?.provider ?? profile.privateWalletMeta?.provider ?? null,
+      ownerWalletChain: callerSession?.walletChain ?? profile.privateWalletMeta?.walletChain ?? null,
       profile,
     });
   });
@@ -13922,26 +14416,36 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
   });
 
   app.get('/api/whales/follow', (req, res) => {
+    const callerSession = resolveAuthenticatedSession(req);
     const walletKey = resolveRequestWalletKey(req);
     const profile = readWalletProfile(walletKey);
     return res.json({
       walletKey,
+      ownerWalletAddress: callerSession?.address ?? (walletKey === 'guest' ? null : walletKey),
+      isAuthenticatedOwner: walletKey !== 'guest',
+      ownerProvider: callerSession?.provider ?? profile.privateWalletMeta?.provider ?? null,
+      ownerWalletChain: callerSession?.walletChain ?? profile.privateWalletMeta?.walletChain ?? null,
       followedWhales: profile.followedWhales,
     });
   });
 
-  function syncWhaleListToSharedVault(sourceKey: string, list: StoredFollowedWhale[]): void {
-    const current = getMutableWalletProfile(sourceKey);
-    current.followedWhales = list;
+  function persistPrivateWalletWhales(sourceKey: string, list: StoredFollowedWhale[]): void {
+    const normalizedSource = normalizeProfileWalletKey(sourceKey);
+    const current = getMutableWalletProfile(normalizedSource);
+    current.followedWhales = list.map((item) => ({
+      ...item,
+      ownerWalletAddress: normalizedSource,
+    }));
     current.updatedAt = new Date().toISOString();
-    if (sourceKey === 'guest') {
-      saveWhalesVault(list);
+    if (normalizedSource === 'guest') {
+      saveWhalesVault(current.followedWhales);
     }
-    saveWalletProfiles(sourceKey);
+    saveWalletProfiles(normalizedSource);
   }
 
-  // Explicit Save Endpoint ("Simpan Daftar Whale") — persists across login, logout & browser restarts
+  // Explicit Save Endpoint ("Simpan Daftar Whale") — strictly isolated per logged-in wallet
   app.post('/api/whales/follow/save', (req, res) => {
+    const callerSession = resolveAuthenticatedSession(req);
     const walletKey = resolveRequestWalletKey(req);
     const body = req.body as { whales?: Array<Partial<StoredFollowedWhale>> };
     const profile = getMutableWalletProfile(walletKey);
@@ -13952,6 +14456,13 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     for (const item of incomingRaw) {
       const addr = typeof item?.walletAddress === 'string' ? item.walletAddress.trim() : '';
       if (!addr || !isValidSupportedTokenAddress(addr)) continue;
+      if (item?.ownerWalletAddress) {
+        const itemOwner = normalizeProfileWalletKey(item.ownerWalletAddress);
+        if (itemOwner !== 'guest' && itemOwner !== walletKey) {
+          // Reject cross-wallet items from leaking into another logged-in wallet
+          continue;
+        }
+      }
       const inferredChain =
         typeof item.chainId === 'string' && PUMPFUN_SUPPORTED_CHAINS.has(item.chainId.trim().toLowerCase())
           ? item.chainId.trim().toLowerCase()
@@ -13961,6 +14472,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       sanitizedIncoming.push({
         id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `fw-${Date.now()}-${addr.slice(0, 4)}`,
         chainId: inferredChain,
+        ownerWalletAddress: walletKey,
         walletAddress: addr,
         label:
           typeof item.label === 'string' && item.label.trim()
@@ -13980,12 +14492,14 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       });
     }
 
-    const merged = mergeFollowedWhaleLists(profile.followedWhales, sanitizedIncoming);
-    syncWhaleListToSharedVault(walletKey, merged);
+    const merged = mergeFollowedWhaleLists(profile.followedWhales, sanitizedIncoming, walletKey);
+    persistPrivateWalletWhales(walletKey, merged);
 
     return res.json({
       ok: true,
       walletKey,
+      ownerWalletAddress: callerSession?.address ?? (walletKey === 'guest' ? null : walletKey),
+      isAuthenticatedOwner: walletKey !== 'guest',
       savedCount: merged.length,
       savedAt: now,
       followedWhales: merged,
@@ -13994,6 +14508,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
   // Restore / Import Followed Whales Backup (JSON export or wallet address list, Solana + EVM)
   app.post('/api/whales/follow/import', (req, res) => {
+    const callerSession = resolveAuthenticatedSession(req);
     const walletKey = resolveRequestWalletKey(req);
     const body = req.body as {
       whales?: Array<string | Partial<StoredFollowedWhale>>;
@@ -14015,11 +14530,16 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
           ? raw.walletAddress.trim()
           : '';
       if (!addr || !isValidSupportedTokenAddress(addr)) continue;
+      if (typeof raw === 'object' && raw && raw.ownerWalletAddress) {
+        const itemOwner = normalizeProfileWalletKey(raw.ownerWalletAddress);
+        if (itemOwner !== 'guest' && itemOwner !== walletKey) continue;
+      }
 
       if (typeof raw === 'string') {
         toMerge.push({
           id: `fw-${Date.now()}-${addr.slice(0, 4)}`,
           chainId: isValidEvmAddress(addr) ? 'base' : 'solana',
+          ownerWalletAddress: walletKey,
           walletAddress: addr,
           label: `Whale ${addr.slice(0, 4)}...${addr.slice(-4)}`,
           tags: [],
@@ -14039,6 +14559,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         toMerge.push({
           id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : `fw-${Date.now()}-${addr.slice(0, 4)}`,
           chainId: inferredChain,
+          ownerWalletAddress: walletKey,
           walletAddress: addr,
           label:
             typeof raw.label === 'string' && raw.label.trim()
@@ -14060,15 +14581,17 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     }
 
     if (toMerge.length === 0) {
-      return res.status(400).json({ error: 'Tidak ada alamat wallet Solana atau EVM yang valid untuk dipulihkan.' });
+      return res.status(400).json({ error: 'Tidak ada alamat wallet Solana atau EVM yang valid untuk dipulihkan ke akun ini.' });
     }
 
-    const merged = mergeFollowedWhaleLists(toMerge, profile.followedWhales);
-    syncWhaleListToSharedVault(walletKey, merged);
+    const merged = mergeFollowedWhaleLists(toMerge, profile.followedWhales, walletKey);
+    persistPrivateWalletWhales(walletKey, merged);
 
     return res.json({
       ok: true,
       walletKey,
+      ownerWalletAddress: callerSession?.address ?? (walletKey === 'guest' ? null : walletKey),
+      isAuthenticatedOwner: walletKey !== 'guest',
       importedCount: toMerge.length,
       totalCount: merged.length,
       followedWhales: merged,
@@ -14076,6 +14599,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
   });
 
   app.get('/api/whales/follow/activity', async (req, res) => {
+    const callerSession = resolveAuthenticatedSession(req);
     const walletKey = resolveRequestWalletKey(req);
     const profile = getMutableWalletProfile(walletKey);
     const forceRefresh = req.query.refresh === '1';
@@ -14150,6 +14674,8 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
     return res.json({
       walletKey,
+      ownerWalletAddress: callerSession?.address ?? (walletKey === 'guest' ? null : walletKey),
+      isAuthenticatedOwner: walletKey !== 'guest',
       activities,
       followedWhales: profile.followedWhales,
       updatedAt: new Date().toISOString(),
@@ -14157,6 +14683,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
   });
 
   app.post('/api/whales/follow', async (req, res) => {
+    const callerSession = resolveAuthenticatedSession(req);
     const walletKey = resolveRequestWalletKey(req);
     const body = req.body as {
       chainId?: string;
@@ -14232,8 +14759,9 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     }
 
     const now = new Date().toISOString();
+    const targetNorm = normalizeWhaleAddressKey(walletAddress);
     const existingIdx = profile.followedWhales.findIndex(
-      (w) => w.walletAddress.toLowerCase() === walletAddress.toLowerCase()
+      (w) => normalizeWhaleAddressKey(w.walletAddress) === targetNorm
     );
     const existing = existingIdx >= 0 ? profile.followedWhales[existingIdx] : undefined;
     const label =
@@ -14248,6 +14776,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     const entry: StoredFollowedWhale = {
       id: existing ? existing.id : `fw-${Date.now()}`,
       chainId: resolvedChainId,
+      ownerWalletAddress: walletKey,
       walletAddress,
       label,
       tags: nextTags,
@@ -14271,7 +14800,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       profile.followedWhales = [entry, ...profile.followedWhales].slice(0, 50);
     }
     profile.updatedAt = now;
-    syncWhaleListToSharedVault(walletKey, profile.followedWhales);
+    persistPrivateWalletWhales(walletKey, profile.followedWhales);
 
     // Immediately notify Telegram with the whale's latest buy/sell coin activity when followed
     if (
@@ -14320,23 +14849,32 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       });
     }
 
-    return res.json({ walletKey, whale: entry, followedWhales: profile.followedWhales });
+    return res.json({
+      walletKey,
+      ownerWalletAddress: callerSession?.address ?? (walletKey === 'guest' ? null : walletKey),
+      isAuthenticatedOwner: walletKey !== 'guest',
+      whale: entry,
+      followedWhales: profile.followedWhales,
+    });
   });
 
   app.patch('/api/whales/follow/:id', (req, res) => {
+    const callerSession = resolveAuthenticatedSession(req);
     const walletKey = resolveRequestWalletKey(req);
     const profile = getMutableWalletProfile(walletKey);
     const { id } = req.params;
+    const idNorm = normalizeWhaleAddressKey(id);
     const idx = profile.followedWhales.findIndex(
-      (w) => w.id === id || w.walletAddress.toLowerCase() === id.toLowerCase()
+      (w) => w.id === id || normalizeWhaleAddressKey(w.walletAddress) === idNorm
     );
     if (idx < 0) {
-      return res.status(404).json({ error: 'Wallet whale tidak ditemukan.' });
+      return res.status(404).json({ error: 'Wallet whale tidak ditemukan pada akun wallet Anda.' });
     }
     const patch = req.body as Partial<StoredFollowedWhale>;
     const current = profile.followedWhales[idx];
     profile.followedWhales[idx] = {
       ...current,
+      ownerWalletAddress: walletKey,
       chainId:
         typeof patch.chainId === 'string' && PUMPFUN_SUPPORTED_CHAINS.has(patch.chainId.trim().toLowerCase())
           ? patch.chainId.trim().toLowerCase()
@@ -14352,26 +14890,29 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       updatedAt: new Date().toISOString(),
     };
     profile.updatedAt = new Date().toISOString();
-    syncWhaleListToSharedVault(walletKey, profile.followedWhales);
+    persistPrivateWalletWhales(walletKey, profile.followedWhales);
     return res.json({
       walletKey,
+      ownerWalletAddress: callerSession?.address ?? (walletKey === 'guest' ? null : walletKey),
+      isAuthenticatedOwner: walletKey !== 'guest',
       whale: profile.followedWhales[idx],
       followedWhales: profile.followedWhales,
     });
   });
 
   app.delete('/api/whales/follow/:id', (req, res) => {
+    const callerSession = resolveAuthenticatedSession(req);
     const walletKey = resolveRequestWalletKey(req);
     const profile = getMutableWalletProfile(walletKey);
     const { id } = req.params;
-    const targetAddr = isValidSupportedTokenAddress(id) ? id.trim() : null;
+    const targetAddr = isValidSupportedTokenAddress(id) ? normalizeWhaleAddressKey(id) : null;
     const removedMatch = profile.followedWhales.find(
-      (w) => w.id === id || (targetAddr !== null && w.walletAddress.toLowerCase() === targetAddr.toLowerCase())
+      (w) => w.id === id || (targetAddr !== null && normalizeWhaleAddressKey(w.walletAddress) === targetAddr)
     );
-    const removeAddr = targetAddr ?? removedMatch?.walletAddress ?? null;
+    const removeAddr = targetAddr ?? (removedMatch ? normalizeWhaleAddressKey(removedMatch.walletAddress) : null);
 
     const filterFn = (w: StoredFollowedWhale) =>
-      w.id !== id && (!removeAddr || w.walletAddress.toLowerCase() !== removeAddr.toLowerCase());
+      w.id !== id && (!removeAddr || normalizeWhaleAddressKey(w.walletAddress) !== removeAddr);
 
     profile.followedWhales = profile.followedWhales.filter(filterFn);
     profile.updatedAt = new Date().toISOString();
@@ -14382,7 +14923,13 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     }
     saveWalletProfiles(walletKey);
 
-    return res.json({ ok: true, walletKey, followedWhales: profile.followedWhales });
+    return res.json({
+      ok: true,
+      walletKey,
+      ownerWalletAddress: callerSession?.address ?? (walletKey === 'guest' ? null : walletKey),
+      isAuthenticatedOwner: walletKey !== 'guest',
+      followedWhales: profile.followedWhales,
+    });
   });
 
   // 14c-2. Early Whale Entry Dashboard Widget (< $50k liquidity new coins accumulated by followed whales + strict Expectancy EV+ 25%-50% filter)

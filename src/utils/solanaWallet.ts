@@ -9,8 +9,21 @@ import type {
   WalletProviderType,
 } from '../types/solana';
 
-export type ExtensionWalletType = 'phantom' | 'solflare' | 'bitget';
-export type EvmWalletType = 'metamask' | 'okx' | 'coinbase' | 'evm' | 'phantom' | 'bitget';
+export type ExtensionWalletType =
+  | 'phantom'
+  | 'solflare'
+  | 'bitget'
+  | 'okx'
+  | 'trust'
+  | 'solana_generic';
+export type EvmWalletType =
+  | 'metamask'
+  | 'okx'
+  | 'coinbase'
+  | 'evm'
+  | 'phantom'
+  | 'bitget'
+  | 'trust';
 export type EvmChainKey =
   | 'ethereum'
   | 'base'
@@ -150,6 +163,11 @@ declare global {
 export interface WalletEnvironmentDiagnostics {
   inIframe: boolean;
   isMobile: boolean;
+  isAndroid: boolean;
+  isIos: boolean;
+  isInWalletBrowser: boolean;
+  inAppWalletId: DirectQrWalletId | null;
+  inAppWalletLabel: string | null;
   currentUrl: string;
   phantomBrowseUrl: string;
 }
@@ -159,6 +177,11 @@ export function getWalletEnvironmentDiagnostics(): WalletEnvironmentDiagnostics 
     return {
       inIframe: false,
       isMobile: false,
+      isAndroid: false,
+      isIos: false,
+      isInWalletBrowser: false,
+      inAppWalletId: null,
+      inAppWalletLabel: null,
       currentUrl: '',
       phantomBrowseUrl: 'https://phantom.app',
     };
@@ -170,15 +193,75 @@ export function getWalletEnvironmentDiagnostics(): WalletEnvironmentDiagnostics 
     inIframe = true;
   }
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const uaLower = ua.toLowerCase();
+  const isAndroid = /android/i.test(ua);
+  const isIos = /iphone|ipad|ipod/i.test(ua);
   const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua);
   const currentUrl = window.location.href;
   const phantomBrowseUrl = `https://phantom.app/ul/browse/${encodeURIComponent(
     currentUrl
   )}?ref=${encodeURIComponent(window.location.origin)}`;
 
+  let inAppWalletId: DirectQrWalletId | null = null;
+  let inAppWalletLabel: string | null = null;
+
+  if (uaLower.includes('phantom') || (isMobile && Boolean(window.phantom?.solana || window.phantom?.ethereum))) {
+    inAppWalletId = 'phantom';
+    inAppWalletLabel = 'Phantom';
+  } else if (
+    uaLower.includes('okapp') ||
+    uaLower.includes('okx') ||
+    uaLower.includes('okex') ||
+    (isMobile && Boolean(window.okxwallet))
+  ) {
+    inAppWalletId = 'okx';
+    inAppWalletLabel = 'OKX Wallet';
+  } else if (uaLower.includes('solflare') || (isMobile && Boolean(window.solflare))) {
+    inAppWalletId = 'solflare';
+    inAppWalletLabel = 'Solflare';
+  } else if (
+    uaLower.includes('bitkeep') ||
+    uaLower.includes('bitget') ||
+    (isMobile && Boolean(window.bitget?.solana || window.bitkeep?.solana || window.bitgetWallet?.solana))
+  ) {
+    inAppWalletId = 'bitget';
+    inAppWalletLabel = 'Bitget Wallet';
+  } else if (
+    uaLower.includes('trust') ||
+    (isMobile && Boolean(window.trustwallet || window.ethereum?.isTrust || window.ethereum?.isTrustWallet))
+  ) {
+    inAppWalletId = 'trust';
+    inAppWalletLabel = 'Trust Wallet';
+  } else if (
+    uaLower.includes('metamaskmobile') ||
+    (isMobile && Boolean(window.ethereum?.isMetaMask && !window.phantom?.ethereum && !window.okxwallet))
+  ) {
+    inAppWalletId = 'metamask';
+    inAppWalletLabel = 'MetaMask';
+  } else if (
+    uaLower.includes('coinbasewallet') ||
+    (isMobile && Boolean(window.coinbaseWalletExtension || window.ethereum?.isCoinbaseWallet))
+  ) {
+    inAppWalletId = 'coinbase';
+    inAppWalletLabel = 'Coinbase Wallet';
+  } else if (isMobile && Boolean(window.solana || window.ethereum)) {
+    inAppWalletId = 'universal';
+    inAppWalletLabel = 'Browser Wallet HP';
+  }
+
+  const isInWalletBrowser = Boolean(
+    inAppWalletId ||
+      (isMobile && (window.solana || window.ethereum || window.phantom || window.okxwallet || window.solflare))
+  );
+
   return {
     inIframe,
     isMobile,
+    isAndroid,
+    isIos,
+    isInWalletBrowser,
+    inAppWalletId,
+    inAppWalletLabel,
     currentUrl,
     phantomBrowseUrl,
   };
@@ -273,6 +356,9 @@ function getWalletStandardProvider(type: ExtensionWalletType): WalletStandardWal
     if (type === 'phantom' && name.includes('phantom')) return wallet;
     if (type === 'solflare' && name.includes('solflare')) return wallet;
     if (type === 'bitget' && (name.includes('bitget') || name.includes('bitkeep'))) return wallet;
+    if (type === 'okx' && name.includes('okx')) return wallet;
+    if (type === 'trust' && name.includes('trust')) return wallet;
+    if (type === 'solana_generic') return wallet;
   }
   return null;
 }
@@ -339,6 +425,52 @@ export function getWalletProvider(type: ExtensionWalletType): SolanaWalletProvid
     if (fromArray) return fromArray;
     if (isBitgetFlagged(window.solana) && typeof window.solana?.connect === 'function') {
       return window.solana!;
+    }
+    return null;
+  }
+
+  if (type === 'okx') {
+    if (window.okxwallet?.solana && typeof window.okxwallet.solana.connect === 'function') {
+      return window.okxwallet.solana;
+    }
+    const fromArray = providersArray.find(
+      (p) =>
+        Boolean((p as SolanaWalletProvider & { isOkxWallet?: boolean }).isOkxWallet) &&
+        typeof p.connect === 'function'
+    );
+    if (fromArray) return fromArray;
+    if (
+      window.solana &&
+      (window.solana as SolanaWalletProvider & { isOkxWallet?: boolean }).isOkxWallet &&
+      typeof window.solana.connect === 'function'
+    ) {
+      return window.solana;
+    }
+    return null;
+  }
+
+  if (type === 'trust') {
+    if (window.trustwallet?.solana && typeof window.trustwallet.solana.connect === 'function') {
+      return window.trustwallet.solana;
+    }
+    if (
+      window.solana &&
+      (window.solana as SolanaWalletProvider & { isTrust?: boolean; isTrustWallet?: boolean }) &&
+      ((window.solana as SolanaWalletProvider & { isTrust?: boolean }).isTrust ||
+        (window.solana as SolanaWalletProvider & { isTrustWallet?: boolean }).isTrustWallet) &&
+      typeof window.solana.connect === 'function'
+    ) {
+      return window.solana;
+    }
+    return null;
+  }
+
+  if (type === 'solana_generic') {
+    if (window.solana && typeof window.solana.connect === 'function') {
+      return window.solana;
+    }
+    if (providersArray[0] && typeof providersArray[0].connect === 'function') {
+      return providersArray[0];
     }
     return null;
   }
@@ -463,6 +595,19 @@ export function getEvmProvider(type: EvmWalletType): Eip1193Provider | null {
     if (cb) return cb;
   }
 
+  if (type === 'trust') {
+    if (window.trustwallet?.ethereum && typeof window.trustwallet.ethereum.request === 'function') {
+      return window.trustwallet.ethereum;
+    }
+    for (const entry of eip6963Registry.values()) {
+      if (entry.rdns.includes('trust') || entry.name.toLowerCase().includes('trust')) {
+        return entry.provider;
+      }
+    }
+    const tw = ethProviders.find((p) => p.isTrust || p.isTrustWallet);
+    if (tw) return tw;
+  }
+
   if (type === 'evm') {
     if (window.trustwallet?.ethereum && typeof window.trustwallet.ethereum.request === 'function') {
       return window.trustwallet.ethereum;
@@ -480,11 +625,15 @@ export interface DetectedWalletsState {
   phantom: boolean;
   solflare: boolean;
   bitget: boolean;
+  okxSolana: boolean;
+  trustSolana: boolean;
+  solanaAny: boolean;
   metamask: boolean;
   okx: boolean;
   coinbase: boolean;
   phantomEvm: boolean;
   bitgetEvm: boolean;
+  trust: boolean;
   evmAny: boolean;
 }
 
@@ -636,22 +785,52 @@ export function initializeNonPhantomProvidersDeferred(
 export function detectInstalledWallets(): DetectedWalletsState {
   ensureEip6963Discovery(false);
   nonPhantomWarmupDone = true;
+  const phantom =
+    getWalletProvider('phantom') !== null || getWalletStandardProvider('phantom') !== null;
+  const solflare =
+    getWalletProvider('solflare') !== null || getWalletStandardProvider('solflare') !== null;
+  const bitget =
+    getWalletProvider('bitget') !== null || getWalletStandardProvider('bitget') !== null;
+  const okxSolana =
+    getWalletProvider('okx') !== null || getWalletStandardProvider('okx') !== null;
+  const trustSolana =
+    getWalletProvider('trust') !== null || getWalletStandardProvider('trust') !== null;
+  const solanaAny =
+    phantom ||
+    solflare ||
+    bitget ||
+    okxSolana ||
+    trustSolana ||
+    getWalletProvider('solana_generic') !== null ||
+    getWalletStandardProvider('solana_generic') !== null;
+
   const metamask = getEvmProvider('metamask') !== null;
   const okx = getEvmProvider('okx') !== null;
   const coinbase = getEvmProvider('coinbase') !== null;
   const phantomEvm = getEvmProvider('phantom') !== null;
   const bitgetEvm = getEvmProvider('bitget') !== null;
+  const trust = getEvmProvider('trust') !== null;
   const evmAny =
-    metamask || okx || coinbase || phantomEvm || bitgetEvm || getEvmProvider('evm') !== null;
+    metamask ||
+    okx ||
+    coinbase ||
+    phantomEvm ||
+    bitgetEvm ||
+    trust ||
+    getEvmProvider('evm') !== null;
   return {
-    phantom: getWalletProvider('phantom') !== null || getWalletStandardProvider('phantom') !== null,
-    solflare: getWalletProvider('solflare') !== null || getWalletStandardProvider('solflare') !== null,
-    bitget: getWalletProvider('bitget') !== null || getWalletStandardProvider('bitget') !== null,
+    phantom,
+    solflare,
+    bitget,
+    okxSolana,
+    trustSolana,
+    solanaAny,
     metamask,
     okx,
     coinbase,
     phantomEvm,
     bitgetEvm,
+    trust,
     evmAny,
   };
 }
@@ -1192,25 +1371,40 @@ export function buildChainExplorerTxUrl(
 
 export class WalletPartialConnectError extends Error {
   connectedAddress?: string;
-  providerType: ExtensionWalletType;
+  providerType: WalletProviderType;
   constructor(message: string, providerType: ExtensionWalletType, connectedAddress?: string) {
     super(message);
     this.name = 'WalletPartialConnectError';
-    this.providerType = providerType;
+    this.providerType = normalizeWalletProviderForSession(providerType, false);
     this.connectedAddress = connectedAddress;
   }
 }
 
-function getProviderDisplayName(type: ExtensionWalletType): string {
+export function getProviderDisplayName(type: ExtensionWalletType): string {
   if (type === 'phantom') return 'Phantom Wallet';
   if (type === 'bitget') return 'Bitget Wallet';
+  if (type === 'okx') return 'OKX Wallet';
+  if (type === 'trust') return 'Trust Wallet';
+  if (type === 'solana_generic') return 'Mobile Solana Wallet';
   return 'Solflare Wallet';
 }
 
 function getProviderShortName(type: ExtensionWalletType): string {
   if (type === 'phantom') return 'Phantom';
   if (type === 'bitget') return 'Bitget Wallet';
+  if (type === 'okx') return 'OKX Wallet';
+  if (type === 'trust') return 'Trust Wallet';
+  if (type === 'solana_generic') return 'Solana Wallet';
   return 'Solflare';
+}
+
+export function normalizeWalletProviderForSession(
+  raw: ExtensionWalletType | EvmWalletType | WalletProviderType,
+  isEvm = false
+): WalletProviderType {
+  if (raw === 'trust') return isEvm ? 'evm' : 'phantom';
+  if (raw === 'solana_generic') return 'phantom';
+  return raw as WalletProviderType;
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, timeoutMsg: string): Promise<T> {
@@ -1520,7 +1714,7 @@ export async function trySilentReconnectProvider(
     return { reconnected: false };
   }
 
-  const provider = getWalletProvider(providerType);
+  const provider = getWalletProvider(providerType as ExtensionWalletType);
   if (provider) {
     const existing = extractAddressFromPublicKey(provider.publicKey);
     if (provider.isConnected && existing) {
@@ -1545,7 +1739,7 @@ export async function trySilentReconnectProvider(
     }
   }
 
-  const standardWallet = getWalletStandardProvider(providerType);
+  const standardWallet = getWalletStandardProvider(providerType as ExtensionWalletType);
   const connectFeature = standardWallet?.features?.['standard:connect']?.connect;
   if (connectFeature) {
     try {
@@ -1891,7 +2085,7 @@ export async function connectAndAuthenticateWallet(
       body: JSON.stringify({
         address,
         signature: signatureBase58,
-        provider: providerType,
+        provider: normalizeWalletProviderForSession(providerType, false),
         nonce: usedNonceEntry?.nonce ?? undefined,
         nonceToken: usedNonceEntry?.nonceToken ?? undefined,
         message: usedNonceEntry ? message : undefined,
@@ -1942,7 +2136,7 @@ export async function connectAndAuthenticateWallet(
           body: JSON.stringify({
             address,
             signature: signatureBase58,
-            provider: providerType,
+            provider: normalizeWalletProviderForSession(providerType, false),
             preLoginWhales: options?.preLoginWhales,
           }),
         });
@@ -2210,7 +2404,7 @@ export async function connectAndAuthenticateWalletOnChain(
     body: JSON.stringify({
       address,
       txSignature,
-      provider: providerType,
+      provider: normalizeWalletProviderForSession(providerType, false),
       nonce: activeNonce.nonce,
       nonceToken: activeNonce.nonceToken,
       preLoginWhales: options?.preLoginWhales,
@@ -2532,12 +2726,13 @@ function mapHexChainIdToKey(hexChain?: string): EvmChainKey {
   return 'ethereum';
 }
 
-function getEvmProviderDisplayName(type: EvmWalletType): string {
+export function getEvmProviderDisplayName(type: EvmWalletType): string {
   if (type === 'metamask') return 'MetaMask';
   if (type === 'okx') return 'OKX Wallet';
   if (type === 'coinbase') return 'Coinbase Wallet';
   if (type === 'phantom') return 'Phantom EVM';
   if (type === 'bitget') return 'Bitget Wallet EVM';
+  if (type === 'trust') return 'Trust Wallet EVM';
   return 'Browser Web3 Wallet (EVM)';
 }
 
@@ -2556,13 +2751,13 @@ export class EvmWalletPartialConnectError extends Error {
   walletChain: EvmChainKey;
   constructor(
     message: string,
-    providerType: WalletProviderType,
+    providerType: EvmWalletType | WalletProviderType,
     walletChain: EvmChainKey,
     connectedAddress?: string
   ) {
     super(message);
     this.name = 'EvmWalletPartialConnectError';
-    this.providerType = providerType;
+    this.providerType = normalizeWalletProviderForSession(providerType, true);
     this.walletChain = walletChain;
     this.connectedAddress = connectedAddress;
   }
@@ -2919,7 +3114,7 @@ export async function connectAndAuthenticateEvmWallet(
     body: JSON.stringify({
       address,
       signature,
-      provider: providerType,
+      provider: normalizeWalletProviderForSession(providerType, true),
       walletChain: resolvedChain,
       authMethod: usedAuthMethod,
       typedData: usedAuthMethod === 'evm_typed_data_v4' ? typedData : undefined,
@@ -2994,7 +3189,7 @@ export async function connectAndAuthenticateEvmWallet(
           body: JSON.stringify({
             address,
             signature,
-            provider: providerType,
+            provider: normalizeWalletProviderForSession(providerType, true),
             walletChain: resolvedChain,
             authMethod: usedAuthMethod,
             typedData: usedAuthMethod === 'evm_typed_data_v4' ? freshTyped : undefined,
@@ -3040,7 +3235,7 @@ export async function connectAndAuthenticateEvmWallet(
 
   return {
     address: verifiedPayload.address || address,
-    provider: providerType,
+    provider: normalizeWalletProviderForSession(providerType, true),
     walletChain: (verifiedPayload.walletChain as EvmChainKey) || resolvedChain,
     signature,
     authMethod: verifiedPayload.authMethod || usedAuthMethod,
@@ -3507,7 +3702,10 @@ export async function signAndCompleteQrChallenge(params: {
 }> {
   let address = '';
   let signature = '';
-  let usedProvider: WalletProviderType = params.family === 'evm' ? params.evmProvider || 'evm' : params.solanaProvider || 'phantom';
+  let usedProvider: WalletProviderType =
+    params.family === 'evm'
+      ? normalizeWalletProviderForSession(params.evmProvider || 'evm', true)
+      : normalizeWalletProviderForSession(params.solanaProvider || 'phantom', false);
   let walletChain: string = params.family === 'evm' ? params.evmChain || 'base' : 'solana';
   let isEvm = params.family === 'evm';
   let authMethod: 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign' = isEvm ? 'evm_personal_sign' : 'ed25519_sig';
@@ -3612,7 +3810,7 @@ export async function signAndCompleteQrChallenge(params: {
     } else {
       throw new Error(`${label} tidak mendukung signMessage.`);
     }
-    usedProvider = provType;
+    usedProvider = normalizeWalletProviderForSession(provType, false);
     walletChain = 'solana';
     isEvm = false;
     authMethod = 'ed25519_sig';
@@ -3726,7 +3924,7 @@ export async function signAndCompleteQrChallenge(params: {
     if (!/^0x[0-9a-fA-F]{130,}$/.test(signature)) {
       throw new Error(`${label} tidak mengembalikan tanda tangan valid.`);
     }
-    usedProvider = evmType;
+    usedProvider = normalizeWalletProviderForSession(evmType, true);
     walletChain = chosenChain;
     isEvm = true;
   }
@@ -3780,3 +3978,478 @@ export async function signAndCompleteQrChallenge(params: {
     proofCode,
   };
 }
+
+// ============================================================================
+// Mobile-First Wallet Login & Direct Pump.fun / Jupiter App Switcher Helpers
+// ============================================================================
+
+export type MobileWalletId =
+  | 'okx'
+  | 'phantom'
+  | 'solflare'
+  | 'metamask'
+  | 'bitget'
+  | 'trust'
+  | 'coinbase';
+
+export interface MobileWalletAppMeta {
+  id: MobileWalletId;
+  name: string;
+  shortBadge: string;
+  chainsLabel: string;
+  supportsSolana: boolean;
+  supportsEvm: boolean;
+  accentClass: string;
+  androidPackage?: string;
+}
+
+export const MOBILE_WALLET_APP_LIST: MobileWalletAppMeta[] = [
+  {
+    id: 'okx',
+    name: 'OKX Wallet',
+    shortBadge: 'SOL + EVM',
+    chainsLabel: 'Solana · ETH · Base · BSC · Multi-Chain',
+    supportsSolana: true,
+    supportsEvm: true,
+    accentClass: 'border-white/30 bg-white/10 text-white',
+    androidPackage: 'com.okinc.okex.gp',
+  },
+  {
+    id: 'phantom',
+    name: 'Phantom',
+    shortBadge: 'SOL + EVM',
+    chainsLabel: 'Solana · ETH · Base · Polygon',
+    supportsSolana: true,
+    supportsEvm: true,
+    accentClass: 'border-[#AB9FF2]/50 bg-[#AB9FF2]/15 text-violet-100',
+  },
+  {
+    id: 'solflare',
+    name: 'Solflare',
+    shortBadge: 'SOLANA',
+    chainsLabel: 'Solana Mainnet & Jupiter Ready',
+    supportsSolana: true,
+    supportsEvm: false,
+    accentClass: 'border-amber-400/50 bg-amber-500/15 text-amber-100',
+  },
+  {
+    id: 'metamask',
+    name: 'MetaMask',
+    shortBadge: 'EVM',
+    chainsLabel: 'Ethereum · Base · BSC · Arbitrum',
+    supportsSolana: false,
+    supportsEvm: true,
+    accentClass: 'border-orange-400/50 bg-orange-500/15 text-orange-100',
+  },
+  {
+    id: 'bitget',
+    name: 'Bitget Wallet',
+    shortBadge: 'SOL + EVM',
+    chainsLabel: 'Solana · BSC · Base · ETH',
+    supportsSolana: true,
+    supportsEvm: true,
+    accentClass: 'border-cyan-400/50 bg-cyan-500/15 text-cyan-100',
+  },
+  {
+    id: 'trust',
+    name: 'Trust Wallet',
+    shortBadge: 'MULTI',
+    chainsLabel: 'Solana · BSC · ETH · Multi-Chain',
+    supportsSolana: true,
+    supportsEvm: true,
+    accentClass: 'border-sky-400/50 bg-sky-500/15 text-sky-100',
+  },
+  {
+    id: 'coinbase',
+    name: 'Coinbase Wallet',
+    shortBadge: 'EVM',
+    chainsLabel: 'Base · Ethereum · Arbitrum',
+    supportsSolana: false,
+    supportsEvm: true,
+    accentClass: 'border-blue-400/50 bg-blue-500/15 text-blue-100',
+  },
+];
+
+export const STORAGE_PREFERRED_MOBILE_WALLET_KEY = 'quenvora_preferred_mobile_wallet_v1';
+export const STORAGE_MOBILE_TRADE_PREF_KEY = 'quenvora_mobile_trade_pref_v1';
+
+export function readPreferredMobileWallet(): MobileWalletId | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_PREFERRED_MOBILE_WALLET_KEY)?.trim().toLowerCase();
+    if (
+      raw === 'okx' ||
+      raw === 'phantom' ||
+      raw === 'solflare' ||
+      raw === 'metamask' ||
+      raw === 'bitget' ||
+      raw === 'trust' ||
+      raw === 'coinbase'
+    ) {
+      return raw;
+    }
+  } catch {
+    // Ignore storage failures
+  }
+  return null;
+}
+
+export function writePreferredMobileWallet(walletId: MobileWalletId): void {
+  try {
+    localStorage.setItem(STORAGE_PREFERRED_MOBILE_WALLET_KEY, walletId);
+  } catch {
+    // Ignore storage failures
+  }
+}
+
+export function buildMobileDirectLoginPageUrl(params: {
+  walletId?: MobileWalletId | 'universal';
+  family?: 'solana' | 'evm';
+  chain?: string;
+}): string {
+  if (typeof window === 'undefined') return 'https://quenvora.app/';
+  const base = new URL(`${window.location.origin}${window.location.pathname}`);
+  base.searchParams.set('mobileLogin', '1');
+  if (params.walletId) base.searchParams.set('wallet', params.walletId);
+  if (params.family) base.searchParams.set('family', params.family);
+  if (params.chain) base.searchParams.set('chain', params.chain);
+  return base.toString();
+}
+
+export function buildMobileAppDeepLinkForWallet(
+  walletId: MobileWalletId,
+  targetUrl: string,
+  family: 'solana' | 'evm' = 'solana'
+): {
+  primaryHref: string;
+  fallbackHref: string;
+  isCustomScheme: boolean;
+} {
+  let parsed: URL;
+  try {
+    parsed = new URL(targetUrl);
+  } catch {
+    return { primaryHref: targetUrl, fallbackHref: targetUrl, isCustomScheme: false };
+  }
+
+  const cleanHref = parsed.toString();
+  const encUrl = encodeURIComponent(cleanHref);
+  const encOrigin = encodeURIComponent(parsed.origin);
+  const strippedProto = cleanHref.replace(/^https?:\/\//i, '');
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const isAndroid = /android/i.test(ua);
+
+  switch (walletId) {
+    case 'phantom': {
+      const href = `https://phantom.app/ul/browse/${encUrl}?ref=${encOrigin}`;
+      return { primaryHref: href, fallbackHref: href, isCustomScheme: false };
+    }
+    case 'solflare': {
+      const href = `https://solflare.com/ul/v1/browse/${encUrl}?ref=${encOrigin}`;
+      return { primaryHref: href, fallbackHref: href, isCustomScheme: false };
+    }
+    case 'metamask': {
+      const href = `https://link.metamask.io/dapp/${strippedProto}`;
+      return { primaryHref: href, fallbackHref: href, isCustomScheme: false };
+    }
+    case 'bitget': {
+      const href = `https://bkcode.vip?action=url&url=${encUrl}`;
+      return { primaryHref: href, fallbackHref: href, isCustomScheme: false };
+    }
+    case 'coinbase': {
+      const href = `https://go.cb-w.com/dapp?cb_url=${encUrl}`;
+      return { primaryHref: href, fallbackHref: href, isCustomScheme: false };
+    }
+    case 'trust': {
+      const coinId = family === 'solana' ? '501' : '60';
+      const href = `https://link.trustwallet.com/open_url?coin_id=${coinId}&url=${encUrl}`;
+      return { primaryHref: href, fallbackHref: href, isCustomScheme: false };
+    }
+    case 'okx': {
+      const okxScheme = `okx://wallet/dapp/url?dappUrl=${encUrl}`;
+      const fallbackHref = `https://www.okx.com/download?appendQuery=true&deeplink=${encodeURIComponent(okxScheme)}`;
+      if (isAndroid) {
+        const androidIntent = `intent://wallet/dapp/url?dappUrl=${encUrl}#Intent;scheme=okx;package=com.okinc.okex.gp;S.browser_fallback_url=${encodeURIComponent(fallbackHref)};end`;
+        return {
+          primaryHref: androidIntent,
+          fallbackHref,
+          isCustomScheme: false,
+        };
+      }
+      return {
+        primaryHref: okxScheme,
+        fallbackHref,
+        isCustomScheme: true,
+      };
+    }
+  }
+}
+
+export function launchMobileExternalApp(primaryHref: string, fallbackHref?: string): void {
+  if (typeof window === 'undefined' || !primaryHref) return;
+  const isHttpsOrIntent =
+    primaryHref.startsWith('https://') ||
+    primaryHref.startsWith('http://') ||
+    primaryHref.startsWith('intent://');
+
+  if (isHttpsOrIntent || !fallbackHref || fallbackHref === primaryHref) {
+    window.location.href = primaryHref;
+    return;
+  }
+
+  let leftPage = false;
+  const onLeave = () => {
+    if (document.visibilityState === 'hidden') leftPage = true;
+  };
+  const onPageHide = () => {
+    leftPage = true;
+  };
+  document.addEventListener('visibilitychange', onLeave);
+  window.addEventListener('pagehide', onPageHide);
+
+  window.setTimeout(() => {
+    document.removeEventListener('visibilitychange', onLeave);
+    window.removeEventListener('pagehide', onPageHide);
+    if (!leftPage && document.visibilityState === 'visible') {
+      window.location.href = fallbackHref;
+    }
+  }, 1350);
+
+  window.location.href = primaryHref;
+}
+
+export type MobileTradePlatform = 'jupiter' | 'pumpfun';
+
+export interface MobileTradeAppTarget {
+  platform: MobileTradePlatform;
+  url: string;
+  mint?: string;
+}
+
+export type MobileTradeRouteOptionId =
+  | 'native_app'
+  | 'in_wallet_current'
+  | 'wallet_phantom'
+  | 'wallet_okx'
+  | 'wallet_solflare'
+  | 'wallet_bitget'
+  | 'wallet_trust'
+  | 'wallet_metamask'
+  | 'mobile_browser';
+
+export interface MobileTradeDestinationOption {
+  id: MobileTradeRouteOptionId;
+  title: string;
+  subtitle: string;
+  badge?: string;
+  recommended?: boolean;
+  href: string;
+  fallbackHref: string;
+  isCurrentWebview?: boolean;
+  walletId?: MobileWalletId;
+}
+
+export interface MobileTradePreferences {
+  jupiterDefault?: MobileTradeRouteOptionId;
+  pumpfunDefault?: MobileTradeRouteOptionId;
+}
+
+export function readMobileTradePreferences(): MobileTradePreferences {
+  try {
+    const raw = localStorage.getItem(STORAGE_MOBILE_TRADE_PREF_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as MobileTradePreferences;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function writeMobileTradePreferences(next: MobileTradePreferences): void {
+  try {
+    localStorage.setItem(STORAGE_MOBILE_TRADE_PREF_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage failures
+  }
+}
+
+export function clearMobileTradePreferences(): void {
+  try {
+    localStorage.removeItem(STORAGE_MOBILE_TRADE_PREF_KEY);
+  } catch {
+    // Ignore storage failures
+  }
+}
+
+export function parseTradeAppTargetFromUrl(rawHref: string): MobileTradeAppTarget | null {
+  if (!rawHref) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(rawHref, typeof window !== 'undefined' ? window.location.origin : 'https://quenvora.app');
+  } catch {
+    return null;
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host === 'jup.ag' || host.endsWith('.jup.ag')) {
+    const outMint = parsed.searchParams.get('outputMint') || undefined;
+    const inMint = parsed.searchParams.get('inputMint') || undefined;
+    const mint =
+      outMint && outMint !== 'So11111111111111111111111111111111111111112'
+        ? outMint
+        : inMint || outMint;
+    return {
+      platform: 'jupiter',
+      url: parsed.toString(),
+      mint,
+    };
+  }
+  if (host === 'pump.fun' || host.endsWith('.pump.fun')) {
+    const parts = parsed.pathname.split('/').filter(Boolean);
+    const coinIdx = parts.indexOf('coin');
+    const mint = coinIdx >= 0 && parts[coinIdx + 1] ? parts[coinIdx + 1] : parts[parts.length - 1];
+    return {
+      platform: 'pumpfun',
+      url: parsed.toString(),
+      mint: mint && mint.length >= 20 ? mint : undefined,
+    };
+  }
+  return null;
+}
+
+export function buildMobileTradeDestinations(params: {
+  tradeUrl: string;
+  platform: MobileTradePlatform;
+  activeProvider?: WalletProviderType | null;
+  env?: WalletEnvironmentDiagnostics;
+}): MobileTradeDestinationOption[] {
+  const env = params.env ?? getWalletEnvironmentDiagnostics();
+  const preferredWallet = readPreferredMobileWallet();
+  const activeId: MobileWalletId | null =
+    params.activeProvider &&
+    params.activeProvider !== 'manual' &&
+    params.activeProvider !== 'evm'
+      ? (params.activeProvider as MobileWalletId)
+      : env.inAppWalletId && env.inAppWalletId !== 'universal'
+      ? (env.inAppWalletId as MobileWalletId)
+      : preferredWallet;
+
+  const options: MobileTradeDestinationOption[] = [];
+
+  if (env.isInWalletBrowser) {
+    options.push({
+      id: 'in_wallet_current',
+      title: `Buka Langsung di ${env.inAppWalletLabel || 'Browser Wallet Ini'}`,
+      subtitle: 'Tetap di aplikasi wallet ini agar saldo langsung tersambung & siap swap',
+      badge: 'Terhubung',
+      recommended: true,
+      href: params.tradeUrl,
+      fallbackHref: params.tradeUrl,
+      isCurrentWebview: true,
+    });
+  }
+
+  options.push({
+    id: 'native_app',
+    title: params.platform === 'jupiter' ? 'Aplikasi Jupiter Mobile' : 'Aplikasi Pump.fun',
+    subtitle:
+      params.platform === 'jupiter'
+        ? 'Beralih langsung ke app Jupiter di HP (Universal Link)'
+        : 'Beralih langsung ke app Pump.fun di HP (Universal Link)',
+    badge: !env.isInWalletBrowser ? 'Langsung ke App' : 'App Resmi',
+    recommended: !env.isInWalletBrowser,
+    href: params.tradeUrl,
+    fallbackHref: params.tradeUrl,
+  });
+
+  const walletChoices: Array<{
+    routeId: MobileTradeRouteOptionId;
+    walletId: MobileWalletId;
+    label: string;
+    subtitle: string;
+  }> = [
+    {
+      routeId: 'wallet_phantom',
+      walletId: 'phantom',
+      label: 'Buka di App Phantom',
+      subtitle: 'Langsung masuk Phantom Browser dengan wallet siap transaksi',
+    },
+    {
+      routeId: 'wallet_okx',
+      walletId: 'okx',
+      label: 'Buka di App OKX Wallet',
+      subtitle: 'Langsung masuk OKX Web3 Browser untuk beli/swap di HP',
+    },
+    {
+      routeId: 'wallet_solflare',
+      walletId: 'solflare',
+      label: 'Buka di App Solflare',
+      subtitle: 'Langsung masuk Solflare Browser dengan wallet Solana aktif',
+    },
+    {
+      routeId: 'wallet_bitget',
+      walletId: 'bitget',
+      label: 'Buka di App Bitget Wallet',
+      subtitle: 'Buka halaman beli langsung di Bitget Wallet HP',
+    },
+    {
+      routeId: 'wallet_trust',
+      walletId: 'trust',
+      label: 'Buka di App Trust Wallet',
+      subtitle: 'Buka halaman beli langsung di Trust Wallet HP',
+    },
+    {
+      routeId: 'wallet_metamask',
+      walletId: 'metamask',
+      label: 'Buka di App MetaMask',
+      subtitle: 'Buka via dApp browser MetaMask di HP',
+    },
+  ];
+
+  // Prioritize active/preferred wallet first among wallet app choices
+  walletChoices.sort((a, b) => {
+    if (a.walletId === activeId && b.walletId !== activeId) return -1;
+    if (b.walletId === activeId && a.walletId !== activeId) return 1;
+    return 0;
+  });
+
+  for (const wc of walletChoices) {
+    // If already inside this exact wallet browser, no need to bounce out to deep link
+    if (env.isInWalletBrowser && env.inAppWalletId === wc.walletId) continue;
+    const link = buildMobileAppDeepLinkForWallet(wc.walletId, params.tradeUrl, 'solana');
+    const isFav = wc.walletId === activeId;
+    options.push({
+      id: wc.routeId,
+      walletId: wc.walletId,
+      title: wc.label,
+      subtitle: wc.subtitle,
+      badge: isFav ? 'Wallet Aktif' : undefined,
+      href: link.primaryHref,
+      fallbackHref: link.fallbackHref,
+    });
+  }
+
+  if (!env.isInWalletBrowser) {
+    options.push({
+      id: 'mobile_browser',
+      title: 'Buka di Browser HP Biasa',
+      subtitle: 'Buka tab baru di Chrome / Safari tanpa beralih aplikasi',
+      href: params.tradeUrl,
+      fallbackHref: params.tradeUrl,
+    });
+  }
+
+  return options;
+}
+
+export function executeMobileTradeDestination(option: MobileTradeDestinationOption): void {
+  if (typeof window === 'undefined') return;
+  if (option.isCurrentWebview) {
+    window.location.href = option.href;
+    return;
+  }
+  if (option.id === 'mobile_browser') {
+    window.open(option.href, '_blank', 'noopener,noreferrer') || (window.location.href = option.href);
+    return;
+  }
+  launchMobileExternalApp(option.href, option.fallbackHref);
+}
+

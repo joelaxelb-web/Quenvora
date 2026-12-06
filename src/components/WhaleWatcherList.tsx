@@ -16,6 +16,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  ShieldCheck,
   Tag,
   Trash2,
   TrendingDown,
@@ -81,6 +82,9 @@ interface WhaleWatcherListProps {
   ) => Promise<{ importedCount: number; totalCount: number }>;
   onInspectMint?: (mint: string) => void;
   onNewActivitiesDetected?: (items: FollowedWhaleLiveActivityItem[]) => void;
+  ownerWalletAddress?: string | null;
+  ownerProvider?: string | null;
+  ownerWalletChain?: string | null;
 }
 
 function getEffectivePositionPct(pos: WhaleCoinPositionPnl): number | null {
@@ -106,6 +110,9 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
   onImportFollowedWhales,
   onInspectMint,
   onNewActivitiesDetected,
+  ownerWalletAddress,
+  ownerProvider,
+  ownerWalletChain,
 }) => {
   const [walletInput, setWalletInput] = useState('');
   const [chainInput, setChainInput] = useState<string>('elysium');
@@ -588,6 +595,52 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
         </div>
       </div>
 
+      {/* Owner Attribution Confirmation Strip (Per-Wallet Isolation Proof) */}
+      <div
+        className={`flex flex-col gap-1.5 border-b border-slate-800/80 px-4 sm:px-5 py-2.5 text-[11px] sm:flex-row sm:items-center sm:justify-between ${
+          ownerWalletAddress ? 'bg-emerald-500/[0.06]' : 'bg-amber-500/[0.05]'
+        }`}
+      >
+        {ownerWalletAddress ? (
+          <>
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+              <span className="font-semibold text-emerald-300">
+                Pemilik Terkonfirmasi (Terisolasi Privat):
+              </span>
+              <span
+                title={ownerWalletAddress}
+                className="font-mono font-semibold text-slate-100"
+              >
+                {shortenAddress(ownerWalletAddress, 6)}
+              </span>
+              {(ownerProvider || ownerWalletChain) && (
+                <span className="font-mono text-slate-400">
+                  · {ownerProvider ? ownerProvider.toUpperCase() : 'Wallet'}
+                  {ownerWalletChain ? ` (${ownerWalletChain.toUpperCase()})` : ''}
+                </span>
+              )}
+            </div>
+            <span className="font-mono text-[10px] text-emerald-300/85 shrink-0">
+              {followedWhales.length} whale terkunci eksklusif pada wallet login Anda
+            </span>
+          </>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <Wallet className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+              <span className="font-semibold text-amber-300">Mode Draft Lokal (Belum Login Wallet)</span>
+              <span className="text-slate-400">
+                · Hubungkan wallet agar daftar whale tersimpan &amp; terikat privat ke akun Anda.
+              </span>
+            </div>
+            <span className="font-mono text-[10px] text-amber-300/80 shrink-0">
+              Draft terpisah dari akun wallet login
+            </span>
+          </>
+        )}
+      </div>
+
       {showImportBox && (
         <div className="border-b border-slate-800 bg-[#0B111E] px-5 py-3.5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -840,6 +893,17 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                           <span className="text-slate-600" aria-hidden="true">·</span>
                           <span className="font-mono text-[11px] text-slate-500 tabular-nums">
                             Cek {new Date(fw.lastCheckedAt).toLocaleTimeString('id-ID')}
+                          </span>
+                        </>
+                      )}
+                      {fw.ownerWalletAddress && fw.ownerWalletAddress !== 'guest' && (
+                        <>
+                          <span className="text-slate-600" aria-hidden="true">·</span>
+                          <span
+                            title={`Disimpan privat untuk pemilik ${fw.ownerWalletAddress}`}
+                            className="font-mono text-[10px] text-emerald-400/90"
+                          >
+                            Milik {shortenAddress(fw.ownerWalletAddress, 4)}
                           </span>
                         </>
                       )}
