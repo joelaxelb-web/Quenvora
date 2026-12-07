@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ChevronDown,
+  ChevronUp,
   Clock,
   ExternalLink,
   Flame,
@@ -8,17 +10,21 @@ import {
   MessageSquare,
   Newspaper,
   RefreshCw,
+  Search,
+  Sparkles,
   TrendingDown,
   TrendingUp,
+  Zap,
 } from 'lucide-react';
 import type {
   CoinAndLayer1NewsResponse,
   CoinNewsFeedItem,
   Layer1InterestSummary,
 } from '../types/solana';
-import { formatPrice, formatSignedPct } from '../utils/solanaWallet';
+import { formatCompactUsd, formatPrice, formatSignedPct } from '../utils/solanaWallet';
 
 const ONE_HOUR_MS = 3_600_000;
+const QUICK_COIN_PRESETS = ['BTC', 'ETH', 'SOL', 'XRP', 'SUI', 'BNB', 'HYPE', 'WIF', 'PEPE'] as const;
 
 interface CoinAndLayer1NewsPanelProps {
   symbol: string;
@@ -77,9 +83,34 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
   compact = false,
   defaultTab = 'coin',
 }) => {
-  const cleanSymbol = (symbol || 'SOL').trim().toUpperCase();
-  const cleanName = (name || cleanSymbol).trim();
+  const propSymbol = (symbol || 'SOL').trim().toUpperCase();
+  const propName = (name || propSymbol).trim();
 
+  const [queryTarget, setQueryTarget] = useState<{
+    symbol: string;
+    name: string;
+    mint?: string;
+    chainId?: string;
+  }>({
+    symbol: propSymbol,
+    name: propName,
+    mint,
+    chainId,
+  });
+
+  useEffect(() => {
+    setQueryTarget({
+      symbol: propSymbol,
+      name: propName,
+      mint,
+      chainId,
+    });
+  }, [propSymbol, propName, mint, chainId]);
+
+  const [coinSearchInput, setCoinSearchInput] = useState('');
+  const [articleKeyword, setArticleKeyword] = useState('');
+  const [expandAllSummaries, setExpandAllSummaries] = useState(false);
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [activeTab, setActiveTab] = useState<'coin' | 'layer1'>(defaultTab);
   const [platformFilter, setPlatformFilter] = useState<
     'ALL' | 'X (Twitter)' | 'Google News' | 'Crypto Media'
@@ -89,6 +120,9 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestSeqRef = useRef(0);
+
+  const cleanSymbol = queryTarget.symbol;
+  const cleanName = queryTarget.name;
 
   const fetchNews = useCallback(
     async (forceRefresh = false) => {
@@ -100,8 +134,8 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
           symbol: cleanSymbol,
           name: cleanName,
         });
-        if (mint) params.set('mint', mint);
-        if (chainId) params.set('chainId', chainId);
+        if (queryTarget.mint) params.set('mint', queryTarget.mint);
+        if (queryTarget.chainId) params.set('chainId', queryTarget.chainId);
         if (forceRefresh) params.set('refresh', '1');
 
         const res = await fetch(`/api/news/coin-and-l1?${params.toString()}`);
@@ -125,7 +159,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
         }
       }
     },
-    [cleanSymbol, cleanName, mint, chainId]
+    [cleanSymbol, cleanName, queryTarget.mint, queryTarget.chainId]
   );
 
   useEffect(() => {
@@ -138,11 +172,45 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
     };
   }, [fetchNews]);
 
+  const handleSelectCustomCoin = (symRaw: string, customName?: string) => {
+    const clean = symRaw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!clean) return;
+    setActiveTab('coin');
+    setExpandedIds({});
+    setQueryTarget({
+      symbol: clean,
+      name: customName?.trim() || clean,
+      mint: clean === propSymbol ? mint : undefined,
+      chainId: clean === propSymbol ? chainId : undefined,
+    });
+  };
+
+  const handleSearchCoinSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!coinSearchInput.trim()) return;
+    handleSelectCustomCoin(coinSearchInput);
+    setCoinSearchInput('');
+  };
+
+  const toggleItemExpanded = (id: string) => {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const kwLower = articleKeyword.trim().toLowerCase();
+
   const coinItems = useMemo(() => {
     const items = Array.isArray(data?.coin?.items) ? data.coin.items : [];
-    if (platformFilter === 'ALL') return items;
-    return items.filter((item) => item.platform === platformFilter);
-  }, [data?.coin?.items, platformFilter]);
+    return items.filter((item) => {
+      if (platformFilter !== 'ALL' && item.platform !== platformFilter) return false;
+      if (kwLower) {
+        const hay = `${item.title} ${item.summary} ${item.fullSummary ?? ''} ${item.sourceName} ${
+          item.priceImpactNote ?? ''
+        }`.toLowerCase();
+        if (!hay.includes(kwLower)) return false;
+      }
+      return true;
+    });
+  }, [data?.coin?.items, platformFilter, kwLower]);
 
   const layer1Coins = useMemo(
     () => (Array.isArray(data?.layer1?.coins) ? data.layer1.coins : []),
@@ -158,9 +226,15 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
       if (platformFilter !== 'ALL' && item.platform !== platformFilter) {
         return false;
       }
+      if (kwLower) {
+        const hay = `${item.coinSymbol} ${item.title} ${item.summary} ${
+          item.fullSummary ?? ''
+        } ${item.sourceName}`.toLowerCase();
+        if (!hay.includes(kwLower)) return false;
+      }
       return true;
     });
-  }, [data?.layer1?.items, selectedL1Filter, platformFilter]);
+  }, [data?.layer1?.items, selectedL1Filter, platformFilter, kwLower]);
 
   const updatedLabel = useMemo(() => {
     if (!data?.updatedAt) return 'Menunggu sinkronisasi';
@@ -180,6 +254,123 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
 
   const coinData = data?.coin;
   const fearGreed = data?.layer1?.fearGreedIndex ?? null;
+  const mkt = coinData?.marketContext;
+
+  const renderNewsCard = (item: CoinNewsFeedItem, showCoinBadge: boolean) => {
+    const isExpanded = expandAllSummaries || Boolean(expandedIds[item.id]);
+    const displayText = isExpanded ? item.fullSummary || item.summary : item.summary;
+    const hasDetails =
+      Boolean(item.keyPoints && item.keyPoints.length > 0) ||
+      Boolean(item.priceImpactNote) ||
+      Boolean(item.fullSummary && item.fullSummary.length > item.summary.length + 20) ||
+      item.summary.length > 180;
+
+    return (
+      <article
+        key={item.id}
+        className="flex flex-col justify-between gap-2.5 rounded-lg border border-slate-800 bg-[#090D16] p-3.5 hover:border-sky-500/40 transition-colors"
+      >
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(showCoinBadge || item.coinSymbol !== cleanSymbol) && (
+                <span className="rounded border border-slate-700 bg-slate-800/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-100">
+                  {item.coinSymbol}
+                </span>
+              )}
+              <span
+                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${getPlatformBadgeClass(
+                  item.platform
+                )}`}
+              >
+                {item.platform}
+              </span>
+            </div>
+            <span
+              className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${getSentimentBadgeClass(
+                item.sentiment
+              )}`}
+            >
+              {item.sentiment}
+            </span>
+          </div>
+
+          <h4 className="text-xs sm:text-[13px] font-semibold text-slate-100 leading-snug">
+            {item.title}
+          </h4>
+
+          {displayText && (
+            <p
+              className={`text-[11px] sm:text-xs leading-relaxed text-slate-300 ${
+                !isExpanded && compact ? 'line-clamp-4' : ''
+              }`}
+            >
+              {displayText}
+            </p>
+          )}
+
+          {isExpanded && item.keyPoints && item.keyPoints.length > 0 && (
+            <div className="rounded-md border border-slate-800/90 bg-[#0F1623] p-2.5 space-y-1">
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-wide text-sky-300">
+                Poin Penting Isi Berita
+              </p>
+              <ul className="list-disc pl-4 space-y-1 text-[11px] leading-relaxed text-slate-300">
+                {item.keyPoints.map((kp, idx) => (
+                  <li key={idx}>{kp}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {isExpanded && item.priceImpactNote && (
+            <div className="rounded-md border border-emerald-500/25 bg-emerald-500/5 px-2.5 py-1.5 text-[11px] leading-relaxed text-emerald-200">
+              <span className="font-semibold text-emerald-300">Dampak Harga: </span>
+              {item.priceImpactNote}
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2 font-mono text-[10px] text-slate-400 tabular-nums">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="truncate font-medium text-slate-300">{item.sourceName}</span>
+            <span className="text-slate-600" aria-hidden="true">·</span>
+            <span className="shrink-0">{formatShortTimestamp(item.publishedAt)}</span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {hasDetails && (
+              <button
+                type="button"
+                onClick={() => toggleItemExpanded(item.id)}
+                className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#0F1623] px-2 py-0.5 text-[10px] font-medium text-sky-300 hover:border-sky-500/50 hover:text-sky-200 transition-colors whitespace-nowrap"
+              >
+                {isExpanded ? (
+                  <>
+                    <span>Ringkas</span>
+                    <ChevronUp className="h-3 w-3" />
+                  </>
+                ) : (
+                  <>
+                    <span>Rangkuman Lengkap</span>
+                    <ChevronDown className="h-3 w-3" />
+                  </>
+                )}
+              </button>
+            )}
+            <a
+              href={item.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded border border-slate-700/80 bg-[#0F1623] px-2 py-0.5 text-[10px] font-medium text-slate-200 hover:border-sky-500/40 hover:text-sky-300 transition-colors whitespace-nowrap"
+            >
+              <span>Sumber</span>
+              <ExternalLink className="h-2.5 w-2.5" />
+            </a>
+          </div>
+        </div>
+      </article>
+    );
+  };
 
   return (
     <section
@@ -197,7 +388,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'
               }`}
             >
-              Berita &amp; Minat Pasar (X &amp; Google) · {cleanSymbol} &amp; Layer-1
+              Berita Lengkap, Pemicu Naik &amp; Minat Pasar · {cleanSymbol} &amp; Semua Koin
             </h3>
           </div>
           <p className="inline-flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-slate-400 tabular-nums">
@@ -221,6 +412,44 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
         </button>
       </div>
 
+      {/* Quick Any-Coin Lookup Bar */}
+      <div className="flex flex-col gap-2 rounded-lg border border-slate-800/90 bg-[#090D16] p-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <form onSubmit={handleSearchCoinSubmit} className="flex flex-1 items-center gap-1.5 min-w-0">
+          <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          <input
+            type="text"
+            value={coinSearchInput}
+            onChange={(e) => setCoinSearchInput(e.target.value)}
+            placeholder="Cek berita & alasan kenaikan koin lain (misal: BTC, ETH, WIF, SUI, BONK)..."
+            className="w-full min-w-0 bg-transparent text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={!coinSearchInput.trim() || loading}
+            className="rounded-md border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
+          >
+            Cek Koin
+          </button>
+        </form>
+
+        <div className="flex flex-wrap items-center gap-1">
+          {QUICK_COIN_PRESETS.slice(0, compact ? 5 : 9).map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => handleSelectCustomCoin(preset)}
+              className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-colors whitespace-nowrap ${
+                cleanSymbol === preset && activeTab === 'coin'
+                  ? 'border-sky-500/60 bg-sky-500/20 text-sky-200'
+                  : 'border-slate-800 bg-[#0F1623] text-slate-400 hover:border-slate-700 hover:text-slate-200'
+              }`}
+            >
+              {preset}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Primary View Switcher & Source Filter */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
@@ -233,7 +462,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            Minat {cleanSymbol} ({data?.coin?.items?.length ?? 0})
+            Berita &amp; Katalis {cleanSymbol} ({data?.coin?.items?.length ?? 0})
           </button>
           <button
             type="button"
@@ -244,33 +473,68 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            Layer-1 Pulse ({layer1Coins.length || 10})
+            Semua Koin L1 ({layer1Coins.length || 12})
           </button>
         </div>
 
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
-          {(
-            [
-              { id: 'ALL', label: 'Semua' },
-              { id: 'X (Twitter)', label: 'X' },
-              { id: 'Google News', label: 'Google' },
-              { id: 'Crypto Media', label: 'Media' },
-            ] as const
-          ).map((src) => (
-            <button
-              key={src.id}
-              type="button"
-              onClick={() => setPlatformFilter(src.id)}
-              className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                platformFilter === src.id
-                  ? 'bg-sky-500/20 text-sky-200'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {src.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
+            {(
+              [
+                { id: 'ALL', label: 'Semua' },
+                { id: 'X (Twitter)', label: 'X' },
+                { id: 'Google News', label: 'Google' },
+                { id: 'Crypto Media', label: 'Media' },
+              ] as const
+            ).map((src) => (
+              <button
+                key={src.id}
+                type="button"
+                onClick={() => setPlatformFilter(src.id)}
+                className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                  platformFilter === src.id
+                    ? 'bg-sky-500/20 text-sky-200'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {src.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setExpandAllSummaries((prev) => !prev)}
+            className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+              expandAllSummaries
+                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
+                : 'border-slate-800 bg-[#090D16] text-slate-300 hover:border-slate-700'
+            }`}
+          >
+            {expandAllSummaries ? 'Ringkas Semua' : 'Perluas Semua Rangkuman'}
+          </button>
         </div>
+      </div>
+
+      {/* Article Topic Keyword Filter */}
+      <div className="flex items-center gap-2 rounded-lg border border-slate-800/80 bg-[#090D16] px-2.5 py-1.5">
+        <Search className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+        <input
+          type="text"
+          value={articleKeyword}
+          onChange={(e) => setArticleKeyword(e.target.value)}
+          placeholder="Saring isi rangkuman berita (misal: ETF, listing, whale, upgrade, hack)..."
+          className="w-full min-w-0 bg-transparent text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none"
+        />
+        {articleKeyword && (
+          <button
+            type="button"
+            onClick={() => setArticleKeyword('')}
+            className="text-[11px] text-slate-400 hover:text-slate-200 whitespace-nowrap"
+          >
+            Reset
+          </button>
+        )}
       </div>
 
       {error && (
@@ -298,43 +562,39 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
         </div>
       )}
 
-      {/* Loading skeleton when no cached data yet */}
       {loading && !data ? (
         <div className="space-y-2.5">
-          <div className="h-20 w-full rounded-lg border border-slate-800 bg-[#090D16] animate-pulse" />
+          <div className="h-24 w-full rounded-lg border border-slate-800 bg-[#090D16] animate-pulse" />
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <div className="h-24 rounded-lg border border-slate-800 bg-[#090D16] animate-pulse" />
-            <div className="h-24 rounded-lg border border-slate-800 bg-[#090D16] animate-pulse" />
+            <div className="h-32 rounded-lg border border-slate-800 bg-[#090D16] animate-pulse" />
+            <div className="h-32 rounded-lg border border-slate-800 bg-[#090D16] animate-pulse" />
           </div>
         </div>
       ) : activeTab === 'coin' ? (
         <div className="space-y-3">
-          {/* Per-Coin Interest Gauge & X/Google Readout */}
+          {/* Why Moving / Price Catalyst Block (Always shown, even in compact mode) */}
           {coinData && (
-            <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-3">
+            <div className="rounded-lg border border-emerald-500/30 bg-[#090D16] p-3.5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-display text-sm font-bold text-slate-100">
-                    Minat Pasar {coinData.symbol}
+                  <Zap className="h-4 w-4 shrink-0 text-emerald-400" />
+                  <span className="font-display text-xs sm:text-sm font-bold text-slate-100">
+                    Kenapa {coinData.symbol} Naik / Bergerak? · Ringkasan Katalis
                   </span>
                   <span
-                    className={`rounded border px-2 py-0.5 font-mono text-[11px] font-semibold ${getSentimentBadgeClass(
+                    className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold ${getSentimentBadgeClass(
                       coinData.sentiment
                     )}`}
                   >
                     {coinData.sentiment}
                   </span>
-                  <span className="font-mono text-xs text-slate-300">
-                    ({coinData.interestLabel})
-                  </span>
                 </div>
-                <span className="font-mono text-sm font-bold text-slate-100 tabular-nums">
-                  {Math.round(coinData.interestScore)}{' '}
-                  <span className="text-xs font-normal text-slate-500">/ 100</span>
+                <span className="font-mono text-xs font-bold text-slate-100 tabular-nums">
+                  Minat {Math.round(coinData.interestScore)}/100 ({coinData.interestLabel})
                 </span>
               </div>
 
-              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+              <div className="h-1.5 w-full overflow-hidden rounded-sm bg-slate-800">
                 <div
                   className={`h-full transition-all duration-300 ${getInterestBarColor(
                     coinData.interestScore
@@ -344,6 +604,73 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                   }}
                 />
               </div>
+
+              {/* Live Market Snapshot Strip */}
+              {mkt && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-slate-800/90 bg-[#0F1623] px-2.5 py-1.5 font-mono text-[11px] tabular-nums text-slate-300">
+                  {typeof mkt.priceUsd === 'number' && mkt.priceUsd > 0 && (
+                    <span>
+                      Harga: <strong className="text-slate-100">{formatPrice(mkt.priceUsd)}</strong>
+                    </span>
+                  )}
+                  {typeof mkt.priceChange1h === 'number' && (
+                    <span>
+                      1J:{' '}
+                      <strong
+                        className={mkt.priceChange1h >= 0 ? 'text-emerald-400' : 'text-red-400'}
+                      >
+                        {formatSignedPct(mkt.priceChange1h)}
+                      </strong>
+                    </span>
+                  )}
+                  {typeof mkt.priceChange24h === 'number' && (
+                    <span>
+                      24J:{' '}
+                      <strong
+                        className={mkt.priceChange24h >= 0 ? 'text-emerald-400' : 'text-red-400'}
+                      >
+                        {formatSignedPct(mkt.priceChange24h)}
+                      </strong>
+                    </span>
+                  )}
+                  {typeof mkt.volume24h === 'number' && mkt.volume24h > 0 && (
+                    <span>Vol 24J: {formatCompactUsd(mkt.volume24h)}</span>
+                  )}
+                  {typeof mkt.buyRatio1h === 'number' && (
+                    <span>
+                      Buy 1J:{' '}
+                      <strong
+                        className={mkt.buyRatio1h >= 55 ? 'text-emerald-300' : 'text-slate-200'}
+                      >
+                        {mkt.buyRatio1h}%
+                      </strong>
+                    </span>
+                  )}
+                  {mkt.chainLabel && <span className="text-sky-300">{mkt.chainLabel}</span>}
+                </div>
+              )}
+
+              {/* Narrative Answer: Why Is This Coin Moving */}
+              {coinData.whyMovingSummary && (
+                <p className="text-xs leading-relaxed text-slate-200">
+                  {coinData.whyMovingSummary}
+                </p>
+              )}
+
+              {/* Concrete Catalyst Bullets */}
+              {coinData.catalysts && coinData.catalysts.length > 0 && (
+                <div className="rounded-md border border-slate-800/80 bg-[#0F1623] p-2.5 space-y-1.5">
+                  <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
+                    <Sparkles className="h-3 w-3 shrink-0" />
+                    <span>Faktor Pemicu Utama</span>
+                  </p>
+                  <ul className="list-disc pl-4 space-y-1 text-[11px] leading-relaxed text-slate-300">
+                    {coinData.catalysts.map((cat, idx) => (
+                      <li key={idx}>{cat}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               <div className={`grid gap-2.5 ${compact ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'}`}>
                 <div className="rounded-md border border-slate-800/80 bg-[#0F1623] p-2.5 space-y-1">
@@ -402,67 +729,25 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
             </div>
           )}
 
-          {/* Coin Headline Cards */}
+          {/* Coin Headline + Full Summary Cards */}
           {coinItems.length === 0 ? (
             <div className="rounded-lg border border-slate-800 bg-[#090D16] px-4 py-6 text-center text-xs text-slate-400">
-              Belum ada berita terbaru untuk filter sumber tersebut pada {cleanSymbol}. Coba ubah ke &ldquo;Semua&rdquo; atau buka tab Layer-1 Pulse.
+              Belum ada berita yang cocok dengan filter saat ini untuk {cleanSymbol}. Ubah kata kunci pencarian atau pilih tab &ldquo;Semua Koin L1&rdquo;.
             </div>
           ) : (
             <div
               className={`grid gap-2.5 ${
                 compact
-                  ? 'grid-cols-1 max-h-72 overflow-y-auto pr-1'
+                  ? 'grid-cols-1 max-h-[34rem] overflow-y-auto pr-1'
                   : 'grid-cols-1 md:grid-cols-2'
               }`}
             >
-              {coinItems.map((item) => (
-                <a
-                  key={item.id}
-                  href={item.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group flex flex-col justify-between gap-2 rounded-lg border border-slate-800 bg-[#090D16] p-3 hover:border-sky-500/45 transition-colors"
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span
-                        className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${getPlatformBadgeClass(
-                          item.platform
-                        )}`}
-                      >
-                        {item.platform}
-                      </span>
-                      <span
-                        className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${getSentimentBadgeClass(
-                          item.sentiment
-                        )}`}
-                      >
-                        {item.sentiment}
-                      </span>
-                    </div>
-                    <h4 className="text-xs font-semibold text-slate-100 group-hover:text-sky-300 leading-snug line-clamp-2">
-                      {item.title}
-                    </h4>
-                    {!compact && item.summary && (
-                      <p className="text-[11px] leading-relaxed text-slate-400 line-clamp-2">
-                        {item.summary}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between gap-2 border-t border-slate-800/70 pt-2 font-mono text-[10px] text-slate-400 tabular-nums">
-                    <span className="truncate">{item.sourceName}</span>
-                    <span className="inline-flex items-center gap-1 shrink-0">
-                      {formatShortTimestamp(item.publishedAt)}
-                      <ExternalLink className="h-2.5 w-2.5 text-slate-500 group-hover:text-sky-300" />
-                    </span>
-                  </div>
-                </a>
-              ))}
+              {coinItems.map((item) => renderNewsCard(item, false))}
             </div>
           )}
         </div>
       ) : (
-        /* Layer-1 Pulse & News Tab */
+        /* Layer-1 Pulse & All-Coin News Tab */
         <div className="space-y-3.5">
           {fearGreed && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#090D16] px-3.5 py-2.5 text-xs">
@@ -475,13 +760,13 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
             </div>
           )}
 
-          {/* Ranked Layer-1 Cards */}
+          {/* Ranked Layer-1 Cards with Catalyst Reason */}
           {layer1Coins.length > 0 && (
             <div
               className={`grid gap-2.5 ${
                 compact
                   ? 'grid-cols-1 sm:grid-cols-2'
-                  : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
+                  : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
               }`}
             >
               {layer1Coins.map((l1: Layer1InterestSummary) => {
@@ -489,66 +774,80 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 return (
                   <div
                     key={l1.symbol}
-                    className={`rounded-lg border p-3 space-y-2 transition-colors ${
+                    className={`flex flex-col justify-between rounded-lg border p-3 space-y-2 transition-colors ${
                       isSelected
                         ? 'border-sky-500/60 bg-sky-500/10'
                         : 'border-slate-800 bg-[#090D16] hover:border-slate-700'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-1.5">
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedL1Filter((prev) =>
+                              prev === l1.symbol.toUpperCase() ? 'ALL' : l1.symbol.toUpperCase()
+                            )
+                          }
+                          className="text-left min-w-0"
+                          title={`Filter berita Layer-1 khusus ${l1.symbol}`}
+                        >
+                          <div className="flex items-center gap-1">
+                            <span className="font-display text-xs font-bold text-slate-100">
+                              {l1.symbol}
+                            </span>
+                            {l1.isTrendingCoinGecko && (
+                              <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1 py-0.5 font-mono text-[9px] font-semibold text-amber-300">
+                                <Flame className="h-2.5 w-2.5" />
+                                Trend
+                              </span>
+                            )}
+                          </div>
+                          <p className="truncate text-[10px] text-slate-400">{l1.name}</p>
+                        </button>
+
+                        <span
+                          className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${getSentimentBadgeClass(
+                            l1.sentiment
+                          )}`}
+                        >
+                          {Math.round(l1.interestScore)}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 font-mono text-[11px] tabular-nums">
+                        <span className="text-slate-200 font-semibold">
+                          {l1.priceUsd > 0 ? formatPrice(l1.priceUsd) : '—'}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-0.5 font-semibold ${
+                            l1.priceChange24h >= 0 ? 'text-emerald-400' : 'text-red-400'
+                          }`}
+                        >
+                          {l1.priceChange24h >= 0 ? (
+                            <TrendingUp className="h-3 w-3" />
+                          ) : (
+                            <TrendingDown className="h-3 w-3" />
+                          )}
+                          {formatSignedPct(l1.priceChange24h)}
+                        </span>
+                      </div>
+
+                      {l1.whyMovingNote && (
+                        <p className="text-[11px] leading-relaxed text-slate-300 line-clamp-3">
+                          {l1.whyMovingNote}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 border-t border-slate-800/80 pt-2 text-[10px]">
                       <button
                         type="button"
-                        onClick={() =>
-                          setSelectedL1Filter((prev) =>
-                            prev === l1.symbol.toUpperCase() ? 'ALL' : l1.symbol.toUpperCase()
-                          )
-                        }
-                        className="text-left min-w-0"
-                        title={`Filter berita Layer-1 khusus ${l1.symbol}`}
+                        onClick={() => handleSelectCustomCoin(l1.symbol, l1.name)}
+                        className="rounded border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 font-medium text-sky-200 hover:bg-sky-500/20 transition-colors whitespace-nowrap"
                       >
-                        <div className="flex items-center gap-1">
-                          <span className="font-display text-xs font-bold text-slate-100">
-                            {l1.symbol}
-                          </span>
-                          {l1.isTrendingCoinGecko && (
-                            <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1 py-0.5 font-mono text-[9px] font-semibold text-amber-300">
-                              <Flame className="h-2.5 w-2.5" />
-                              Trend
-                            </span>
-                          )}
-                        </div>
-                        <p className="truncate text-[10px] text-slate-400">{l1.name}</p>
+                        Analisa &amp; Berita {l1.symbol}
                       </button>
-
-                      <span
-                        className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${getSentimentBadgeClass(
-                          l1.sentiment
-                        )}`}
-                      >
-                        {Math.round(l1.interestScore)}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 font-mono text-[11px] tabular-nums">
-                      <span className="text-slate-200 font-semibold">
-                        {l1.priceUsd > 0 ? formatPrice(l1.priceUsd) : '—'}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-0.5 font-semibold ${
-                          l1.priceChange24h >= 0 ? 'text-emerald-400' : 'text-red-400'
-                        }`}
-                      >
-                        {l1.priceChange24h >= 0 ? (
-                          <TrendingUp className="h-3 w-3" />
-                        ) : (
-                          <TrendingDown className="h-3 w-3" />
-                        )}
-                        {formatSignedPct(l1.priceChange24h)}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 border-t border-slate-800/80 pt-1.5 text-[10px]">
-                      <span className="text-slate-400 truncate">{l1.interestLabel}</span>
                       <div className="flex items-center gap-1.5 shrink-0 font-mono">
                         <a
                           href={l1.xSearchUrl}
@@ -578,7 +877,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
           {/* Filter status strip */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-medium text-slate-300">
-              Headline Berita Layer-1 ({layer1Items.length} berita
+              Berita Lengkap &amp; Rangkuman Layer-1 ({layer1Items.length} berita
               {selectedL1Filter !== 'ALL' ? ` · Filter ${selectedL1Filter}` : ''})
             </p>
             {selectedL1Filter !== 'ALL' && (
@@ -587,72 +886,25 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 onClick={() => setSelectedL1Filter('ALL')}
                 className="rounded-md border border-slate-700 bg-[#090D16] px-2 py-0.5 text-[11px] text-slate-300 hover:text-white"
               >
-                Tampilkan Semua L1
+                Tampilkan Semua Koin L1
               </button>
             )}
           </div>
 
-          {/* Layer-1 News Wire */}
+          {/* Layer-1 News Wire with Full Summaries */}
           {layer1Items.length === 0 ? (
             <div className="rounded-lg border border-slate-800 bg-[#090D16] px-4 py-6 text-center text-xs text-slate-400">
-              Belum ada headline berita Layer-1 untuk filter saat ini. Klik &ldquo;Segarkan Berita&rdquo; untuk menarik feed X &amp; Google terbaru.
+              Belum ada berita Layer-1 untuk filter saat ini. Klik &ldquo;Segarkan Berita&rdquo; atau ubah filter kata kunci.
             </div>
           ) : (
             <div
               className={`grid gap-2.5 ${
                 compact
-                  ? 'grid-cols-1 max-h-72 overflow-y-auto pr-1'
+                  ? 'grid-cols-1 max-h-[34rem] overflow-y-auto pr-1'
                   : 'grid-cols-1 md:grid-cols-2'
               }`}
             >
-              {layer1Items.map((item) => (
-                <a
-                  key={item.id}
-                  href={item.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group flex flex-col justify-between gap-2 rounded-lg border border-slate-800 bg-[#090D16] p-3 hover:border-sky-500/45 transition-colors"
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <div className="flex items-center gap-1.5">
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-100">
-                          {item.coinSymbol}
-                        </span>
-                        <span
-                          className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${getPlatformBadgeClass(
-                            item.platform
-                          )}`}
-                        >
-                          {item.platform}
-                        </span>
-                      </div>
-                      <span
-                        className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${getSentimentBadgeClass(
-                          item.sentiment
-                        )}`}
-                      >
-                        {item.sentiment}
-                      </span>
-                    </div>
-                    <h4 className="text-xs font-semibold text-slate-100 group-hover:text-sky-300 leading-snug line-clamp-2">
-                      {item.title}
-                    </h4>
-                    {!compact && item.summary && (
-                      <p className="text-[11px] leading-relaxed text-slate-400 line-clamp-2">
-                        {item.summary}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between gap-2 border-t border-slate-800/70 pt-2 font-mono text-[10px] text-slate-400 tabular-nums">
-                    <span className="truncate">{item.sourceName}</span>
-                    <span className="inline-flex items-center gap-1 shrink-0">
-                      {formatShortTimestamp(item.publishedAt)}
-                      <ExternalLink className="h-2.5 w-2.5 text-slate-500 group-hover:text-sky-300" />
-                    </span>
-                  </div>
-                </a>
-              ))}
+              {layer1Items.map((item) => renderNewsCard(item, true))}
             </div>
           )}
         </div>

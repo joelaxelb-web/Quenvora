@@ -1647,6 +1647,9 @@ export interface CoinNewsFeedItem {
   sourceName: string;
   title: string;
   summary: string;
+  fullSummary?: string;
+  keyPoints?: string[];
+  priceImpactNote?: string;
   sentiment: 'Bullish' | 'Bearish' | 'Netral';
   publishedAt: string;
   url: string;
@@ -1664,9 +1667,22 @@ export interface Layer1InterestSummary {
   newsMentionsCount: number;
   isTrendingCoinGecko: boolean;
   topHeadline?: string;
+  topSummary?: string;
+  whyMovingNote?: string;
   topHeadlineUrl?: string;
   xSearchUrl: string;
   googleSearchUrl: string;
+}
+
+export interface CoinNewsMarketContext {
+  priceUsd?: number;
+  priceChange1h?: number;
+  priceChange24h?: number;
+  volume24h?: number;
+  liquidityUsd?: number;
+  buyRatio1h?: number;
+  txCount1h?: number;
+  chainLabel?: string;
 }
 
 export interface CoinAndLayer1NewsResponse {
@@ -1678,6 +1694,9 @@ export interface CoinAndLayer1NewsResponse {
     interestScore: number;
     interestLabel: 'Sangat Tinggi' | 'Tinggi' | 'Moderat' | 'Tenang';
     sentiment: 'Bullish' | 'Bearish' | 'Netral';
+    whyMovingSummary?: string;
+    catalysts?: string[];
+    marketContext?: CoinNewsMarketContext;
     xBuzzSummary: string;
     googleNewsSummary: string;
     xSearchUrl: string;
