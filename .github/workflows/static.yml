@@ -39,6 +39,9 @@ jobs:
       - name: Setup Pages
         id: pages
         uses: actions/configure-pages@v6
+        with:
+          enablement: true
+          token: ${{ secrets.PAGES_PAT || github.token }}
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then
