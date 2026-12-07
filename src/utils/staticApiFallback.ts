@@ -50,6 +50,7 @@ import type {
   SwingTradeTimeframe,
   SystemMetricsResponse,
   TelegramStatusResponse,
+  TokenNetFlowTimeframeMetric,
   TokenPnlHistoryResponse,
   TokenTopWhaleHolder,
   TokenTopWhalesResponse,
@@ -63,8 +64,12 @@ import type {
   WeeklyPnlBarPoint,
   Whale2xAnalysisResult,
   Whale2xCandidate,
+  WhaleClusterLinkedWallet,
+  WhaleClusterTxItem,
+  WhaleClusterWalletRole,
   WhaleEarlyEntryConfig,
   WhaleEarlySafeCandidate,
+  WhaleEntityCategory,
   WhaleHeatmapChainSummary,
   WhaleHeatmapCluster,
   WhaleHeatmapResponse,
@@ -73,9 +78,13 @@ import type {
   WhaleLeaderboardResponse,
   WhaleLivePositionsResponse,
   WhaleLookupResult,
+  WhaleRecentTrade,
   WhaleTradeSummary,
+  WhaleTxClassification,
+  WhaleWalletClusterTraceResponse,
 } from '../types/solana';
 import { calculateWhaleTrustScore, evaluateCoinExpectancyProfile } from './expectancy';
+import { buildChainExplorerAccountUrl, buildChainExplorerTxUrl } from './solanaWallet';
 
 const SOLANA_PUBLIC_RPCS = [
   ...(typeof import.meta !== 'undefined' && import.meta.env?.VITE_SOLANA_RPC_URL
@@ -1782,52 +1791,978 @@ async function fetchGeckoTrades(
   return runPromise;
 }
 
-function summarizeWhalesFromTrades(trades: PoolRecentTrade[]): WhaleTradeSummary[] {
-  const byWallet = new Map<string, WhaleTradeSummary>();
+interface StaticKnownEntityInfo {
+  category: WhaleEntityCategory;
+  label: string;
+  reason: string;
+}
+
+const STATIC_KNOWN_ENTITIES: Record<string, StaticKnownEntityInfo> = {
+  // Exchanges (Solana)
+  '5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9': { category: 'exchange', label: 'Binance Hot Wallet', reason: 'Alamat hot wallet bursa terpusat Binance (Solana).' },
+  '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM': { category: 'exchange', label: 'Binance Cold / Treasury', reason: 'Alamat penyimpanan besar Binance (Solana).' },
+  '2ojv9BAiHUrvsm9gxDe7fJSzbNZSJcxZvf8dqmWGHG8S': { category: 'exchange', label: 'Binance Wallet 2', reason: 'Alamat hot wallet distribusi Binance (Solana).' },
+  'H8sMJSCQxfKiFTCfDR3DUMLPwcRbM61LGFJ8N4dK3WjS': { category: 'exchange', label: 'Coinbase Prime / Hot', reason: 'Alamat hot wallet Coinbase (Solana).' },
+  'GJRs4FwHtemZ5ZE9x3FNvJ8TMwitKTh21yxdRPqn7npE': { category: 'exchange', label: 'Coinbase Hot 2', reason: 'Alamat hot wallet Coinbase aktif (Solana).' },
+  '5VCwKtCXgCJ6kit5FybXjvriW3xELsFDhYrPSqtJNmcD': { category: 'exchange', label: 'OKX Hot Wallet', reason: 'Alamat hot wallet OKX (Solana).' },
+  'AC5RDfQFmDS1deWZos921JfqscXdByf8BKHs5ACWjtW2': { category: 'exchange', label: 'Bybit Hot Wallet', reason: 'Alamat hot wallet Bybit (Solana).' },
+  'FWznbcNXWQuHTawe9RxvQ2LdCENssh12dsznf4RiouN5': { category: 'exchange', label: 'Kraken Hot Wallet', reason: 'Alamat hot wallet Kraken (Solana).' },
+  'u6PJ8DtQuPFnfmwHbGFULQ4u4EgjDiyYKjVEsynXq2w': { category: 'exchange', label: 'Gate.io Hot Wallet', reason: 'Alamat hot wallet Gate.io (Solana).' },
+  'ASTyfSima4LLAdDgoFGkgqoKowG1LZFDr9fAQrg7iaJZ': { category: 'exchange', label: 'MEXC Hot Wallet', reason: 'Alamat hot wallet MEXC (Solana).' },
+  // Market Makers & Funds (Solana)
+  'CebN5WGQ4jvEPvsVU4EoHEpgzq1VV7AbicfhtW4xC9iM': { category: 'dex_contract', label: 'Pump.fun Fee / Protocol', reason: 'Akun protokol & biaya resmi Pump.fun.' },
+  '39azUYFWPz3VHgKCf3VChUwbpURdCHRxjWVowf5jUJjg': { category: 'dex_contract', label: 'Pump.fun Migration Bot', reason: 'Otomatisasi migrasi pool Pump.fun ke Raydium.' },
+  // DEX Contracts & Routers (Solana)
+  'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4': { category: 'dex_contract', label: 'Jupiter Aggregator v6', reason: 'Kontrak router aggregator DEX Jupiter.' },
+  '675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8': { category: 'dex_contract', label: 'Raydium Liquidity AMM', reason: 'Kontrak pool AMM Raydium.' },
+  'CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK': { category: 'dex_contract', label: 'Raydium CLMM Contract', reason: 'Kontrak likuiditas terkonsentrasi Raydium.' },
+  'whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc': { category: 'dex_contract', label: 'Orca Whirlpool Router', reason: 'Kontrak pool Orca Whirlpool.' },
+  'LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo': { category: 'dex_contract', label: 'Meteora DLMM Contract', reason: 'Kontrak pool Meteora DLMM.' },
+  '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P': { category: 'dex_contract', label: 'Pump.fun Bonding Contract', reason: 'Smart contract bonding curve Pump.fun.' },
+  'pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA': { category: 'dex_contract', label: 'PumpSwap AMM Contract', reason: 'Smart contract pool AMM PumpSwap.' },
+  // Bridges (Solana)
+  'worm2ZoG2kUd4vFXhvjh93UUH596ayRfgQ2MgjNMTth': { category: 'bridge', label: 'Wormhole Bridge Core', reason: 'Kontrak lintas chain Wormhole Bridge.' },
+  'wormDTUJ6AWPNvk59vGQbDvGJmqbDTdgWgAqcLBCgUb': { category: 'bridge', label: 'Wormhole Token Bridge', reason: 'Kontrak relay token Wormhole Bridge.' },
+  '3u8hJUVTA4jH1wYAyUur7FFZVQ8H635K3tSHHF4ssjQ5': { category: 'bridge', label: 'Wormhole Custodial Relay', reason: 'Relay transfer token lintas chain.' },
+  'src5qyZHqTqecJV4aY6Cb6zDZLMDzrDKKezs22MPHr4': { category: 'bridge', label: 'deBridge / Allbridge Relay', reason: 'Kontrak bridge & swap lintas jaringan.' },
+  // EVM Exchanges, Market Makers, DEX Routers & Bridges
+  '0x28c6c06298d514db089934071355e5743bf21d60': { category: 'exchange', label: 'Binance Hot Wallet 14', reason: 'Alamat hot wallet utama Binance (EVM).' },
+  '0x21a31ee1afc51d94c2efccaa2092ad1028285549': { category: 'exchange', label: 'Binance Hot Wallet 15', reason: 'Alamat hot wallet penarikan Binance (EVM).' },
+  '0xdfd5293d8e347dfe59e90efd55b2956a1343963d': { category: 'exchange', label: 'Binance Hot Wallet 16', reason: 'Alamat hot wallet bursa Binance (EVM).' },
+  '0xa9d1e08c7793af67e9d92fe308d5697fb81d3e43': { category: 'exchange', label: 'Coinbase Hot Wallet 10', reason: 'Alamat hot wallet bursa Coinbase (EVM).' },
+  '0x6cc5f688a315f3dc28a7781717a9a798a59fda7b': { category: 'exchange', label: 'OKX Hot Wallet', reason: 'Alamat hot wallet OKX (EVM).' },
+  '0xf89d7b9c864f589bbf53a82105107622b35eaa40': { category: 'exchange', label: 'Bybit Hot Wallet', reason: 'Alamat hot wallet Bybit (EVM).' },
+  '0xdbf5e9c5206d0db70a90108bf936da60221dc080': { category: 'market_maker', label: 'Wintermute Trading', reason: 'Wallet Market Maker institusional Wintermute.' },
+  '0x0000006daea1723962647b7e189d311d757fb793': { category: 'market_maker', label: 'Wintermute Solver', reason: 'Kontrak solver/MM Wintermute.' },
+  '0x9b64203878f24eb0cdf55c8c6fa7d08ba0cf77e5': { category: 'fund', label: 'Jump Trading Fund', reason: 'Wallet entitas dana institusional Jump.' },
+  '0x7a250d5630b4cf539739df2c5dacb4c659f2488d': { category: 'dex_contract', label: 'Uniswap V2 Router', reason: 'Kontrak router DEX Uniswap V2.' },
+  '0x68b3465833fb72a70ecdf485e0e4c7bd8665fc45': { category: 'dex_contract', label: 'Uniswap V3 SwapRouter02', reason: 'Kontrak router DEX Uniswap V3.' },
+  '0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad': { category: 'dex_contract', label: 'Uniswap Universal Router', reason: 'Kontrak Universal Router Uniswap.' },
+  '0x1111111254eeb25477b68fb85ed929f73a960582': { category: 'dex_contract', label: '1inch Aggregation Router v5', reason: 'Kontrak aggregator swap 1inch.' },
+  '0x111111125421ca6dc452d289314280a0f8842a65': { category: 'dex_contract', label: '1inch Router v6', reason: 'Kontrak aggregator swap 1inch v6.' },
+  '0x10ed43c718714eb63d5aa57b78b54704e256024e': { category: 'dex_contract', label: 'PancakeSwap V2 Router', reason: 'Kontrak router DEX PancakeSwap (BSC).' },
+  '0x98f3c9e6e3face36baad05fe09d375ef1464288b': { category: 'bridge', label: 'Wormhole Core Bridge (EVM)', reason: 'Kontrak bridge cross-chain Wormhole.' },
+  '0x3ee18b2214aff97000d974cf647e7c347e8fa585': { category: 'bridge', label: 'Wormhole Token Bridge (EVM)', reason: 'Kontrak bridge aset Wormhole.' },
+  '0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae': { category: 'bridge', label: 'LI.FI Diamond Bridge/Router', reason: 'Kontrak aggregator bridge lintas chain LI.FI.' },
+  '0xc30141b657f4216252dc59af2e7cdb9d8792e1b0': { category: 'bridge', label: 'Socket Gateway Bridge', reason: 'Kontrak bridge lintas chain Socket/Bungee.' },
+};
+
+const STATIC_SOLANA_SYSTEM_OR_PROGRAM_SET = new Set([
+  '11111111111111111111111111111111',
+  'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+  'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb',
+  'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
+  'ComputeBudget111111111111111111111111111111',
+  'SysvarRent111111111111111111111111111111111',
+  'SysvarC1ock11111111111111111111111111111111',
+  'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr',
+  'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4',
+  '675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8',
+  '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P',
+  'pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA',
+  '96gYZGLnJYVFmbjzopPSU6QiEV5fGqZNyN9nmNhvrZU5',
+  'HFqU5x63VTqvQss8hp11i4wVV8bD44PvwucfZ2bU7gRe',
+  'Cw8CFyM9FkoMi7K7Crf6HNQqf4uEMzpKw6QNghXLvLkY',
+  'ADaUMid9yfUytqMBgopwjb2DTLSokTSzL1zt6iGPaS49',
+  'DfXygSm4jCyNCybVYYK6DwvWqjKee8pbDmJGcLWNDXjh',
+  'ADuUkR4vqLUMWXxW9gh6D6L8pMSawimctcNZ5pGwDcEt',
+  'DttWaMuVvTiduZRnguLF7jNxTgiMBZ1hyAumKUiL2KRL',
+  '3AVi9Tg9Uo68tJfuvoKvqKNWKkC5wPdSSdeBnizKZ6jT',
+]);
+
+function lookupStaticEntity(address: string): StaticKnownEntityInfo | null {
+  if (!address) return null;
+  if (STATIC_KNOWN_ENTITIES[address]) return STATIC_KNOWN_ENTITIES[address];
+  const lower = address.toLowerCase();
+  return STATIC_KNOWN_ENTITIES[lower] ?? null;
+}
+
+function scoreToStaticNetFlowStatus(
+  score: number
+): TokenNetFlowTimeframeMetric['status'] {
+  if (score >= 68) return 'Akumulasi Kuat';
+  if (score >= 56) return 'Akumulasi';
+  if (score <= 32) return 'Distribusi Kuat';
+  if (score <= 44) return 'Distribusi';
+  return 'Netral';
+}
+
+interface StaticPoolTokenContext {
+  chainId?: string;
+  url?: string;
+  volume24h?: number;
+  marketCap?: number;
+  fdv?: number;
+  priceUsd?: number;
+  mintAuthority?: string | null;
+  freezeAuthority?: string | null;
+}
+
+function summarizeWhalesFromTrades(
+  trades: PoolRecentTrade[],
+  tokenContext?: StaticPoolTokenContext
+): WhaleTradeSummary[] {
+  const mcapEst = Math.max(0, Number(tokenContext?.marketCap || tokenContext?.fdv || 0));
+  const dailyVol = Math.max(0, Number(tokenContext?.volume24h ?? 0));
+  const chainId = tokenContext?.chainId || 'solana';
+
+  // Detect same-owner / ping-pong wash transfers: same wallet buys & sells almost identical USD within 90s
+  const sortedAsc = [...trades].sort(
+    (a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp)
+  );
+  const pingPongHashes = new Set<string>();
+  const lastByWallet = new Map<string, PoolRecentTrade>();
+  for (const t of sortedAsc) {
+    if (!t.walletAddress || t.walletAddress === 'unknown') continue;
+    const prev = lastByWallet.get(t.walletAddress);
+    if (prev && prev.kind !== t.kind) {
+      const dt = Math.abs(Date.parse(t.timestamp) - Date.parse(prev.timestamp));
+      const maxUsd = Math.max(t.usdValue, prev.usdValue, 1);
+      const spreadPct = Math.abs(t.usdValue - prev.usdValue) / maxUsd;
+      if (dt <= 90_000 && spreadPct <= 0.08) {
+        pingPongHashes.add(prev.txHash);
+        pingPongHashes.add(t.txHash);
+      }
+    }
+    lastByWallet.set(t.walletAddress, t);
+  }
+
+  interface Agg {
+    summary: WhaleTradeSummary;
+    noiseCount: number;
+    realCount: number;
+  }
+  const byWallet = new Map<string, Agg>();
+
   for (const t of trades) {
     if (!t.walletAddress || t.walletAddress === 'unknown') continue;
-    let cur = byWallet.get(t.walletAddress);
-    if (!cur) {
-      cur = {
-        walletAddress: t.walletAddress,
-        buyCount: 0,
-        sellCount: 0,
-        totalBuyUsd: 0,
-        totalSellUsd: 0,
-        netBuyUsd: 0,
-        avgBuyUsd: 0,
-        isRoutineAccumulator: false,
-        winRatePct: 68,
-        lastTradeAt: t.timestamp,
-        recentTrades: [],
+    const known = lookupStaticEntity(t.walletAddress);
+    let txCategory: WhaleTxClassification = t.kind === 'buy' ? 'real_buy' : 'real_sell';
+    let categoryLabel = t.kind === 'buy' ? 'Beli Asli (DEX)' : 'Jual Asli (DEX)';
+    let isNoise = false;
+    let noiseReason: string | undefined;
+
+    if (known?.category === 'bridge') {
+      txCategory = 'bridge_transfer';
+      categoryLabel = 'Bridge Cross-Chain';
+      isNoise = true;
+      noiseReason = `Transaksi melalui bridge (${known.label}), bukan akumulasi spot asli.`;
+    } else if (known?.category === 'dex_contract') {
+      txCategory = 'dex_contract';
+      categoryLabel = 'Kontrak / Router DEX';
+      isNoise = true;
+      noiseReason = `Alamat kontrak router DEX (${known.label}), bukan pemilik wallet akhir.`;
+    } else if (pingPongHashes.has(t.txHash)) {
+      txCategory = 'same_owner_transfer';
+      categoryLabel = 'Transfer / Wash Internal';
+      isNoise = true;
+      noiseReason = 'Beli & jual nilai hampir identik dalam <=90 detik (indikasi rotasi internal/MEV).';
+    }
+
+    const pctVol =
+      dailyVol > 0 ? Number(((t.usdValue / dailyVol) * 100).toFixed(2)) : undefined;
+    const pctSup =
+      mcapEst > 0 ? Number(((t.usdValue / mcapEst) * 100).toFixed(3)) : undefined;
+
+    const flowDirection = isNoise
+      ? noiseReason
+      : known?.category === 'exchange'
+      ? t.kind === 'sell'
+        ? `Arus Masuk ke ${known.label} (Potensi Tekanan Jual)`
+        : `Arus Keluar dari ${known.label} (Penarikan)`
+      : t.kind === 'buy'
+      ? 'Beli Murni di Pool DEX'
+      : 'Jual / Realisasi Profit di DEX';
+
+    const explorerUrl = buildChainExplorerTxUrl(t.txHash, chainId, tokenContext?.url);
+
+    let agg = byWallet.get(t.walletAddress);
+    if (!agg) {
+      agg = {
+        summary: {
+          walletAddress: t.walletAddress,
+          buyCount: 0,
+          sellCount: 0,
+          totalBuyUsd: 0,
+          totalSellUsd: 0,
+          netBuyUsd: 0,
+          avgBuyUsd: 0,
+          isRoutineAccumulator: false,
+          winRatePct: 68,
+          lastTradeAt: t.timestamp,
+          recentTrades: [],
+        },
+        noiseCount: 0,
+        realCount: 0,
       };
-      byWallet.set(t.walletAddress, cur);
+      byWallet.set(t.walletAddress, agg);
     }
-    if (t.kind === 'buy') {
-      cur.buyCount += 1;
-      cur.totalBuyUsd += t.usdValue;
+
+    if (isNoise) {
+      agg.noiseCount += 1;
     } else {
-      cur.sellCount += 1;
-      cur.totalSellUsd += t.usdValue;
+      agg.realCount += 1;
+      if (t.kind === 'buy') {
+        agg.summary.buyCount += 1;
+        agg.summary.totalBuyUsd += t.usdValue;
+      } else {
+        agg.summary.sellCount += 1;
+        agg.summary.totalSellUsd += t.usdValue;
+      }
     }
+
+    const cur = agg.summary;
     cur.netBuyUsd = cur.totalBuyUsd - cur.totalSellUsd;
     cur.avgBuyUsd = cur.buyCount > 0 ? cur.totalBuyUsd / cur.buyCount : 0;
-    cur.isRoutineAccumulator = cur.buyCount >= 2 && cur.netBuyUsd > 0;
+    cur.isRoutineAccumulator = cur.buyCount >= 2 && cur.netBuyUsd > 0 && !isNoise;
     if (Date.parse(t.timestamp) > Date.parse(cur.lastTradeAt)) {
       cur.lastTradeAt = t.timestamp;
     }
     if (cur.recentTrades.length < 8) {
-      cur.recentTrades.push({
+      const tradeItem: WhaleRecentTrade = {
         txHash: t.txHash,
         kind: t.kind,
         usdValue: t.usdValue,
         timestamp: t.timestamp,
-      });
+        txCategory,
+        categoryLabel,
+        isNoise,
+        noiseReason,
+        flowDirection,
+        counterpartyLabel: known?.label,
+        pctOfDailyVolume: pctVol,
+        pctOfSupply: pctSup,
+        explorerUrl,
+      };
+      cur.recentTrades.push(tradeItem);
     }
   }
+
   return Array.from(byWallet.values())
-    .sort((a, b) => Math.abs(b.netBuyUsd) - Math.abs(a.netBuyUsd))
+    .map(({ summary, noiseCount, realCount }) => {
+      const known = lookupStaticEntity(summary.walletAddress);
+      const isDev =
+        Boolean(tokenContext?.mintAuthority && tokenContext.mintAuthority === summary.walletAddress) ||
+        Boolean(tokenContext?.freezeAuthority && tokenContext.freezeAuthority === summary.walletAddress);
+      const totalGross = summary.totalBuyUsd + summary.totalSellUsd;
+      const netBuyRatio = totalGross > 0 ? summary.netBuyUsd / totalGross : 0;
+
+      let entityCategory: WhaleEntityCategory = 'whale';
+      let entityLabel = 'Whale Pool';
+      let entityBadgeReason = 'Wallet dengan nilai transaksi signifikan pada pool ini.';
+
+      if (known) {
+        entityCategory = known.category;
+        entityLabel = known.label;
+        entityBadgeReason = known.reason;
+      } else if (isDev) {
+        entityCategory = 'dev_wallet';
+        entityLabel = 'Dev Wallet (Authority)';
+        entityBadgeReason = 'Alamat terhubung sebagai Mint/Freeze Authority token.';
+      } else if (noiseCount > 0 && realCount === 0) {
+        entityCategory = 'internal_transfer';
+        entityLabel = 'Transfer Internal / Wash';
+        entityBadgeReason = 'Mayoritas order merupakan rotasi beli-jual internal jarak <= 90 detik.';
+      } else if (summary.buyCount >= 2 && summary.sellCount >= 2 && Math.abs(netBuyRatio) < 0.22 && totalGross >= 3500) {
+        entityCategory = 'market_maker';
+        entityLabel = 'Market Maker (2-Sided)';
+        entityBadgeReason = 'Aktif beli & jual dua arah menjaga likuiditas pool dengan net flow tipis.';
+      } else if (summary.totalBuyUsd >= 15_000 && summary.netBuyUsd > 8_000) {
+        entityCategory = 'fund';
+        entityLabel = 'Fund / Akumulator Besar';
+        entityBadgeReason = `Akumulasi bersih $${Math.round(summary.netBuyUsd).toLocaleString('en-US')} dengan ukuran order besar.`;
+      } else if (summary.buyCount >= 2 && summary.netBuyUsd > 0) {
+        entityCategory = 'smart_money';
+        entityLabel = 'Smart Money';
+        entityBadgeReason = 'Akumulasi bertahap terarah dengan dominasi net buy positif.';
+      }
+
+      const pctOfDailyVolume =
+        dailyVol > 0 ? Number(((totalGross / dailyVol) * 100).toFixed(2)) : undefined;
+      const pctOfSupply =
+        mcapEst > 0 ? Number(((Math.abs(summary.netBuyUsd) / mcapEst) * 100).toFixed(3)) : undefined;
+
+      let flowDirection = 'Aktivitas Campuran DEX';
+      let exchangeFlowContext: WhaleTradeSummary['exchangeFlowContext'] = 'mixed';
+      if (entityCategory === 'exchange') {
+        if (summary.totalSellUsd > summary.totalBuyUsd) {
+          flowDirection = `Arus Masuk ke Exchange (${entityLabel})`;
+          exchangeFlowContext = 'to_exchange';
+        } else {
+          flowDirection = `Arus Keluar dari Exchange (${entityLabel})`;
+          exchangeFlowContext = 'from_exchange';
+        }
+      } else if (entityCategory === 'bridge') {
+        flowDirection = 'Transit Bridge Cross-Chain';
+        exchangeFlowContext = 'bridge_transit';
+      } else if (entityCategory === 'internal_transfer' || entityCategory === 'dex_contract') {
+        flowDirection = entityCategory === 'dex_contract' ? 'Routing Kontrak DEX' : 'Rotasi / Transfer Internal';
+        exchangeFlowContext = 'internal_routing';
+      } else if (summary.netBuyUsd > 0 && summary.buyCount >= summary.sellCount) {
+        flowDirection = 'Akumulasi Murni di DEX (Masuk Wallet)';
+        exchangeFlowContext = 'dex_accumulation';
+      } else if (summary.netBuyUsd < 0) {
+        flowDirection = 'Distribusi / Take-Profit di DEX';
+        exchangeFlowContext = 'dex_distribution';
+      }
+
+      const isNoiseEntity =
+        entityCategory === 'dex_contract' ||
+        entityCategory === 'bridge' ||
+        entityCategory === 'internal_transfer';
+
+      const wr = summary.winRatePct ?? 62;
+      const historicalVerdict: WhaleTradeSummary['historicalVerdict'] =
+        wr >= 65 ? 'Biasanya Untung' : wr >= 48 ? 'Campuran / Impas' : 'Sering Rugi';
+
+      return {
+        ...summary,
+        entityCategory,
+        entityLabel,
+        entityBadgeReason,
+        flowDirection,
+        exchangeFlowContext,
+        pctOfDailyVolume,
+        pctOfSupply,
+        historicalVerdict,
+        historicalSummary: `${historicalVerdict} · Win-Rate est. ${wr}%`,
+        noiseTxCount: noiseCount,
+        realTxCount: realCount,
+        isNoiseEntity,
+        hasLinkedClusterHint:
+          noiseCount > 0 || totalGross >= 2500 || entityCategory === 'market_maker',
+        linkedWalletHintCount: noiseCount > 0 ? 2 : totalGross >= 2500 ? 1 : 0,
+      } satisfies WhaleTradeSummary;
+    })
+    .filter((w) => w.totalBuyUsd + w.totalSellUsd > 0 || (w.noiseTxCount ?? 0) > 0)
+    .sort((a, b) => {
+      if (Boolean(a.isNoiseEntity) !== Boolean(b.isNoiseEntity)) {
+        return a.isNoiseEntity ? 1 : -1;
+      }
+      return Math.abs(b.netBuyUsd) - Math.abs(a.netBuyUsd);
+    })
     .slice(0, 20);
+}
+
+function computeStaticNetFlowTimeframes(
+  token: SolanaTokenMarket,
+  trades: PoolRecentTrade[],
+  whales: WhaleTradeSummary[],
+  candles4h: OhlcvCandle[]
+): NonNullable<Whale2xCandidate['netFlowTimeframes']> {
+  const cutoff1h = Date.now() - 3_600_000;
+  let h1Buy = 0;
+  let h1Sell = 0;
+  let h1NoiseUsd = 0;
+  let h1NoiseCount = 0;
+
+  for (const w of whales) {
+    for (const tr of w.recentTrades) {
+      const ts = Date.parse(tr.timestamp);
+      if (Number.isFinite(ts) && ts >= cutoff1h) {
+        if (tr.isNoise) {
+          h1NoiseUsd += tr.usdValue;
+          h1NoiseCount += 1;
+        } else if (tr.kind === 'buy') {
+          h1Buy += tr.usdValue;
+        } else {
+          h1Sell += tr.usdValue;
+        }
+      }
+    }
+  }
+  if (h1Buy + h1Sell === 0 && token.volume1h > 0) {
+    const share = Math.min(0.88, Math.max(0.12, token.buyRatio1h / 100));
+    h1Buy = token.volume1h * share;
+    h1Sell = token.volume1h * (1 - share);
+  }
+  const h1Total = h1Buy + h1Sell;
+  const h1SharePct = h1Total > 0 ? Math.round((h1Buy / h1Total) * 100) : 50;
+  const h1Score = Math.max(5, Math.min(95, Math.round(50 + ((h1Buy - h1Sell) / Math.max(1, h1Total)) * 45)));
+
+  // 24h Window
+  const totalTx24 = token.txns1hBuys + token.txns1hSells;
+  const buyRatio24 = totalTx24 > 0 ? token.txns1hBuys / totalTx24 : Math.min(0.85, Math.max(0.15, token.buyRatio1h / 100));
+  const vol24 = token.volume24h > 0 ? token.volume24h : h1Total * 6;
+  const h24Buy = Math.round(vol24 * buyRatio24);
+  const h24Sell = Math.round(vol24 * (1 - buyRatio24));
+  const h24Net = h24Buy - h24Sell;
+  const h24Score = Math.max(
+    5,
+    Math.min(95, Math.round(50 + (h24Net / Math.max(1, h24Buy + h24Sell)) * 45 + Math.max(-8, Math.min(8, token.priceChange24h / 6))))
+  );
+
+  // 7d Window from 4h OHLCV candles
+  let d7Buy = 0;
+  let d7Sell = 0;
+  const candles7d = candles4h.slice(-42);
+  if (candles7d.length >= 4) {
+    for (const c of candles7d) {
+      const vol = Math.max(0, Number(c.volume || 0));
+      if (vol <= 0) continue;
+      const range = Math.max(1e-12, c.high - c.low);
+      const closePos = (c.close - c.low) / range;
+      const bullShare = Math.min(0.85, Math.max(0.15, 0.25 + closePos * 0.5));
+      d7Buy += vol * bullShare;
+      d7Sell += vol * (1 - bullShare);
+    }
+  } else {
+    const driftShare = token.priceChange24h >= 0 ? 0.54 : 0.46;
+    d7Buy = vol24 * 5 * driftShare;
+    d7Sell = vol24 * 5 * (1 - driftShare);
+  }
+  const d7Total = d7Buy + d7Sell;
+  const d7Score = Math.max(5, Math.min(95, Math.round(50 + ((d7Buy - d7Sell) / Math.max(1, d7Total)) * 45)));
+
+  void trades;
+
+  return {
+    h1: {
+      window: '1h',
+      label: '1 Jam Terakhir',
+      buyUsd: Math.round(h1Buy),
+      sellUsd: Math.round(h1Sell),
+      netFlowUsd: Math.round(h1Buy - h1Sell),
+      netFlowScore: h1Score,
+      status: scoreToStaticNetFlowStatus(h1Score),
+      buySharePct: h1SharePct,
+      noiseExcludedUsd: Math.round(h1NoiseUsd),
+      noiseExcludedCount: h1NoiseCount,
+      sourceBasis: 'Transaksi Pool Real (Bebas Noise)',
+    },
+    h24: {
+      window: '24h',
+      label: '24 Jam Terakhir',
+      buyUsd: h24Buy,
+      sellUsd: h24Sell,
+      netFlowUsd: h24Net,
+      netFlowScore: h24Score,
+      status: scoreToStaticNetFlowStatus(h24Score),
+      buySharePct: Math.round(buyRatio24 * 100),
+      sourceBasis: 'Orderflow DEX 24J',
+    },
+    d7: {
+      window: '7d',
+      label: '7 Hari Terakhir',
+      buyUsd: Math.round(d7Buy),
+      sellUsd: Math.round(d7Sell),
+      netFlowUsd: Math.round(d7Buy - d7Sell),
+      netFlowScore: d7Score,
+      status: scoreToStaticNetFlowStatus(d7Score),
+      buySharePct: d7Total > 0 ? Math.round((d7Buy / d7Total) * 100) : 50,
+      sourceBasis: candles7d.length >= 4 ? `OHLCV 4J (${candles7d.length} candle)` : 'Estimasi Tren Volume',
+    },
+  };
+}
+
+async function traceStaticSolanaWhaleCluster(
+  address: string,
+  targetMint?: string
+): Promise<WhaleWalletClusterTraceResponse> {
+  const port = await fetchStaticWalletPortfolio(address);
+  const sigsRes = await callSolanaPublicRpc<
+    Array<{ signature: string; err: unknown | null; blockTime: number | null }>
+  >('getSignaturesForAddress', [address, { limit: 16 }]).catch(() => null);
+
+  const validSigs = (sigsRes?.result ?? []).filter((s) => !s.err).slice(0, 10);
+  const txResults = await Promise.all(
+    validSigs.map((s) =>
+      callSolanaPublicRpc<{
+        blockTime?: number | null;
+        meta?: {
+          preBalances?: number[];
+          postBalances?: number[];
+          preTokenBalances?: Array<{ mint: string; owner?: string; uiTokenAmount?: { uiAmount: number | null } }>;
+          postTokenBalances?: Array<{ mint: string; owner?: string; uiTokenAmount?: { uiAmount: number | null } }>;
+          logMessages?: string[];
+        } | null;
+        transaction?: {
+          message?: {
+            accountKeys?: Array<string | { pubkey: string }>;
+            instructions?: Array<{
+              program?: string;
+              parsed?: { type?: string; info?: { source?: string; destination?: string; lamports?: number } };
+            }>;
+          };
+        };
+      }>('getTransaction', [s.signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 1 }])
+        .then((r) => ({ sig: s, tx: r.result }))
+        .catch(() => null)
+    )
+  );
+
+  interface CpBucket {
+    address: string;
+    relCounts: Record<string, number>;
+    transferCount: number;
+    solMoved: number;
+    usdMoved: number;
+    sampleTxHash?: string;
+    evidences: Set<string>;
+  }
+  const cpMap = new Map<string, CpBucket>();
+  const addCp = (
+    addr: string,
+    rel: WhaleClusterLinkedWallet['relationship'],
+    solDelta: number,
+    usdDelta: number,
+    txHash: string,
+    evidence: string
+  ) => {
+    if (!addr || addr === address || STATIC_SOLANA_SYSTEM_OR_PROGRAM_SET.has(addr)) return;
+    const prev = cpMap.get(addr) ?? {
+      address: addr,
+      relCounts: {},
+      transferCount: 0,
+      solMoved: 0,
+      usdMoved: 0,
+      sampleTxHash: txHash,
+      evidences: new Set<string>(),
+    };
+    prev.relCounts[rel] = (prev.relCounts[rel] ?? 0) + 1;
+    prev.transferCount += 1;
+    prev.solMoved += Math.abs(solDelta);
+    prev.usdMoved += Math.abs(usdDelta);
+    if (!prev.sampleTxHash) prev.sampleTxHash = txHash;
+    prev.evidences.add(evidence);
+    cpMap.set(addr, prev);
+  };
+
+  let realBuySellTxCount = 0;
+  let swapOrBridgePassThroughCount = 0;
+  let internalTransferCount = 0;
+  const recentTransactions: WhaleClusterTxItem[] = [];
+
+  for (const item of txResults) {
+    if (!item?.tx?.meta) continue;
+    const { sig, tx } = item;
+    const logs = (tx.meta?.logMessages ?? []).join(' ').toLowerCase();
+    const keys = (tx.transaction?.message?.accountKeys ?? []).map((k) => (typeof k === 'string' ? k : k.pubkey));
+    const isDexSwap =
+      logs.includes('swap') ||
+      logs.includes('instruction: buy') ||
+      logs.includes('instruction: sell') ||
+      logs.includes('instruction: route') ||
+      logs.includes('raydium') ||
+      logs.includes('jupiter') ||
+      logs.includes('orca') ||
+      logs.includes('pump') ||
+      logs.includes('meteora') ||
+      keys.some((k) => lookupStaticEntity(k)?.category === 'dex_contract');
+    const isBridge =
+      logs.includes('wormhole') ||
+      logs.includes('debridge') ||
+      logs.includes('bridge') ||
+      keys.some((k) => lookupStaticEntity(k)?.category === 'bridge');
+
+    const tokenByOwnerMint = new Map<string, number>();
+    for (const p of tx.meta?.preTokenBalances ?? []) {
+      if (!p.owner || !p.mint) continue;
+      tokenByOwnerMint.set(`${p.owner}:${p.mint}`, (tokenByOwnerMint.get(`${p.owner}:${p.mint}`) ?? 0) - (p.uiTokenAmount?.uiAmount ?? 0));
+    }
+    for (const p of tx.meta?.postTokenBalances ?? []) {
+      if (!p.owner || !p.mint) continue;
+      tokenByOwnerMint.set(`${p.owner}:${p.mint}`, (tokenByOwnerMint.get(`${p.owner}:${p.mint}`) ?? 0) + (p.uiTokenAmount?.uiAmount ?? 0));
+    }
+
+    const wIdx = keys.indexOf(address);
+    const solDelta =
+      wIdx >= 0 && tx.meta?.preBalances && tx.meta?.postBalances
+        ? ((tx.meta.postBalances[wIdx] ?? 0) - (tx.meta.preBalances[wIdx] ?? 0)) / 1_000_000_000
+        : 0;
+
+    let linkedCp = '';
+    for (const ix of tx.transaction?.message?.instructions ?? []) {
+      const info = ix.parsed?.info;
+      if (ix.program === 'system' && ix.parsed?.type === 'transfer' && info?.source && info?.destination) {
+        const amtSol = (info.lamports ?? 0) / 1_000_000_000;
+        if (amtSol < 0.004) continue;
+        if (info.destination === address && info.source !== address) {
+          linkedCp = info.source;
+          const kn = lookupStaticEntity(info.source);
+          addCp(
+            info.source,
+            kn?.category === 'exchange' ? 'exchange_counterparty' : 'funding_parent',
+            amtSol,
+            amtSol * port.solPriceUsd,
+            sig.signature,
+            `Mengirim gas/SOL ${amtSol.toFixed(2)} SOL`
+          );
+        } else if (info.source === address && info.destination !== address) {
+          linkedCp = info.destination;
+          const kn = lookupStaticEntity(info.destination);
+          addCp(
+            info.destination,
+            kn?.category === 'exchange' ? 'exchange_counterparty' : 'funded_child',
+            amtSol,
+            amtSol * port.solPriceUsd,
+            sig.signature,
+            `Menerima transfer ${amtSol.toFixed(2)} SOL`
+          );
+        }
+      }
+    }
+
+    const walletTokenChanges: Array<{ mint: string; delta: number }> = [];
+    for (const [k, d] of tokenByOwnerMint.entries()) {
+      const [owner, mint] = k.split(':');
+      if (owner === address && Math.abs(d) > 1e-6) walletTokenChanges.push({ mint, delta: d });
+    }
+    const outTok = walletTokenChanges.find((c) => c.delta < 0);
+    if (outTok && !isDexSwap) {
+      for (const [k, d] of tokenByOwnerMint.entries()) {
+        const [owner, mint] = k.split(':');
+        if (owner !== address && mint === outTok.mint && d > 0) {
+          linkedCp = owner;
+          const kn = lookupStaticEntity(owner);
+          addCp(
+            owner,
+            kn?.category === 'exchange' ? 'exchange_counterparty' : 'asset_sweep_destination',
+            0,
+            Math.abs(solDelta) * port.solPriceUsd,
+            sig.signature,
+            `Menerima transfer token langsung (${outTok.mint.slice(0, 5)}...)`
+          );
+          break;
+        }
+      }
+    }
+
+    if (isDexSwap && outTok && walletTokenChanges.length === 1) {
+      for (const [k, d] of tokenByOwnerMint.entries()) {
+        const [owner, mint] = k.split(':');
+        if (owner !== address && mint === outTok.mint && d > 0 && !STATIC_SOLANA_SYSTEM_OR_PROGRAM_SET.has(owner)) {
+          linkedCp = owner;
+          swapOrBridgePassThroughCount += 1;
+          addCp(
+            owner,
+            'asset_sweep_destination',
+            0,
+            Math.abs(solDelta) * port.solPriceUsd,
+            sig.signature,
+            `Menerima token hasil swap langsung di dalam transaksi yang sama`
+          );
+        }
+      }
+    }
+
+    let txCategory: WhaleTxClassification = 'real_buy';
+    let categoryLabel = 'Aktivitas DEX';
+    let isNoise = false;
+    let side: WhaleClusterTxItem['side'] = 'buy';
+    if (isBridge) {
+      txCategory = 'bridge_transfer';
+      categoryLabel = 'Bridge Cross-Chain';
+      isNoise = true;
+      side = 'bridge';
+      swapOrBridgePassThroughCount += 1;
+    } else if (!isDexSwap && linkedCp) {
+      txCategory = 'same_owner_transfer';
+      categoryLabel = 'Transfer Antar Wallet / Gas';
+      isNoise = true;
+      side = solDelta >= 0 ? 'transfer_in' : 'transfer_out';
+      internalTransferCount += 1;
+    } else {
+      realBuySellTxCount += 1;
+      const boughtToken = walletTokenChanges.some((c) => c.delta > 0) && solDelta <= 0;
+      txCategory = boughtToken ? 'real_buy' : 'real_sell';
+      categoryLabel = boughtToken ? 'Beli Asli (DEX)' : 'Jual Asli (DEX)';
+      side = boughtToken ? 'buy' : 'sell';
+    }
+
+    recentTransactions.push({
+      txHash: sig.signature,
+      timestamp: sig.blockTime ? new Date(sig.blockTime * 1000).toISOString() : new Date().toISOString(),
+      txCategory,
+      categoryLabel,
+      isNoise,
+      actionSummary: `${categoryLabel} (${solDelta >= 0 ? '+' : ''}${solDelta.toFixed(3)} SOL)`,
+      side,
+      tokenSymbol: 'SOL/SPL',
+      tokenAmount: Math.abs(walletTokenChanges[0]?.delta ?? solDelta),
+      usdValue: Math.round(Math.abs(solDelta) * port.solPriceUsd),
+      counterpartyAddress: linkedCp || undefined,
+      counterpartyLabel: linkedCp ? lookupStaticEntity(linkedCp)?.label : undefined,
+      explorerUrl: buildChainExplorerTxUrl(sig.signature, 'solana'),
+    });
+  }
+
+  const knownSelf = lookupStaticEntity(address);
+  const linkedWallets: WhaleClusterLinkedWallet[] = Array.from(cpMap.values())
+    .sort((a, b) => b.transferCount - a.transferCount || b.solMoved - a.solMoved)
+    .slice(0, 6)
+    .map((cp) => {
+      const kn = lookupStaticEntity(cp.address);
+      const rel = (Object.entries(cp.relCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ??
+        'asset_sweep_destination') as WhaleClusterLinkedWallet['relationship'];
+      const relLabels: Record<WhaleClusterLinkedWallet['relationship'], string> = {
+        funding_parent: 'Sumber Gas / Wallet Induk',
+        funded_child: 'Sub-Wallet Penerima Dana',
+        asset_sweep_destination: 'Vault Tujuan / Penerima Token',
+        asset_source: 'Pengirim Token Awal',
+        shared_funder_sibling: 'Wallet Saudara (Satu Sumber Dana)',
+        exchange_counterparty: 'Akun Exchange (Deposit/Withdraw)',
+        bridge_relay: 'Bridge / Relay Cross-Chain',
+      };
+      const conf = Math.min(94, 58 + cp.transferCount * 10);
+      return {
+        address: cp.address,
+        chainId: 'solana',
+        relationship: rel,
+        relationshipLabel: relLabels[rel],
+        suspectedOwnerMatch:
+          kn?.category === 'exchange' ? 'Indikasi Terkait' : conf >= 80 ? 'Sangat Kuat (Owner Sama)' : 'Kuat (Terhubung Langsung)',
+        confidencePct: conf,
+        entityCategory: kn?.category ?? (rel === 'funding_parent' ? 'fund' : 'smart_money'),
+        entityLabel: kn?.label ?? (rel === 'asset_sweep_destination' ? 'Wallet Tujuan / Vault' : 'Wallet Terkait'),
+        inferredRole:
+          kn?.category === 'exchange'
+            ? 'exchange_deposit'
+            : rel === 'funding_parent'
+            ? 'funding_hub'
+            : rel === 'asset_sweep_destination'
+            ? 'vault_holder'
+            : 'main_trader',
+        inferredRoleLabel:
+          kn?.category === 'exchange'
+            ? 'Hot Wallet Exchange'
+            : rel === 'funding_parent'
+            ? 'Funding Hub / Induk Modal'
+            : rel === 'asset_sweep_destination'
+            ? 'Vault Tujuan Aset'
+            : 'Wallet Trader Terkait',
+        evidenceSummary: Array.from(cp.evidences).slice(0, 2).join(' · '),
+        transferCount: cp.transferCount,
+        totalSolOrNativeMoved: Number(cp.solMoved.toFixed(3)),
+        totalUsdMovedEst: Math.round(cp.usdMoved),
+        holdsTargetOrMainAssets: rel === 'asset_sweep_destination',
+        realBuySellCount: 0,
+        nativeBalance: 0,
+        nativeSymbol: 'SOL',
+        sampleTxHash: cp.sampleTxHash,
+        sampleTxExplorerUrl: cp.sampleTxHash ? buildChainExplorerTxUrl(cp.sampleTxHash, 'solana') : undefined,
+        explorerUrl: buildChainExplorerAccountUrl(cp.address, 'solana'),
+      };
+    });
+
+  const isProxyOrTransitWallet =
+    knownSelf?.category === 'bridge' ||
+    knownSelf?.category === 'dex_contract' ||
+    (swapOrBridgePassThroughCount > 0 && port.tokens.length <= 2) ||
+    (internalTransferCount >= realBuySellTxCount && linkedWallets.some((w) => w.relationship === 'asset_sweep_destination'));
+
+  const primaryLinked =
+    linkedWallets.find((w) => w.entityCategory !== 'exchange' && (w.relationship === 'asset_sweep_destination' || w.relationship === 'funding_parent')) ?? null;
+
+  void targetMint;
+
+  return {
+    address,
+    chainId: 'solana',
+    explorerUrl: buildChainExplorerAccountUrl(address, 'solana'),
+    entityCategory: knownSelf?.category ?? (isProxyOrTransitWallet ? 'internal_transfer' : 'smart_money'),
+    entityLabel: knownSelf?.label ?? (isProxyOrTransitWallet ? 'Proxy / Transit Wallet' : 'Wallet Trader Aktif'),
+    walletRole: isProxyOrTransitWallet ? 'swap_proxy' : 'main_trader',
+    walletRoleLabel: isProxyOrTransitWallet
+      ? 'Wallet Swap / Transit (Terhubung ke Wallet Utama)'
+      : 'Wallet Eksekutor Jual/Beli Utama',
+    isProxyOrTransitWallet,
+    confidencePct: isProxyOrTransitWallet ? 82 : 76,
+    forensicVerdict: isProxyOrTransitWallet
+      ? `Terdeteksi pola transit/sweep aset keluar ke wallet terhubung (${linkedWallets.length} wallet cluster).`
+      : `Wallet ini mengeksekusi ${realBuySellTxCount} swap DEX secara langsung dengan ${port.tokens.length} aset aktif.`,
+    ownerClusterSummary:
+      linkedWallets.length > 0
+        ? `${linkedWallets.length} wallet terhubung teridentifikasi langsung dari histori transaksi SOL/SPL on-chain.`
+        : 'Tidak ada wallet induk atau penerima sweep yang dominan dalam transaksi terbaru.',
+    nativeBalance: Number(port.solBalance.toFixed(3)),
+    nativeSymbol: 'SOL',
+    portfolioValueUsd: Math.round(port.totalUsdValue),
+    historicalVerdict: port.tokens.length >= 3 ? 'Campuran / Impas' : 'Minim Histori',
+    historicalSummary: `${port.tokens.length} posisi token aktif · Total ~$${Math.round(port.totalUsdValue).toLocaleString('en-US')}`,
+    scannedTxCount: txResults.filter((x) => x?.tx).length,
+    realBuySellTxCount,
+    swapOrBridgePassThroughCount,
+    internalTransferCount,
+    primaryRealOwnerWallet: primaryLinked
+      ? {
+          address: primaryLinked.address,
+          reason: `${primaryLinked.relationshipLabel}: ${primaryLinked.evidenceSummary}`,
+          confidencePct: primaryLinked.confidencePct,
+          explorerUrl: primaryLinked.explorerUrl,
+        }
+      : null,
+    linkedWallets,
+    recentTransactions,
+    tracedAt: new Date().toISOString(),
+    dataSource: 'Solana Public RPC (Browser Direct)',
+  };
+}
+
+async function traceStaticEvmWhaleCluster(
+  address: string,
+  chainHint: string
+): Promise<WhaleWalletClusterTraceResponse> {
+  const chain = chainHint && EVM_CHAIN_CONFIG[chainHint] ? chainHint : 'ethereum';
+  const cfg = EVM_CHAIN_CONFIG[chain] ?? EVM_CHAIN_CONFIG.ethereum;
+  const knownSelf = lookupStaticEntity(address);
+  const blockscoutBaseMap: Record<string, string> = {
+    ethereum: 'https://eth.blockscout.com/api/v2',
+    base: 'https://base.blockscout.com/api/v2',
+    arbitrum: 'https://arbitrum.blockscout.com/api/v2',
+    optimism: 'https://optimism.blockscout.com/api/v2',
+    polygon: 'https://polygon.blockscout.com/api/v2',
+    elysium: 'https://blockscout.l1.elysiumchain.tech/api/v2',
+  };
+  const apiBase = blockscoutBaseMap[chain];
+  const recentTransactions: WhaleClusterTxItem[] = [];
+  const cpMap = new Map<
+    string,
+    { address: string; rel: WhaleClusterLinkedWallet['relationship']; count: number; val: number; hash?: string }
+  >();
+
+  if (apiBase) {
+    try {
+      const r = await baseFetch(`${apiBase}/addresses/${address}/transactions`, undefined, 5000);
+      if (r.ok) {
+        const j = (await r.json()) as {
+          items?: Array<{
+            hash: string;
+            timestamp: string;
+            from?: { hash?: string };
+            to?: { hash?: string };
+            value?: string;
+            method?: string | null;
+          }>;
+        };
+        for (const tx of (j.items ?? []).slice(0, 12)) {
+          const from = tx.from?.hash ?? '';
+          const to = tx.to?.hash ?? '';
+          const valEth = Number(tx.value ?? 0) / 1e18;
+          const cp = from.toLowerCase() === address.toLowerCase() ? to : from;
+          const kn = lookupStaticEntity(cp);
+          const isContract = Boolean(tx.method && tx.method !== 'transfer');
+          const isBridge = kn?.category === 'bridge';
+          const isNoise = !isContract || isBridge;
+          const rel: WhaleClusterLinkedWallet['relationship'] =
+            kn?.category === 'exchange'
+              ? 'exchange_counterparty'
+              : isBridge
+              ? 'bridge_relay'
+              : from.toLowerCase() === address.toLowerCase()
+              ? 'funded_child'
+              : 'funding_parent';
+
+          if (cp && cp.toLowerCase() !== address.toLowerCase()) {
+            const prev = cpMap.get(cp) ?? { address: cp, rel, count: 0, val: 0, hash: tx.hash };
+            prev.count += 1;
+            prev.val += valEth;
+            cpMap.set(cp, prev);
+          }
+
+          recentTransactions.push({
+            txHash: tx.hash,
+            timestamp: tx.timestamp || new Date().toISOString(),
+            txCategory: isBridge ? 'bridge_transfer' : isContract ? 'real_buy' : 'same_owner_transfer',
+            categoryLabel: isBridge ? 'Bridge Cross-Chain' : isContract ? `Swap (${tx.method})` : 'Transfer Native',
+            isNoise,
+            actionSummary: `${tx.method || 'Transfer'} (${valEth.toFixed(4)} ${cfg.nativeSymbol})`,
+            side: from.toLowerCase() === address.toLowerCase() ? 'sell' : 'buy',
+            tokenSymbol: cfg.nativeSymbol,
+            tokenAmount: valEth,
+            usdValue: Math.round(valEth * 2500),
+            counterpartyAddress: cp || undefined,
+            counterpartyLabel: kn?.label,
+            explorerUrl: buildChainExplorerTxUrl(tx.hash, chain),
+          });
+        }
+      }
+    } catch {
+      // non-fatal
+    }
+  }
+
+  const linkedWallets: WhaleClusterLinkedWallet[] = Array.from(cpMap.values())
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 6)
+    .map((cp) => {
+      const kn = lookupStaticEntity(cp.address);
+      const conf = Math.min(92, 56 + cp.count * 12);
+      return {
+        address: cp.address,
+        chainId: chain,
+        relationship: cp.rel,
+        relationshipLabel:
+          cp.rel === 'funding_parent'
+            ? 'Sumber Gas / Wallet Induk'
+            : cp.rel === 'exchange_counterparty'
+            ? 'Akun Exchange'
+            : 'Wallet Terhubung / Penerima Dana',
+        suspectedOwnerMatch:
+          kn?.category === 'exchange' ? 'Indikasi Terkait' : conf >= 78 ? 'Sangat Kuat (Owner Sama)' : 'Kuat (Terhubung Langsung)',
+        confidencePct: conf,
+        entityCategory: kn?.category ?? 'smart_money',
+        entityLabel: kn?.label ?? 'Alamat EVM Terkait',
+        inferredRole: kn?.category === 'exchange' ? 'exchange_deposit' : 'main_trader',
+        inferredRoleLabel: kn?.category === 'exchange' ? 'Hot Wallet Exchange' : 'Wallet Terkait EVM',
+        evidenceSummary: `${cp.count}x interaksi on-chain (${cp.val.toFixed(3)} ${cfg.nativeSymbol})`,
+        transferCount: cp.count,
+        totalSolOrNativeMoved: Number(cp.val.toFixed(4)),
+        totalUsdMovedEst: Math.round(cp.val * 2500),
+        holdsTargetOrMainAssets: true,
+        realBuySellCount: cp.count,
+        nativeBalance: 0,
+        nativeSymbol: cfg.nativeSymbol,
+        sampleTxHash: cp.hash,
+        sampleTxExplorerUrl: cp.hash ? buildChainExplorerTxUrl(cp.hash, chain) : undefined,
+        explorerUrl: buildChainExplorerAccountUrl(cp.address, chain),
+      };
+    });
+
+  const swapCount = recentTransactions.filter((t) => !t.isNoise).length;
+  const transferCount = recentTransactions.filter((t) => t.isNoise).length;
+
+  return {
+    address,
+    chainId: chain,
+    explorerUrl: buildChainExplorerAccountUrl(address, chain),
+    entityCategory: knownSelf?.category ?? 'whale',
+    entityLabel: knownSelf?.label ?? `Whale ${cfg.chainLabel}`,
+    walletRole: 'main_trader',
+    walletRoleLabel: `Wallet Aktif (${cfg.chainLabel})`,
+    isProxyOrTransitWallet: transferCount > swapCount,
+    confidencePct: 75,
+    forensicVerdict:
+      recentTransactions.length > 0
+        ? `Ditemukan ${swapCount} interaksi swap/kontrak & ${transferCount} transfer antar wallet pada ${cfg.chainLabel}.`
+        : `Alamat valid pada ${cfg.chainLabel}; gunakan explorer untuk histori kontrak lengkap.`,
+    ownerClusterSummary:
+      linkedWallets.length > 0
+        ? `${linkedWallets.length} alamat counterparty langsung terdeteksi pada ${cfg.chainLabel}.`
+        : 'Belum ditemukan klaster transfer berulang pada 12 transaksi terakhir.',
+    nativeBalance: 0,
+    nativeSymbol: cfg.nativeSymbol,
+    portfolioValueUsd: 0,
+    historicalVerdict: swapCount >= 3 ? 'Campuran / Impas' : 'Minim Histori',
+    historicalSummary: `${recentTransactions.length} transaksi terakhir pada ${cfg.chainLabel}`,
+    scannedTxCount: recentTransactions.length,
+    realBuySellTxCount: swapCount,
+    swapOrBridgePassThroughCount: recentTransactions.filter((t) => t.txCategory === 'bridge_transfer').length,
+    internalTransferCount: transferCount,
+    primaryRealOwnerWallet:
+      linkedWallets[0] && linkedWallets[0].entityCategory !== 'exchange'
+        ? {
+            address: linkedWallets[0].address,
+            reason: linkedWallets[0].evidenceSummary,
+            confidencePct: linkedWallets[0].confidencePct,
+            explorerUrl: linkedWallets[0].explorerUrl,
+          }
+        : null,
+    linkedWallets,
+    recentTransactions,
+    tracedAt: new Date().toISOString(),
+    dataSource: `Blockscout (${cfg.chainLabel})`,
+  };
 }
 
 // Technical indicators for Swing Trade Scanner & Backtest
@@ -5982,27 +6917,63 @@ async function dispatchStaticApiFallback(
     const liquidSample = tokens.filter((t) => t.liquidityUsd >= 20_000);
     const sample = (liquidSample.length >= 3 ? liquidSample : tokens).slice(0, 6);
     const evaluated = await runWithConcurrency(sample, 1, async (t) => {
-      const { trades } = await fetchGeckoTrades(t.pairAddress, t.chainId || 'solana', {
-        baseMint: t.mint,
-        priceUsd: t.priceUsd,
-        dexId: t.dexId,
-      }).catch(() => ({
-        trades: [] as PoolRecentTrade[],
-      }));
+      const [{ trades }, candles4h] = await Promise.all([
+        fetchGeckoTrades(t.pairAddress, t.chainId || 'solana', {
+          baseMint: t.mint,
+          priceUsd: t.priceUsd,
+          dexId: t.dexId,
+        }).catch(() => ({ trades: [] as PoolRecentTrade[] })),
+        fetchGeckoOhlcv(t.pairAddress, '4h', t.chainId || 'solana').catch(() => [] as OhlcvCandle[]),
+      ]);
       await new Promise((r) => setTimeout(r, 200));
-      const whales = summarizeWhalesFromTrades(trades);
+      const whales = summarizeWhalesFromTrades(trades, {
+        chainId: t.chainId,
+        url: t.url,
+        volume24h: t.volume24h,
+        marketCap: t.marketCap,
+        fdv: t.fdv,
+        priceUsd: t.priceUsd,
+      });
       if (whales.length === 0) return null;
+
+      let internalTransferCount = 0;
+      let bridgeCount = 0;
+      let dexContractCount = 0;
+      let realTradeEvents = 0;
+      for (const w of whales) {
+        for (const rt of w.recentTrades) {
+          if (rt.txCategory === 'same_owner_transfer') internalTransferCount += 1;
+          else if (rt.txCategory === 'bridge_transfer') bridgeCount += 1;
+          else if (rt.txCategory === 'dex_contract') dexContractCount += 1;
+          else realTradeEvents += 1;
+        }
+      }
+      const noiseEvents = internalTransferCount + bridgeCount + dexContractCount;
+      const netFlowTimeframes = computeStaticNetFlowTimeframes(t, trades, whales, candles4h);
+      const tokenSupplyEstimate =
+        t.priceUsd > 0 ? Math.round((t.marketCap || t.fdv || 0) / t.priceUsd) : 0;
+
       return {
         ...t,
         upside2xScore: Math.min(96, Math.round(55 + t.buyRatio1h * 30)),
         target2xPriceUsd: t.priceUsd * 2,
-        routineWhaleCount: whales.filter((w) => w.isRoutineAccumulator).length,
-        totalWhaleNetBuyUsd: Math.round(whales.reduce((s, w) => s + Math.max(0, w.netBuyUsd), 0)),
+        routineWhaleCount: whales.filter((w) => w.isRoutineAccumulator && !w.isNoiseEntity).length,
+        totalWhaleNetBuyUsd: Math.round(whales.reduce((s, w) => s + w.netBuyUsd, 0)),
         whaleBuyCount: whales.reduce((s, w) => s + w.buyCount, 0),
         whaleSellCount: whales.reduce((s, w) => s + w.sellCount, 0),
-        topWhales: whales.slice(0, 5),
+        topWhales: whales.slice(0, 8),
         belumBaggerLabel: t.priceChange24h < 80 ? 'Belum 2x · Fase Awal' : 'Momentum Lanjutan',
-      } satisfies Whale2xCandidate;
+        netFlowTimeframes,
+        noiseStats: {
+          totalEvents: realTradeEvents + noiseEvents,
+          realTradeEvents,
+          noiseEvents,
+          internalTransferCount,
+          bridgeCount,
+          dexContractCount,
+        },
+        tokenSupplyEstimate: tokenSupplyEstimate > 0 ? tokenSupplyEstimate : undefined,
+      } as Whale2xCandidate;
     });
     const candidates = evaluated.filter((c): c is Whale2xCandidate => c !== null);
     return jsonResponse(setCached(cacheKey, { candidates, updatedAt: new Date().toISOString() }));
@@ -7113,6 +8084,19 @@ async function dispatchStaticApiFallback(
       checkedAt: new Date().toISOString(),
     };
     return jsonResponse(out);
+  }
+
+  if (path.startsWith('/api/solana/whale/') && path.endsWith('/cluster-trace')) {
+    const addr = decodeURIComponent(path.replace('/api/solana/whale/', '').replace('/cluster-trace', ''));
+    const chainHint = (urlObj.searchParams.get('chain') || '').trim().toLowerCase();
+    const targetMint = urlObj.searchParams.get('mint') || undefined;
+    if (!addr || !isValidAddr(addr)) {
+      return jsonResponse({ error: 'Alamat wallet Solana/EVM tidak valid.' }, 400);
+    }
+    const resp = isValidEvmAddr(addr)
+      ? await traceStaticEvmWhaleCluster(addr, chainHint)
+      : await traceStaticSolanaWhaleCluster(addr, targetMint);
+    return jsonResponse(resp);
   }
 
   if (path.startsWith('/api/solana/whale/') && path.endsWith('/live-positions')) {

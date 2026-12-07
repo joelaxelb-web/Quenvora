@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowUpRight,
   BarChart2,
   Check,
@@ -8,7 +9,11 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  Filter,
+  GitBranch,
+  Link2,
   RefreshCw,
+  Search,
   ShieldAlert,
   Sparkles,
   Tag,
@@ -26,10 +31,13 @@ import type {
   OhlcvCandle,
   PumpFunChainId,
   SmartOrderRoutingConfig,
+  TokenNetFlowTimeframeMetric,
   WalletSession,
   Whale2xAnalysisResult,
   Whale2xCandidate,
+  WhaleEntityCategory,
   WhaleLivePositionsResponse,
+  WhaleWalletClusterTraceResponse,
 } from '../types/solana';
 import {
   buildChainExplorerAccountUrl,
@@ -190,6 +198,18 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
   const [inspectError, setInspectError] = useState<string | null>(null);
   const [copiedWallet, setCopiedWallet] = useState<string | null>(null);
 
+  // Noise filtering & Entity category filtering in Whale Radar
+  const [hideNoiseEvents, setHideNoiseEvents] = useState<boolean>(true);
+  const [entityFilter, setEntityFilter] = useState<'all' | 'smart_money' | 'fund_mm' | 'exchange_dev'>('all');
+
+  // Deep Same-Owner Wallet & Cluster Forensic Tracer
+  const [manualTraceInput, setManualTraceInput] = useState<string>('');
+  const [clusterTrace, setClusterTrace] = useState<WhaleWalletClusterTraceResponse | null>(null);
+  const [clusterHistory, setClusterHistory] = useState<string[]>([]);
+  const [tracingAddress, setTracingAddress] = useState<string | null>(null);
+  const [clusterTraceError, setClusterTraceError] = useState<string | null>(null);
+  const [clusterTxFilter, setClusterTxFilter] = useState<'all' | 'real' | 'noise'>('all');
+
   // Inline note & behavioral tag editor for detected whale wallets
   const [editingNoteWallet, setEditingNoteWallet] = useState<string | null>(null);
   const [draftNoteTags, setDraftNoteTags] = useState<string[]>([]);
@@ -288,9 +308,21 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
 
   const visibleTopWhales = useMemo(() => {
     if (!activeCandidate) return [];
-    if (!smartMoneyOnly) return activeCandidate.topWhales;
-    return activeCandidate.topWhales.filter(isWhaleSmartMoney);
-  }, [activeCandidate, smartMoneyOnly]);
+    return activeCandidate.topWhales.filter((w) => {
+      if (smartMoneyOnly && !isWhaleSmartMoney(w)) return false;
+      if (hideNoiseEvents && w.isNoiseEntity) return false;
+      if (entityFilter === 'smart_money' && w.entityCategory !== 'smart_money' && !w.isSmartMoney70Plus) {
+        return false;
+      }
+      if (entityFilter === 'fund_mm' && w.entityCategory !== 'fund' && w.entityCategory !== 'market_maker') {
+        return false;
+      }
+      if (entityFilter === 'exchange_dev' && w.entityCategory !== 'exchange' && w.entityCategory !== 'dev_wallet') {
+        return false;
+      }
+      return true;
+    });
+  }, [activeCandidate, smartMoneyOnly, hideNoiseEvents, entityFilter]);
 
   useEffect(() => {
     setAiResult(null);
@@ -298,6 +330,9 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
     setInspectedWhale(null);
     setInspectedPositions(null);
     setInspectError(null);
+    setClusterTrace(null);
+    setClusterTraceError(null);
+    setClusterHistory([]);
   }, [activeCandidate?.mint]);
 
   const summary = useMemo(() => {
@@ -404,6 +439,84 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
     } finally {
       setInspectingAddress(null);
     }
+  };
+
+  const handleTraceWhaleCluster = async (
+    walletAddress: string,
+    options?: { chainId?: string; mint?: string; appendBreadcrumb?: boolean }
+  ) => {
+    const cleanAddr = walletAddress.trim();
+    if (!cleanAddr) return;
+    setTracingAddress(cleanAddr);
+    setClusterTraceError(null);
+
+    const inferredChain =
+      options?.chainId ||
+      activeCandidate?.chainId ||
+      (isValidEvmAddress(cleanAddr)
+        ? activeChain !== 'all' && activeChain !== 'solana'
+          ? activeChain
+          : 'ethereum'
+        : 'solana');
+
+    try {
+      const qs = new URLSearchParams({ chain: inferredChain });
+      if (options?.mint || activeCandidate?.mint) {
+        qs.set('mint', options?.mint || activeCandidate?.mint || '');
+      }
+      const res = await fetch(
+        `/api/solana/whale/${encodeURIComponent(cleanAddr)}/cluster-trace?${qs.toString()}`
+      );
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(err.error || 'Gagal menelusuri cluster & owner wallet.');
+      }
+      const traceData = (await res.json()) as WhaleWalletClusterTraceResponse;
+      setClusterTrace(traceData);
+      setClusterTxFilter('all');
+      if (options?.appendBreadcrumb) {
+        setClusterHistory((prev) =>
+          prev[prev.length - 1] === cleanAddr ? prev : [...prev.slice(-5), cleanAddr]
+        );
+      } else {
+        setClusterHistory([cleanAddr]);
+      }
+    } catch (err) {
+      setClusterTraceError(
+        err instanceof Error ? err.message : 'Gagal menelusuri jaringan wallet on-chain.'
+      );
+    } finally {
+      setTracingAddress(null);
+    }
+  };
+
+  const getEntityBadgeStyle = (cat?: WhaleEntityCategory) => {
+    switch (cat) {
+      case 'smart_money':
+        return 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300';
+      case 'fund':
+        return 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200';
+      case 'market_maker':
+        return 'border-indigo-500/40 bg-indigo-500/15 text-indigo-200';
+      case 'exchange':
+        return 'border-amber-500/40 bg-amber-500/15 text-amber-200';
+      case 'dev_wallet':
+        return 'border-red-500/45 bg-red-500/15 text-red-300';
+      case 'bridge':
+      case 'dex_contract':
+      case 'internal_transfer':
+        return 'border-slate-700 bg-slate-800/80 text-slate-400';
+      default:
+        return 'border-slate-700 bg-slate-800/60 text-slate-200';
+    }
+  };
+
+  const renderNetFlowStatusTone = (status: TokenNetFlowTimeframeMetric['status']) => {
+    if (status === 'Akumulasi Kuat') return 'text-emerald-400';
+    if (status === 'Akumulasi') return 'text-emerald-300';
+    if (status === 'Distribusi Kuat') return 'text-red-400';
+    if (status === 'Distribusi') return 'text-red-300';
+    return 'text-slate-300';
   };
 
   const handleCopyWallet = async (walletAddress: string) => {
@@ -845,6 +958,30 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                         </strong>
                       </span>
                     </div>
+
+                    {item.netFlowTimeframes && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/60 pt-1.5 text-[10px] font-mono tabular-nums text-slate-400">
+                        <span>
+                          Net Flow:{' '}
+                          <span className={renderNetFlowStatusTone(item.netFlowTimeframes.h1.status)}>
+                            1J {item.netFlowTimeframes.h1.netFlowScore}/100
+                          </span>{' '}
+                          ·{' '}
+                          <span className={renderNetFlowStatusTone(item.netFlowTimeframes.h24.status)}>
+                            24J {item.netFlowTimeframes.h24.netFlowScore}/100
+                          </span>{' '}
+                          ·{' '}
+                          <span className={renderNetFlowStatusTone(item.netFlowTimeframes.d7.status)}>
+                            7H {item.netFlowTimeframes.d7.netFlowScore}/100
+                          </span>
+                        </span>
+                        {item.noiseStats && item.noiseStats.noiseEvents > 0 && (
+                          <span className="text-slate-500">
+                            {item.noiseStats.noiseEvents} noise disaring
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })
@@ -1017,28 +1154,228 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                 </div>
               )}
 
+              {/* Multi-Timeframe Net Flow Score Panel (1 Jam / 24 Jam / 7 Hari) */}
+              {activeCandidate.netFlowTimeframes && (
+                <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="font-display text-sm font-semibold text-slate-100">
+                        Skor Net Flow {activeCandidate.symbol} (Akumulasi vs Distribusi)
+                      </h4>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        Mengukur dominasi beli/jual asli pada jendela 1 jam, 24 jam, dan 7 hari (transfer internal, bridge &amp; router DEX dipisahkan).
+                      </p>
+                    </div>
+                    {activeCandidate.noiseStats && (
+                      <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                        {activeCandidate.noiseStats.realTradeEvents} trade asli · {activeCandidate.noiseStats.noiseEvents} noise disaring
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    {(
+                      [
+                        activeCandidate.netFlowTimeframes.h1,
+                        activeCandidate.netFlowTimeframes.h24,
+                        activeCandidate.netFlowTimeframes.d7,
+                      ] as TokenNetFlowTimeframeMetric[]
+                    ).map((tf) => {
+                      const isPositive = tf.netFlowUsd >= 0;
+                      return (
+                        <div
+                          key={tf.window}
+                          className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-medium text-slate-400">{tf.label}</span>
+                            <span
+                              className={`font-mono text-xs font-semibold tabular-nums ${renderNetFlowStatusTone(
+                                tf.status
+                              )}`}
+                            >
+                              {tf.netFlowScore}/100
+                            </span>
+                          </div>
+
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span
+                              className={`text-sm font-bold ${renderNetFlowStatusTone(tf.status)}`}
+                            >
+                              {tf.status}
+                            </span>
+                            <span
+                              className={`font-mono text-xs font-semibold tabular-nums ${
+                                isPositive ? 'text-emerald-400' : 'text-red-400'
+                              }`}
+                            >
+                              {isPositive ? '+' : '-'}
+                              {formatCompactUsd(Math.abs(tf.netFlowUsd))}
+                            </span>
+                          </div>
+
+                          {/* Buy vs Sell Proportional Flow Bar */}
+                          <div className="space-y-1">
+                            <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-red-500/35">
+                              <div
+                                className="h-full bg-emerald-400 transition-all"
+                                style={{ width: `${Math.min(100, Math.max(0, tf.buySharePct))}%` }}
+                              />
+                            </div>
+                            <div className="flex items-center justify-between font-mono text-[10px] text-slate-400 tabular-nums">
+                              <span className="text-emerald-400">
+                                Beli {tf.buySharePct}% ({formatCompactUsd(tf.buyUsd)})
+                              </span>
+                              <span className="text-red-400">
+                                Jual {100 - tf.buySharePct}% ({formatCompactUsd(tf.sellUsd)})
+                              </span>
+                            </div>
+                          </div>
+
+                          <p className="text-[10px] text-slate-500">
+                            {tf.sourceBasis}
+                            {typeof tf.noiseExcludedCount === 'number' && tf.noiseExcludedCount > 0
+                              ? ` · ${tf.noiseExcludedCount} noise (${formatCompactUsd(
+                                  tf.noiseExcludedUsd ?? 0
+                                )}) dikecualikan`
+                              : ''}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Detected Whale Wallets Actively Accumulating This Coin */}
               <div className="rounded-xl border border-slate-800 bg-[#0F1623]">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-5 py-4">
-                  <div>
-                    <h4 className="font-display text-sm font-semibold text-slate-100">
-                      Wallet Whale Terdeteksi di Pool {activeCandidate.symbol}
-                    </h4>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      Klik &ldquo;Cek Portofolio&rdquo; pada alamat whale untuk memverifikasi isi wallet langsung via on-chain RPC ({getPumpFunChainMeta(activeCandidate.chainId, activeCandidate.mint).label})
-                    </p>
+                <div className="space-y-3 border-b border-slate-800 px-5 py-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h4 className="font-display text-sm font-semibold text-slate-100">
+                        Wallet Whale &amp; Entitas Terdeteksi · {activeCandidate.symbol}
+                      </h4>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        Dilengkapi label entitas, arah aliran exchange, % volume &amp; supply, histori profitabilitas, filter noise, serta pelacakan cluster pemilik yang sama.
+                      </p>
+                    </div>
+                    <span className="font-mono text-xs text-slate-400 tabular-nums shrink-0">
+                      {activeCandidate.whaleBuyCount} beli asli · {activeCandidate.whaleSellCount} jual asli
+                    </span>
                   </div>
-                  <span className="font-mono text-xs text-slate-400 tabular-nums">
-                    {activeCandidate.whaleBuyCount} beli · {activeCandidate.whaleSellCount} jual
-                  </span>
+
+                  {/* Noise Filter Toggle + Entity Category Filter + Direct Address Cluster Search */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setHideNoiseEvents((prev) => !prev)}
+                        aria-pressed={hideNoiseEvents}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          hideNoiseEvents
+                            ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                            : 'border-slate-700 bg-[#090D16] text-slate-300 hover:border-slate-600'
+                        }`}
+                      >
+                        <Filter className="h-3 w-3" />
+                        <span>
+                          {hideNoiseEvents
+                            ? `Filter Noise Aktif (${
+                                activeCandidate.noiseStats?.noiseEvents ?? 0
+                              } Transfer/Bridge/DEX Disaring)`
+                            : 'Tampilkan Semua (Termasuk Noise)'}
+                        </span>
+                      </button>
+
+                      {(
+                        [
+                          { id: 'all', label: 'Semua Entitas' },
+                          { id: 'smart_money', label: 'Smart Money' },
+                          { id: 'fund_mm', label: 'Fund & Market Maker' },
+                          { id: 'exchange_dev', label: 'Exchange & Dev' },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setEntityFilter(tab.id)}
+                          className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
+                            entityFilter === tab.id
+                              ? 'border-slate-600 bg-slate-800 text-slate-100'
+                              : 'border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {activeCandidate.noiseStats && activeCandidate.noiseStats.noiseEvents > 0 && (
+                      <p className="font-mono text-[10px] text-slate-500 tabular-nums">
+                        Noise: {activeCandidate.noiseStats.internalTransferCount} transfer internal ·{' '}
+                        {activeCandidate.noiseStats.bridgeCount} bridge ·{' '}
+                        {activeCandidate.noiseStats.dexContractCount} kontrak DEX
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Manual Wallet Cluster Investigation Bar */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (manualTraceInput.trim()) {
+                        void handleTraceWhaleCluster(manualTraceInput.trim(), {
+                          chainId: activeCandidate.chainId,
+                          mint: activeCandidate.mint,
+                          appendBreadcrumb: false,
+                        });
+                      }
+                    }}
+                    className="flex flex-col gap-2 rounded-lg border border-slate-800/80 bg-[#090D16] p-2.5 sm:flex-row sm:items-center"
+                  >
+                    <div className="flex flex-1 items-center gap-2 min-w-0">
+                      <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      <input
+                        type="text"
+                        value={manualTraceInput}
+                        onChange={(e) => setManualTraceInput(e.target.value)}
+                        placeholder="Telusuri alamat wallet Solana/EVM apa saja (cek apakah hanya wallet swap/bridge & cari owner aslinya)..."
+                        className="w-full bg-transparent font-mono text-xs text-slate-100 placeholder:font-sans placeholder:text-slate-500 focus:outline-none"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={!manualTraceInput.trim() || Boolean(tracingAddress)}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-md border border-cyan-500/50 bg-cyan-500/15 px-3 py-1.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50 shrink-0"
+                    >
+                      <GitBranch className="h-3 w-3" />
+                      <span>{tracingAddress ? 'Menelusuri...' : 'Telusuri Cluster Owner'}</span>
+                    </button>
+                  </form>
                 </div>
 
                 <div className="divide-y divide-slate-800/70">
                   {visibleTopWhales.length === 0 ? (
-                    <div className="px-5 py-8 text-center text-xs text-slate-400">
-                      {smartMoneyOnly
-                        ? 'Tidak ada wallet pada pool ini yang memenuhi kriteria Win-Rate > 70% dan PNL 30 hari positif.'
-                        : 'Belum ada transaksi besar teragregasi pada jendela waktu terbaru di pool ini.'}
+                    <div className="px-5 py-8 text-center text-xs text-slate-400 space-y-2.5">
+                      <p>
+                        {smartMoneyOnly
+                          ? 'Tidak ada wallet pada pool ini yang memenuhi kriteria Win-Rate > 70% dan PNL 30 hari positif.'
+                          : activeCandidate.topWhales.length > 0
+                          ? 'Semua transaksi pada kategori filter saat ini terklasifikasi sebagai noise (transfer internal/bridge/kontrak DEX) atau di luar filter entitas.'
+                          : 'Belum ada transaksi besar teragregasi pada jendela waktu terbaru di pool ini.'}
+                      </p>
+                      {activeCandidate.topWhales.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHideNoiseEvents(false);
+                            setEntityFilter('all');
+                          }}
+                          className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 text-[11px] font-medium text-slate-200 hover:text-white"
+                        >
+                          Tampilkan Semua Entitas &amp; Noise ({activeCandidate.topWhales.length})
+                        </button>
+                      )}
                     </div>
                   ) : (
                     visibleTopWhales.map((whale) => {
@@ -1050,6 +1387,10 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                         activeCandidate.chainId,
                         whale.walletAddress
                       );
+                      const displayedRecentTrades = hideNoiseEvents
+                        ? whale.recentTrades.filter((tr) => !tr.isNoise)
+                        : whale.recentTrades;
+
                       return (
                       <div key={whale.walletAddress} className="p-4 space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1057,6 +1398,14 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                             <Wallet className="h-3.5 w-3.5 text-slate-400" />
                             <span className="font-mono text-xs font-semibold text-slate-100">
                               {shortenAddress(whale.walletAddress, 6)}
+                            </span>
+                            <span
+                              title={whale.entityBadgeReason || whale.entityLabel}
+                              className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${getEntityBadgeStyle(
+                                whale.entityCategory
+                              )}`}
+                            >
+                              {whale.entityLabel || 'Whale Pool'}
                             </span>
                             <button
                               type="button"
@@ -1083,6 +1432,25 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={tracingAddress === whale.walletAddress}
+                              onClick={() =>
+                                void handleTraceWhaleCluster(whale.walletAddress, {
+                                  chainId: activeCandidate.chainId,
+                                  mint: activeCandidate.mint,
+                                  appendBreadcrumb: false,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 rounded-md border border-cyan-500/45 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-medium text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50 transition-colors"
+                            >
+                              <GitBranch className="h-3 w-3" />
+                              <span>
+                                {tracingAddress === whale.walletAddress
+                                  ? 'Melacak...'
+                                  : 'Telusuri Cluster & Owner'}
+                              </span>
+                            </button>
                             <button
                               type="button"
                               disabled={inspectingAddress === whale.walletAddress}
@@ -1114,7 +1482,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                             >
                               <Tag className="h-3 w-3" />
                               <span>
-                                {followedProfile ? 'Edit Tag & Catatan' : 'Tag & Catatan'}
+                                {followedProfile ? 'Edit Tag' : 'Tag'}
                               </span>
                             </button>
                             <button
@@ -1122,7 +1490,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                               onClick={() =>
                                 void onFollowWhale({
                                   walletAddress: whale.walletAddress,
-                                  label: `Whale ${activeCandidate.symbol}`,
+                                  label: `${whale.entityLabel || 'Whale'} ${activeCandidate.symbol}`,
                                   chainId: activeCandidate.chainId,
                                   autoTelegramNotify: true,
                                 })
@@ -1130,7 +1498,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                               className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20 transition-colors"
                             >
                               <span>
-                                {followedProfile ? 'Terpantau ✓' : '+ Follow Wallet'}
+                                {followedProfile ? 'Terpantau ✓' : '+ Follow'}
                               </span>
                             </button>
                             <a
@@ -1147,6 +1515,58 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                               <ExternalLink className="h-3 w-3" />
                             </a>
                           </div>
+                        </div>
+
+                        {/* Wallet Context Strip: Exchange Direction, % Daily Volume, % Supply & Historical Profit Verdict */}
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-[#090D16] px-3 py-1.5 text-[11px] text-slate-300">
+                          {whale.flowDirection && (
+                            <span
+                              className={`font-medium ${
+                                whale.exchangeFlowContext === 'to_exchange' ||
+                                whale.exchangeFlowContext === 'dex_distribution'
+                                  ? 'text-red-300'
+                                  : whale.exchangeFlowContext === 'from_exchange' ||
+                                    whale.exchangeFlowContext === 'dex_accumulation'
+                                  ? 'text-emerald-300'
+                                  : 'text-slate-300'
+                              }`}
+                            >
+                              Arah: {whale.flowDirection}
+                            </span>
+                          )}
+                          {typeof whale.pctOfDailyVolume === 'number' && (
+                            <span className="font-mono tabular-nums text-slate-400">
+                              · Porsi Vol 24J:{' '}
+                              <strong className="text-slate-200">{whale.pctOfDailyVolume}%</strong>
+                            </span>
+                          )}
+                          {typeof whale.pctOfSupply === 'number' && (
+                            <span className="font-mono tabular-nums text-slate-400">
+                              · Estimasi Supply/MCap:{' '}
+                              <strong className="text-slate-200">{whale.pctOfSupply}%</strong>
+                            </span>
+                          )}
+                          {whale.historicalVerdict && (
+                            <span className="text-slate-400">
+                              · Histori Wallet:{' '}
+                              <strong
+                                className={
+                                  whale.historicalVerdict === 'Biasanya Untung'
+                                    ? 'text-emerald-400'
+                                    : whale.historicalVerdict === 'Sering Rugi'
+                                    ? 'text-red-400'
+                                    : 'text-amber-300'
+                                }
+                              >
+                                {whale.historicalVerdict}
+                              </strong>
+                            </span>
+                          )}
+                          {typeof whale.noiseTxCount === 'number' && whale.noiseTxCount > 0 && (
+                            <span className="font-mono text-[10px] text-slate-500">
+                              · {whale.noiseTxCount} order noise terdeteksi
+                            </span>
+                          )}
                         </div>
 
                         {followedProfile &&
@@ -1328,30 +1748,62 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                           )}
                         </div>
 
-                        {/* Recent Transaction Links */}
-                        {whale.recentTrades.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] font-mono text-slate-400">
-                            <span className="font-sans text-slate-500">Riwayat order:</span>
-                            {whale.recentTrades.map((tr) => (
-                              <a
-                                key={tr.txHash}
-                                href={buildChainExplorerTxUrl(
-                                  tr.txHash,
-                                  activeCandidate.chainId,
-                                  activeCandidate.url
-                                )}
-                                target="_blank"
-                                rel="noreferrer"
-                                className={`inline-flex items-center gap-1 hover:underline ${
-                                  tr.kind === 'buy' ? 'text-emerald-400' : 'text-red-400'
-                                }`}
-                              >
-                                <span>
-                                  {tr.kind === 'buy' ? 'Beli' : 'Jual'} {formatCompactUsd(tr.usdValue)}
-                                </span>
-                                <ArrowUpRight className="h-3 w-3" />
-                              </a>
-                            ))}
+                        {/* Verifiable Explorer Transaction Links (Real Trades vs Noise Tagging) */}
+                        {displayedRecentTrades.length > 0 && (
+                          <div className="space-y-1 pt-0.5">
+                            <p className="text-[11px] font-medium text-slate-400">
+                              Verifikasi Transaksi On-Chain ({whaleExplorerLabel}):
+                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono tabular-nums">
+                              {displayedRecentTrades.map((tr) => {
+                                const txHref =
+                                  tr.explorerUrl ||
+                                  buildChainExplorerTxUrl(
+                                    tr.txHash,
+                                    activeCandidate.chainId,
+                                    activeCandidate.url
+                                  );
+                                return (
+                                  <a
+                                    key={`${tr.txHash}-${tr.timestamp}`}
+                                    href={txHref}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    title={
+                                      tr.noiseReason ||
+                                      tr.flowDirection ||
+                                      `Buka bukti transaksi di ${whaleExplorerLabel}`
+                                    }
+                                    className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 transition-colors hover:brightness-125 ${
+                                      tr.isNoise
+                                        ? 'border-slate-700 bg-slate-900/70 text-slate-400'
+                                        : tr.kind === 'buy'
+                                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                                        : 'border-red-500/30 bg-red-500/10 text-red-300'
+                                    }`}
+                                  >
+                                    <span>
+                                      {tr.isNoise
+                                        ? tr.categoryLabel || 'Noise'
+                                        : tr.kind === 'buy'
+                                        ? 'Beli'
+                                        : 'Jual'}{' '}
+                                      {formatCompactUsd(tr.usdValue)}
+                                    </span>
+                                    {typeof tr.pctOfDailyVolume === 'number' &&
+                                      tr.pctOfDailyVolume >= 0.1 && (
+                                        <span className="text-[9px] opacity-75">
+                                          ({tr.pctOfDailyVolume}% vol)
+                                        </span>
+                                      )}
+                                    <span className="text-[9px] text-slate-400">
+                                      · {tr.txHash.slice(0, 4)}..{tr.txHash.slice(-3)}
+                                    </span>
+                                    <ArrowUpRight className="h-3 w-3 shrink-0" />
+                                  </a>
+                                );
+                              })}
+                            </div>
                           </div>
                         )}
                       </div>
@@ -1359,6 +1811,417 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                     })
                   )}
                 </div>
+
+                {/* Deep Forensic Same-Owner Wallet & Cluster Investigation Drawer */}
+                {clusterTraceError && (
+                  <div className="border-t border-slate-800 bg-red-500/10 px-5 py-3 text-xs text-red-200">
+                    {clusterTraceError}
+                  </div>
+                )}
+
+                {clusterTrace && (
+                  <div className="border-t border-cyan-500/35 bg-[#090D16] p-5 space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <GitBranch className="h-4 w-4 text-cyan-400" />
+                          <h5 className="font-display text-sm font-bold text-slate-100">
+                            Investigasi Mendalam Wallet &amp; Cluster Owner On-Chain
+                          </h5>
+                          <span
+                            className={`rounded border px-2 py-0.5 text-[10px] font-semibold ${
+                              clusterTrace.isProxyOrTransitWallet
+                                ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
+                                : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                            }`}
+                          >
+                            {clusterTrace.walletRoleLabel}
+                          </span>
+                          <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                            Confidence {clusterTrace.confidencePct}%
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-300">
+                          <span>{shortenAddress(clusterTrace.address, 6)}</span>
+                          <span>· {clusterTrace.entityLabel}</span>
+                          <span>
+                            · Saldo {clusterTrace.nativeBalance.toFixed(3)} {clusterTrace.nativeSymbol}
+                          </span>
+                          <span>
+                            · Portofolio {formatCompactUsd(clusterTrace.portfolioValueUsd)}
+                          </span>
+                          <span>· {clusterTrace.historicalSummary}</span>
+                          <a
+                            href={clusterTrace.explorerUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-cyan-300 hover:underline"
+                          >
+                            <span>
+                              {getChainExplorerLabel(clusterTrace.chainId, clusterTrace.address)}
+                            </span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {clusterHistory.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const prevStack = clusterHistory.slice(0, -1);
+                              const prevAddr = prevStack[prevStack.length - 1];
+                              setClusterHistory(prevStack);
+                              if (prevAddr) {
+                                void handleTraceWhaleCluster(prevAddr, {
+                                  chainId: clusterTrace.chainId,
+                                  mint: activeCandidate?.mint,
+                                  appendBreadcrumb: false,
+                                });
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] text-slate-200 hover:text-white"
+                          >
+                            <ArrowLeft className="h-3 w-3" />
+                            <span>Kembali</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setClusterTrace(null);
+                            setClusterHistory([]);
+                          }}
+                          className="text-xs text-slate-400 hover:text-white"
+                        >
+                          Tutup Cluster
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Verdict & Stats Breakdown */}
+                    <div className="rounded-lg border border-slate-800 bg-[#0F1623] p-3.5 space-y-2">
+                      <p className="text-xs leading-relaxed text-slate-200">
+                        {clusterTrace.forensicVerdict}
+                      </p>
+                      <p className="text-[11px] text-slate-400">{clusterTrace.ownerClusterSummary}</p>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 font-mono text-[11px] tabular-nums text-slate-300">
+                        <span>Dipindai: {clusterTrace.scannedTxCount} tx</span>
+                        <span className="text-emerald-400">
+                          Beli/Jual Asli: {clusterTrace.realBuySellTxCount} tx
+                        </span>
+                        <span className="text-amber-300">
+                          Swap Transit / Bridge: {clusterTrace.swapOrBridgePassThroughCount} tx
+                        </span>
+                        <span className="text-slate-400">
+                          Transfer Gas / Internal: {clusterTrace.internalTransferCount} tx
+                        </span>
+                        <span className="text-slate-500">Sumber: {clusterTrace.dataSource}</span>
+                      </div>
+                    </div>
+
+                    {/* Primary Suspected Real Owner Wallet Highlight */}
+                    {clusterTrace.primaryRealOwnerWallet && (
+                      <div className="flex flex-col gap-2.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="space-y-0.5 min-w-0">
+                          <p className="text-xs font-semibold text-emerald-300">
+                            Wallet Utama / Owner Asli Terduga ({clusterTrace.primaryRealOwnerWallet.confidencePct}% Keyakinan)
+                          </p>
+                          <p className="font-mono text-xs text-slate-100 truncate">
+                            {clusterTrace.primaryRealOwnerWallet.address}
+                          </p>
+                          <p className="text-[11px] text-slate-300">
+                            {clusterTrace.primaryRealOwnerWallet.reason}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleTraceWhaleCluster(
+                                clusterTrace.primaryRealOwnerWallet!.address,
+                                {
+                                  chainId: clusterTrace.chainId,
+                                  mint: activeCandidate?.mint,
+                                  appendBreadcrumb: true,
+                                }
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded border border-cyan-500/50 bg-[#090D16] px-2.5 py-1 text-[11px] font-medium text-cyan-200 hover:bg-slate-800"
+                          >
+                            <GitBranch className="h-3 w-3" />
+                            <span>Telusuri Wallet Asli</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void onFollowWhale({
+                                walletAddress: clusterTrace.primaryRealOwnerWallet!.address,
+                                label: `Owner Asli ${activeCandidate?.symbol || ''}`.trim(),
+                                chainId: clusterTrace.chainId,
+                                autoTelegramNotify: true,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-emerald-400"
+                          >
+                            <span>+ Follow Wallet Asli</span>
+                          </button>
+                          <a
+                            href={clusterTrace.primaryRealOwnerWallet.explorerUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#090D16] px-2.5 py-1 text-[11px] text-slate-200 hover:text-white"
+                          >
+                            <span>Explorer</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Connected Cluster Wallets */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-semibold text-slate-200">
+                          Wallet Terhubung dalam Jaringan ({clusterTrace.linkedWallets.length})
+                        </p>
+                        <span className="text-[11px] text-slate-500">
+                          Klik &ldquo;Telusuri Lanjut&rdquo; untuk melacak hop berikutnya
+                        </span>
+                      </div>
+
+                      {clusterTrace.linkedWallets.length === 0 ? (
+                        <div className="rounded-lg border border-slate-800 bg-[#0F1623] p-4 text-xs text-slate-400">
+                          Tidak ditemukan wallet penerima sweep, sumber gas, atau sibling yang dominan pada {clusterTrace.scannedTxCount} transaksi terbaru.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                          {clusterTrace.linkedWallets.map((lw) => {
+                            const isFollowedLw = followedWhales.some(
+                              (fw) => fw.walletAddress === lw.address
+                            );
+                            return (
+                              <div
+                                key={lw.address}
+                                className="rounded-lg border border-slate-800 bg-[#0F1623] p-3 space-y-2"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                    <Link2 className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+                                    <span className="font-mono text-xs font-semibold text-slate-100">
+                                      {shortenAddress(lw.address, 5)}
+                                    </span>
+                                    <span
+                                      className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${getEntityBadgeStyle(
+                                        lw.entityCategory
+                                      )}`}
+                                    >
+                                      {lw.entityLabel}
+                                    </span>
+                                  </div>
+                                  <span
+                                    className={`font-mono text-[11px] font-semibold tabular-nums ${
+                                      lw.confidencePct >= 80
+                                        ? 'text-emerald-400'
+                                        : 'text-amber-300'
+                                    }`}
+                                  >
+                                    {lw.confidencePct}% · {lw.suspectedOwnerMatch}
+                                  </span>
+                                </div>
+
+                                <div className="text-[11px] text-slate-300 space-y-0.5">
+                                  <p>
+                                    <strong className="text-slate-100">{lw.relationshipLabel}</strong>{' '}
+                                    · Peran: {lw.inferredRoleLabel}
+                                  </p>
+                                  <p className="text-slate-400 leading-relaxed">{lw.evidenceSummary}</p>
+                                  <p className="font-mono text-[10px] text-slate-400 tabular-nums">
+                                    {lw.transferCount}x interaksi · {lw.totalSolOrNativeMoved}{' '}
+                                    {lw.nativeSymbol} (~{formatCompactUsd(lw.totalUsdMovedEst)})
+                                    {lw.realBuySellCount > 0
+                                      ? ` · ${lw.realBuySellCount}x swap DEX`
+                                      : ''}
+                                    {lw.nativeBalance > 0
+                                      ? ` · Saldo ${lw.nativeBalance.toFixed(2)} ${lw.nativeSymbol}`
+                                      : ''}
+                                  </p>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                  <button
+                                    type="button"
+                                    disabled={tracingAddress === lw.address}
+                                    onClick={() =>
+                                      void handleTraceWhaleCluster(lw.address, {
+                                        chainId: lw.chainId,
+                                        mint: activeCandidate?.mint,
+                                        appendBreadcrumb: true,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-medium text-cyan-200 hover:bg-cyan-500/20"
+                                  >
+                                    <GitBranch className="h-3 w-3" />
+                                    <span>Telusuri Lanjut ↗</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void onFollowWhale({
+                                        walletAddress: lw.address,
+                                        label: `${lw.relationshipLabel} ${activeCandidate?.symbol || ''}`.trim(),
+                                        chainId: lw.chainId,
+                                        autoTelegramNotify: true,
+                                      })
+                                    }
+                                    className="rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300 hover:bg-emerald-500/20"
+                                  >
+                                    {isFollowedLw ? 'Terpantau ✓' : '+ Follow'}
+                                  </button>
+                                  <a
+                                    href={lw.explorerUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400 hover:text-white"
+                                  >
+                                    <span>Wallet</span>
+                                    <ExternalLink className="h-2.5 w-2.5" />
+                                  </a>
+                                  {lw.sampleTxExplorerUrl && (
+                                    <a
+                                      href={lw.sampleTxExplorerUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400 hover:text-white"
+                                    >
+                                      <span>Bukti Tx</span>
+                                      <ArrowUpRight className="h-2.5 w-2.5" />
+                                    </a>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Cluster Transaction History with Noise vs Real Classification & Explorer Links */}
+                    {clusterTrace.recentTransactions.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs font-semibold text-slate-200">
+                            Histori Transaksi Terverifikasi ({clusterTrace.recentTransactions.length})
+                          </p>
+                          <div className="inline-flex items-center gap-1 rounded border border-slate-800 bg-[#0F1623] p-0.5 text-[10px]">
+                            {(
+                              [
+                                { id: 'all', label: 'Semua' },
+                                { id: 'real', label: 'Beli/Jual Asli' },
+                                { id: 'noise', label: 'Transfer & Bridge (Noise)' },
+                              ] as const
+                            ).map((t) => (
+                              <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => setClusterTxFilter(t.id)}
+                                className={`rounded px-2 py-0.5 font-medium ${
+                                  clusterTxFilter === t.id
+                                    ? 'bg-slate-800 text-slate-100'
+                                    : 'text-slate-400 hover:text-slate-200'
+                                }`}
+                              >
+                                {t.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="max-h-64 overflow-y-auto divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-[#0F1623]">
+                          {clusterTrace.recentTransactions
+                            .filter((tx) =>
+                              clusterTxFilter === 'real'
+                                ? !tx.isNoise
+                                : clusterTxFilter === 'noise'
+                                ? tx.isNoise
+                                : true
+                            )
+                            .map((tx) => (
+                              <div
+                                key={tx.txHash}
+                                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[11px]"
+                              >
+                                <div className="space-y-0.5 min-w-0">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span
+                                      className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
+                                        tx.isNoise
+                                          ? 'border-slate-700 bg-slate-800 text-slate-400'
+                                          : tx.side === 'buy'
+                                          ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                                          : 'border-red-500/35 bg-red-500/10 text-red-300'
+                                      }`}
+                                    >
+                                      {tx.categoryLabel}
+                                    </span>
+                                    <span className="font-medium text-slate-200">
+                                      {tx.actionSummary}
+                                    </span>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-slate-400">
+                                    <span>
+                                      {new Date(tx.timestamp).toLocaleString('id-ID', {
+                                        day: '2-digit',
+                                        month: 'short',
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      })}
+                                    </span>
+                                    {tx.counterpartyAddress && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void handleTraceWhaleCluster(tx.counterpartyAddress!, {
+                                            chainId: clusterTrace.chainId,
+                                            mint: activeCandidate?.mint,
+                                            appendBreadcrumb: true,
+                                          })
+                                        }
+                                        className="text-cyan-300 hover:underline"
+                                      >
+                                        Lawan: {tx.counterpartyLabel || shortenAddress(tx.counterpartyAddress, 4)}
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-2 font-mono tabular-nums shrink-0">
+                                  {tx.usdValue > 0 && (
+                                    <span className="text-slate-200">
+                                      {formatCompactUsd(tx.usdValue)}
+                                    </span>
+                                  )}
+                                  <a
+                                    href={tx.explorerUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-0.5 text-[10px] text-slate-300 hover:border-cyan-500/40 hover:text-cyan-200"
+                                  >
+                                    <span>
+                                      {tx.txHash.slice(0, 5)}..{tx.txHash.slice(-4)}
+                                    </span>
+                                    <ExternalLink className="h-2.5 w-2.5" />
+                                  </a>
+                                </div>
+                              </div>
+                            ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Inline Whale Portfolio Inspection Drawer */}
                 {inspectError && (

@@ -550,11 +550,39 @@ export interface OhlcvCandle {
   volume: number;
 }
 
+export type WhaleEntityCategory =
+  | 'smart_money'
+  | 'fund'
+  | 'market_maker'
+  | 'exchange'
+  | 'dev_wallet'
+  | 'dex_contract'
+  | 'bridge'
+  | 'internal_transfer'
+  | 'whale';
+
+export type WhaleTxClassification =
+  | 'real_buy'
+  | 'real_sell'
+  | 'same_owner_transfer'
+  | 'bridge_transfer'
+  | 'dex_contract';
+
 export interface WhaleRecentTrade {
   txHash: string;
   kind: 'buy' | 'sell';
   usdValue: number;
   timestamp: string;
+  txCategory?: WhaleTxClassification;
+  categoryLabel?: string;
+  isNoise?: boolean;
+  noiseReason?: string;
+  flowDirection?: string;
+  counterpartyAddress?: string;
+  counterpartyLabel?: string;
+  pctOfDailyVolume?: number;
+  pctOfSupply?: number;
+  explorerUrl?: string;
 }
 
 export interface WhaleTradeSummary {
@@ -572,6 +600,131 @@ export interface WhaleTradeSummary {
   isSmartMoney70Plus?: boolean;
   lastTradeAt: string;
   recentTrades: WhaleRecentTrade[];
+  entityCategory?: WhaleEntityCategory;
+  entityLabel?: string;
+  entityBadgeReason?: string;
+  flowDirection?: string;
+  exchangeFlowContext?:
+    | 'to_exchange'
+    | 'from_exchange'
+    | 'dex_accumulation'
+    | 'dex_distribution'
+    | 'internal_routing'
+    | 'bridge_transit'
+    | 'mixed';
+  pctOfDailyVolume?: number;
+  pctOfSupply?: number;
+  historicalVerdict?: 'Biasanya Untung' | 'Campuran / Impas' | 'Sering Rugi' | 'Minim Histori';
+  historicalSummary?: string;
+  noiseTxCount?: number;
+  realTxCount?: number;
+  isNoiseEntity?: boolean;
+  hasLinkedClusterHint?: boolean;
+  linkedWalletHintCount?: number;
+}
+
+export interface TokenNetFlowTimeframeMetric {
+  window: '1h' | '24h' | '7d';
+  label: string;
+  buyUsd: number;
+  sellUsd: number;
+  netFlowUsd: number;
+  netFlowScore: number;
+  status: 'Akumulasi Kuat' | 'Akumulasi' | 'Netral' | 'Distribusi' | 'Distribusi Kuat';
+  buySharePct: number;
+  noiseExcludedUsd?: number;
+  noiseExcludedCount?: number;
+  sourceBasis: string;
+}
+
+export type WhaleClusterWalletRole =
+  | 'main_trader'
+  | 'swap_proxy'
+  | 'bridge_relay'
+  | 'vault_holder'
+  | 'funding_hub'
+  | 'exchange_deposit'
+  | 'dex_contract';
+
+export interface WhaleClusterLinkedWallet {
+  address: string;
+  chainId: string;
+  relationship:
+    | 'funding_parent'
+    | 'funded_child'
+    | 'asset_sweep_destination'
+    | 'asset_source'
+    | 'shared_funder_sibling'
+    | 'exchange_counterparty'
+    | 'bridge_relay';
+  relationshipLabel: string;
+  suspectedOwnerMatch: 'Sangat Kuat (Owner Sama)' | 'Kuat (Terhubung Langsung)' | 'Indikasi Terkait';
+  confidencePct: number;
+  entityCategory: WhaleEntityCategory;
+  entityLabel: string;
+  inferredRole: WhaleClusterWalletRole;
+  inferredRoleLabel: string;
+  evidenceSummary: string;
+  transferCount: number;
+  totalSolOrNativeMoved: number;
+  totalUsdMovedEst: number;
+  holdsTargetOrMainAssets: boolean;
+  realBuySellCount: number;
+  nativeBalance: number;
+  nativeSymbol: string;
+  sampleTxHash?: string;
+  sampleTxExplorerUrl?: string;
+  explorerUrl: string;
+}
+
+export interface WhaleClusterTxItem {
+  txHash: string;
+  timestamp: string;
+  txCategory: WhaleTxClassification;
+  categoryLabel: string;
+  isNoise: boolean;
+  actionSummary: string;
+  side: 'buy' | 'sell' | 'transfer_in' | 'transfer_out' | 'bridge' | 'contract';
+  tokenSymbol: string;
+  tokenAmount: number;
+  usdValue: number;
+  counterpartyAddress?: string;
+  counterpartyLabel?: string;
+  explorerUrl: string;
+}
+
+export interface WhaleWalletClusterTraceResponse {
+  address: string;
+  chainId: string;
+  explorerUrl: string;
+  entityCategory: WhaleEntityCategory;
+  entityLabel: string;
+  walletRole: WhaleClusterWalletRole;
+  walletRoleLabel: string;
+  isProxyOrTransitWallet: boolean;
+  confidencePct: number;
+  forensicVerdict: string;
+  ownerClusterSummary: string;
+  nativeBalance: number;
+  nativeSymbol: string;
+  portfolioValueUsd: number;
+  historicalVerdict: 'Biasanya Untung' | 'Campuran / Impas' | 'Sering Rugi' | 'Minim Histori';
+  historicalSummary: string;
+  scannedTxCount: number;
+  realBuySellTxCount: number;
+  swapOrBridgePassThroughCount: number;
+  internalTransferCount: number;
+  primaryRealOwnerWallet?: {
+    address: string;
+    reason: string;
+    confidencePct: number;
+    explorerUrl: string;
+  } | null;
+  linkedWallets: WhaleClusterLinkedWallet[];
+  recentTransactions: WhaleClusterTxItem[];
+  tracedAt: string;
+  dataSource: string;
+  cached?: boolean;
 }
 
 export interface Whale2xCandidate extends SolanaTokenMarket {
@@ -583,6 +736,20 @@ export interface Whale2xCandidate extends SolanaTokenMarket {
   whaleSellCount: number;
   topWhales: WhaleTradeSummary[];
   belumBaggerLabel: string;
+  netFlowTimeframes?: {
+    h1: TokenNetFlowTimeframeMetric;
+    h24: TokenNetFlowTimeframeMetric;
+    d7: TokenNetFlowTimeframeMetric;
+  };
+  noiseStats?: {
+    totalEvents: number;
+    realTradeEvents: number;
+    noiseEvents: number;
+    internalTransferCount: number;
+    bridgeCount: number;
+    dexContractCount: number;
+  };
+  tokenSupplyEstimate?: number;
 }
 
 export interface Whale2xAnalysisResult {
