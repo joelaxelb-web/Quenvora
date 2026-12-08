@@ -64,12 +64,17 @@ import type {
   WeeklyPnlBarPoint,
   Whale2xAnalysisResult,
   Whale2xCandidate,
+  WhaleAutoBehaviorTag,
+  WhaleClusterGraphEdge,
+  WhaleClusterGraphNode,
   WhaleClusterLinkedWallet,
   WhaleClusterTxItem,
   WhaleClusterWalletRole,
+  WhaleDetectedEntityCluster,
   WhaleEarlyEntryConfig,
   WhaleEarlySafeCandidate,
   WhaleEntityCategory,
+  WhaleFundingClusterGraphResponse,
   WhaleHeatmapChainSummary,
   WhaleHeatmapCluster,
   WhaleHeatmapResponse,
@@ -79,6 +84,7 @@ import type {
   WhaleLivePositionsResponse,
   WhaleLookupResult,
   WhaleRecentTrade,
+  WhaleSmartContractStat,
   WhaleTradeSummary,
   WhaleTxClassification,
   WhaleWalletClusterTraceResponse,
@@ -2115,11 +2121,32 @@ function summarizeWhalesFromTrades(
       const historicalVerdict: WhaleTradeSummary['historicalVerdict'] =
         wr >= 65 ? 'Biasanya Untung' : wr >= 48 ? 'Campuran / Impas' : 'Sering Rugi';
 
+      const autoBehaviorTags: WhaleAutoBehaviorTag[] = [];
+      if (entityCategory === 'smart_money' || (summary.isRoutineAccumulator && wr >= 60)) {
+        autoBehaviorTags.push('Smart Money');
+      }
+      if (
+        summary.buyCount + summary.sellCount >= 2 &&
+        entityCategory !== 'bridge' &&
+        entityCategory !== 'internal_transfer'
+      ) {
+        autoBehaviorTags.push('DEX Trader');
+      }
+      if (entityCategory === 'bridge') autoBehaviorTags.push('Bridge User');
+      if (entityCategory === 'exchange') autoBehaviorTags.push('CEX Connected');
+      if (entityCategory === 'market_maker') autoBehaviorTags.push('Market Maker');
+      if (entityCategory === 'dev_wallet') autoBehaviorTags.push('Dev / Deployer');
+      if (entityCategory === 'internal_transfer' || noiseCount > 0) autoBehaviorTags.push('Internal Cluster');
+
       return {
         ...summary,
         entityCategory,
         entityLabel,
         entityBadgeReason,
+        autoBehaviorTags,
+        smartContractInteractions: [],
+        onChainProfileBasis: entityBadgeReason,
+        isBridgeUserNoise: entityCategory === 'bridge',
         flowDirection,
         exchangeFlowContext,
         pctOfDailyVolume,
@@ -2556,12 +2583,30 @@ async function traceStaticSolanaWhaleCluster(
 
   void targetMint;
 
+  const staticAutoTags: WhaleAutoBehaviorTag[] = [];
+  if (knownSelf?.category === 'smart_money' || (!isProxyOrTransitWallet && realBuySellTxCount >= 2)) {
+    staticAutoTags.push('Smart Money');
+  }
+  if (realBuySellTxCount >= 2) staticAutoTags.push('DEX Trader');
+  if (recentTransactions.some((t) => t.txCategory === 'bridge_transfer') || knownSelf?.category === 'bridge') {
+    staticAutoTags.push('Bridge User');
+  }
+  if (linkedWallets.some((w) => w.entityCategory === 'exchange') || knownSelf?.category === 'exchange') {
+    staticAutoTags.push('CEX Connected');
+  }
+  if (linkedWallets.length >= 2 || isProxyOrTransitWallet) {
+    staticAutoTags.push('Internal Cluster');
+  }
+
   return {
     address,
     chainId: 'solana',
     explorerUrl: buildChainExplorerAccountUrl(address, 'solana'),
     entityCategory: knownSelf?.category ?? (isProxyOrTransitWallet ? 'internal_transfer' : 'smart_money'),
     entityLabel: knownSelf?.label ?? (isProxyOrTransitWallet ? 'Proxy / Transit Wallet' : 'Wallet Trader Aktif'),
+    autoBehaviorTags: staticAutoTags,
+    smartContractInteractions: [],
+    onChainProfileBasis: `Dipindai ${txResults.filter((x) => x?.tx).length} tx on-chain · ${realBuySellTxCount} swap DEX`,
     walletRole: isProxyOrTransitWallet ? 'swap_proxy' : 'main_trader',
     walletRoleLabel: isProxyOrTransitWallet
       ? 'Wallet Swap / Transit (Terhubung ke Wallet Utama)'
@@ -2722,12 +2767,21 @@ async function traceStaticEvmWhaleCluster(
   const swapCount = recentTransactions.filter((t) => !t.isNoise).length;
   const transferCount = recentTransactions.filter((t) => t.isNoise).length;
 
+  const evmTags: WhaleAutoBehaviorTag[] = [];
+  if (swapCount >= 2) evmTags.push('DEX Trader');
+  if (recentTransactions.some((t) => t.txCategory === 'bridge_transfer')) evmTags.push('Bridge User');
+  if (linkedWallets.some((w) => w.entityCategory === 'exchange')) evmTags.push('CEX Connected');
+  if (transferCount >= 2) evmTags.push('Internal Cluster');
+
   return {
     address,
     chainId: chain,
     explorerUrl: buildChainExplorerAccountUrl(address, chain),
     entityCategory: knownSelf?.category ?? 'whale',
     entityLabel: knownSelf?.label ?? `Whale ${cfg.chainLabel}`,
+    autoBehaviorTags: evmTags,
+    smartContractInteractions: [],
+    onChainProfileBasis: `Dipindai ${recentTransactions.length} tx pada ${cfg.chainLabel}`,
     walletRole: 'main_trader',
     walletRoleLabel: `Wallet Aktif (${cfg.chainLabel})`,
     isProxyOrTransitWallet: transferCount > swapCount,
@@ -2763,6 +2817,162 @@ async function traceStaticEvmWhaleCluster(
     tracedAt: new Date().toISOString(),
     dataSource: `Blockscout (${cfg.chainLabel})`,
   };
+}
+
+interface StaticFundingProfile {
+  address: string;
+  chainId: string;
+  scannedTxCount: number;
+  dexCalls: number;
+  bridgeCalls: number;
+  exchangeCalls: number;
+  contracts: WhaleSmartContractStat[];
+  fundingParents: Array<{ address: string; amount: number; txCount: number; hash?: string; isExchange: boolean }>;
+  fundedChildren: Array<{ address: string; amount: number; txCount: number; hash?: string; isExchange: boolean }>;
+  sweeps: Array<{ address: string; txCount: number; hash?: string }>;
+}
+
+async function profileStaticWalletContracts(address: string, chainId: string): Promise<StaticFundingProfile> {
+  const ch = (chainId && chainId !== 'all' ? chainId : isValidEvmAddr(address) ? 'ethereum' : 'solana').toLowerCase();
+  const cKey = `static-contract-prof:${ch}:${address.toLowerCase()}`;
+  const cached = getCached<StaticFundingProfile>(cKey, 90_000);
+  if (cached) return cached;
+
+  const contractsMap = new Map<string, WhaleSmartContractStat>();
+  const addC = (addr: string, name: string, cat: WhaleSmartContractStat['category']) => {
+    const key = `${cat}:${name}`;
+    const cur = contractsMap.get(key) ?? { address: addr, name, category: cat, callCount: 0 };
+    cur.callCount += 1;
+    contractsMap.set(key, cur);
+  };
+  const fpMap = new Map<string, { address: string; amount: number; txCount: number; hash?: string; isExchange: boolean }>();
+  const fcMap = new Map<string, { address: string; amount: number; txCount: number; hash?: string; isExchange: boolean }>();
+  const swMap = new Map<string, { address: string; txCount: number; hash?: string }>();
+  let scannedTxCount = 0;
+  let dexCalls = 0;
+  let bridgeCalls = 0;
+  let exchangeCalls = 0;
+
+  if (!isValidEvmAddr(address)) {
+    const sigs = await callSolanaPublicRpc<Array<{ signature: string; err: unknown | null }>>('getSignaturesForAddress', [
+      address,
+      { limit: 10 },
+    ]).catch(() => null);
+    const valid = (sigs?.result ?? []).filter((s) => !s.err).slice(0, 5);
+    const txs = await Promise.all(
+      valid.map((s) =>
+        callSolanaPublicRpc<{
+          meta?: {
+            logMessages?: string[];
+            preTokenBalances?: Array<{ mint: string; owner?: string; uiTokenAmount?: { uiAmount: number | null } }>;
+            postTokenBalances?: Array<{ mint: string; owner?: string; uiTokenAmount?: { uiAmount: number | null } }>;
+          } | null;
+          transaction?: {
+            message?: {
+              accountKeys?: Array<string | { pubkey: string }>;
+              instructions?: Array<{
+                program?: string;
+                parsed?: { type?: string; info?: { source?: string; destination?: string; lamports?: number } };
+              }>;
+            };
+          };
+        }>('getTransaction', [s.signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 1 }])
+          .then((r) => ({ sig: s.signature, tx: r.result }))
+          .catch(() => null)
+      )
+    );
+    for (const item of txs) {
+      if (!item?.tx?.meta) continue;
+      scannedTxCount += 1;
+      const keys = (item.tx.transaction?.message?.accountKeys ?? []).map((k) => (typeof k === 'string' ? k : k.pubkey));
+      const logs = (item.tx.meta.logMessages ?? []).join(' ').toLowerCase();
+      let seenDex = false;
+      let seenBridge = false;
+      for (const k of keys) {
+        const kn = lookupStaticEntity(k);
+        if (!kn) continue;
+        if (kn.category === 'dex_contract' && !seenDex) {
+          seenDex = true;
+          dexCalls += 1;
+          addC(k, kn.label, 'dex');
+        } else if (kn.category === 'bridge' && !seenBridge) {
+          seenBridge = true;
+          bridgeCalls += 1;
+          addC(k, kn.label, 'bridge');
+        } else if (kn.category === 'exchange') {
+          exchangeCalls += 1;
+          addC(k, kn.label, 'exchange');
+        }
+      }
+      if (!seenDex && (logs.includes('jupiter') || logs.includes('raydium') || logs.includes('pump') || logs.includes('swap'))) {
+        dexCalls += 1;
+        addC('JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4', 'DEX Router (Solana)', 'dex');
+      }
+      if (!seenBridge && (logs.includes('wormhole') || logs.includes('debridge') || logs.includes('bridge'))) {
+        bridgeCalls += 1;
+        addC('worm2ZoG2kUd4vFXhvjh93UUH596ayRfgQ2MgjNMTth', 'Cross-Chain Bridge', 'bridge');
+      }
+      for (const ix of item.tx.transaction?.message?.instructions ?? []) {
+        const info = ix.parsed?.info;
+        if (ix.program === 'system' && ix.parsed?.type === 'transfer' && info) {
+          const amt = (info.lamports ?? 0) / 1e9;
+          if (amt < 0.004) continue;
+          if (info.destination === address && info.source && info.source !== address && !STATIC_SOLANA_SYSTEM_OR_PROGRAM_SET.has(info.source)) {
+            const kn = lookupStaticEntity(info.source);
+            const cur = fpMap.get(info.source) ?? { address: info.source, amount: 0, txCount: 0, hash: item.sig, isExchange: kn?.category === 'exchange' };
+            cur.amount += amt;
+            cur.txCount += 1;
+            fpMap.set(info.source, cur);
+          } else if (info.source === address && info.destination && info.destination !== address && !STATIC_SOLANA_SYSTEM_OR_PROGRAM_SET.has(info.destination)) {
+            const kn = lookupStaticEntity(info.destination);
+            const cur = fcMap.get(info.destination) ?? { address: info.destination, amount: 0, txCount: 0, hash: item.sig, isExchange: kn?.category === 'exchange' };
+            cur.amount += amt;
+            cur.txCount += 1;
+            fcMap.set(info.destination, cur);
+          }
+        }
+      }
+    }
+  } else {
+    const tr = await traceStaticEvmWhaleCluster(address, ch).catch(() => null);
+    if (tr) {
+      scannedTxCount = tr.scannedTxCount;
+      dexCalls = tr.realBuySellTxCount;
+      bridgeCalls = tr.swapOrBridgePassThroughCount;
+      for (const lw of tr.linkedWallets) {
+        if (lw.relationship === 'funding_parent' || lw.relationship === 'exchange_counterparty') {
+          fpMap.set(lw.address, {
+            address: lw.address,
+            amount: lw.totalSolOrNativeMoved,
+            txCount: lw.transferCount,
+            hash: lw.sampleTxHash,
+            isExchange: lw.entityCategory === 'exchange',
+          });
+        } else {
+          fcMap.set(lw.address, {
+            address: lw.address,
+            amount: lw.totalSolOrNativeMoved,
+            txCount: lw.transferCount,
+            hash: lw.sampleTxHash,
+            isExchange: lw.entityCategory === 'exchange',
+          });
+        }
+      }
+    }
+  }
+
+  return setCached(cKey, {
+    address,
+    chainId: ch,
+    scannedTxCount,
+    dexCalls,
+    bridgeCalls,
+    exchangeCalls,
+    contracts: Array.from(contractsMap.values()).sort((a, b) => b.callCount - a.callCount).slice(0, 5),
+    fundingParents: Array.from(fpMap.values()),
+    fundedChildren: Array.from(fcMap.values()),
+    sweeps: Array.from(swMap.values()),
+  });
 }
 
 // Technical indicators for Swing Trade Scanner & Backtest
@@ -4528,39 +4738,54 @@ async function dispatchStaticApiFallback(
     return jsonResponse({ nonce, nonceToken: `local.${nonce}.${expiresAt}`, expiresAt });
   }
 
-  // 2. Auth Challenge
+  // 2. Auth Challenge (supports CAIP-122 SIWx)
   if (path === '/api/auth/challenge' && method === 'POST') {
     const addr = String(body.address ?? '').trim();
     const provider = String(body.provider ?? '');
     const chainId = String(body.chainId ?? '');
+    const standard = typeof body.standard === 'string' ? body.standard : 'caip122';
     if (!addr || !isValidAddr(addr)) {
       return jsonResponse({ error: 'Alamat wallet Solana atau EVM tidak valid.' }, 400);
     }
     const isEvm = isValidEvmAddr(addr);
     const nonce = randomHex(16);
-    const chainLabel = isEvm
-      ? `EVM Multi-Chain (${(chainId || 'ethereum').toUpperCase()})`
-      : 'Solana Mainnet';
-    const message = [
-      'QuenvoraSignLogin (v1)',
-      'App: Quenvora',
-      `Chain: ${chainLabel}`,
-      `Wallet: ${addr}`,
-      `Provider: ${provider || (isEvm ? 'EVM Wallet' : 'Solana Wallet')}`,
-      'Scope: Private Read-Only Session',
-      `Nonce: ${nonce}`,
-      `IssuedAt: ${new Date().toISOString()}`,
-      'Type: authorizeLogin',
-    ].join('\n');
+    const nowMs = Date.now();
+    const expiresAt = nowMs + 5 * 60 * 1000;
+    const issuedAt = new Date(nowMs).toISOString();
+    const expirationTime = new Date(expiresAt).toISOString();
+    const host = typeof window !== 'undefined' && window.location?.host ? window.location.host : 'quenvora.app';
+    const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : `https://${host}`;
+
+    let message: string;
+    if (standard === 'caip122') {
+      const siwxChainName = isEvm ? 'Ethereum / EVM' : 'Solana';
+      const siwxChainId = isEvm ? (chainId && /^\d+$/.test(chainId.trim()) ? chainId.trim() : '1') : 'mainnet-beta';
+      message = `${host} wants you to sign in with your ${siwxChainName} account:\n${addr}\n\nStatement: Sign in securely to Quenvora (Read-Only authentication).\nURI: ${origin}\nVersion: 1\nChain ID: ${siwxChainId}\nNonce: ${nonce}\nIssued At: ${issuedAt}\nExpiration Time: ${expirationTime}`;
+    } else {
+      const chainLabel = isEvm
+        ? `EVM Multi-Chain (${(chainId || 'ethereum').toUpperCase()})`
+        : 'Solana Mainnet';
+      message = [
+        'QuenvoraSignLogin (v1)',
+        'App: Quenvora',
+        `Chain: ${chainLabel}`,
+        `Wallet: ${addr}`,
+        `Provider: ${provider || (isEvm ? 'EVM Wallet' : 'Solana Wallet')}`,
+        'Scope: Private Read-Only Session',
+        `Nonce: ${nonce}`,
+        `IssuedAt: ${issuedAt}`,
+        'Type: authorizeLogin',
+      ].join('\n');
+    }
     localChallenges.set(isEvm ? addr.toLowerCase() : addr, {
       nonce,
       message,
-      expiresAt: Date.now() + 5 * 60 * 1000,
+      expiresAt,
     });
-    return jsonResponse({ nonce, message, expiresAt: Date.now() + 5 * 60 * 1000 });
+    return jsonResponse({ nonce, nonceToken: `local.${nonce}.${expiresAt}`, message, expiresAt, issuedAt, expirationTime });
   }
 
-  // 3. Auth Verify (Ed25519 Solana, EIP-712 QuenvoraSignLogin, OR EVM personal_sign)
+  // 3. Auth Verify (Ed25519 Solana, CAIP-122 SIWx, EIP-712 QuenvoraSignLogin, OR EVM personal_sign)
   if (path === '/api/auth/verify' && method === 'POST') {
     const addr = String(body.address ?? '').trim();
     const sig = String(body.signature ?? '').trim();
@@ -4577,7 +4802,7 @@ async function dispatchStaticApiFallback(
           })
         : null;
     const msgParam = typeof body.message === 'string' ? body.message : '';
-    const nonceParam = typeof body.nonce === 'string' ? body.nonce : '';
+    const nonceParam = typeof body.nonce === 'string' ? body.nonce.trim() : '';
 
     if (!addr || !sig || !isValidAddr(addr)) {
       return jsonResponse({ error: 'Alamat wallet dan tanda tangan tidak valid.' }, 400);
@@ -4591,6 +4816,58 @@ async function dispatchStaticApiFallback(
     if (!isTypedDataFlow && !messageToVerify) {
       return jsonResponse({ error: 'Challenge verifikasi tidak ditemukan.' }, 401);
     }
+
+    let siwxVerified = false;
+    if (!isTypedDataFlow && messageToVerify) {
+      const normalized = messageToVerify.replace(/\r\n/g, '\n').trim();
+      const lines = normalized.split('\n');
+      const headerMatch = lines[0]?.match(/^([^\s]+)\s+wants you to sign in with your\s+(.+)\s+account:$/);
+      if (headerMatch) {
+        const siwxDomain = headerMatch[1].trim();
+        const msgAddress = (lines[1] || '').trim();
+        const fields = new Map<string, string>();
+        for (let i = 2; i < lines.length; i++) {
+          const line = lines[i].trim();
+          const colonIdx = line.indexOf(':');
+          if (colonIdx > 0) fields.set(line.slice(0, colonIdx).trim(), line.slice(colonIdx + 1).trim());
+        }
+        const uri = fields.get('URI') || '';
+        const version = fields.get('Version') || '';
+        const msgNonce = fields.get('Nonce') || '';
+        const issuedAtRaw = fields.get('Issued At') || '';
+        const expRaw = fields.get('Expiration Time') || '';
+        const addrOk = isEvm ? msgAddress.toLowerCase() === addr.toLowerCase() : msgAddress === addr;
+        const currentHost = typeof window !== 'undefined' && window.location?.host ? window.location.host.toLowerCase() : '';
+        let uriHost = '';
+        try {
+          uriHost = new URL(uri).host.toLowerCase();
+        } catch {
+          uriHost = '';
+        }
+        const issuedMs = Date.parse(issuedAtRaw);
+        const expMs = Date.parse(expRaw);
+        if (
+          !addrOk ||
+          version !== '1' ||
+          !msgNonce ||
+          (nonceParam && msgNonce !== nonceParam) ||
+          !uriHost ||
+          uriHost !== siwxDomain.toLowerCase() ||
+          (currentHost && siwxDomain.toLowerCase() !== currentHost) ||
+          !Number.isFinite(issuedMs) ||
+          !Number.isFinite(expMs) ||
+          expMs < Date.now() ||
+          expMs - issuedMs > 10 * 60 * 1000
+        ) {
+          return jsonResponse(
+            { error: 'Validasi CAIP-122 SIWx (domain, nonce, atau batas waktu 5 menit) gagal.' },
+            401
+          );
+        }
+        siwxVerified = true;
+      }
+    }
+
     if (nonceParam && localNonces.has(nonceParam)) {
       localNonces.delete(nonceParam);
     }
@@ -4634,7 +4911,7 @@ async function dispatchStaticApiFallback(
         } else {
           const recovered = verifyMessage(messageToVerify, sig);
           if (recovered.toLowerCase() !== addr.toLowerCase()) {
-            return jsonResponse({ error: 'Verifikasi tanda tangan EVM personal_sign tidak cocok.' }, 401);
+            return jsonResponse({ error: 'Verifikasi tanda tangan EVM CAIP-122 SIWx tidak cocok.' }, 401);
           }
           verifiedAuthMethod = 'evm_personal_sign';
         }
@@ -4644,14 +4921,31 @@ async function dispatchStaticApiFallback(
     } else {
       try {
         const pubBytes = bs58.decode(addr);
-        const sigBytes = bs58.decode(sig);
+        let sigBytes: Uint8Array | null = null;
+        try {
+          const b58 = bs58.decode(sig);
+          if (b58.length === 64) sigBytes = b58;
+        } catch {
+          // fallback to base64
+        }
+        if (!sigBytes && /^[A-Za-z0-9+/=]{80,100}$/.test(sig)) {
+          const binary = atob(sig);
+          if (binary.length === 64) {
+            const arr = new Uint8Array(64);
+            for (let i = 0; i < 64; i++) arr[i] = binary.charCodeAt(i);
+            sigBytes = arr;
+          }
+        }
+        if (!sigBytes) {
+          return jsonResponse({ error: 'Format tanda tangan Ed25519 Solana tidak valid.' }, 400);
+        }
         const msgBytes = new TextEncoder().encode(messageToVerify);
         if (!nacl.sign.detached.verify(msgBytes, sigBytes, pubBytes)) {
           return jsonResponse({ error: 'Verifikasi tanda tangan Ed25519 tidak cocok.' }, 401);
         }
         verifiedAuthMethod = 'ed25519_sig';
       } catch {
-        return jsonResponse({ error: 'Format tanda tangan Ed25519 Base58 tidak valid.' }, 400);
+        return jsonResponse({ error: 'Format tanda tangan Ed25519 Base58/Base64 tidak valid.' }, 400);
       }
     }
 
@@ -4696,6 +4990,8 @@ async function dispatchStaticApiFallback(
     return jsonResponse({
       verified: true,
       authMethod: verifiedAuthMethod,
+      siwxVerified,
+      siwxStandard: siwxVerified ? 'CAIP-122' : undefined,
       walletChain: resolvedChain,
       isEvm,
       onChainVerified: false,
@@ -6926,7 +7222,7 @@ async function dispatchStaticApiFallback(
         fetchGeckoOhlcv(t.pairAddress, '4h', t.chainId || 'solana').catch(() => [] as OhlcvCandle[]),
       ]);
       await new Promise((r) => setTimeout(r, 200));
-      const whales = summarizeWhalesFromTrades(trades, {
+      const whalesBase = summarizeWhalesFromTrades(trades, {
         chainId: t.chainId,
         url: t.url,
         volume24h: t.volume24h,
@@ -6934,7 +7230,40 @@ async function dispatchStaticApiFallback(
         fdv: t.fdv,
         priceUsd: t.priceUsd,
       });
-      if (whales.length === 0) return null;
+      if (whalesBase.length === 0) return null;
+
+      // Enrich top 3 whales with real on-chain smart contract behavior tags
+      const whales = await Promise.all(
+        whalesBase.map(async (w, idx) => {
+          if (idx >= 3) return w;
+          const prof = await profileStaticWalletContracts(w.walletAddress, t.chainId || 'solana').catch(() => null);
+          if (!prof || prof.scannedTxCount === 0) return w;
+          const tags = new Set<WhaleAutoBehaviorTag>(w.autoBehaviorTags ?? []);
+          if (prof.dexCalls >= 2) tags.add('DEX Trader');
+          if (prof.bridgeCalls >= 1) tags.add('Bridge User');
+          if (prof.exchangeCalls >= 1) tags.add('CEX Connected');
+          if (prof.fundedChildren.length >= 2) tags.add('Internal Cluster');
+          if (w.isRoutineAccumulator && prof.bridgeCalls === 0) tags.add('Smart Money');
+          const isBridgeDominant = prof.bridgeCalls >= 2 && prof.bridgeCalls > prof.dexCalls;
+          return {
+            ...w,
+            entityCategory: isBridgeDominant ? ('bridge' as const) : w.entityCategory,
+            entityLabel: isBridgeDominant ? 'Bridge User' : w.entityLabel,
+            autoBehaviorTags: Array.from(tags),
+            smartContractInteractions: prof.contracts,
+            onChainProfileBasis:
+              prof.contracts.length > 0
+                ? `Dipindai ${prof.scannedTxCount} tx on-chain: ${prof.contracts
+                    .slice(0, 3)
+                    .map((c) => `${c.name} (${c.callCount}x)`)
+                    .join(', ')}`
+                : w.onChainProfileBasis,
+            isBridgeUserNoise: Boolean(w.isBridgeUserNoise || isBridgeDominant),
+            isNoiseEntity: Boolean(w.isNoiseEntity || isBridgeDominant),
+            fundingSources: prof.fundingParents.map((fp) => fp.address),
+          } satisfies WhaleTradeSummary;
+        })
+      );
 
       let internalTransferCount = 0;
       let bridgeCount = 0;
@@ -8084,6 +8413,193 @@ async function dispatchStaticApiFallback(
       checkedAt: new Date().toISOString(),
     };
     return jsonResponse(out);
+  }
+
+  if (path === '/api/solana/whales/funding-cluster-graph' && method === 'POST') {
+    const rawAddresses = Array.isArray(body.addresses)
+      ? body.addresses.map((a) => String(a ?? '').trim()).filter((a) => isValidAddr(a))
+      : [];
+    const uniqueAddresses = Array.from(new Set(rawAddresses)).slice(0, 10);
+    if (uniqueAddresses.length === 0) {
+      return jsonResponse({ error: 'Minimal 1 alamat wallet valid diperlukan.' }, 400);
+    }
+    const chainHint = typeof body.chainId === 'string' && body.chainId.trim() ? body.chainId.trim().toLowerCase() : 'solana';
+    const tokenSymbol = typeof body.tokenSymbol === 'string' ? body.tokenSymbol.trim() : undefined;
+    const walletMeta = Array.isArray(body.walletMeta)
+      ? (body.walletMeta as Array<{ address?: string; netBuyUsd?: number; entityCategory?: WhaleEntityCategory; entityLabel?: string; autoBehaviorTags?: WhaleAutoBehaviorTag[] }>)
+      : [];
+    const metaMap = new Map(walletMeta.filter((m) => m.address).map((m) => [m.address!.trim(), m]));
+
+    const profiles = await runWithConcurrency(uniqueAddresses, 2, (addr) =>
+      profileStaticWalletContracts(addr, chainHint).catch(() => ({
+        address: addr,
+        chainId: chainHint,
+        scannedTxCount: 0,
+        dexCalls: 0,
+        bridgeCalls: 0,
+        exchangeCalls: 0,
+        contracts: [],
+        fundingParents: [],
+        fundedChildren: [],
+        sweeps: [],
+      }))
+    );
+
+    const funderMap = new Map<string, Array<{ funderAddress: string; target: string; amount: number; txCount: number; hash?: string; isExchange: boolean }>>();
+    for (const p of profiles) {
+      for (const fp of p.fundingParents) {
+        const k = fp.address.toLowerCase();
+        const arr = funderMap.get(k) ?? [];
+        arr.push({ funderAddress: fp.address, target: p.address, amount: fp.amount, txCount: fp.txCount, hash: fp.hash, isExchange: fp.isExchange });
+        funderMap.set(k, arr);
+      }
+    }
+
+    const palette = ['#22d3ee', '#f59e0b', '#a78bfa', '#34d399'];
+    const clusters: WhaleDetectedEntityCluster[] = [];
+    const assignMap = new Map<string, { clusterId: string; color: string; isPrivate: boolean }>();
+    let cIdx = 0;
+    const sym = chainHint === 'solana' ? 'SOL' : 'ETH';
+
+    for (const [, links] of funderMap.entries()) {
+      const members = Array.from(new Set(links.map((l) => l.target)));
+      if (members.length < 2) continue;
+      const fAddr = links[0].funderAddress;
+      const isCex = links[0].isExchange;
+      const clusterId = `cluster-${++cIdx}`;
+      const color = palette[(cIdx - 1) % palette.length];
+      const tot = Number(links.reduce((s, l) => s + l.amount, 0).toFixed(3));
+      const kn = lookupStaticEntity(fAddr);
+      clusters.push({
+        clusterId,
+        funderAddress: fAddr,
+        funderLabel: kn?.label ?? (isCex ? 'Exchange Hot Wallet' : 'Sumber Dana Bersama'),
+        clusterKind: isCex ? 'same_cex_funder' : 'same_private_funder',
+        confidencePct: isCex ? 58 : 90,
+        memberAddresses: members,
+        totalFundingNative: tot,
+        nativeSymbol: sym,
+        evidenceSummary: isCex
+          ? `${members.length} wallet menarik dana dari exchange yang sama (${tot} ${sym}).`
+          : `${members.length} wallet mendapat modal dari pengirim pribadi yang sama (${tot} ${sym}).`,
+      });
+      for (const m of members) assignMap.set(m, { clusterId, color, isPrivate: !isCex });
+      assignMap.set(fAddr, { clusterId, color, isPrivate: !isCex });
+    }
+
+    const nodesMap = new Map<string, WhaleClusterGraphNode>();
+    const edges: WhaleClusterGraphEdge[] = [];
+    const seenEdges = new Set<string>();
+
+    for (const p of profiles) {
+      const m = metaMap.get(p.address);
+      const a = assignMap.get(p.address);
+      const autoTags: WhaleAutoBehaviorTag[] = [...(m?.autoBehaviorTags ?? [])];
+      if (p.dexCalls >= 2 && !autoTags.includes('DEX Trader')) autoTags.push('DEX Trader');
+      if (p.bridgeCalls >= 1 && !autoTags.includes('Bridge User')) autoTags.push('Bridge User');
+      nodesMap.set(p.address, {
+        id: p.address,
+        address: p.address,
+        shortAddress: `${p.address.slice(0, 5)}..${p.address.slice(-4)}`,
+        label: m?.entityLabel || 'Whale Pool',
+        role: a?.isPrivate ? 'shared_cluster_member' : 'pool_whale',
+        entityCategory: m?.entityCategory ?? 'whale',
+        autoBehaviorTags: autoTags,
+        clusterId: a?.clusterId ?? null,
+        clusterColor: a?.color ?? null,
+        netUsd: m?.netBuyUsd,
+        nativeSymbol: sym,
+        txCount: p.scannedTxCount,
+        explorerUrl: buildChainExplorerAccountUrl(p.address, chainHint),
+        isTarget: true,
+      });
+
+      for (const fp of p.fundingParents.slice(0, 2)) {
+        const shared = (funderMap.get(fp.address.toLowerCase())?.length ?? 0) >= 2;
+        const kn = lookupStaticEntity(fp.address);
+        const fa = assignMap.get(fp.address);
+        if (!nodesMap.has(fp.address)) {
+          nodesMap.set(fp.address, {
+            id: fp.address,
+            address: fp.address,
+            shortAddress: `${fp.address.slice(0, 5)}..${fp.address.slice(-4)}`,
+            label: kn?.label ?? (shared ? 'Sumber Dana Bersama' : 'Sumber Dana'),
+            role: fp.isExchange ? 'exchange' : 'funding_source',
+            entityCategory: fp.isExchange ? 'exchange' : 'fund',
+            clusterId: fa?.clusterId ?? null,
+            clusterColor: fa?.color ?? null,
+            txCount: fp.txCount,
+            explorerUrl: buildChainExplorerAccountUrl(fp.address, chainHint),
+          });
+        }
+        const eid = `fund:${fp.address}->${p.address}`;
+        if (!seenEdges.has(eid)) {
+          seenEdges.add(eid);
+          edges.push({
+            id: eid,
+            source: fp.address,
+            target: p.address,
+            kind: fp.isExchange ? 'exchange_flow' : shared ? 'shared_funding_link' : 'funding_transfer',
+            label: fp.isExchange ? 'Withdraw CEX' : shared ? 'Sumber Dana Sama' : 'Kirim Gas/Modal',
+            amountLabel: `${fp.amount.toFixed(2)} ${sym}`,
+            txCount: fp.txCount,
+            confidencePct: fp.isExchange ? 58 : shared ? 92 : 76,
+            isSameEntityLink: !fp.isExchange && shared,
+            sampleTxExplorerUrl: fp.hash ? buildChainExplorerTxUrl(fp.hash, chainHint) : undefined,
+          });
+        }
+      }
+
+      for (const fc of p.fundedChildren.slice(0, 1)) {
+        const kn = lookupStaticEntity(fc.address);
+        if (!nodesMap.has(fc.address)) {
+          nodesMap.set(fc.address, {
+            id: fc.address,
+            address: fc.address,
+            shortAddress: `${fc.address.slice(0, 5)}..${fc.address.slice(-4)}`,
+            label: kn?.label ?? 'Sub-Wallet / Vault',
+            role: fc.isExchange ? 'exchange' : 'vault_or_child',
+            entityCategory: fc.isExchange ? 'exchange' : 'whale',
+            clusterId: assignMap.get(p.address)?.clusterId ?? null,
+            clusterColor: assignMap.get(p.address)?.color ?? null,
+            txCount: fc.txCount,
+            explorerUrl: buildChainExplorerAccountUrl(fc.address, chainHint),
+          });
+        }
+        const eid = `child:${p.address}->${fc.address}`;
+        if (!seenEdges.has(eid)) {
+          seenEdges.add(eid);
+          edges.push({
+            id: eid,
+            source: p.address,
+            target: fc.address,
+            kind: fc.isExchange ? 'exchange_flow' : 'asset_sweep',
+            label: fc.isExchange ? 'Deposit CEX' : 'Transfer Keluar',
+            amountLabel: `${fc.amount.toFixed(2)} ${sym}`,
+            txCount: fc.txCount,
+            confidencePct: fc.isExchange ? 60 : 82,
+            isSameEntityLink: !fc.isExchange,
+            sampleTxExplorerUrl: fc.hash ? buildChainExplorerTxUrl(fc.hash, chainHint) : undefined,
+          });
+        }
+      }
+    }
+
+    const resp: WhaleFundingClusterGraphResponse = {
+      chainId: chainHint,
+      tokenSymbol,
+      analyzedWalletCount: profiles.length,
+      nodes: Array.from(nodesMap.values()),
+      edges,
+      clusters,
+      summary:
+        clusters.length > 0
+          ? `Terdeteksi ${clusters.length} kelompok sumber dana bersama di antara ${profiles.length} whale (${nodesMap.size} node, ${edges.length} koneksi).`
+          : `Dipetakan ${nodesMap.size} node & ${edges.length} koneksi pendanaan on-chain dari ${profiles.length} whale.`,
+      dataSource: chainHint === 'solana' ? 'Solana Public RPC (Browser Graph)' : `Blockscout (${chainHint.toUpperCase()})`,
+      fetchedAt: new Date().toISOString(),
+    };
+    return jsonResponse(resp);
   }
 
   if (path.startsWith('/api/solana/whale/') && path.endsWith('/cluster-trace')) {

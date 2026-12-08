@@ -2,6 +2,17 @@ import bs58 from 'bs58';
 import nacl from 'tweetnacl';
 import { verifyMessage, verifyTypedData } from 'ethers';
 import type { Transaction } from '@solana/web3.js';
+import {
+  classifyEip6963WalletKind,
+  deteksiSemuaWalletEVM,
+  getDiscoveredEip6963Wallets,
+  type DiscoveredEip6963Wallet,
+} from '../security/walletDiscovery';
+import {
+  buatPesanSIWx,
+  loginEVMWallet,
+  loginSolanaWallet,
+} from '../security/multiWalletAuth';
 import type {
   PumpFunChainId,
   SavedWalletLoginRecord,
@@ -9,15 +20,26 @@ import type {
   WalletProviderType,
 } from '../types/solana';
 
+export {
+  deteksiSemuaWalletEVM,
+  getDiscoveredEip6963Wallets,
+  buatPesanSIWx,
+  loginEVMWallet,
+  loginSolanaWallet,
+  type DiscoveredEip6963Wallet,
+};
+
 export type ExtensionWalletType =
   | 'phantom'
   | 'solflare'
+  | 'backpack'
   | 'bitget'
   | 'okx'
   | 'trust'
   | 'solana_generic';
 export type EvmWalletType =
   | 'metamask'
+  | 'rabby'
   | 'okx'
   | 'coinbase'
   | 'evm'
@@ -96,6 +118,7 @@ interface WalletStandardWallet {
 
 export interface Eip1193Provider {
   isMetaMask?: boolean;
+  isRabby?: boolean;
   isPhantom?: boolean;
   isBitKeep?: boolean;
   isBitget?: boolean;
@@ -113,16 +136,6 @@ export interface Eip1193Provider {
   removeListener?: (event: string, listener: (...args: unknown[]) => void) => void;
 }
 
-interface Eip6963AnnounceDetail {
-  info?: {
-    uuid?: string;
-    name?: string;
-    rdns?: string;
-    icon?: string;
-  };
-  provider?: Eip1193Provider;
-}
-
 declare global {
   interface Window {
     phantom?: {
@@ -130,6 +143,11 @@ declare global {
       ethereum?: Eip1193Provider;
     };
     solflare?: SolanaWalletProvider;
+    backpack?: {
+      solana?: SolanaWalletProvider;
+      ethereum?: Eip1193Provider;
+    } & SolanaWalletProvider;
+    rabby?: Eip1193Provider;
     bitkeep?: {
       solana?: SolanaWalletProvider;
       ethereum?: Eip1193Provider;
@@ -355,6 +373,7 @@ function getWalletStandardProvider(type: ExtensionWalletType): WalletStandardWal
   for (const [name, wallet] of walletStandardRegistry.entries()) {
     if (type === 'phantom' && name.includes('phantom')) return wallet;
     if (type === 'solflare' && name.includes('solflare')) return wallet;
+    if (type === 'backpack' && name.includes('backpack')) return wallet;
     if (type === 'bitget' && (name.includes('bitget') || name.includes('bitkeep'))) return wallet;
     if (type === 'okx' && name.includes('okx')) return wallet;
     if (type === 'trust' && name.includes('trust')) return wallet;
@@ -407,6 +426,16 @@ export function getWalletProvider(type: ExtensionWalletType): SolanaWalletProvid
     if (fromArray) return fromArray;
     if (window.solana?.isSolflare && typeof window.solana.connect === 'function') {
       return window.solana;
+    }
+    return null;
+  }
+
+  if (type === 'backpack') {
+    if (window.backpack?.solana && typeof window.backpack.solana.connect === 'function') {
+      return window.backpack.solana;
+    }
+    if (window.backpack && typeof window.backpack.connect === 'function') {
+      return window.backpack;
     }
     return null;
   }
@@ -478,34 +507,30 @@ export function getWalletProvider(type: ExtensionWalletType): SolanaWalletProvid
   return null;
 }
 
-const eip6963Registry = new Map<string, { name: string; rdns: string; provider: Eip1193Provider }>();
+const eip6963Registry = new Map<string, { name: string; rdns: string; uuid: string; provider: Eip1193Provider }>();
 let eip6963ListenerBound = false;
 let lastEip6963RequestAt = 0;
 
+function syncEip6963FromSecurityRegistry(list: DiscoveredEip6963Wallet[]) {
+  for (const item of list) {
+    eip6963Registry.set(item.info.uuid, {
+      name: item.info.name,
+      rdns: item.info.rdns,
+      uuid: item.info.uuid,
+      provider: item.provider as Eip1193Provider,
+    });
+  }
+}
+
 function ensureEip6963Discovery(forceRequest = false) {
   if (typeof window === 'undefined') return;
-  let shouldDispatch = false;
   if (!eip6963ListenerBound) {
     eip6963ListenerBound = true;
-    shouldDispatch = true;
-    window.addEventListener('eip6963:announceProvider', ((event: Event) => {
-      const custom = event as CustomEvent<Eip6963AnnounceDetail>;
-      const prov = custom.detail?.provider;
-      const info = custom.detail?.info;
-      if (prov && typeof prov.request === 'function') {
-        const key = (info?.rdns || info?.name || `eip-${eip6963Registry.size}`).toLowerCase();
-        eip6963Registry.set(key, {
-          name: info?.name || 'EVM Wallet',
-          rdns: info?.rdns || '',
-          provider: prov,
-        });
-      }
-    }) as EventListener);
+    lastEip6963RequestAt = Date.now();
+    deteksiSemuaWalletEVM((wallets) => {
+      syncEip6963FromSecurityRegistry(wallets);
+    });
   } else if (forceRequest && Date.now() - lastEip6963RequestAt >= 2500) {
-    shouldDispatch = true;
-  }
-
-  if (shouldDispatch) {
     lastEip6963RequestAt = Date.now();
     try {
       window.dispatchEvent(new Event('eip6963:requestProvider'));
@@ -513,23 +538,27 @@ function ensureEip6963Discovery(forceRequest = false) {
       // Ignore dispatch restrictions
     }
   }
+  syncEip6963FromSecurityRegistry(getDiscoveredEip6963Wallets());
 }
 
 export function getEvmProvider(type: EvmWalletType): Eip1193Provider | null {
   if (typeof window === 'undefined') return null;
 
+  ensureEip6963Discovery(false);
+
+  // Prioritize verified EIP-6963 providers first to eliminate window.ethereum spoofing & conflicts
+  for (const entry of eip6963Registry.values()) {
+    const kind = classifyEip6963WalletKind(entry.rdns, entry.name);
+    if (type === kind && type !== 'evm') {
+      return entry.provider;
+    }
+  }
+
   if (type === 'phantom') {
     if (window.phantom?.ethereum && typeof window.phantom.ethereum.request === 'function') {
       return window.phantom.ethereum;
     }
-    for (const entry of eip6963Registry.values()) {
-      if (entry.rdns.includes('phantom') || entry.name.toLowerCase().includes('phantom')) {
-        return entry.provider;
-      }
-    }
   }
-
-  ensureEip6963Discovery(false);
 
   const ethProviders = Array.isArray(window.ethereum?.providers)
     ? window.ethereum.providers
@@ -538,15 +567,16 @@ export function getEvmProvider(type: EvmWalletType): Eip1193Provider | null {
     : [];
 
   if (type === 'metamask') {
-    for (const entry of eip6963Registry.values()) {
-      if (entry.rdns.includes('metamask') || entry.name.toLowerCase().includes('metamask')) {
-        return entry.provider;
-      }
-    }
     const mm = ethProviders.find(
-      (p) => p.isMetaMask && !p.isPhantom && !p.isBitKeep && !p.isBitget && !p.isOkxWallet
+      (p) => p.isMetaMask && !p.isRabby && !p.isPhantom && !p.isBitKeep && !p.isBitget && !p.isOkxWallet
     );
     if (mm) return mm;
+  }
+
+  if (type === 'rabby') {
+    if (window.rabby && typeof window.rabby.request === 'function') return window.rabby;
+    const rb = ethProviders.find((p) => p.isRabby);
+    if (rb) return rb;
   }
 
   if (type === 'phantom') {
@@ -558,26 +588,12 @@ export function getEvmProvider(type: EvmWalletType): Eip1193Provider | null {
     const direct =
       window.bitget?.ethereum ?? window.bitkeep?.ethereum ?? window.bitgetWallet?.ethereum;
     if (direct && typeof direct.request === 'function') return direct;
-    for (const entry of eip6963Registry.values()) {
-      if (
-        entry.rdns.includes('bitget') ||
-        entry.rdns.includes('bitkeep') ||
-        entry.name.toLowerCase().includes('bitget')
-      ) {
-        return entry.provider;
-      }
-    }
     const bg = ethProviders.find((p) => p.isBitget || p.isBitKeep || p.isBitgetWallet);
     if (bg) return bg;
   }
 
   if (type === 'okx') {
     if (window.okxwallet && typeof window.okxwallet.request === 'function') return window.okxwallet;
-    for (const entry of eip6963Registry.values()) {
-      if (entry.rdns.includes('okx') || entry.name.toLowerCase().includes('okx')) {
-        return entry.provider;
-      }
-    }
     const okx = ethProviders.find((p) => p.isOkxWallet || p.isOKExWallet);
     if (okx) return okx;
   }
@@ -585,11 +601,6 @@ export function getEvmProvider(type: EvmWalletType): Eip1193Provider | null {
   if (type === 'coinbase') {
     if (window.coinbaseWalletExtension && typeof window.coinbaseWalletExtension.request === 'function') {
       return window.coinbaseWalletExtension;
-    }
-    for (const entry of eip6963Registry.values()) {
-      if (entry.rdns.includes('coinbase') || entry.name.toLowerCase().includes('coinbase')) {
-        return entry.provider;
-      }
     }
     const cb = ethProviders.find((p) => p.isCoinbaseWallet);
     if (cb) return cb;
@@ -599,23 +610,18 @@ export function getEvmProvider(type: EvmWalletType): Eip1193Provider | null {
     if (window.trustwallet?.ethereum && typeof window.trustwallet.ethereum.request === 'function') {
       return window.trustwallet.ethereum;
     }
-    for (const entry of eip6963Registry.values()) {
-      if (entry.rdns.includes('trust') || entry.name.toLowerCase().includes('trust')) {
-        return entry.provider;
-      }
-    }
     const tw = ethProviders.find((p) => p.isTrust || p.isTrustWallet);
     if (tw) return tw;
   }
 
   if (type === 'evm') {
+    const first = Array.from(eip6963Registry.values())[0];
+    if (first) return first.provider;
     if (window.trustwallet?.ethereum && typeof window.trustwallet.ethereum.request === 'function') {
       return window.trustwallet.ethereum;
     }
     if (window.ethereum && typeof window.ethereum.request === 'function') return window.ethereum;
     if (window.okxwallet && typeof window.okxwallet.request === 'function') return window.okxwallet;
-    const first = Array.from(eip6963Registry.values())[0];
-    if (first) return first.provider;
   }
 
   return null;
@@ -624,11 +630,13 @@ export function getEvmProvider(type: EvmWalletType): Eip1193Provider | null {
 export interface DetectedWalletsState {
   phantom: boolean;
   solflare: boolean;
+  backpack: boolean;
   bitget: boolean;
   okxSolana: boolean;
   trustSolana: boolean;
   solanaAny: boolean;
   metamask: boolean;
+  rabby: boolean;
   okx: boolean;
   coinbase: boolean;
   phantomEvm: boolean;
@@ -789,6 +797,8 @@ export function detectInstalledWallets(): DetectedWalletsState {
     getWalletProvider('phantom') !== null || getWalletStandardProvider('phantom') !== null;
   const solflare =
     getWalletProvider('solflare') !== null || getWalletStandardProvider('solflare') !== null;
+  const backpack =
+    getWalletProvider('backpack') !== null || getWalletStandardProvider('backpack') !== null;
   const bitget =
     getWalletProvider('bitget') !== null || getWalletStandardProvider('bitget') !== null;
   const okxSolana =
@@ -798,6 +808,7 @@ export function detectInstalledWallets(): DetectedWalletsState {
   const solanaAny =
     phantom ||
     solflare ||
+    backpack ||
     bitget ||
     okxSolana ||
     trustSolana ||
@@ -805,6 +816,7 @@ export function detectInstalledWallets(): DetectedWalletsState {
     getWalletStandardProvider('solana_generic') !== null;
 
   const metamask = getEvmProvider('metamask') !== null;
+  const rabby = getEvmProvider('rabby') !== null;
   const okx = getEvmProvider('okx') !== null;
   const coinbase = getEvmProvider('coinbase') !== null;
   const phantomEvm = getEvmProvider('phantom') !== null;
@@ -812,6 +824,7 @@ export function detectInstalledWallets(): DetectedWalletsState {
   const trust = getEvmProvider('trust') !== null;
   const evmAny =
     metamask ||
+    rabby ||
     okx ||
     coinbase ||
     phantomEvm ||
@@ -821,11 +834,13 @@ export function detectInstalledWallets(): DetectedWalletsState {
   return {
     phantom,
     solflare,
+    backpack,
     bitget,
     okxSolana,
     trustSolana,
     solanaAny,
     metamask,
+    rabby,
     okx,
     coinbase,
     phantomEvm,
@@ -1382,6 +1397,7 @@ export class WalletPartialConnectError extends Error {
 
 export function getProviderDisplayName(type: ExtensionWalletType): string {
   if (type === 'phantom') return 'Phantom Wallet';
+  if (type === 'backpack') return 'Backpack Wallet';
   if (type === 'bitget') return 'Bitget Wallet';
   if (type === 'okx') return 'OKX Wallet';
   if (type === 'trust') return 'Trust Wallet';
@@ -1391,6 +1407,7 @@ export function getProviderDisplayName(type: ExtensionWalletType): string {
 
 function getProviderShortName(type: ExtensionWalletType): string {
   if (type === 'phantom') return 'Phantom';
+  if (type === 'backpack') return 'Backpack';
   if (type === 'bitget') return 'Bitget Wallet';
   if (type === 'okx') return 'OKX Wallet';
   if (type === 'trust') return 'Trust Wallet';
@@ -1402,8 +1419,11 @@ export function normalizeWalletProviderForSession(
   raw: ExtensionWalletType | EvmWalletType | WalletProviderType,
   isEvm = false
 ): WalletProviderType {
-  if (raw === 'trust') return isEvm ? 'evm' : 'phantom';
+  if (raw === 'trust') return 'trust';
+  if (raw === 'rabby') return 'rabby';
+  if (raw === 'backpack') return 'backpack';
   if (raw === 'solana_generic') return 'phantom';
+  if (!isEvm && raw === 'evm') return 'phantom';
   return raw as WalletProviderType;
 }
 
@@ -1852,6 +1872,8 @@ export async function connectAndAuthenticateWallet(
 ): Promise<{
   address: string;
   signature: string;
+  siwxVerified?: boolean;
+  siwxStandard?: 'CAIP-122';
   verified: boolean;
   verifiedAt: string;
   sessionToken?: string;
@@ -1868,7 +1890,6 @@ export async function connectAndAuthenticateWallet(
   }
 
   if (!provider && !standardWallet) {
-    // Brief re-check in case extension injected just after page interaction
     for (let i = 0; i < 2; i++) {
       await new Promise((r) => window.setTimeout(r, 120));
       provider = getWalletProvider(providerType);
@@ -1901,7 +1922,7 @@ export async function connectAndAuthenticateWallet(
   // Warm nonce concurrently while user approves extension connect popup
   const nonceWarmPromise = !cachedAuthNonce ? prefetchAuthNonce() : Promise.resolve(cachedAuthNonce);
 
-  options?.onStep?.(`Menghubungkan ${label}...`);
+  options?.onStep?.(`Menghubungkan ${label} (CAIP-122 SIWx)...`);
 
   let address = '';
   let standardAccount: WalletStandardAccount | null = null;
@@ -1953,7 +1974,7 @@ export async function connectAndAuthenticateWallet(
     throw new Error(`Alamat public key dari ${label} tidak valid (${address || 'kosong'}).`);
   }
 
-  // Step 1: Consume warmed nonce (0ms) or fallback to server challenge
+  // Step 1: Consume warmed server nonce (0ms) & construct standard CAIP-122 SIWx message
   let usedNonceEntry = takeValidCachedNonce();
   let message = '';
   if (!usedNonceEntry) {
@@ -1967,15 +1988,13 @@ export async function connectAndAuthenticateWallet(
   }
 
   if (usedNonceEntry) {
-    message = [
-      'QuenvoraSignLogin (v1)',
-      'App: Quenvora',
-      'Chain: Solana Mainnet',
-      `Wallet: ${address}`,
-      'Scope: Private Read-Only Session',
-      `Nonce: ${usedNonceEntry.nonce}`,
-      'Type: authorizeLogin',
-    ].join('\n');
+    const siwxPayload = buatPesanSIWx({
+      chainName: 'Solana',
+      address,
+      chainId: 'mainnet-beta',
+      nonce: usedNonceEntry.nonce,
+    });
+    message = siwxPayload.message;
     void prefetchAuthNonce();
   } else {
     const challengeRes = await fetch('/api/auth/challenge', {
@@ -1984,19 +2003,27 @@ export async function connectAndAuthenticateWallet(
       body: JSON.stringify({
         address,
         provider: getProviderDisplayName(providerType),
+        standard: 'caip122',
       }),
     });
-    const challengeData = await safeParseJsonResponse<{ nonce: string; message: string }>(
-      challengeRes,
-      'Gagal membuat challenge autentikasi'
-    );
+    const challengeData = await safeParseJsonResponse<{
+      nonce: string;
+      nonceToken?: string;
+      message: string;
+    }>(challengeRes, 'Gagal membuat challenge autentikasi');
+    usedNonceEntry = {
+      nonce: challengeData.nonce,
+      nonceToken: challengeData.nonceToken,
+    };
     message = challengeData.message;
   }
 
   const encodedMessage = new TextEncoder().encode(message);
 
-  // Step 2: Immediate off-chain signMessage popup
-  options?.onStep?.(`Setujui tanda tangan off-chain di popup ${label} (gratis, tanpa gas)...`);
+  // Step 2: Immediate off-chain signMessage popup (CAIP-122 SIWx Read-Only)
+  options?.onStep?.(
+    `Setujui tanda tangan CAIP-122 SIWx di popup ${label} (gratis, masa berlaku 5 menit)...`
+  );
   let signatureBase58: string | null = null;
   try {
     if (!useStandardOnly && provider && typeof provider.signMessage === 'function') {
@@ -2075,8 +2102,8 @@ export async function connectAndAuthenticateWallet(
     );
   }
 
-  // Step 3: Single-request Ed25519 verification + session creation + whale merge
-  options?.onStep?.('Memverifikasi tanda tangan Ed25519...');
+  // Step 3: Single-request CAIP-122 Ed25519 verification + session creation + whale merge
+  options?.onStep?.('Memverifikasi tanda tangan CAIP-122 SIWx (Ed25519)...');
   let verifyRes: Response;
   try {
     verifyRes = await fetch('/api/auth/verify', {
@@ -2088,7 +2115,7 @@ export async function connectAndAuthenticateWallet(
         provider: normalizeWalletProviderForSession(providerType, false),
         nonce: usedNonceEntry?.nonce ?? undefined,
         nonceToken: usedNonceEntry?.nonceToken ?? undefined,
-        message: usedNonceEntry ? message : undefined,
+        message,
         preLoginWhales: options?.preLoginWhales,
       }),
     });
@@ -2104,19 +2131,21 @@ export async function connectAndAuthenticateWallet(
   if (verifyRes.status === 401 && usedNonceEntry) {
     cachedAuthNonce = null;
     try {
-      options?.onStep?.(`Menyegarkan sesi tantangan autentikasi ${label}...`);
+      options?.onStep?.(`Menyegarkan tantangan CAIP-122 SIWx ${label}...`);
       const freshChallengeRes = await fetch('/api/auth/challenge', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           address,
           provider: getProviderDisplayName(providerType),
+          standard: 'caip122',
         }),
       });
-      const freshChallenge = await safeParseJsonResponse<{ nonce: string; message: string }>(
-        freshChallengeRes,
-        'Gagal memperbarui challenge autentikasi'
-      );
+      const freshChallenge = await safeParseJsonResponse<{
+        nonce: string;
+        nonceToken?: string;
+        message: string;
+      }>(freshChallengeRes, 'Gagal memperbarui challenge autentikasi');
       const freshEncoded = new TextEncoder().encode(freshChallenge.message);
       let freshSig: string | null = null;
       if (!useStandardOnly && provider && typeof provider.signMessage === 'function') {
@@ -2137,6 +2166,9 @@ export async function connectAndAuthenticateWallet(
             address,
             signature: signatureBase58,
             provider: normalizeWalletProviderForSession(providerType, false),
+            nonce: freshChallenge.nonce,
+            nonceToken: freshChallenge.nonceToken,
+            message: freshChallenge.message,
             preLoginWhales: options?.preLoginWhales,
           }),
         });
@@ -2154,6 +2186,8 @@ export async function connectAndAuthenticateWallet(
 
   let verifiedPayload: {
     verified: boolean;
+    siwxVerified?: boolean;
+    siwxStandard?: 'CAIP-122';
     address: string;
     verifiedAt: string;
     sessionToken?: string;
@@ -2162,6 +2196,8 @@ export async function connectAndAuthenticateWallet(
   try {
     verifiedPayload = await safeParseJsonResponse<{
       verified: boolean;
+      siwxVerified?: boolean;
+      siwxStandard?: 'CAIP-122';
       address: string;
       verifiedAt: string;
       sessionToken?: string;
@@ -2178,6 +2214,8 @@ export async function connectAndAuthenticateWallet(
   return {
     address: verifiedPayload.address,
     signature: signatureBase58,
+    siwxVerified: verifiedPayload.siwxVerified,
+    siwxStandard: verifiedPayload.siwxStandard,
     verified: verifiedPayload.verified,
     verifiedAt: verifiedPayload.verifiedAt,
     sessionToken: verifiedPayload.sessionToken,
@@ -2728,6 +2766,7 @@ function mapHexChainIdToKey(hexChain?: string): EvmChainKey {
 
 export function getEvmProviderDisplayName(type: EvmWalletType): string {
   if (type === 'metamask') return 'MetaMask';
+  if (type === 'rabby') return 'Rabby Wallet';
   if (type === 'okx') return 'OKX Wallet';
   if (type === 'coinbase') return 'Coinbase Wallet';
   if (type === 'phantom') return 'Phantom EVM';
@@ -2862,6 +2901,8 @@ export async function connectAndAuthenticateEvmWallet(
   options?: {
     targetChain?: EvmChainKey;
     preLoginWhales?: unknown[];
+    authStandard?: 'caip122' | 'eip712';
+    eip6963Detail?: DiscoveredEip6963Wallet;
     onStep?: (stepText: string) => void;
   }
 ): Promise<{
@@ -2870,28 +2911,42 @@ export async function connectAndAuthenticateEvmWallet(
   walletChain: EvmChainKey;
   signature: string;
   authMethod: 'evm_typed_data_v4' | 'evm_personal_sign';
+  siwxVerified?: boolean;
+  siwxStandard?: 'CAIP-122';
   verified: boolean;
   verifiedAt: string;
   sessionToken?: string;
   profile?: WalletProfileState;
 }> {
-  const label = getEvmProviderDisplayName(providerType);
-  let ethProv = getEvmProvider(providerType) ?? getEvmProvider('evm');
+  const effectiveProviderType: EvmWalletType = options?.eip6963Detail
+    ? (options.eip6963Detail.kind as EvmWalletType)
+    : providerType;
+  const label = options?.eip6963Detail?.info.name || getEvmProviderDisplayName(effectiveProviderType);
+  let ethProv: Eip1193Provider | null = options?.eip6963Detail
+    ? (options.eip6963Detail.provider as Eip1193Provider)
+    : getEvmProvider(effectiveProviderType) ?? getEvmProvider('evm');
+
   if (!ethProv) {
     refreshWalletDiscovery();
     await new Promise((r) => window.setTimeout(r, 120));
-    ethProv = getEvmProvider(providerType) ?? getEvmProvider('evm');
+    ethProv = getEvmProvider(effectiveProviderType) ?? getEvmProvider('evm');
   }
   if (!ethProv) {
     throw new Error(
-      `Ekstensi wallet EVM (${label}) tidak terdeteksi di browser. Pasang Phantom, MetaMask, Bitget, OKX, atau Coinbase Wallet, lalu klik Refresh & Deteksi Ulang.`
+      `Ekstensi wallet EVM (${label}) tidak terdeteksi via EIP-6963 maupun provider browser. Pasang MetaMask, Rabby, Phantom, Bitget, OKX, atau Coinbase Wallet, lalu klik Refresh & Deteksi Ulang.`
     );
   }
+
+  const useCaip122 = options?.authStandard !== 'eip712';
 
   // Pre-warm nonce concurrently while user approves wallet popup
   const nonceWarmPromise = !cachedAuthNonce ? prefetchAuthNonce() : Promise.resolve(cachedAuthNonce);
 
-  options?.onStep?.(`Menghubungkan ${label} (EIP-712 QuenvoraSignLogin)...`);
+  options?.onStep?.(
+    useCaip122
+      ? `Menghubungkan ${label} via EIP-6963 (CAIP-122 SIWx)...`
+      : `Menghubungkan ${label} (EIP-712 QuenvoraSignLogin)...`
+  );
   let accounts: string[] = [];
   try {
     accounts = (await withTimeout(
@@ -2953,7 +3008,7 @@ export async function connectAndAuthenticateEvmWallet(
               'Timeout add network'
             );
           } catch {
-            // Keep wallet's active chain so EIP-712 signing always opens immediately
+            // Keep wallet's active chain so signing always opens immediately
           }
         }
       }
@@ -2970,11 +3025,11 @@ export async function connectAndAuthenticateEvmWallet(
     }
   }
 
-  // Ensure EIP-712 domain.chainId ALWAYS matches the wallet's live active chainId so extensions never reject it
   const signingChainIdHex =
     /^0x[0-9a-f]+$/i.test(activeHex) && activeHex !== '0x0'
       ? activeHex
       : EVM_NETWORK_PARAMS[resolvedChain]?.chainIdHex || '0x1';
+  const numericChainId = Number.parseInt(signingChainIdHex, 16) || 1;
 
   // Consume pre-warmed nonce (0ms wait) or fall back to server challenge
   let usedNonceEntry = takeValidCachedNonce();
@@ -2990,28 +3045,29 @@ export async function connectAndAuthenticateEvmWallet(
 
   let challengeNonce = '';
   let nonceToken: string | undefined;
-  let fallbackSignMessage = '';
+  let siwxMessage = '';
 
   if (usedNonceEntry) {
     challengeNonce = usedNonceEntry.nonce;
     nonceToken = usedNonceEntry.nonceToken;
-    fallbackSignMessage = [
-      `QuenvoraSignLogin — EVM (${resolvedChain.toUpperCase()})`,
-      `Wallet: ${address}`,
-      `Provider: ${label}`,
-      `Nonce: ${challengeNonce}`,
-      'Type: authorizeLogin (Gratis, tanpa biaya gas)',
-    ].join('\n');
+    const builtSiwx = buatPesanSIWx({
+      chainName: EVM_NETWORK_PARAMS[resolvedChain]?.chainName || 'Ethereum / EVM',
+      address,
+      chainId: numericChainId,
+      nonce: challengeNonce,
+    });
+    siwxMessage = builtSiwx.message;
     void prefetchAuthNonce();
   } else {
-    options?.onStep?.(`Membuat challenge autentikasi EIP-712 (${resolvedChain.toUpperCase()})...`);
+    options?.onStep?.(`Membuat challenge CAIP-122 SIWx (${resolvedChain.toUpperCase()})...`);
     const challengeRes = await fetch('/api/auth/challenge', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         address,
         provider: label,
-        chainId: resolvedChain,
+        chainId: String(numericChainId),
+        standard: 'caip122',
       }),
     });
     const challengeData = await safeParseJsonResponse<{ nonce: string; nonceToken?: string; message: string }>(
@@ -3020,7 +3076,7 @@ export async function connectAndAuthenticateEvmWallet(
     );
     challengeNonce = challengeData.nonce;
     nonceToken = challengeData.nonceToken;
-    fallbackSignMessage = challengeData.message;
+    siwxMessage = challengeData.message;
   }
 
   const typedData = buildQuenvoraEip712LoginPayload({
@@ -3030,67 +3086,100 @@ export async function connectAndAuthenticateEvmWallet(
     nonceHex: challengeNonce,
   });
 
-  options?.onStep?.(`Setujui QuenvoraSignLogin (EIP-712) di ${label} — gratis, tanpa gas...`);
   let signature = '';
-  let usedAuthMethod: 'evm_typed_data_v4' | 'evm_personal_sign' = 'evm_typed_data_v4';
+  let usedAuthMethod: 'evm_typed_data_v4' | 'evm_personal_sign' = useCaip122
+    ? 'evm_personal_sign'
+    : 'evm_typed_data_v4';
 
-  try {
-    const typedSigRes = await withTimeout(
-      ethProv.request({
-        method: 'eth_signTypedData_v4',
-        params: [address, JSON.stringify(typedData)],
-      }),
-      30_000,
-      `Tanda tangan QuenvoraSignLogin di ${label} melebihi batas waktu.`
+  const signPersonalSiwx = async (msg: string): Promise<string> => {
+    options?.onStep?.(
+      `Setujui tanda tangan CAIP-122 SIWx di ${label} (Read-Only · Gratis · Berlaku 5 Menit)...`
     );
-    signature = typeof typedSigRes === 'string' ? typedSigRes.trim() : '';
-  } catch (typedErr) {
-    if (isUserRejectedError(typedErr)) {
-      throw new EvmWalletPartialConnectError(
-        `Tanda tangan login di ${label} dibatalkan. Anda tetap dapat masuk dalam mode pantau menggunakan alamat ${shortenAddress(address, 5)}.`,
-        providerType,
-        resolvedChain,
-        address
-      );
-    }
-    // Technical fallback to personal_sign if a wallet extension lacks eth_signTypedData_v4
-    usedAuthMethod = 'evm_personal_sign';
-    options?.onStep?.(`Melanjutkan tanda tangan personal_sign di ${label}...`);
     try {
       const sigRes = await withTimeout(
-        ethProv.request({
+        ethProv!.request({
           method: 'personal_sign',
-          params: [utf8ToHex(fallbackSignMessage), address],
+          params: [utf8ToHex(msg), address],
         }),
         30_000,
-        `Tanda tangan personal_sign di ${label} melebihi batas waktu.`
+        `Tanda tangan CAIP-122 SIWx di ${label} melebihi batas waktu.`
       );
-      signature = typeof sigRes === 'string' ? sigRes.trim() : '';
+      return typeof sigRes === 'string' ? sigRes.trim() : '';
     } catch (signErr) {
       if (isUserRejectedError(signErr)) {
+        throw signErr;
+      }
+      const fallbackSig = await withTimeout(
+        ethProv!.request({
+          method: 'personal_sign',
+          params: [msg, address],
+        }),
+        30_000,
+        `Tanda tangan CAIP-122 SIWx di ${label} timeout.`
+      );
+      return typeof fallbackSig === 'string' ? fallbackSig.trim() : '';
+    }
+  };
+
+  if (useCaip122) {
+    try {
+      signature = await signPersonalSiwx(siwxMessage);
+    } catch (siwxErr) {
+      if (isUserRejectedError(siwxErr)) {
         throw new EvmWalletPartialConnectError(
-          `Tanda tangan EVM dibatalkan di ${label}. Anda tetap dapat masuk dalam mode pantau menggunakan alamat ${shortenAddress(address, 5)}.`,
-          providerType,
+          `Tanda tangan CAIP-122 SIWx di ${label} dibatalkan. Anda tetap dapat masuk dalam mode pantau menggunakan alamat ${shortenAddress(address, 5)}.`,
+          effectiveProviderType,
           resolvedChain,
           address
         );
       }
-      try {
-        const fallbackSig = await withTimeout(
-          ethProv.request({
-            method: 'personal_sign',
-            params: [fallbackSignMessage, address],
-          }),
-          30_000,
-          `Tanda tangan personal_sign di ${label} timeout.`
+      throw new EvmWalletPartialConnectError(
+        `Wallet ${label} terhubung (${shortenAddress(address, 5)}), tetapi tanda tangan CAIP-122 gagal: ${
+          siwxErr instanceof Error ? siwxErr.message : 'Gagal tanda tangan'
+        }`,
+        effectiveProviderType,
+        resolvedChain,
+        address
+      );
+    }
+  } else {
+    options?.onStep?.(`Setujui QuenvoraSignLogin (EIP-712) di ${label} — gratis, tanpa gas...`);
+    try {
+      const typedSigRes = await withTimeout(
+        ethProv.request({
+          method: 'eth_signTypedData_v4',
+          params: [address, JSON.stringify(typedData)],
+        }),
+        30_000,
+        `Tanda tangan QuenvoraSignLogin di ${label} melebihi batas waktu.`
+      );
+      signature = typeof typedSigRes === 'string' ? typedSigRes.trim() : '';
+    } catch (typedErr) {
+      if (isUserRejectedError(typedErr)) {
+        throw new EvmWalletPartialConnectError(
+          `Tanda tangan login di ${label} dibatalkan. Anda tetap dapat masuk dalam mode pantau menggunakan alamat ${shortenAddress(address, 5)}.`,
+          effectiveProviderType,
+          resolvedChain,
+          address
         );
-        signature = typeof fallbackSig === 'string' ? fallbackSig.trim() : '';
+      }
+      usedAuthMethod = 'evm_personal_sign';
+      try {
+        signature = await signPersonalSiwx(siwxMessage);
       } catch (innerErr) {
+        if (isUserRejectedError(innerErr)) {
+          throw new EvmWalletPartialConnectError(
+            `Tanda tangan EVM dibatalkan di ${label}. Anda tetap dapat masuk dalam mode pantau menggunakan alamat ${shortenAddress(address, 5)}.`,
+            effectiveProviderType,
+            resolvedChain,
+            address
+          );
+        }
         throw new EvmWalletPartialConnectError(
           `Wallet ${label} terhubung (${shortenAddress(address, 5)}), tetapi tanda tangan login gagal: ${
             innerErr instanceof Error ? innerErr.message : 'Gagal tanda tangan'
           }`,
-          providerType,
+          effectiveProviderType,
           resolvedChain,
           address
         );
@@ -3101,24 +3190,28 @@ export async function connectAndAuthenticateEvmWallet(
   if (!/^0x[0-9a-fA-F]{130,}$/.test(signature)) {
     throw new EvmWalletPartialConnectError(
       `Wallet ${label} terhubung (${shortenAddress(address, 5)}), namun ekstensi tidak mengembalikan tanda tangan kriptografis yang valid.`,
-      providerType,
+      effectiveProviderType,
       resolvedChain,
       address
     );
   }
 
-  options?.onStep?.('Memverifikasi tanda tangan EIP-712 & mengisolasi sesi privat...');
+  options?.onStep?.(
+    usedAuthMethod === 'evm_personal_sign'
+      ? 'Memverifikasi pesan CAIP-122 SIWx & mengisolasi sesi privat...'
+      : 'Memverifikasi tanda tangan EIP-712 & mengisolasi sesi privat...'
+  );
   let verifyRes = await fetch('/api/auth/verify', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       address,
       signature,
-      provider: normalizeWalletProviderForSession(providerType, true),
+      provider: normalizeWalletProviderForSession(effectiveProviderType, true),
       walletChain: resolvedChain,
       authMethod: usedAuthMethod,
       typedData: usedAuthMethod === 'evm_typed_data_v4' ? typedData : undefined,
-      message: usedAuthMethod === 'evm_personal_sign' ? fallbackSignMessage : undefined,
+      message: usedAuthMethod === 'evm_personal_sign' ? siwxMessage : undefined,
       nonce: challengeNonce,
       nonceToken,
       preLoginWhales: options?.preLoginWhales,
@@ -3128,14 +3221,15 @@ export async function connectAndAuthenticateEvmWallet(
   if (verifyRes.status === 401 && usedNonceEntry) {
     cachedAuthNonce = null;
     try {
-      options?.onStep?.(`Menyegarkan tantangan EIP-712 di ${label}...`);
+      options?.onStep?.(`Menyegarkan tantangan CAIP-122 di ${label}...`);
       const freshChRes = await fetch('/api/auth/challenge', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           address,
           provider: label,
-          chainId: resolvedChain,
+          chainId: String(numericChainId),
+          standard: 'caip122',
         }),
       });
       const freshCh = await safeParseJsonResponse<{ nonce: string; nonceToken?: string; message: string }>(
@@ -3149,36 +3243,43 @@ export async function connectAndAuthenticateEvmWallet(
         nonceHex: freshCh.nonce,
       });
       let freshSig = '';
-      let freshMethod: 'evm_typed_data_v4' | 'evm_personal_sign' = 'evm_typed_data_v4';
-      try {
-        const tdRes = await withTimeout(
-          ethProv.request({
-            method: 'eth_signTypedData_v4',
-            params: [address, JSON.stringify(freshTyped)],
-          }),
-          30_000,
-          `Tanda tangan QuenvoraSignLogin di ${label} timeout.`
-        );
-        freshSig = typeof tdRes === 'string' ? tdRes.trim() : '';
-      } catch (retryTdErr) {
-        if (isUserRejectedError(retryTdErr)) {
-          throw new EvmWalletPartialConnectError(
-            `Tanda tangan login di ${label} dibatalkan.`,
-            providerType,
-            resolvedChain,
-            address
+      let freshMethod: 'evm_typed_data_v4' | 'evm_personal_sign' = usedAuthMethod;
+      if (freshMethod === 'evm_typed_data_v4') {
+        try {
+          const tdRes = await withTimeout(
+            ethProv.request({
+              method: 'eth_signTypedData_v4',
+              params: [address, JSON.stringify(freshTyped)],
+            }),
+            30_000,
+            `Tanda tangan QuenvoraSignLogin di ${label} timeout.`
           );
+          freshSig = typeof tdRes === 'string' ? tdRes.trim() : '';
+        } catch (retryTdErr) {
+          if (isUserRejectedError(retryTdErr)) {
+            throw new EvmWalletPartialConnectError(
+              `Tanda tangan login di ${label} dibatalkan.`,
+              effectiveProviderType,
+              resolvedChain,
+              address
+            );
+          }
+          freshMethod = 'evm_personal_sign';
+          freshSig = await signPersonalSiwx(freshCh.message);
         }
-        freshMethod = 'evm_personal_sign';
-        const pRes = await withTimeout(
-          ethProv.request({
-            method: 'personal_sign',
-            params: [utf8ToHex(freshCh.message), address],
-          }),
-          30_000,
-          `Tanda tangan personal_sign di ${label} timeout.`
-        );
-        freshSig = typeof pRes === 'string' ? pRes.trim() : '';
+      } else {
+        try {
+          freshSig = await signPersonalSiwx(freshCh.message);
+        } catch (retrySiwxErr) {
+          if (isUserRejectedError(retrySiwxErr)) {
+            throw new EvmWalletPartialConnectError(
+              `Tanda tangan CAIP-122 SIWx di ${label} dibatalkan.`,
+              effectiveProviderType,
+              resolvedChain,
+              address
+            );
+          }
+        }
       }
       if (/^0x[0-9a-fA-F]{130,}$/.test(freshSig)) {
         signature = freshSig;
@@ -3189,7 +3290,7 @@ export async function connectAndAuthenticateEvmWallet(
           body: JSON.stringify({
             address,
             signature,
-            provider: normalizeWalletProviderForSession(providerType, true),
+            provider: normalizeWalletProviderForSession(effectiveProviderType, true),
             walletChain: resolvedChain,
             authMethod: usedAuthMethod,
             typedData: usedAuthMethod === 'evm_typed_data_v4' ? freshTyped : undefined,
@@ -3207,6 +3308,8 @@ export async function connectAndAuthenticateEvmWallet(
 
   let verifiedPayload: {
     verified: boolean;
+    siwxVerified?: boolean;
+    siwxStandard?: 'CAIP-122';
     address: string;
     walletChain?: string;
     authMethod?: 'evm_typed_data_v4' | 'evm_personal_sign';
@@ -3217,6 +3320,8 @@ export async function connectAndAuthenticateEvmWallet(
   try {
     verifiedPayload = await safeParseJsonResponse<{
       verified: boolean;
+      siwxVerified?: boolean;
+      siwxStandard?: 'CAIP-122';
       address: string;
       walletChain?: string;
       authMethod?: 'evm_typed_data_v4' | 'evm_personal_sign';
@@ -3227,7 +3332,7 @@ export async function connectAndAuthenticateEvmWallet(
   } catch (verifyErr) {
     throw new EvmWalletPartialConnectError(
       verifyErr instanceof Error ? verifyErr.message : 'Verifikasi tanda tangan wallet EVM gagal.',
-      providerType,
+      effectiveProviderType,
       resolvedChain,
       address
     );
@@ -3235,10 +3340,12 @@ export async function connectAndAuthenticateEvmWallet(
 
   return {
     address: verifiedPayload.address || address,
-    provider: normalizeWalletProviderForSession(providerType, true),
+    provider: normalizeWalletProviderForSession(effectiveProviderType, true),
     walletChain: (verifiedPayload.walletChain as EvmChainKey) || resolvedChain,
     signature,
     authMethod: verifiedPayload.authMethod || usedAuthMethod,
+    siwxVerified: verifiedPayload.siwxVerified,
+    siwxStandard: verifiedPayload.siwxStandard,
     verified: verifiedPayload.verified,
     verifiedAt: verifiedPayload.verifiedAt,
     sessionToken: verifiedPayload.sessionToken,
@@ -3246,12 +3353,29 @@ export async function connectAndAuthenticateEvmWallet(
   };
 }
 
+export async function connectAndAuthenticateEip6963Wallet(
+  wallet: DiscoveredEip6963Wallet,
+  options?: {
+    targetChain?: EvmChainKey;
+    preLoginWhales?: unknown[];
+    authStandard?: 'caip122' | 'eip712';
+    onStep?: (stepText: string) => void;
+  }
+) {
+  return connectAndAuthenticateEvmWallet(wallet.kind as EvmWalletType, {
+    ...options,
+    eip6963Detail: wallet,
+  });
+}
+
 export async function disconnectWalletProvider(providerType: WalletProviderType): Promise<void> {
   if (
     providerType === 'manual' ||
     providerType === 'metamask' ||
+    providerType === 'rabby' ||
     providerType === 'okx' ||
     providerType === 'coinbase' ||
+    providerType === 'trust' ||
     providerType === 'evm'
   ) {
     return;

@@ -25,12 +25,14 @@ import {
   buildChainExplorerTxUrl,
   buildMobileAppDeepLinkForWallet,
   buildMobileDirectLoginPageUrl,
+  connectAndAuthenticateEip6963Wallet,
   connectAndAuthenticateEvmWallet,
   connectAndAuthenticateWallet,
   connectAndAuthenticateWalletOnChain,
   deleteSavedWalletRecord,
   detectInstalledWallets,
   detectPhantomInstalledOnly,
+  deteksiSemuaWalletEVM,
   EVM_NETWORK_PARAMS,
   EvmWalletPartialConnectError,
   fetchSavedWalletsRegistry,
@@ -54,6 +56,7 @@ import {
   WalletPartialConnectError,
   writePreferredMobileWallet,
   type DetectedWalletsState,
+  type DiscoveredEip6963Wallet,
   type EvmChainKey,
   type EvmWalletType,
   type ExtensionWalletType,
@@ -179,11 +182,13 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
     return {
       phantom: fast.phantom,
       solflare: false,
+      backpack: false,
       bitget: false,
       okxSolana: false,
       trustSolana: false,
       solanaAny: fast.phantom,
       metamask: false,
+      rabby: false,
       okx: false,
       coinbase: false,
       phantomEvm: fast.phantomEvm,
@@ -192,6 +197,8 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
       evmAny: fast.phantomEvm,
     };
   });
+  const [eip6963Wallets, setEip6963Wallets] = useState<DiscoveredEip6963Wallet[]>([]);
+  const [evmAuthStandard, setEvmAuthStandard] = useState<'caip122' | 'eip712'>('caip122');
   const [providersSettled, setProvidersSettled] = useState(false);
   const [networkFamily, setNetworkFamily] = useState<'mobile' | 'solana' | 'evm' | 'qr'>(() =>
     envDiagnostics.isMobile || mobileLoginParams?.active ? 'mobile' : 'solana'
@@ -239,12 +246,14 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
       : networkFamily === 'solana'
       ? !installed.phantom || !installed.solflare || !installed.bitget
       : !installed.metamask &&
+        !installed.rabby &&
         !installed.phantomEvm &&
         !installed.bitgetEvm &&
         !installed.okx &&
         !installed.coinbase &&
         !installed.trust &&
-        !installed.evmAny;
+        !installed.evmAny &&
+        eip6963Wallets.length === 0;
 
   const updateInstalledIfChanged = useCallback((next: DetectedWalletsState) => {
     React.startTransition(() => {
@@ -252,11 +261,13 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
         if (
           prev.phantom === next.phantom &&
           prev.solflare === next.solflare &&
+          prev.backpack === next.backpack &&
           prev.bitget === next.bitget &&
           prev.okxSolana === next.okxSolana &&
           prev.trustSolana === next.trustSolana &&
           prev.solanaAny === next.solanaAny &&
           prev.metamask === next.metamask &&
+          prev.rabby === next.rabby &&
           prev.okx === next.okx &&
           prev.coinbase === next.coinbase &&
           prev.phantomEvm === next.phantomEvm &&
@@ -321,6 +332,13 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
 
     let active = true;
     let unsubscribeDetection: (() => void) | null = null;
+    const unsubscribeEip6963 = deteksiSemuaWalletEVM((wallets) => {
+      if (!active) return;
+      React.startTransition(() => {
+        setEip6963Wallets(wallets);
+      });
+    });
+
     const cancelDeferredInit = initializeNonPhantomProvidersDeferred(
       (fullState) => {
         if (!active || loadingProviderRef.current !== null) return;
@@ -340,6 +358,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
       active = false;
       cancelDeferredInit();
       unsubscribeDetection?.();
+      unsubscribeEip6963();
     };
   }, [nonPhantomReady, updateInstalledIfChanged]);
 
@@ -442,24 +461,43 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
 
   const handleEvmExtensionAuth = async (
     provider: EvmWalletType,
-    overrideChain?: EvmChainKey
+    overrideChain?: EvmChainKey,
+    overrideStandard?: 'caip122' | 'eip712',
+    eip6963Detail?: DiscoveredEip6963Wallet
   ) => {
     const chainToUse = overrideChain ?? selectedEvmChain;
-    const normalizedProv = normalizeWalletProviderForSession(provider, true);
+    const standardToUse = overrideStandard ?? evmAuthStandard;
+    const normalizedProv = normalizeWalletProviderForSession(
+      eip6963Detail ? (eip6963Detail.kind as EvmWalletType) : provider,
+      true
+    );
     setError(null);
     setPartialConnect(null);
     setSelectedProvider(normalizedProv);
     setLoadingProvider(normalizedProv);
 
     const netLabel = EVM_NETWORK_PARAMS[chainToUse]?.chainName || chainToUse.toUpperCase();
-    setAuthStepText(`Menghubungkan wallet EVM (${netLabel}) & menyiapkan EIP-712 QuenvoraSignLogin...`);
+    const providerLabel = eip6963Detail?.info.name || getEvmProviderDisplayName(provider);
+    setAuthStepText(
+      standardToUse === 'caip122'
+        ? `Menghubungkan ${providerLabel} via EIP-6963 (${netLabel}) · CAIP-122 SIWx...`
+        : `Menghubungkan ${providerLabel} (${netLabel}) & menyiapkan EIP-712 QuenvoraSignLogin...`
+    );
 
     try {
-      const auth = await connectAndAuthenticateEvmWallet(provider, {
-        targetChain: chainToUse,
-        preLoginWhales,
-        onStep: (step) => setAuthStepText(step),
-      });
+      const auth = eip6963Detail
+        ? await connectAndAuthenticateEip6963Wallet(eip6963Detail, {
+            targetChain: chainToUse,
+            authStandard: standardToUse,
+            preLoginWhales,
+            onStep: (step) => setAuthStepText(step),
+          })
+        : await connectAndAuthenticateEvmWallet(provider, {
+            targetChain: chainToUse,
+            authStandard: standardToUse,
+            preLoginWhales,
+            onStep: (step) => setAuthStepText(step),
+          });
       setAuthStepText(`Membuka dashboard portofolio ${netLabel}...`);
       await onAuthenticated({
         address: auth.address,
@@ -569,7 +607,10 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
           walletName: displayLabel,
           networkFamily: 'solana',
           chainLabel: 'Solana Mainnet',
-          authStandard: modeToUse === 'onchain_tx' ? 'On-Chain Memo' : 'Ed25519 Read-Only',
+          authStandard:
+            modeToUse === 'onchain_tx'
+              ? 'On-Chain Memo'
+              : 'CAIP-122 SIWx (Ed25519 · 5 Menit)',
           passiveAddress: getPassiveConnectedAddress('solana', provider),
         },
         execute: () => handleExtensionAuth(provider, modeToUse),
@@ -580,10 +621,19 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
   );
 
   const openEvmPermissions = useCallback(
-    (provider: EvmWalletType, overrideChain?: EvmChainKey) => {
+    (
+      provider: EvmWalletType,
+      overrideChain?: EvmChainKey,
+      overrideStandard?: 'caip122' | 'eip712',
+      eip6963Detail?: DiscoveredEip6963Wallet
+    ) => {
       const chainToUse = overrideChain ?? selectedEvmChain;
+      const standardToUse = overrideStandard ?? evmAuthStandard;
       const netLabel = EVM_NETWORK_PARAMS[chainToUse]?.chainName || chainToUse.toUpperCase();
-      const normalizedProv = normalizeWalletProviderForSession(provider, true);
+      const normalizedProv = normalizeWalletProviderForSession(
+        eip6963Detail ? (eip6963Detail.kind as EvmWalletType) : provider,
+        true
+      );
       setError(null);
       setPartialConnect(null);
       setSelectedProvider(normalizedProv);
@@ -591,17 +641,21 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
       setPendingPermissions({
         target: {
           walletId: normalizedProv,
-          walletName: getEvmProviderDisplayName(provider),
+          walletName: eip6963Detail?.info.name || getEvmProviderDisplayName(provider),
           networkFamily: 'evm',
           chainLabel: netLabel,
-          authStandard: 'EIP-712 AuthorizeLogin',
+          authStandard:
+            standardToUse === 'caip122'
+              ? 'CAIP-122 SIWx (EIP-6963 · 5 Menit)'
+              : 'EIP-712 AuthorizeLogin',
           passiveAddress: getPassiveConnectedAddress('evm', provider),
         },
-        execute: () => handleEvmExtensionAuth(provider, chainToUse),
+        execute: () =>
+          handleEvmExtensionAuth(provider, chainToUse, standardToUse, eip6963Detail),
       });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedEvmChain, getPassiveConnectedAddress]
+    [selectedEvmChain, evmAuthStandard, getPassiveConnectedAddress]
   );
 
   const resolveMobileSolanaProvider = useCallback(
@@ -905,9 +959,9 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
               <div className="flex items-start gap-3">
                 <Link2 className="mt-0.5 h-4 w-4 shrink-0 text-[#2DE2B1]" />
                 <div>
-                  <p className="font-medium text-slate-200">1. QuenvoraSignLogin (EIP-712 &amp; Ed25519)</p>
+                  <p className="font-medium text-slate-200">1. Standar CAIP-122 SIWx &amp; EIP-6963</p>
                   <p className="text-xs leading-relaxed text-slate-400">
-                    Mendukung login Phantom via tanda tangan terstruktur <span className="font-mono text-slate-300">EIP-712 (eth_signTypedData_v4)</span>, Solana Ed25519 / Memo On-Chain, serta <span className="font-mono text-slate-300">personal_sign</span> lintas Base, Ethereum, BSC, HyperEVM &amp; Ink — gratis tanpa gas.
+                    Autentikasi lintas jaringan (<span className="font-mono text-slate-300">CAIP-122 SIWx</span> + <span className="font-mono text-slate-300">EIP-6963</span>) memisahkan setiap provider resmi tanpa bentrok, bebas biaya gas, terikat domain, dan otomatis kedaluwarsa dalam 5 menit anti-replay.
                   </p>
                 </div>
               </div>
@@ -1012,7 +1066,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                     onMouseEnter={() => void prefetchAuthNonce()}
                     onClick={() => {
                       setNetworkFamily('evm');
-                      openEvmPermissions('phantom', selectedEvmChain);
+                      openEvmPermissions('phantom', selectedEvmChain, 'eip712');
                     }}
                     className="btn-primary inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs disabled:opacity-50 whitespace-nowrap"
                   >
@@ -1392,13 +1446,16 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
               )}
 
               {networkFamily === 'evm' && (
-                <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-2">
+                <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="font-semibold text-slate-200">
                       Pilih Chain EVM Tujuan:
                     </span>
                     <span className="font-mono text-[11px] text-cyan-300">
-                      {EVM_NETWORK_PARAMS[selectedEvmChain]?.chainName} · EIP-712 QuenvoraSignLogin Gratis
+                      {EVM_NETWORK_PARAMS[selectedEvmChain]?.chainName} ·{' '}
+                      {evmAuthStandard === 'caip122'
+                        ? 'CAIP-122 SIWx (5 Menit Anti-Replay)'
+                        : 'EIP-712 QuenvoraSignLogin Gratis'}
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -1421,6 +1478,52 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       );
                     })}
                   </div>
+
+                  {/* Standar Tanda Tangan EVM */}
+                  <div className="grid grid-cols-1 gap-2 border-t border-slate-800/80 pt-2.5 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => setEvmAuthStandard('caip122')}
+                      className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-left transition-colors ${
+                        evmAuthStandard === 'caip122'
+                          ? 'border-[#2DE2B1]/60 bg-[#2DE2B1]/10 text-[#F2F6FC]'
+                          : 'border-slate-800 bg-[#0F1623] text-slate-400 hover:border-slate-700'
+                      }`}
+                    >
+                      <ShieldCheck
+                        className={`mt-0.5 h-4 w-4 shrink-0 ${
+                          evmAuthStandard === 'caip122' ? 'text-[#2DE2B1]' : 'text-slate-500'
+                        }`}
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold">CAIP-122 SIWx (Anti-Phishing)</p>
+                        <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
+                          Pesan standar domain-bound, read-only, masa berlaku 5 menit.
+                        </p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEvmAuthStandard('eip712')}
+                      className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-left transition-colors ${
+                        evmAuthStandard === 'eip712'
+                          ? 'border-cyan-500/60 bg-cyan-500/10 text-cyan-100'
+                          : 'border-slate-800 bg-[#0F1623] text-slate-400 hover:border-slate-700'
+                      }`}
+                    >
+                      <KeyRound
+                        className={`mt-0.5 h-4 w-4 shrink-0 ${
+                          evmAuthStandard === 'eip712' ? 'text-cyan-400' : 'text-slate-500'
+                        }`}
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold">EIP-712 QuenvoraSignLogin</p>
+                        <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
+                          Struktur typed-data terenkripsi tanpa biaya gas.
+                        </p>
+                      </div>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -1436,7 +1539,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                   <span className="font-mono text-[11px] text-slate-400">
                     {authMode === 'onchain_tx'
                       ? 'On-Chain Solana Memo (~0.000005 SOL)'
-                      : 'Off-Chain Ed25519 (Gratis)'}
+                      : 'CAIP-122 SIWx · Ed25519 Off-Chain (Gratis)'}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1476,9 +1579,9 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       }`}
                     />
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold">Tanda Tangan Off-Chain (Ed25519 Gratis)</p>
+                      <p className="text-xs font-semibold">CAIP-122 SIWx (Ed25519 Gratis)</p>
                       <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
-                        Verifikasi pesan kriptografis tanpa transaksi jaringan atau biaya gas SOL.
+                        Verifikasi standar lintas-chain 5 menit anti-replay tanpa gas SOL.
                       </p>
                     </div>
                   </button>
@@ -1919,6 +2022,80 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       </div>
                     )}
                   </div>
+
+                  {/* Backpack Wallet (Solana) */}
+                  <div
+                    onClick={() => setSelectedProvider('backpack')}
+                    className={`flex flex-col justify-between rounded-lg border bg-[#090D16] p-4 space-y-4 transition-colors ${
+                      selectedProvider === 'backpack'
+                        ? 'border-rose-400/70'
+                        : 'border-slate-800 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 border border-rose-500/30">
+                          <Wallet className="h-5 w-5 text-rose-400" />
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="font-display text-sm font-semibold text-slate-100 truncate">
+                            Backpack
+                          </h3>
+                          <p className="text-[11px] text-slate-400 truncate">
+                            {installed.backpack ? 'Terdeteksi · Solana' : 'Belum terdeteksi'}
+                          </p>
+                        </div>
+                      </div>
+                      {installed.backpack && (
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-label="Terdeteksi" />
+                      )}
+                    </div>
+
+                    {installed.backpack ? (
+                      <button
+                        type="button"
+                        disabled={loadingProvider !== null}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openSolanaPermissions('backpack');
+                        }}
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors whitespace-nowrap"
+                      >
+                        <span>
+                          {loadingProvider === 'backpack'
+                            ? 'Memverifikasi...'
+                            : authMode === 'onchain_tx'
+                            ? 'Sign On-Chain · Backpack'
+                            : 'Hubungkan Backpack'}
+                        </span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={loadingProvider !== null}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openSolanaPermissions('backpack');
+                          }}
+                          className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap"
+                        >
+                          Coba Konek
+                        </button>
+                        <a
+                          href="https://backpack.app/download"
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 px-2.5 py-2 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors whitespace-nowrap"
+                        >
+                          <span>Pasang</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {selectedProvider === 'bitget' && (
@@ -1930,122 +2107,191 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
             )}
 
             {networkFamily === 'evm' && (
-              /* EVM Multi-Chain Wallet Cards */
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-                {[
-                  {
-                    id: 'metamask' as EvmWalletType,
-                    title: 'MetaMask',
-                    detected: installed.metamask,
-                    accent: 'text-amber-300',
-                    installUrl: 'https://metamask.io/download/',
-                  },
-                  {
-                    id: 'phantom' as EvmWalletType,
-                    title: 'Phantom (EVM)',
-                    detected: installed.phantomEvm,
-                    accent: 'text-[#AB9FF2]',
-                    installUrl: 'https://phantom.app/download',
-                  },
-                  {
-                    id: 'bitget' as EvmWalletType,
-                    title: 'Bitget Wallet (EVM)',
-                    detected: installed.bitgetEvm,
-                    accent: 'text-cyan-300',
-                    installUrl: 'https://web3.bitget.com/en/wallet-download',
-                  },
-                  {
-                    id: 'okx' as EvmWalletType,
-                    title: 'OKX Wallet',
-                    detected: installed.okx,
-                    accent: 'text-slate-100',
-                    installUrl: 'https://www.okx.com/web3',
-                  },
-                  {
-                    id: 'coinbase' as EvmWalletType,
-                    title: 'Coinbase Wallet',
-                    detected: installed.coinbase,
-                    accent: 'text-sky-300',
-                    installUrl: 'https://www.coinbase.com/wallet/downloads',
-                  },
-                  {
-                    id: 'trust' as EvmWalletType,
-                    title: 'Trust Wallet (EVM)',
-                    detected: installed.trust,
-                    accent: 'text-blue-300',
-                    installUrl: 'https://trustwallet.com/download',
-                  },
-                  {
-                    id: 'evm' as EvmWalletType,
-                    title: 'Browser Web3 (Umum)',
-                    detected: installed.evmAny,
-                    accent: 'text-emerald-300',
-                    installUrl: '',
-                  },
-                ].map((item) => (
-                  <div
-                    key={item.id}
-                    onClick={() => setSelectedProvider(normalizeWalletProviderForSession(item.id, true))}
-                    className={`flex flex-col justify-between rounded-lg border bg-[#090D16] p-4 space-y-3.5 transition-colors ${
-                      selectedProvider === normalizeWalletProviderForSession(item.id, true)
-                        ? 'border-cyan-400/70'
-                        : 'border-slate-800 hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <h3 className={`font-display text-sm font-semibold truncate ${item.accent}`}>
-                          {item.title}
-                        </h3>
-                        <p className="text-[11px] text-slate-400 mt-0.5 truncate">
-                          {item.detected
-                            ? `Terdeteksi · ${selectedEvmChain.toUpperCase()}`
-                            : 'Belum terdeteksi'}
-                        </p>
-                      </div>
-                      {item.detected && (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={loadingProvider !== null}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openEvmPermissions(item.id);
-                        }}
-                        className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap disabled:opacity-50 ${
-                          item.detected
-                            ? 'bg-cyan-400 text-slate-950 hover:bg-cyan-300'
-                            : 'border border-slate-700 bg-slate-800/70 text-slate-200 hover:bg-slate-800'
-                        }`}
-                      >
-                        <span>
-                          {loadingProvider === normalizeWalletProviderForSession(item.id, true)
-                            ? 'Memverifikasi...'
-                            : item.detected
-                            ? `Sign · ${selectedEvmChain.toUpperCase()}`
-                            : 'Coba Konek'}
+              <div className="space-y-4">
+                {eip6963Wallets.length > 0 && (
+                  <div className="rounded-xl border border-[#2DE2B1]/35 bg-[#09121B] p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck className="h-4 w-4 text-[#2DE2B1]" />
+                        <span className="text-xs font-bold text-[#F2F6FC]">
+                          Provider Resmi Terdeteksi via EIP-6963 ({eip6963Wallets.length})
                         </span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                      {!item.detected && item.installUrl && (
-                        <a
-                          href={item.installUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 px-2.5 py-2 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors whitespace-nowrap"
+                      </div>
+                      <span className="font-mono text-[10px] text-[#2DE2B1]">
+                        Anti-Wallet Spoofing · UUID Terisolasi
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {eip6963Wallets.map((w) => (
+                        <button
+                          key={w.info.uuid}
+                          type="button"
+                          disabled={loadingProvider !== null}
+                          onClick={() =>
+                            openEvmPermissions(
+                              w.kind as EvmWalletType,
+                              selectedEvmChain,
+                              evmAuthStandard,
+                              w
+                            )
+                          }
+                          className="flex items-center justify-between gap-3 rounded-lg border border-[#2DE2B1]/30 bg-[#0F1926] px-3 py-2.5 text-left hover:border-[#2DE2B1]/70 transition-colors disabled:opacity-50"
                         >
-                          <span>Pasang</span>
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      )}
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            {w.safeIconUrl ? (
+                              <img
+                                src={w.safeIconUrl}
+                                alt={w.info.name}
+                                className="h-7 w-7 rounded-md object-contain shrink-0 bg-slate-900 p-0.5"
+                              />
+                            ) : (
+                              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#2DE2B1]/30 bg-[#2DE2B1]/10">
+                                <Wallet className="h-3.5 w-3.5 text-[#2DE2B1]" />
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-white truncate">
+                                {w.info.name}
+                              </p>
+                              <p className="font-mono text-[10px] text-slate-400 truncate">
+                                {w.info.rdns}
+                              </p>
+                            </div>
+                          </div>
+                          <span className="inline-flex items-center gap-1 rounded-md bg-[#2DE2B1] px-2.5 py-1 text-[11px] font-bold text-slate-950 shrink-0">
+                            <span>{evmAuthStandard === 'caip122' ? 'SIWx' : 'EIP-712'}</span>
+                            <ArrowRight className="h-3 w-3" />
+                          </span>
+                        </button>
+                      ))}
                     </div>
                   </div>
-                ))}
+                )}
+
+                {/* EVM Multi-Chain Wallet Cards */}
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {[
+                    {
+                      id: 'metamask' as EvmWalletType,
+                      title: 'MetaMask',
+                      detected: installed.metamask,
+                      accent: 'text-amber-300',
+                      installUrl: 'https://metamask.io/download/',
+                    },
+                    {
+                      id: 'rabby' as EvmWalletType,
+                      title: 'Rabby Wallet',
+                      detected: installed.rabby,
+                      accent: 'text-indigo-300',
+                      installUrl: 'https://rabby.io/',
+                    },
+                    {
+                      id: 'phantom' as EvmWalletType,
+                      title: 'Phantom (EVM)',
+                      detected: installed.phantomEvm,
+                      accent: 'text-[#AB9FF2]',
+                      installUrl: 'https://phantom.app/download',
+                    },
+                    {
+                      id: 'bitget' as EvmWalletType,
+                      title: 'Bitget Wallet (EVM)',
+                      detected: installed.bitgetEvm,
+                      accent: 'text-cyan-300',
+                      installUrl: 'https://web3.bitget.com/en/wallet-download',
+                    },
+                    {
+                      id: 'okx' as EvmWalletType,
+                      title: 'OKX Wallet',
+                      detected: installed.okx,
+                      accent: 'text-slate-100',
+                      installUrl: 'https://www.okx.com/web3',
+                    },
+                    {
+                      id: 'coinbase' as EvmWalletType,
+                      title: 'Coinbase Wallet',
+                      detected: installed.coinbase,
+                      accent: 'text-sky-300',
+                      installUrl: 'https://www.coinbase.com/wallet/downloads',
+                    },
+                    {
+                      id: 'trust' as EvmWalletType,
+                      title: 'Trust Wallet (EVM)',
+                      detected: installed.trust,
+                      accent: 'text-blue-300',
+                      installUrl: 'https://trustwallet.com/download',
+                    },
+                    {
+                      id: 'evm' as EvmWalletType,
+                      title: 'Browser Web3 (Umum)',
+                      detected: installed.evmAny,
+                      accent: 'text-emerald-300',
+                      installUrl: '',
+                    },
+                  ].map((item) => (
+                    <div
+                      key={item.id}
+                      onClick={() => setSelectedProvider(normalizeWalletProviderForSession(item.id, true))}
+                      className={`flex flex-col justify-between rounded-lg border bg-[#090D16] p-4 space-y-3.5 transition-colors ${
+                        selectedProvider === normalizeWalletProviderForSession(item.id, true)
+                          ? 'border-cyan-400/70'
+                          : 'border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h3 className={`font-display text-sm font-semibold truncate ${item.accent}`}>
+                            {item.title}
+                          </h3>
+                          <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                            {item.detected
+                              ? `Terdeteksi · ${selectedEvmChain.toUpperCase()}`
+                              : 'Belum terdeteksi'}
+                          </p>
+                        </div>
+                        {item.detected && (
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={loadingProvider !== null}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openEvmPermissions(item.id);
+                          }}
+                          className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap disabled:opacity-50 ${
+                            item.detected
+                              ? 'bg-cyan-400 text-slate-950 hover:bg-cyan-300'
+                              : 'border border-slate-700 bg-slate-800/70 text-slate-200 hover:bg-slate-800'
+                          }`}
+                        >
+                          <span>
+                            {loadingProvider === normalizeWalletProviderForSession(item.id, true)
+                              ? 'Memverifikasi...'
+                              : item.detected
+                              ? `Sign · ${selectedEvmChain.toUpperCase()}`
+                              : 'Coba Konek'}
+                          </span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                        {!item.detected && item.installUrl && (
+                          <a
+                            href={item.installUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 px-2.5 py-2 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors whitespace-nowrap"
+                          >
+                            <span>Pasang</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 

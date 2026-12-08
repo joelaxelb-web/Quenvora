@@ -62,9 +62,26 @@
         "tags": [],
         "active": true,
         "autoTelegramNotify": true,
-        "lastSeenSignature": "3XaNhAr42miXrTaNtNWEoduHDXXei2sa8aUY2gNJt8pPyeRU72TamVySNUeS7eUWp6ny3vA6SLF14sM4bEVKvDPt",
+        "lastSeenSignature": "2iojpdyU7dGggtV1irBj3y8uT8PLcsWnK1yrxzaLu6EXyPNa3BU1pjX4eotxJND7UFaPe4dRMVKsKoKMAiVo86ma",
         "lastActivitySummary": "BELI / SWAP SOL · Delta +0.0000 SOL",
         "recentActivities": [
+          {
+            "signature": "2iojpdyU7dGggtV1irBj3y8uT8PLcsWnK1yrxzaLu6EXyPNa3BU1pjX4eotxJND7UFaPe4dRMVKsKoKMAiVo86ma",
+            "timestamp": "2026-12-08T01:36:55.000Z",
+            "actionLabel": "BELI / SWAP SOL",
+            "tradeSide": "buy",
+            "coinSymbol": "SOL",
+            "coinMint": "So11111111111111111111111111111111111111112",
+            "tokenAmount": 0,
+            "preTradeTokenAmount": 72.043437245,
+            "postTradeTokenAmount": 72.043437245,
+            "isSignificantDump": false,
+            "estimatedUsd": 0,
+            "solDelta": 0,
+            "feeSol": 0.000005,
+            "status": "Success",
+            "explorerUrl": "https://solscan.io/tx/2iojpdyU7dGggtV1irBj3y8uT8PLcsWnK1yrxzaLu6EXyPNa3BU1pjX4eotxJND7UFaPe4dRMVKsKoKMAiVo86ma"
+          },
           {
             "signature": "3XaNhAr42miXrTaNtNWEoduHDXXei2sa8aUY2gNJt8pPyeRU72TamVySNUeS7eUWp6ny3vA6SLF14sM4bEVKvDPt",
             "timestamp": "2026-12-07T06:56:51.000Z",
@@ -149,28 +166,11 @@
             "feeSol": 0.000005,
             "status": "Success",
             "explorerUrl": "https://solscan.io/tx/4tqPr6YHnc6gAAXK7fvEcGSAm2iQt5Ug8cwkMorpZXMKYNAxFpactNhSP9GQiEsGDf1Kn41e3w4rBoqD8vbSa5DB"
-          },
-          {
-            "signature": "3Y61FfPCmY47oa368Qb5bDXQkoqMTyhmZqeWkVct8fFtBWStTmrBp1EB7HSHBtwSUUaufy28sNj2bNSQDxHvRSas",
-            "timestamp": "2026-12-06T01:20:48.000Z",
-            "actionLabel": "BELI / SWAP SOL",
-            "tradeSide": "buy",
-            "coinSymbol": "SOL",
-            "coinMint": "So11111111111111111111111111111111111111112",
-            "tokenAmount": 0,
-            "preTradeTokenAmount": 72.027437245,
-            "postTradeTokenAmount": 72.027437245,
-            "isSignificantDump": false,
-            "estimatedUsd": 0,
-            "solDelta": 0,
-            "feeSol": 0.000005,
-            "status": "Success",
-            "explorerUrl": "https://solscan.io/tx/3Y61FfPCmY47oa368Qb5bDXQkoqMTyhmZqeWkVct8fFtBWStTmrBp1EB7HSHBtwSUUaufy28sNj2bNSQDxHvRSas"
           }
         ],
-        "lastCheckedAt": "2026-12-07T06:56:58.080Z",
+        "lastCheckedAt": "2026-12-08T01:38:28.420Z",
         "createdAt": "2026-12-02T07:47:42.828Z",
-        "updatedAt": "2026-12-07T06:56:58.080Z",
+        "updatedAt": "2026-12-08T01:38:28.420Z",
         "ownerWalletAddress": "guest"
       }
     ],
@@ -1585,5 +1585,47 @@
       "loginCount": 1
     },
     "updatedAt": "2026-12-04T08:16:40.441Z"
+  },
+  "0x0b987f1dbda4c0079a641db4a3fc2f2a6b7fe5ff": {
+    "walletKey": "0x0b987f1dbda4c0079a641db4a3fc2f2a6b7fe5ff",
+    "followedWhales": [],
+    "copyTradeStrategies": [],
+    "watchlistMints": [],
+    "customMints": [],
+    "dismissedEntryCoins": [],
+    "customPriceAlerts": {},
+    "earlyPushEnabled": true,
+    "updatedAt": "2026-12-08T01:45:03.555Z",
+    "privateWalletMeta": {
+      "address": "0x0B987F1dBda4C0079a641db4A3Fc2F2A6B7fE5Ff",
+      "provider": "rabby",
+      "walletChain": "base",
+      "authMethod": "evm_personal_sign",
+      "onChainVerified": false,
+      "firstLoginAt": "2026-12-08T01:45:03.555Z",
+      "lastLoginAt": "2026-12-08T01:45:03.555Z",
+      "loginCount": 1
+    }
+  },
+  "D2AnwAHW4CxdUqNj2xj1rwDRW74WrkEPXSAdFiuKbzUH": {
+    "walletKey": "D2AnwAHW4CxdUqNj2xj1rwDRW74WrkEPXSAdFiuKbzUH",
+    "followedWhales": [],
+    "copyTradeStrategies": [],
+    "watchlistMints": [],
+    "customMints": [],
+    "dismissedEntryCoins": [],
+    "customPriceAlerts": {},
+    "earlyPushEnabled": true,
+    "updatedAt": "2026-12-08T01:45:03.738Z",
+    "privateWalletMeta": {
+      "address": "D2AnwAHW4CxdUqNj2xj1rwDRW74WrkEPXSAdFiuKbzUH",
+      "provider": "backpack",
+      "walletChain": "solana",
+      "authMethod": "ed25519_sig",
+      "onChainVerified": false,
+      "firstLoginAt": "2026-12-08T01:45:03.738Z",
+      "lastLoginAt": "2026-12-08T01:45:03.738Z",
+      "loginCount": 1
+    }
   }
 }

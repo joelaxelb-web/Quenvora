@@ -1453,10 +1453,13 @@ export default function App() {
         const providerNameMap: Record<WalletProviderType, string> = {
           phantom: isEvm ? 'Phantom EVM' : 'Phantom',
           solflare: 'Solflare',
+          backpack: 'Backpack',
           bitget: isEvm ? 'Bitget Wallet EVM' : 'Bitget Wallet',
           metamask: 'MetaMask',
+          rabby: 'Rabby Wallet',
           okx: 'OKX Wallet',
           coinbase: 'Coinbase Wallet',
+          trust: isEvm ? 'Trust Wallet EVM' : 'Trust Wallet',
           evm: 'Web3 Wallet (EVM)',
           manual: 'Read-Only',
         };

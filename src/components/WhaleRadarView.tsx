@@ -12,6 +12,7 @@ import {
   Filter,
   GitBranch,
   Link2,
+  Network,
   RefreshCw,
   Search,
   ShieldAlert,
@@ -35,7 +36,9 @@ import type {
   WalletSession,
   Whale2xAnalysisResult,
   Whale2xCandidate,
+  WhaleAutoBehaviorTag,
   WhaleEntityCategory,
+  WhaleFundingClusterGraphResponse,
   WhaleLivePositionsResponse,
   WhaleWalletClusterTraceResponse,
 } from '../types/solana';
@@ -57,6 +60,7 @@ import { WhaleLeaderboard } from './WhaleLeaderboard';
 import { WhalePnlLeaderboard } from './WhalePnlLeaderboard';
 import { WhaleEarlyEntryPanel } from './WhaleEarlyEntryPanel';
 import { DismissedCoinsManager } from './DismissedCoinsManager';
+import { WhaleClusterNodeGraph } from './WhaleClusterNodeGraph';
 
 interface WhaleRadarViewProps {
   selectedChain?: PumpFunChainId;
@@ -198,9 +202,17 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
   const [inspectError, setInspectError] = useState<string | null>(null);
   const [copiedWallet, setCopiedWallet] = useState<string | null>(null);
 
-  // Noise filtering & Entity category filtering in Whale Radar
+  // Noise filtering & Auto On-Chain Behavioral Tag filtering in Whale Radar
   const [hideNoiseEvents, setHideNoiseEvents] = useState<boolean>(true);
-  const [entityFilter, setEntityFilter] = useState<'all' | 'smart_money' | 'fund_mm' | 'exchange_dev'>('all');
+  const [entityFilter, setEntityFilter] = useState<
+    'all' | 'smart_money' | 'dex_trader' | 'bridge_user' | 'fund_mm' | 'exchange_dev'
+  >('all');
+
+  // Pool-Wide Shared Funding Cluster Graph (Node Graph)
+  const [poolFundingGraph, setPoolFundingGraph] = useState<WhaleFundingClusterGraphResponse | null>(null);
+  const [loadingFundingGraph, setLoadingFundingGraph] = useState<boolean>(false);
+  const [fundingGraphError, setFundingGraphError] = useState<string | null>(null);
+  const [showFundingGraphPanel, setShowFundingGraphPanel] = useState<boolean>(true);
 
   // Deep Same-Owner Wallet & Cluster Forensic Tracer
   const [manualTraceInput, setManualTraceInput] = useState<string>('');
@@ -306,23 +318,102 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
     );
   }, [candidates, filteredCandidates, selectedMint, smartMoneyOnly, dismissedMintSet.size]);
 
+  const followedAddressSet = useMemo(
+    () => new Set(followedWhales.map((fw) => fw.walletAddress)),
+    [followedWhales]
+  );
+
   const visibleTopWhales = useMemo(() => {
     if (!activeCandidate) return [];
     return activeCandidate.topWhales.filter((w) => {
+      const tags = w.autoBehaviorTags ?? [];
       if (smartMoneyOnly && !isWhaleSmartMoney(w)) return false;
-      if (hideNoiseEvents && w.isNoiseEntity) return false;
-      if (entityFilter === 'smart_money' && w.entityCategory !== 'smart_money' && !w.isSmartMoney70Plus) {
+      if (hideNoiseEvents && (w.isNoiseEntity || w.isBridgeUserNoise) && entityFilter !== 'bridge_user') {
         return false;
       }
-      if (entityFilter === 'fund_mm' && w.entityCategory !== 'fund' && w.entityCategory !== 'market_maker') {
+      if (
+        entityFilter === 'smart_money' &&
+        w.entityCategory !== 'smart_money' &&
+        !w.isSmartMoney70Plus &&
+        !tags.includes('Smart Money')
+      ) {
         return false;
       }
-      if (entityFilter === 'exchange_dev' && w.entityCategory !== 'exchange' && w.entityCategory !== 'dev_wallet') {
+      if (
+        entityFilter === 'dex_trader' &&
+        !tags.includes('DEX Trader') &&
+        w.entityCategory !== 'dex_contract'
+      ) {
+        return false;
+      }
+      if (
+        entityFilter === 'bridge_user' &&
+        !tags.includes('Bridge User') &&
+        w.entityCategory !== 'bridge' &&
+        !w.isBridgeUserNoise
+      ) {
+        return false;
+      }
+      if (
+        entityFilter === 'fund_mm' &&
+        w.entityCategory !== 'fund' &&
+        w.entityCategory !== 'market_maker' &&
+        !tags.includes('Market Maker')
+      ) {
+        return false;
+      }
+      if (
+        entityFilter === 'exchange_dev' &&
+        w.entityCategory !== 'exchange' &&
+        w.entityCategory !== 'dev_wallet' &&
+        !tags.includes('CEX Connected') &&
+        !tags.includes('Dev / Deployer')
+      ) {
         return false;
       }
       return true;
     });
   }, [activeCandidate, smartMoneyOnly, hideNoiseEvents, entityFilter]);
+
+  const fetchPoolFundingClusterGraph = async (candidate: Whale2xCandidate) => {
+    const wallets = candidate.topWhales.slice(0, 8);
+    if (wallets.length === 0) {
+      setPoolFundingGraph(null);
+      return;
+    }
+    setLoadingFundingGraph(true);
+    setFundingGraphError(null);
+    try {
+      const res = await fetch('/api/solana/whales/funding-cluster-graph', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          addresses: wallets.map((w) => w.walletAddress),
+          chainId: candidate.chainId || 'solana',
+          tokenSymbol: candidate.symbol,
+          walletMeta: wallets.map((w) => ({
+            address: w.walletAddress,
+            netBuyUsd: w.netBuyUsd,
+            entityCategory: w.entityCategory,
+            entityLabel: w.entityLabel,
+            autoBehaviorTags: w.autoBehaviorTags,
+          })),
+        }),
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(err.error || 'Gagal memetakan graf pendanaan antar wallet.');
+      }
+      const data = (await res.json()) as WhaleFundingClusterGraphResponse;
+      setPoolFundingGraph(data);
+    } catch (err) {
+      setFundingGraphError(
+        err instanceof Error ? err.message : 'Gagal memuat peta cluster pendanaan.'
+      );
+    } finally {
+      setLoadingFundingGraph(false);
+    }
+  };
 
   useEffect(() => {
     setAiResult(null);
@@ -333,6 +424,12 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
     setClusterTrace(null);
     setClusterTraceError(null);
     setClusterHistory([]);
+    setPoolFundingGraph(null);
+    setFundingGraphError(null);
+    if (activeCandidate && activeCandidate.topWhales.length > 0 && showFundingGraphPanel) {
+      void fetchPoolFundingClusterGraph(activeCandidate);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCandidate?.mint]);
 
   const summary = useMemo(() => {
@@ -508,6 +605,27 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
         return 'border-slate-700 bg-slate-800/80 text-slate-400';
       default:
         return 'border-slate-700 bg-slate-800/60 text-slate-200';
+    }
+  };
+
+  const getAutoBehaviorBadgeStyle = (tag: WhaleAutoBehaviorTag) => {
+    switch (tag) {
+      case 'Smart Money':
+        return 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300';
+      case 'DEX Trader':
+        return 'border-cyan-500/45 bg-cyan-500/15 text-cyan-200';
+      case 'Bridge User':
+        return 'border-amber-500/45 bg-amber-500/15 text-amber-200';
+      case 'CEX Connected':
+        return 'border-yellow-500/40 bg-yellow-500/15 text-yellow-200';
+      case 'Market Maker':
+        return 'border-indigo-500/45 bg-indigo-500/15 text-indigo-200';
+      case 'Dev / Deployer':
+        return 'border-red-500/45 bg-red-500/15 text-red-300';
+      case 'Internal Cluster':
+        return 'border-violet-500/45 bg-violet-500/15 text-violet-200';
+      default:
+        return 'border-slate-700 bg-slate-800 text-slate-300';
     }
   };
 
@@ -1289,25 +1407,46 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
 
                       {(
                         [
-                          { id: 'all', label: 'Semua Entitas' },
+                          { id: 'all', label: 'Semua Tag' },
                           { id: 'smart_money', label: 'Smart Money' },
-                          { id: 'fund_mm', label: 'Fund & Market Maker' },
-                          { id: 'exchange_dev', label: 'Exchange & Dev' },
+                          { id: 'dex_trader', label: 'DEX Trader' },
+                          { id: 'bridge_user', label: 'Bridge User' },
+                          { id: 'fund_mm', label: 'Fund & MM' },
+                          { id: 'exchange_dev', label: 'CEX & Dev' },
                         ] as const
                       ).map((tab) => (
                         <button
                           key={tab.id}
                           type="button"
                           onClick={() => setEntityFilter(tab.id)}
-                          className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
+                          className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                             entityFilter === tab.id
-                              ? 'border-slate-600 bg-slate-800 text-slate-100'
+                              ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200'
                               : 'border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
                           }`}
                         >
                           {tab.label}
                         </button>
                       ))}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !showFundingGraphPanel;
+                          setShowFundingGraphPanel(next);
+                          if (next && !poolFundingGraph && activeCandidate) {
+                            void fetchPoolFundingClusterGraph(activeCandidate);
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                          showFundingGraphPanel
+                            ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200'
+                            : 'border-slate-700 bg-[#090D16] text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        <Network className="h-3 w-3" />
+                        <span>{showFundingGraphPanel ? 'Node Graph Aktif' : 'Buka Node Graph'}</span>
+                      </button>
                     </div>
 
                     {activeCandidate.noiseStats && activeCandidate.noiseStats.noiseEvents > 0 && (
@@ -1353,6 +1492,63 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                     </button>
                   </form>
                 </div>
+
+                {/* Visual Shared-Funding Cluster Detection Node Graph Panel */}
+                {showFundingGraphPanel && activeCandidate.topWhales.length > 0 && (
+                  <div className="border-b border-slate-800 p-4 space-y-2.5 bg-[#0B101B]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs text-slate-300">
+                        <Network className="h-3.5 w-3.5 text-cyan-400" />
+                        <span className="font-semibold text-slate-100">
+                          Visual Cluster Detection · Korelasi Sumber Pendanaan Pool {activeCandidate.symbol}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={loadingFundingGraph}
+                        onClick={() => void fetchPoolFundingClusterGraph(activeCandidate)}
+                        className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#0F1623] px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-cyan-500/45 hover:text-cyan-200 disabled:opacity-50"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${loadingFundingGraph ? 'animate-spin' : ''}`} />
+                        <span>{loadingFundingGraph ? 'Memindai Pendanaan...' : 'Pindai Ulang Cluster'}</span>
+                      </button>
+                    </div>
+
+                    {fundingGraphError && (
+                      <div className="rounded border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+                        {fundingGraphError}
+                      </div>
+                    )}
+
+                    {loadingFundingGraph && !poolFundingGraph ? (
+                      <div className="flex h-48 items-center justify-center rounded-xl border border-slate-800 bg-[#090D16] text-xs text-slate-400">
+                        Memetakan sumber pendanaan (funding) &amp; keterhubungan antar wallet whale di {activeCandidate.symbol}...
+                      </div>
+                    ) : (
+                      poolFundingGraph && (
+                        <WhaleClusterNodeGraph
+                          graphData={poolFundingGraph}
+                          chainId={activeCandidate.chainId}
+                          followedAddresses={followedAddressSet}
+                          onSelectTraceAddress={(addr, ch) =>
+                            void handleTraceWhaleCluster(addr, {
+                              chainId: ch,
+                              mint: activeCandidate.mint,
+                              appendBreadcrumb: false,
+                            })
+                          }
+                          onFollowAddress={(payload) =>
+                            void onFollowWhale({
+                              ...payload,
+                              autoTelegramNotify: true,
+                            })
+                          }
+                          title={`Graf Keterhubungan Wallet · ${activeCandidate.symbol}`}
+                        />
+                      )
+                    )}
+                  </div>
+                )}
 
                 <div className="divide-y divide-slate-800/70">
                   {visibleTopWhales.length === 0 ? (
@@ -1407,6 +1603,24 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                             >
                               {whale.entityLabel || 'Whale Pool'}
                             </span>
+                            {(whale.autoBehaviorTags ?? []).map((autoTag) => (
+                              <span
+                                key={autoTag}
+                                title={
+                                  whale.onChainProfileBasis ||
+                                  (whale.smartContractInteractions?.length
+                                    ? whale.smartContractInteractions
+                                        .map((c) => `${c.name} (${c.callCount}x)`)
+                                        .join(', ')
+                                    : autoTag)
+                                }
+                                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${getAutoBehaviorBadgeStyle(
+                                  autoTag
+                                )}`}
+                              >
+                                {autoTag}
+                              </span>
+                            ))}
                             <button
                               type="button"
                               onClick={() => handleCopyWallet(whale.walletAddress)}
@@ -1565,6 +1779,15 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                           {typeof whale.noiseTxCount === 'number' && whale.noiseTxCount > 0 && (
                             <span className="font-mono text-[10px] text-slate-500">
                               · {whale.noiseTxCount} order noise terdeteksi
+                            </span>
+                          )}
+                          {whale.smartContractInteractions && whale.smartContractInteractions.length > 0 && (
+                            <span className="font-mono text-[10px] text-cyan-300/90">
+                              · Kontrak On-Chain:{' '}
+                              {whale.smartContractInteractions
+                                .slice(0, 3)
+                                .map((c) => `${c.name} (${c.callCount}x)`)
+                                .join(', ')}
                             </span>
                           )}
                         </div>
@@ -1920,7 +2143,49 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                         </span>
                         <span className="text-slate-500">Sumber: {clusterTrace.dataSource}</span>
                       </div>
+                      {clusterTrace.autoBehaviorTags && clusterTrace.autoBehaviorTags.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                          <span className="text-[10px] text-slate-400">Auto-Label On-Chain:</span>
+                          {clusterTrace.autoBehaviorTags.map((tag) => (
+                            <span
+                              key={tag}
+                              className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${getAutoBehaviorBadgeStyle(
+                                tag
+                              )}`}
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                          {clusterTrace.onChainProfileBasis && (
+                            <span className="font-mono text-[10px] text-slate-400">
+                              · {clusterTrace.onChainProfileBasis}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
+
+                    {/* Visual Single-Wallet Cluster Node Graph */}
+                    <WhaleClusterNodeGraph
+                      traceData={clusterTrace}
+                      chainId={clusterTrace.chainId}
+                      followedAddresses={followedAddressSet}
+                      onSelectTraceAddress={(addr, ch) =>
+                        void handleTraceWhaleCluster(addr, {
+                          chainId: ch,
+                          mint: activeCandidate?.mint,
+                          appendBreadcrumb: true,
+                        })
+                      }
+                      onFollowAddress={(payload) =>
+                        void onFollowWhale({
+                          ...payload,
+                          autoTelegramNotify: true,
+                        })
+                      }
+                      title={`Peta Koneksi Wallet ${shortenAddress(clusterTrace.address, 5)}`}
+                      subtitle={clusterTrace.ownerClusterSummary}
+                    />
 
                     {/* Primary Suspected Real Owner Wallet Highlight */}
                     {clusterTrace.primaryRealOwnerWallet && (

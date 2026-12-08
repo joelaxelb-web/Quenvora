@@ -3,8 +3,11 @@ export type WalletProviderType =
   | 'solflare'
   | 'bitget'
   | 'metamask'
+  | 'rabby'
   | 'okx'
   | 'coinbase'
+  | 'trust'
+  | 'backpack'
   | 'evm'
   | 'manual';
 
@@ -34,6 +37,8 @@ export interface WalletSession {
   nativeUsdValue?: number;
   verified: boolean;
   authMethod?: 'onchain_tx' | 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign' | 'manual';
+  siwxVerified?: boolean;
+  siwxStandard?: 'CAIP-122';
   onChainVerified?: boolean;
   onChainTxSignature?: string;
   signature?: string;
@@ -585,6 +590,22 @@ export interface WhaleRecentTrade {
   explorerUrl?: string;
 }
 
+export type WhaleAutoBehaviorTag =
+  | 'Smart Money'
+  | 'DEX Trader'
+  | 'Bridge User'
+  | 'CEX Connected'
+  | 'Market Maker'
+  | 'Dev / Deployer'
+  | 'Internal Cluster';
+
+export interface WhaleSmartContractStat {
+  address: string;
+  name: string;
+  category: 'dex' | 'bridge' | 'exchange' | 'other';
+  callCount: number;
+}
+
 export interface WhaleTradeSummary {
   walletAddress: string;
   buyCount: number;
@@ -603,6 +624,11 @@ export interface WhaleTradeSummary {
   entityCategory?: WhaleEntityCategory;
   entityLabel?: string;
   entityBadgeReason?: string;
+  autoBehaviorTags?: WhaleAutoBehaviorTag[];
+  smartContractInteractions?: WhaleSmartContractStat[];
+  onChainProfileBasis?: string;
+  isBridgeUserNoise?: boolean;
+  fundingSources?: string[];
   flowDirection?: string;
   exchangeFlowContext?:
     | 'to_exchange'
@@ -699,6 +725,9 @@ export interface WhaleWalletClusterTraceResponse {
   explorerUrl: string;
   entityCategory: WhaleEntityCategory;
   entityLabel: string;
+  autoBehaviorTags?: WhaleAutoBehaviorTag[];
+  smartContractInteractions?: WhaleSmartContractStat[];
+  onChainProfileBasis?: string;
   walletRole: WhaleClusterWalletRole;
   walletRoleLabel: string;
   isProxyOrTransitWallet: boolean;
@@ -724,6 +753,79 @@ export interface WhaleWalletClusterTraceResponse {
   recentTransactions: WhaleClusterTxItem[];
   tracedAt: string;
   dataSource: string;
+  cached?: boolean;
+}
+
+export type WhaleClusterGraphNodeRole =
+  | 'funding_source'
+  | 'pool_whale'
+  | 'shared_cluster_member'
+  | 'vault_or_child'
+  | 'exchange'
+  | 'bridge'
+  | 'dex_contract';
+
+export interface WhaleClusterGraphNode {
+  id: string;
+  address: string;
+  shortAddress: string;
+  label: string;
+  role: WhaleClusterGraphNodeRole;
+  entityCategory: WhaleEntityCategory;
+  autoBehaviorTags?: WhaleAutoBehaviorTag[];
+  clusterId?: string | null;
+  clusterColor?: string | null;
+  netUsd?: number;
+  nativeBalance?: number;
+  nativeSymbol?: string;
+  txCount?: number;
+  explorerUrl: string;
+  isTarget?: boolean;
+}
+
+export type WhaleClusterGraphEdgeKind =
+  | 'funding_transfer'
+  | 'shared_funding_link'
+  | 'asset_sweep'
+  | 'exchange_flow'
+  | 'bridge_transit'
+  | 'dex_interaction';
+
+export interface WhaleClusterGraphEdge {
+  id: string;
+  source: string;
+  target: string;
+  kind: WhaleClusterGraphEdgeKind;
+  label: string;
+  amountLabel?: string;
+  txCount: number;
+  confidencePct: number;
+  isSameEntityLink: boolean;
+  sampleTxExplorerUrl?: string;
+}
+
+export interface WhaleDetectedEntityCluster {
+  clusterId: string;
+  funderAddress: string;
+  funderLabel: string;
+  clusterKind: 'same_private_funder' | 'same_cex_funder' | 'direct_transfer_ring';
+  confidencePct: number;
+  memberAddresses: string[];
+  totalFundingNative: number;
+  nativeSymbol: string;
+  evidenceSummary: string;
+}
+
+export interface WhaleFundingClusterGraphResponse {
+  chainId: string;
+  tokenSymbol?: string;
+  analyzedWalletCount: number;
+  nodes: WhaleClusterGraphNode[];
+  edges: WhaleClusterGraphEdge[];
+  clusters: WhaleDetectedEntityCluster[];
+  summary: string;
+  dataSource: string;
+  fetchedAt: string;
   cached?: boolean;
 }
 

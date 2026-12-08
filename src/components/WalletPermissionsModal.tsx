@@ -50,6 +50,11 @@ const WALLET_ACCENT_COLORS: Record<string, { bg: string; border: string; text: s
     border: 'border-blue-400/40',
     text: 'text-blue-300',
   },
+  rabby: {
+    bg: 'bg-indigo-500/15',
+    border: 'border-indigo-400/40',
+    text: 'text-indigo-300',
+  },
 };
 
 export const WalletPermissionsModal: React.FC<WalletPermissionsModalProps> = ({

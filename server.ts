@@ -1860,12 +1860,34 @@ async function startServer() {
     return res.json({ nonce, nonceToken, expiresAt });
   });
 
-  // 1. Cryptographic Challenge for Phantom / Solflare / Bitget / EVM Multi-Chain Authentication
+  function resolveRequestAllowedHosts(req: express.Request): Set<string> {
+    const hosts = new Set<string>();
+    const rawForwarded = typeof req.headers['x-forwarded-host'] === 'string' ? req.headers['x-forwarded-host'] : '';
+    const rawHost = typeof req.headers.host === 'string' ? req.headers.host : '';
+    for (const part of `${rawForwarded},${rawHost}`.split(',')) {
+      const cleaned = part.trim().toLowerCase();
+      if (!cleaned) continue;
+      hosts.add(cleaned);
+      if (cleaned.startsWith('localhost:')) {
+        hosts.add(`127.0.0.1:${cleaned.slice('localhost:'.length)}`);
+      } else if (cleaned.startsWith('127.0.0.1:')) {
+        hosts.add(`localhost:${cleaned.slice('127.0.0.1:'.length)}`);
+      } else if (cleaned === 'localhost') {
+        hosts.add('127.0.0.1');
+      } else if (cleaned === '127.0.0.1') {
+        hosts.add('localhost');
+      }
+    }
+    return hosts;
+  }
+
+  // 1. Cryptographic Challenge for Phantom / Solflare / Bitget / EVM Multi-Chain Authentication (supports CAIP-122 SIWx)
   app.post('/api/auth/challenge', (req, res) => {
-    const { address, provider, chainId } = req.body as {
+    const { address, provider, chainId, standard } = req.body as {
       address?: string;
       provider?: string;
       chainId?: string;
+      standard?: string;
     };
     const trimmedAddr = typeof address === 'string' ? address.trim() : '';
     const isSol = Boolean(trimmedAddr && isValidSolanaPublicKey(trimmedAddr));
@@ -1875,23 +1897,60 @@ async function startServer() {
     }
 
     const nonce = crypto.randomBytes(16).toString('hex');
-    const issuedAt = new Date().toISOString();
+    const nowMs = Date.now();
+    const expiresAt = nowMs + 5 * 60 * 1000;
+    const issuedAt = new Date(nowMs).toISOString();
+    const expirationTime = new Date(expiresAt).toISOString();
+
+    const rawHostHeader =
+      (typeof req.headers['x-forwarded-host'] === 'string' && req.headers['x-forwarded-host'].split(',')[0].trim()) ||
+      (typeof req.headers.host === 'string' && req.headers.host.trim()) ||
+      'quenvora.app';
+    const proto =
+      (typeof req.headers['x-forwarded-proto'] === 'string' && req.headers['x-forwarded-proto'].split(',')[0].trim()) ||
+      (req.secure ? 'https' : 'http');
+    const origin = `${proto}://${rawHostHeader}`;
+
+    const useCaip122 = standard === 'caip122' || !standard;
     const chainLabel = isEvm
       ? `EVM Multi-Chain (${(chainId || 'ethereum').toUpperCase()})`
       : 'Solana Mainnet';
-    const message = [
-      'QuenvoraSignLogin (v1)',
-      'App: Quenvora',
-      `Chain: ${chainLabel}`,
-      `Wallet: ${trimmedAddr}`,
-      `Provider: ${provider || (isEvm ? 'EVM Wallet' : 'Solana Wallet')}`,
-      'Scope: Private Read-Only Session',
-      `Nonce: ${nonce}`,
-      `IssuedAt: ${issuedAt}`,
-      'Type: authorizeLogin',
-    ].join('\n');
 
-    const expiresAt = Date.now() + 5 * 60 * 1000;
+    let message: string;
+    if (useCaip122) {
+      const siwxChainName = isEvm ? 'Ethereum / EVM' : 'Solana';
+      const numericEvmChain =
+        chainId && /^\d+$/.test(chainId.trim())
+          ? chainId.trim()
+          : chainId?.toLowerCase() === 'base'
+          ? '8453'
+          : chainId?.toLowerCase() === 'bsc'
+          ? '56'
+          : chainId?.toLowerCase() === 'arbitrum'
+          ? '42161'
+          : chainId?.toLowerCase() === 'polygon'
+          ? '137'
+          : chainId?.toLowerCase() === 'avalanche'
+          ? '43114'
+          : chainId?.toLowerCase() === 'optimism'
+          ? '10'
+          : '1';
+      const siwxChainId = isEvm ? numericEvmChain : 'mainnet-beta';
+      message = `${rawHostHeader} wants you to sign in with your ${siwxChainName} account:\n${trimmedAddr}\n\nStatement: Sign in securely to Quenvora (Read-Only authentication).\nURI: ${origin}\nVersion: 1\nChain ID: ${siwxChainId}\nNonce: ${nonce}\nIssued At: ${issuedAt}\nExpiration Time: ${expirationTime}`;
+    } else {
+      message = [
+        'QuenvoraSignLogin (v1)',
+        'App: Quenvora',
+        `Chain: ${chainLabel}`,
+        `Wallet: ${trimmedAddr}`,
+        `Provider: ${provider || (isEvm ? 'EVM Wallet' : 'Solana Wallet')}`,
+        'Scope: Private Read-Only Session',
+        `Nonce: ${nonce}`,
+        `IssuedAt: ${issuedAt}`,
+        'Type: authorizeLogin',
+      ].join('\n');
+    }
+
     const mapKey = isEvm ? trimmedAddr.toLowerCase() : trimmedAddr;
     challenges.set(mapKey, {
       nonce,
@@ -1907,7 +1966,7 @@ async function startServer() {
       .digest('base64url');
     const nonceToken = `${noncePayload}.${nonceSig}`;
 
-    return res.json({ nonce, nonceToken, message, expiresAt });
+    return res.json({ nonce, nonceToken, message, expiresAt, issuedAt, expirationTime });
   });
 
   // 1b. Secure HMAC-Signed Persistent Wallet Session Helpers (never stores private keys or leaks across users)
@@ -1950,8 +2009,11 @@ async function startServer() {
     | 'solflare'
     | 'bitget'
     | 'metamask'
+    | 'rabby'
     | 'okx'
     | 'coinbase'
+    | 'trust'
+    | 'backpack'
     | 'evm'
     | 'manual';
 
@@ -1969,6 +2031,8 @@ async function startServer() {
     isEvm?: boolean;
     verified: boolean;
     authMethod?: ServerAuthMethod;
+    siwxVerified?: boolean;
+    siwxStandard?: 'CAIP-122';
     onChainVerified?: boolean;
     onChainTxSignature?: string;
     signature?: string;
@@ -2233,7 +2297,173 @@ async function startServer() {
     }
   });
 
-  // 2. Ed25519 (Solana), EIP-712 QuenvoraSignLogin & EVM personal_sign Signature Verification
+  interface ValidatedCaip122Result {
+    isSiwx: boolean;
+    valid: boolean;
+    error?: string;
+    domain?: string;
+    nonce?: string;
+    chainId?: string;
+  }
+
+  function validateCaip122SiwxPayload(params: {
+    message: string;
+    expectedAddress: string;
+    isEvm: boolean;
+    expectedNonce?: string;
+    req: express.Request;
+  }): ValidatedCaip122Result {
+    const normalized = params.message.replace(/\r\n/g, '\n').trim();
+    const lines = normalized.split('\n');
+    const headerMatch = lines[0]?.match(/^([^\s]+)\s+wants you to sign in with your\s+(.+)\s+account:$/);
+    if (!headerMatch) {
+      return { isSiwx: false, valid: true };
+    }
+
+    const siwxDomain = headerMatch[1].trim();
+    const msgAddress = (lines[1] || '').trim();
+    if (!siwxDomain || !msgAddress) {
+      return { isSiwx: true, valid: false, error: 'Header pesan CAIP-122 SIWx tidak lengkap.' };
+    }
+
+    const addressMatched = params.isEvm
+      ? msgAddress.toLowerCase() === params.expectedAddress.toLowerCase()
+      : msgAddress === params.expectedAddress;
+    if (!addressMatched) {
+      return { isSiwx: true, valid: false, error: 'Alamat wallet di pesan CAIP-122 SIWx tidak cocok.' };
+    }
+
+    const fields = new Map<string, string>();
+    for (let i = 2; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line) continue;
+      const colonIdx = line.indexOf(':');
+      if (colonIdx <= 0) continue;
+      fields.set(line.slice(0, colonIdx).trim(), line.slice(colonIdx + 1).trim());
+    }
+
+    const uri = fields.get('URI') || '';
+    const version = fields.get('Version') || '';
+    const chainId = fields.get('Chain ID') || '';
+    const nonce = fields.get('Nonce') || '';
+    const issuedAtRaw = fields.get('Issued At') || '';
+    const expirationRaw = fields.get('Expiration Time') || '';
+    const statement = fields.get('Statement') || '';
+
+    if (version !== '1' || !uri || !chainId || !nonce || !issuedAtRaw || !expirationRaw) {
+      return {
+        isSiwx: true,
+        valid: false,
+        error: 'Field wajib CAIP-122 SIWx (URI, Version, Chain ID, Nonce, Issued At, Expiration Time) tidak lengkap.',
+      };
+    }
+
+    const lowerStatement = statement.toLowerCase();
+    if (
+      lowerStatement.includes('spender') ||
+      lowerStatement.includes('transfer') ||
+      lowerStatement.includes('approve(')
+    ) {
+      return {
+        isSiwx: true,
+        valid: false,
+        error: 'Statement SIWx mengandung instruksi transaksi yang ditolak.',
+      };
+    }
+
+    // Domain & URI Origin Binding check (Anti-Phishing)
+    let parsedUriHost = '';
+    try {
+      const parsedUri = new URL(uri);
+      if (parsedUri.protocol !== 'https:' && parsedUri.protocol !== 'http:') {
+        return { isSiwx: true, valid: false, error: 'Skema URI CAIP-122 SIWx harus http atau https.' };
+      }
+      parsedUriHost = parsedUri.host.toLowerCase();
+    } catch {
+      return { isSiwx: true, valid: false, error: 'Format URI pada pesan CAIP-122 SIWx tidak valid.' };
+    }
+
+    if (parsedUriHost !== siwxDomain.toLowerCase()) {
+      return {
+        isSiwx: true,
+        valid: false,
+        error: 'Domain header dan URI pada pesan CAIP-122 SIWx tidak konsisten.',
+      };
+    }
+
+    const allowedHosts = resolveRequestAllowedHosts(params.req);
+    if (allowedHosts.size > 0 && !allowedHosts.has(siwxDomain.toLowerCase())) {
+      return {
+        isSiwx: true,
+        valid: false,
+        error: 'Domain pada pesan CAIP-122 SIWx tidak cocok dengan domain Quenvora (perlindungan phishing).',
+      };
+    }
+
+    // Time window & Anti-Replay check (5 minute limit, max 10 min tolerance)
+    const issuedMs = Date.parse(issuedAtRaw);
+    const expMs = Date.parse(expirationRaw);
+    const nowMs = Date.now();
+    if (!Number.isFinite(issuedMs) || !Number.isFinite(expMs)) {
+      return { isSiwx: true, valid: false, error: 'Format timestamp CAIP-122 SIWx tidak valid.' };
+    }
+    if (expMs < nowMs) {
+      return {
+        isSiwx: true,
+        valid: false,
+        error: 'Tanda tangan CAIP-122 SIWx telah kedaluwarsa (batas waktu 5 menit). Silakan tanda tangani ulang.',
+      };
+    }
+    if (issuedMs > nowMs + 120_000 || expMs - issuedMs > 10 * 60 * 1000 || expMs <= issuedMs) {
+      return {
+        isSiwx: true,
+        valid: false,
+        error: 'Masa berlaku pesan CAIP-122 SIWx melebihi batas keamanan 5 menit.',
+      };
+    }
+
+    if (params.expectedNonce && nonce !== params.expectedNonce) {
+      return { isSiwx: true, valid: false, error: 'Nonce pada pesan CAIP-122 SIWx tidak cocok.' };
+    }
+
+    if (usedAuthNonces.has(nonce)) {
+      return {
+        isSiwx: true,
+        valid: false,
+        error: 'Nonce CAIP-122 SIWx sudah pernah digunakan (anti-replay). Silakan login ulang.',
+      };
+    }
+
+    return {
+      isSiwx: true,
+      valid: true,
+      domain: siwxDomain,
+      nonce,
+      chainId,
+    };
+  }
+
+  function decodeSolanaSignatureBytes(rawSig: string): Uint8Array | null {
+    const trimmed = rawSig.trim();
+    if (!trimmed) return null;
+    try {
+      const b58 = bs58.decode(trimmed);
+      if (b58.length === 64) return b58;
+    } catch {
+      // Fallback to base64 check
+    }
+    if (/^[A-Za-z0-9+/=]{80,100}$/.test(trimmed)) {
+      try {
+        const buf = Buffer.from(trimmed, 'base64');
+        if (buf.length === 64) return new Uint8Array(buf);
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  // 2. Ed25519 (Solana), CAIP-122 SIWx, EIP-712 QuenvoraSignLogin & EVM personal_sign Verification
   app.post('/api/auth/verify', (req, res) => {
     const {
       address,
@@ -2277,6 +2507,7 @@ async function startServer() {
     const trimmedNonce = typeof nonce === 'string' ? nonce.trim() : '';
     const consumeValidServerNonce = (matchesPayload: boolean): boolean => {
       if (!trimmedNonce || !matchesPayload) return false;
+      if (usedAuthNonces.has(trimmedNonce)) return false;
       const nonceExp = preAuthNonces.get(trimmedNonce);
       if (nonceExp && nonceExp >= Date.now()) {
         preAuthNonces.delete(trimmedNonce);
@@ -2315,6 +2546,8 @@ async function startServer() {
       Boolean(typedData && typeof typedData === 'object');
 
     let messageToVerify: string | null = null;
+    let validatedSiwx = false;
+
     if (isTypedDataFlow && typedData) {
       const domainName = String(typedData.domain?.name ?? '');
       const primaryType = String(typedData.primaryType ?? '');
@@ -2345,12 +2578,24 @@ async function startServer() {
         });
       }
     } else {
-      if (trimmedNonce && typeof message === 'string' && message.length > 0) {
+      if (typeof message === 'string' && message.length > 0) {
+        const siwxCheck = validateCaip122SiwxPayload({
+          message,
+          expectedAddress: trimmedAddress,
+          isEvm: isEvmAddr,
+          expectedNonce: trimmedNonce || undefined,
+          req,
+        });
+        if (siwxCheck.isSiwx && !siwxCheck.valid) {
+          return res.status(401).json({ error: siwxCheck.error || 'Validasi CAIP-122 SIWx gagal.' });
+        }
+
         const msgMatchesAddr = isEvmAddr
           ? message.toLowerCase().includes(trimmedAddress.toLowerCase())
           : message.includes(trimmedAddress);
-        if (consumeValidServerNonce(msgMatchesAddr && message.includes(trimmedNonce))) {
+        if (trimmedNonce && consumeValidServerNonce(msgMatchesAddr && message.includes(trimmedNonce))) {
           messageToVerify = message;
+          validatedSiwx = siwxCheck.isSiwx && siwxCheck.valid;
         }
       }
 
@@ -2361,10 +2606,23 @@ async function startServer() {
           challenges.delete(challengeKey);
           return res
             .status(401)
-            .json({ error: 'Sesi challenge telah kedaluwarsa. Silakan tanda tangani ulang.' });
+            .json({ error: 'Sesi challenge telah kedaluwarsa atau nonce tidak valid. Silakan tanda tangani ulang.' });
+        }
+        const siwxChallengeCheck = validateCaip122SiwxPayload({
+          message: challenge.message,
+          expectedAddress: trimmedAddress,
+          isEvm: isEvmAddr,
+          expectedNonce: challenge.nonce,
+          req,
+        });
+        if (siwxChallengeCheck.isSiwx && !siwxChallengeCheck.valid) {
+          challenges.delete(challengeKey);
+          return res.status(401).json({ error: siwxChallengeCheck.error || 'Challenge CAIP-122 SIWx kedaluwarsa.' });
         }
         challenges.delete(challengeKey);
+        usedAuthNonces.add(challenge.nonce);
         messageToVerify = challenge.message;
+        validatedSiwx = siwxChallengeCheck.isSiwx && siwxChallengeCheck.valid;
       }
     }
 
@@ -2399,13 +2657,18 @@ async function startServer() {
           const recoveredAddr = verifyMessage(messageToVerify ?? '', trimmedSig);
           if (recoveredAddr.toLowerCase() !== trimmedAddress.toLowerCase()) {
             return res.status(401).json({
-              error: 'Verifikasi tanda tangan EVM personal_sign gagal: alamat tidak cocok.',
+              error: 'Verifikasi tanda tangan EVM CAIP-122 SIWx gagal: alamat tidak cocok.',
             });
           }
           verifiedAuthMethod = 'evm_personal_sign';
         }
       } else {
-        const signatureBytes = bs58.decode(signature);
+        const signatureBytes = decodeSolanaSignatureBytes(signature);
+        if (!signatureBytes) {
+          return res.status(400).json({
+            error: 'Format tanda tangan Ed25519 Solana (Base58/Base64) tidak valid.',
+          });
+        }
         const messageBytes = new TextEncoder().encode(messageToVerify ?? '');
         const isValid = nacl.sign.detached.verify(messageBytes, signatureBytes, pubKeyBytes!);
         if (!isValid) {
@@ -2423,8 +2686,11 @@ async function startServer() {
         'solflare',
         'bitget',
         'metamask',
+        'rabby',
         'okx',
         'coinbase',
+        'trust',
+        'backpack',
         'evm',
       ];
       const normalizedProvider: ServerWalletProvider =
@@ -2444,6 +2710,8 @@ async function startServer() {
         isEvm: isEvmAddr,
         verified: true,
         authMethod: verifiedAuthMethod,
+        siwxVerified: validatedSiwx,
+        siwxStandard: validatedSiwx ? 'CAIP-122' : undefined,
         onChainVerified: false,
         signature,
         verifiedAt,
@@ -2510,6 +2778,8 @@ async function startServer() {
       return res.json({
         verified: true,
         authMethod: verifiedAuthMethod,
+        siwxVerified: validatedSiwx,
+        siwxStandard: validatedSiwx ? 'CAIP-122' : undefined,
         walletChain: resolvedChain,
         isEvm: isEvmAddr,
         onChainVerified: false,
@@ -7172,9 +7442,16 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
     ['CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK', { category: 'dex_contract', label: 'Kontrak DEX (Raydium CLMM)', reason: 'Kontrak likuiditas Raydium CLMM' }],
     ['whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc', { category: 'dex_contract', label: 'Kontrak DEX (Orca)', reason: 'Kontrak Orca Whirlpool' }],
     ['6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P', { category: 'dex_contract', label: 'Kontrak DEX (Pump.fun)', reason: 'Kontrak bonding curve Pump.fun' }],
+    ['pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA', { category: 'dex_contract', label: 'Kontrak DEX (PumpSwap AMM)', reason: 'Kontrak AMM PumpSwap' }],
+    ['LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo', { category: 'dex_contract', label: 'Kontrak DEX (Meteora DLMM)', reason: 'Kontrak pool likuiditas Meteora DLMM' }],
+    ['JUP4Fb2cqiRUcaTHdrPC8h2gNsA2ETXiPDD33WcGuJB', { category: 'dex_contract', label: 'Kontrak DEX (Jupiter v4)', reason: 'Aggregator router Jupiter v4' }],
+    ['5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1', { category: 'dex_contract', label: 'Kontrak DEX (Raydium Authority)', reason: 'Authority likuiditas AMM Raydium' }],
     ['worm2ZoG2kUd4vFXhvjh93UUH596ayRfgQ2MgjNMTth', { category: 'bridge', label: 'Bridge (Wormhole)', reason: 'Kontrak bridge cross-chain Wormhole' }],
     ['wormDTUJ6AWPNvk59vGQbDvGJmqbDTdgWgAqcLBCgUb', { category: 'bridge', label: 'Bridge (Wormhole Core)', reason: 'Relay lintas chain Wormhole' }],
+    ['3u8hJUVTA4jH1wYAyUur7FFZVQ8H635K3tSHHF4ssjQ5', { category: 'bridge', label: 'Bridge (Wormhole Relay)', reason: 'Relay transfer token lintas jaringan Wormhole' }],
     ['DEbrdGj3HsRsAzx6uH4MKyREKxVAfBydijLUF3ygsFfh', { category: 'bridge', label: 'Bridge (deBridge)', reason: 'Kontrak bridge deBridge' }],
+    ['src5qyZHqTqecJV4aY6Cb6zDZLMDzrDKKezs22MPHr4', { category: 'bridge', label: 'Bridge (deBridge / Allbridge)', reason: 'Kontrak swap & bridge lintas jaringan' }],
+    ['FC4eXxkyrMPTjiYUpp4EAnkmwMbqyZ6AQAzxqaazz5d5', { category: 'bridge', label: 'Bridge (Mayan Finance)', reason: 'Kontrak cross-chain Mayan Swift Bridge' }],
     // EVM Exchanges (lowercase)
     ['0x28c6c06298d514db089934071355e5743bf21d60', { category: 'exchange', label: 'Exchange (Binance 14)', reason: 'Hot wallet Binance EVM terverifikasi' }],
     ['0x21a31ee1afc51d94c2efccaa2092ad1028285549', { category: 'exchange', label: 'Exchange (Binance 15)', reason: 'Hot wallet Binance EVM terverifikasi' }],
@@ -7196,10 +7473,16 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
     ['0xe592427a0aece92de3edee1f18e0157c05861564', { category: 'dex_contract', label: 'Kontrak DEX (Uniswap V3)', reason: 'Router Uniswap V3' }],
     ['0x68b3465833fb72a70ecdf485e0e4c7bd8665fc45', { category: 'dex_contract', label: 'Kontrak DEX (Uniswap SwapRouter)', reason: 'Universal SwapRouter Uniswap' }],
     ['0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad', { category: 'dex_contract', label: 'Kontrak DEX (Uniswap Universal)', reason: 'Uniswap Universal Router' }],
-    ['0x1111111254fb6c44bac0bed2854e76f90643097d', { category: 'dex_contract', label: 'Kontrak DEX (1inch)', reason: 'Aggregator router 1inch' }],
+    ['0x1111111254fb6c44bac0bed2854e76f90643097d', { category: 'dex_contract', label: 'Kontrak DEX (1inch v4)', reason: 'Aggregator router 1inch' }],
+    ['0x111111125421ca6dc452d289314280a0f8842a65', { category: 'dex_contract', label: 'Kontrak DEX (1inch v6)', reason: 'Aggregator router 1inch v6' }],
+    ['0xdef1c0ded9bec7f1a1670819833240f027b25eff', { category: 'dex_contract', label: 'Kontrak DEX (0x Exchange)', reason: 'Router agregator 0x Protocol' }],
     ['0x10ed43c718714eb63d5aa57b78b54704e256024e', { category: 'dex_contract', label: 'Kontrak DEX (PancakeSwap)', reason: 'Router PancakeSwap' }],
     ['0x8731d54e9d02c286767d56ac03e8037c07e01e98', { category: 'bridge', label: 'Bridge (Stargate/LayerZero)', reason: 'Kontrak bridge cross-chain Stargate' }],
     ['0x5c7bcd6e7de5423a257d81b442095a1a6ced35c5', { category: 'bridge', label: 'Bridge (Across)', reason: 'Kontrak bridge Across SpokePool' }],
+    ['0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae', { category: 'bridge', label: 'Bridge (LI.FI Diamond)', reason: 'Kontrak aggregator bridge lintas chain LI.FI' }],
+    ['0xc30141b657f4216252dc59af2e7cdb9d8792e1b0', { category: 'bridge', label: 'Bridge (Socket/Bungee)', reason: 'Kontrak bridge lintas chain Socket Gateway' }],
+    ['0x98f3c9e6e3face36baad05fe09d375ef1464288b', { category: 'bridge', label: 'Bridge (Wormhole EVM)', reason: 'Kontrak bridge Wormhole Core' }],
+    ['0x3ee18b2214aff97000d974cf647e7c347e8fa585', { category: 'bridge', label: 'Bridge (Wormhole Token)', reason: 'Kontrak transfer aset Wormhole' }],
   ]);
 
   const SOLANA_SYSTEM_OR_PROGRAM_SET = new Set<string>([
@@ -7225,12 +7508,22 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
     'DttWaMuVvTiduZRnguLF7jNxTgiMBZ1hyAumKUiL2KRL',
     '3AVi9Tg9Uo68tJfuvoKvqKNWKkC5wPdSSdeBnizKZ6jT',
     'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4',
+    'JUP4Fb2cqiRUcaTHdrPC8h2gNsA2ETXiPDD33WcGuJB',
     '675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8',
     'CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK',
     'whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc',
     '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P',
+    'pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA',
+    'LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo',
+    '5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1',
     '4wTV1YmiEkRvAtNtsSGPtUrqRYQMe5SKy2uB4Jjaxnjf',
     'CebN5WGQ4jvEPvsVU4EoHEpgzq1VV7AbicfhtW4xC9iM',
+    'worm2ZoG2kUd4vFXhvjh93UUH596ayRfgQ2MgjNMTth',
+    'wormDTUJ6AWPNvk59vGQbDvGJmqbDTdgWgAqcLBCgUb',
+    '3u8hJUVTA4jH1wYAyUur7FFZVQ8H635K3tSHHF4ssjQ5',
+    'DEbrdGj3HsRsAzx6uH4MKyREKxVAfBydijLUF3ygsFfh',
+    'src5qyZHqTqecJV4aY6Cb6zDZLMDzrDKKezs22MPHr4',
+    'FC4eXxkyrMPTjiYUpp4EAnkmwMbqyZ6AQAzxqaazz5d5',
   ]);
 
   const SERVER_EXPLORER_BASE: Record<string, string> = {
@@ -7546,6 +7839,479 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
     };
   }
 
+  type ServerAutoBehaviorTag =
+    | 'Smart Money'
+    | 'DEX Trader'
+    | 'Bridge User'
+    | 'CEX Connected'
+    | 'Market Maker'
+    | 'Dev / Deployer'
+    | 'Internal Cluster';
+
+  interface ServerSmartContractStat {
+    address: string;
+    name: string;
+    category: 'dex' | 'bridge' | 'exchange' | 'other';
+    callCount: number;
+  }
+
+  interface ServerFundingLinkRecord {
+    address: string;
+    totalNative: number;
+    txCount: number;
+    sampleTxHash?: string;
+    isExchange: boolean;
+    label?: string;
+  }
+
+  interface ServerOnChainContractProfile {
+    address: string;
+    chainId: string;
+    scannedTxCount: number;
+    dexCallCount: number;
+    bridgeCallCount: number;
+    exchangeCallCount: number;
+    sweepOrInternalCount: number;
+    nativeBalance: number;
+    nativeSymbol: string;
+    smartContractInteractions: ServerSmartContractStat[];
+    fundingParents: ServerFundingLinkRecord[];
+    fundedChildren: ServerFundingLinkRecord[];
+    assetSweeps: Array<{ address: string; tokenSymbol: string; txCount: number; sampleTxHash?: string }>;
+    onChainProfileBasis: string;
+  }
+
+  const walletContractProfileCache = new Map<
+    string,
+    { profile: ServerOnChainContractProfile; timestamp: number }
+  >();
+
+  async function profileWalletOnChainContracts(
+    address: string,
+    chainIdHint?: string,
+    opts?: { maxTxs?: number }
+  ): Promise<ServerOnChainContractProfile> {
+    const cleanAddr = address.trim();
+    const ch = (
+      chainIdHint && chainIdHint !== 'all'
+        ? chainIdHint
+        : isValidEvmAddress(cleanAddr)
+        ? 'ethereum'
+        : 'solana'
+    ).toLowerCase();
+    const cacheKey = `${ch}:${cleanAddr.toLowerCase()}`;
+    const existing = walletContractProfileCache.get(cacheKey);
+    if (existing && Date.now() - existing.timestamp < 120_000) {
+      return existing.profile;
+    }
+
+    const contractCounts = new Map<string, ServerSmartContractStat>();
+    const addContractCall = (
+      addr: string,
+      name: string,
+      category: ServerSmartContractStat['category']
+    ) => {
+      const k = `${category}:${name}`;
+      const cur = contractCounts.get(k) ?? { address: addr, name, category, callCount: 0 };
+      cur.callCount += 1;
+      contractCounts.set(k, cur);
+    };
+
+    const fundingParentMap = new Map<string, ServerFundingLinkRecord>();
+    const fundedChildMap = new Map<string, ServerFundingLinkRecord>();
+    const assetSweepMap = new Map<
+      string,
+      { address: string; tokenSymbol: string; txCount: number; sampleTxHash?: string }
+    >();
+
+    let scannedTxCount = 0;
+    let dexCallCount = 0;
+    let bridgeCallCount = 0;
+    let exchangeCallCount = 0;
+    let sweepOrInternalCount = 0;
+    let nativeBalance = 0;
+    let nativeSymbol = ch === 'solana' ? 'SOL' : 'ETH';
+
+    if (!isValidEvmAddress(cleanAddr) && isValidSolanaPublicKey(cleanAddr)) {
+      const [balRes, sigsRes] = await Promise.all([
+        callSolanaRpc<{ value: number }>('getBalance', [cleanAddr, { commitment: 'confirmed' }]).catch(() => null),
+        callSolanaRpc<Array<{ signature: string; err: unknown | null }>>('getSignaturesForAddress', [
+          cleanAddr,
+          { limit: 12 },
+        ]).catch(() => null),
+      ]);
+      nativeBalance = (balRes?.result?.value ?? 0) / 1_000_000_000;
+      const validSigs = (sigsRes?.result ?? []).filter((s) => !s.err).slice(0, opts?.maxTxs ?? 6);
+      const txItems = await Promise.all(
+        validSigs.map((sig) =>
+          callSolanaRpc<{
+            meta?: {
+              logMessages?: string[];
+              preTokenBalances?: Array<{ mint: string; owner?: string; uiTokenAmount?: { uiAmount: number | null } }>;
+              postTokenBalances?: Array<{ mint: string; owner?: string; uiTokenAmount?: { uiAmount: number | null } }>;
+            } | null;
+            transaction?: {
+              message?: {
+                accountKeys?: Array<string | { pubkey: string }>;
+                instructions?: Array<{
+                  program?: string;
+                  programId?: string;
+                  parsed?: { type?: string; info?: { source?: string; destination?: string; lamports?: number } };
+                }>;
+              };
+            };
+          }>('getTransaction', [sig.signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 1 }])
+            .then((r) => ({ signature: sig.signature, tx: r.result }))
+            .catch(() => null)
+        )
+      );
+
+      for (const item of txItems) {
+        if (!item?.tx?.meta) continue;
+        scannedTxCount += 1;
+        const { signature, tx } = item;
+        const meta = item.tx.meta;
+        const keys = (tx.transaction?.message?.accountKeys ?? []).map((k) =>
+          typeof k === 'string' ? k : k.pubkey
+        );
+        const logs = (meta.logMessages ?? []).join(' ').toLowerCase();
+        const txSeenContracts = new Set<string>();
+
+        for (const k of keys) {
+          if (k === cleanAddr) continue;
+          const known = lookupKnownEntity(k);
+          if (!known) continue;
+          const cleanName = known.label
+            .replace(/^Kontrak DEX \(/, '')
+            .replace(/^Bridge \(/, '')
+            .replace(/^Exchange \(/, '')
+            .replace(/\)$/, '');
+          if (known.category === 'dex_contract' && !txSeenContracts.has(`dex:${cleanName}`)) {
+            txSeenContracts.add(`dex:${cleanName}`);
+            dexCallCount += 1;
+            addContractCall(k, cleanName, 'dex');
+          } else if (known.category === 'bridge' && !txSeenContracts.has(`bridge:${cleanName}`)) {
+            txSeenContracts.add(`bridge:${cleanName}`);
+            bridgeCallCount += 1;
+            addContractCall(k, cleanName, 'bridge');
+          } else if (known.category === 'exchange' && !txSeenContracts.has(`cex:${cleanName}`)) {
+            txSeenContracts.add(`cex:${cleanName}`);
+            exchangeCallCount += 1;
+            addContractCall(k, cleanName, 'exchange');
+          }
+        }
+
+        // Also detect DEX/Bridge programs by log keywords when aggregator invokes sub-programs
+        if (!Array.from(txSeenContracts).some((x) => x.startsWith('bridge:'))) {
+          if (logs.includes('wormhole')) {
+            bridgeCallCount += 1;
+            addContractCall('worm2ZoG2kUd4vFXhvjh93UUH596ayRfgQ2MgjNMTth', 'Wormhole Bridge', 'bridge');
+          } else if (logs.includes('debridge') || logs.includes('mayan')) {
+            bridgeCallCount += 1;
+            addContractCall('src5qyZHqTqecJV4aY6Cb6zDZLMDzrDKKezs22MPHr4', 'deBridge / Mayan', 'bridge');
+          }
+        }
+        if (!Array.from(txSeenContracts).some((x) => x.startsWith('dex:'))) {
+          if (logs.includes('jupiter') || logs.includes('instruction: route')) {
+            dexCallCount += 1;
+            addContractCall('JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4', 'Jupiter Router', 'dex');
+          } else if (logs.includes('raydium')) {
+            dexCallCount += 1;
+            addContractCall('675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8', 'Raydium AMM', 'dex');
+          } else if (logs.includes('pump')) {
+            dexCallCount += 1;
+            addContractCall('6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P', 'Pump.fun AMM', 'dex');
+          } else if (logs.includes('meteora') || logs.includes('whirlpool')) {
+            dexCallCount += 1;
+            addContractCall('whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc', 'Orca / Meteora', 'dex');
+          }
+        }
+
+        const isDexOrBridge =
+          Array.from(txSeenContracts).some((x) => x.startsWith('dex:')) ||
+          logs.includes('swap') ||
+          logs.includes('instruction: buy') ||
+          logs.includes('instruction: sell');
+
+        for (const ix of tx.transaction?.message?.instructions ?? []) {
+          const info = ix.parsed?.info;
+          if (ix.program === 'system' && ix.parsed?.type === 'transfer' && info) {
+            const solAmt = (info.lamports ?? 0) / 1_000_000_000;
+            if (solAmt < 0.004) continue;
+            if (
+              info.destination === cleanAddr &&
+              info.source &&
+              info.source !== cleanAddr &&
+              !SOLANA_SYSTEM_OR_PROGRAM_SET.has(info.source) &&
+              isValidSolanaPublicKey(info.source)
+            ) {
+              const kn = lookupKnownEntity(info.source);
+              if (kn?.category === 'exchange') exchangeCallCount += 1;
+              const rec = fundingParentMap.get(info.source) ?? {
+                address: info.source,
+                totalNative: 0,
+                txCount: 0,
+                sampleTxHash: signature,
+                isExchange: kn?.category === 'exchange',
+                label: kn?.label,
+              };
+              rec.totalNative += solAmt;
+              rec.txCount += 1;
+              fundingParentMap.set(info.source, rec);
+            } else if (
+              info.source === cleanAddr &&
+              info.destination &&
+              info.destination !== cleanAddr &&
+              !SOLANA_SYSTEM_OR_PROGRAM_SET.has(info.destination) &&
+              isValidSolanaPublicKey(info.destination)
+            ) {
+              const kn = lookupKnownEntity(info.destination);
+              if (kn?.category === 'exchange') exchangeCallCount += 1;
+              else sweepOrInternalCount += 1;
+              const rec = fundedChildMap.get(info.destination) ?? {
+                address: info.destination,
+                totalNative: 0,
+                txCount: 0,
+                sampleTxHash: signature,
+                isExchange: kn?.category === 'exchange',
+                label: kn?.label,
+              };
+              rec.totalNative += solAmt;
+              rec.txCount += 1;
+              fundedChildMap.set(info.destination, rec);
+            }
+          }
+        }
+
+        // SPL direct sweep when not DEX swap
+        if (!isDexOrBridge) {
+          const preMap = new Map<string, number>();
+          const postMap = new Map<string, number>();
+          for (const b of meta.preTokenBalances ?? []) {
+            if (b.owner && b.mint) preMap.set(`${b.owner}:${b.mint}`, b.uiTokenAmount?.uiAmount ?? 0);
+          }
+          for (const b of meta.postTokenBalances ?? []) {
+            if (b.owner && b.mint) postMap.set(`${b.owner}:${b.mint}`, b.uiTokenAmount?.uiAmount ?? 0);
+          }
+          for (const [k, postVal] of postMap.entries()) {
+            const [owner, mint] = k.split(':');
+            if (owner === cleanAddr) continue;
+            const delta = postVal - (preMap.get(k) ?? 0);
+            const myDelta =
+              (postMap.get(`${cleanAddr}:${mint}`) ?? 0) - (preMap.get(`${cleanAddr}:${mint}`) ?? 0);
+            if (myDelta < 0 && delta > 0 && !SOLANA_SYSTEM_OR_PROGRAM_SET.has(owner)) {
+              sweepOrInternalCount += 1;
+              const cur = assetSweepMap.get(owner) ?? {
+                address: owner,
+                tokenSymbol: `${mint.slice(0, 4)}..`,
+                txCount: 0,
+                sampleTxHash: signature,
+              };
+              cur.txCount += 1;
+              assetSweepMap.set(owner, cur);
+            }
+          }
+        }
+      }
+    } else if (isValidEvmAddress(cleanAddr)) {
+      const bsCfg = EVM_BLOCKSCOUT_API_MAP[ch] ?? EVM_BLOCKSCOUT_API_MAP.ethereum;
+      nativeSymbol = bsCfg?.nativeSymbol || 'ETH';
+      if (bsCfg?.apiBase) {
+        const [addrRes, txRes] = await Promise.all([
+          fetch(`${bsCfg.apiBase}/addresses/${encodeURIComponent(cleanAddr)}`, {
+            signal: AbortSignal.timeout(4500),
+          }).catch(() => null),
+          fetch(`${bsCfg.apiBase}/addresses/${encodeURIComponent(cleanAddr)}/transactions`, {
+            signal: AbortSignal.timeout(5500),
+          }).catch(() => null),
+        ]);
+        if (addrRes?.ok) {
+          const aj = (await addrRes.json().catch(() => ({}))) as { coin_balance?: string };
+          const wei = Number(aj.coin_balance ?? 0);
+          if (Number.isFinite(wei) && wei > 0) nativeBalance = wei / 1e18;
+        }
+        if (txRes?.ok) {
+          const tj = (await txRes.json().catch(() => ({}))) as {
+            items?: Array<{
+              hash?: string;
+              method?: string | null;
+              from?: { hash?: string; name?: string | null; is_contract?: boolean };
+              to?: { hash?: string; name?: string | null; is_contract?: boolean };
+              value?: string;
+            }>;
+          };
+          const lowerSelf = cleanAddr.toLowerCase();
+          for (const tx of (tj.items ?? []).slice(0, 14)) {
+            if (!tx.hash) continue;
+            scannedTxCount += 1;
+            const fromAddr = tx.from?.hash ?? '';
+            const toAddr = tx.to?.hash ?? '';
+            const isIncoming = toAddr.toLowerCase() === lowerSelf;
+            const cpAddr = isIncoming ? fromAddr : toAddr;
+            const knownCp = cpAddr ? lookupKnownEntity(cpAddr) : null;
+            const methodLower = (tx.method ?? '').toLowerCase();
+            const nativeAmt = Number(tx.value ?? 0) / 1e18;
+
+            const isBridge =
+              knownCp?.category === 'bridge' ||
+              methodLower.includes('bridge') ||
+              methodLower.includes('relay') ||
+              methodLower.includes('depositforburn');
+            const isDex =
+              knownCp?.category === 'dex_contract' ||
+              methodLower.includes('swap') ||
+              methodLower.includes('execute') ||
+              methodLower.includes('multicall');
+
+            if (isBridge) {
+              bridgeCallCount += 1;
+              addContractCall(
+                cpAddr || 'bridge',
+                knownCp?.label.replace(/^Bridge \(|\)$/g, '') || tx.to?.name || 'Bridge EVM',
+                'bridge'
+              );
+            } else if (isDex) {
+              dexCallCount += 1;
+              addContractCall(
+                cpAddr || 'dex',
+                knownCp?.label.replace(/^Kontrak DEX \(|\)$/g, '') || tx.to?.name || 'DEX Router',
+                'dex'
+              );
+            } else if (knownCp?.category === 'exchange') {
+              exchangeCallCount += 1;
+              addContractCall(cpAddr, knownCp.label.replace(/^Exchange \(|\)$/g, ''), 'exchange');
+            }
+
+            if (cpAddr && cpAddr.toLowerCase() !== lowerSelf) {
+              if (isIncoming && (!tx.from?.is_contract || knownCp?.category === 'exchange')) {
+                if (nativeAmt >= 0.002 || knownCp?.category === 'exchange') {
+                  const rec = fundingParentMap.get(cpAddr.toLowerCase()) ?? {
+                    address: cpAddr,
+                    totalNative: 0,
+                    txCount: 0,
+                    sampleTxHash: tx.hash,
+                    isExchange: knownCp?.category === 'exchange',
+                    label: knownCp?.label,
+                  };
+                  rec.totalNative += nativeAmt;
+                  rec.txCount += 1;
+                  fundingParentMap.set(cpAddr.toLowerCase(), rec);
+                }
+              } else if (!isIncoming && (!tx.to?.is_contract || knownCp?.category === 'exchange')) {
+                if (nativeAmt >= 0.002 || knownCp?.category === 'exchange') {
+                  if (knownCp?.category !== 'exchange') sweepOrInternalCount += 1;
+                  const rec = fundedChildMap.get(cpAddr.toLowerCase()) ?? {
+                    address: cpAddr,
+                    totalNative: 0,
+                    txCount: 0,
+                    sampleTxHash: tx.hash,
+                    isExchange: knownCp?.category === 'exchange',
+                    label: knLabelOrFallback(knownCp?.label),
+                  };
+                  rec.totalNative += nativeAmt;
+                  rec.txCount += 1;
+                  fundedChildMap.set(cpAddr.toLowerCase(), rec);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    const smartContractInteractions = Array.from(contractCounts.values()).sort(
+      (a, b) => b.callCount - a.callCount
+    );
+    const basisParts: string[] = [];
+    if (smartContractInteractions.length > 0) {
+      basisParts.push(
+        `Histori ${scannedTxCount} tx on-chain: ${smartContractInteractions
+          .slice(0, 3)
+          .map((c) => `${c.name} (${c.callCount}x)`)
+          .join(', ')}`
+      );
+    } else if (scannedTxCount > 0) {
+      basisParts.push(`Dipindai ${scannedTxCount} tx on-chain`);
+    }
+    if (fundingParentMap.size > 0) {
+      basisParts.push(`${fundingParentMap.size} sumber pendanaan`);
+    }
+
+    const profile: ServerOnChainContractProfile = {
+      address: cleanAddr,
+      chainId: ch,
+      scannedTxCount,
+      dexCallCount,
+      bridgeCallCount,
+      exchangeCallCount,
+      sweepOrInternalCount,
+      nativeBalance: Number(nativeBalance.toFixed(4)),
+      nativeSymbol,
+      smartContractInteractions: smartContractInteractions.slice(0, 6),
+      fundingParents: Array.from(fundingParentMap.values()).sort((a, b) => b.txCount - a.txCount),
+      fundedChildren: Array.from(fundedChildMap.values()).sort((a, b) => b.txCount - a.txCount),
+      assetSweeps: Array.from(assetSweepMap.values()).sort((a, b) => b.txCount - a.txCount),
+      onChainProfileBasis: basisParts.join(' · ') || 'Profil transaksi pool live',
+    };
+    walletContractProfileCache.set(cacheKey, { profile, timestamp: Date.now() });
+    return profile;
+  }
+
+  function knLabelOrFallback(lbl?: string): string | undefined {
+    return lbl || undefined;
+  }
+
+  function buildAutoBehaviorTags(params: {
+    entityCategory: ServerWhaleEntityCategory;
+    isRoutineAccumulator?: boolean;
+    isSmartMoney70Plus?: boolean;
+    winRatePct?: number;
+    pnl30dUsd?: number;
+    poolTradeCount?: number;
+    contractProfile?: ServerOnChainContractProfile | null;
+  }): {
+    autoBehaviorTags: ServerAutoBehaviorTag[];
+    isBridgeUserNoise: boolean;
+  } {
+    const tags = new Set<ServerAutoBehaviorTag>();
+    const cp = params.contractProfile;
+    const dexCalls = cp?.dexCallCount ?? 0;
+    const bridgeCalls = cp?.bridgeCallCount ?? 0;
+    const cexCalls = cp?.exchangeCallCount ?? 0;
+    const internalCount = cp?.sweepOrInternalCount ?? 0;
+
+    const isSmartMoney =
+      params.entityCategory === 'smart_money' ||
+      Boolean(params.isSmartMoney70Plus) ||
+      ((params.winRatePct ?? 0) >= 62 && (params.pnl30dUsd ?? 0) > 0) ||
+      (Boolean(params.isRoutineAccumulator) && bridgeCalls === 0);
+
+    if (isSmartMoney) tags.add('Smart Money');
+    if (
+      dexCalls >= 2 ||
+      params.entityCategory === 'dex_contract' ||
+      ((params.poolTradeCount ?? 0) >= 3 && params.entityCategory !== 'bridge')
+    ) {
+      tags.add('DEX Trader');
+    }
+    const isBridgeUser = bridgeCalls >= 1 || params.entityCategory === 'bridge';
+    if (isBridgeUser) tags.add('Bridge User');
+    if (cexCalls >= 1 || params.entityCategory === 'exchange') tags.add('CEX Connected');
+    if (params.entityCategory === 'market_maker') tags.add('Market Maker');
+    if (params.entityCategory === 'dev_wallet') tags.add('Dev / Deployer');
+    if (params.entityCategory === 'internal_transfer' || internalCount >= 2) {
+      tags.add('Internal Cluster');
+    }
+
+    const isBridgeUserNoise =
+      isBridgeUser && bridgeCalls >= Math.max(1, dexCalls) && !isSmartMoney;
+
+    return {
+      autoBehaviorTags: Array.from(tags),
+      isBridgeUserNoise,
+    };
+  }
+
   function classifyWhaleEntityAndContext(
     w: {
       walletAddress: string;
@@ -7555,6 +8321,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       totalSellUsd: number;
       netBuyUsd: number;
       avgBuyUsd: number;
+      isRoutineAccumulator?: boolean;
       noiseTxCount?: number;
       realTxCount?: number;
       isNoiseEntity?: boolean;
@@ -7570,7 +8337,8 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       priceUsd: number;
       mintAuthority?: string | null;
       freezeAuthority?: string | null;
-    }
+    },
+    contractProfile?: ServerOnChainContractProfile | null
   ) {
     const known = lookupKnownEntity(w.walletAddress);
     const totalVol = w.totalBuyUsd + w.totalSellUsd;
@@ -7599,6 +8367,14 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       entityLabel = 'Router / Noise';
       entityBadgeReason = 'Pola transaksi bolak-balik berdurasi <90 detik';
     } else if (
+      contractProfile &&
+      contractProfile.bridgeCallCount >= 2 &&
+      contractProfile.bridgeCallCount > contractProfile.dexCallCount
+    ) {
+      entityCategory = 'bridge';
+      entityLabel = 'Bridge User';
+      entityBadgeReason = `Interaksi intensif kontrak bridge on-chain (${contractProfile.bridgeCallCount}x bridge)`;
+    } else if (
       (w.buyCount >= 3 && w.sellCount >= 3) ||
       (w.buyCount >= 2 &&
         w.sellCount >= 2 &&
@@ -7619,7 +8395,21 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       entityCategory = 'fund';
       entityLabel = 'Fund / Institusi';
       entityBadgeReason = 'Ukuran modal & nilai portofolio berskala institusional';
+    } else if (contractProfile && contractProfile.dexCallCount >= 3) {
+      entityCategory = 'smart_money';
+      entityLabel = 'DEX Trader';
+      entityBadgeReason = `Histori on-chain intensif DEX (${contractProfile.dexCallCount}x swap router)`;
     }
+
+    const { autoBehaviorTags, isBridgeUserNoise } = buildAutoBehaviorTags({
+      entityCategory,
+      isRoutineAccumulator: w.isRoutineAccumulator,
+      isSmartMoney70Plus: perf.isSmartMoney70Plus,
+      winRatePct: perf.winRatePct,
+      pnl30dUsd: perf.pnl30dUsd,
+      poolTradeCount: w.buyCount + w.sellCount,
+      contractProfile,
+    });
 
     let exchangeFlowContext:
       | 'to_exchange'
@@ -7693,6 +8483,8 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
     const hasLinkedClusterHint =
       entityCategory === 'market_maker' ||
       entityCategory === 'internal_transfer' ||
+      (contractProfile?.fundingParents.length ?? 0) > 0 ||
+      (contractProfile?.sweepOrInternalCount ?? 0) > 0 ||
       (w.buyCount >= 2 && metrics.holdingsCount <= 2) ||
       w.totalBuyUsd + w.totalSellUsd >= 5_000;
 
@@ -7700,6 +8492,11 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       entityCategory,
       entityLabel,
       entityBadgeReason,
+      autoBehaviorTags,
+      smartContractInteractions: contractProfile?.smartContractInteractions ?? [],
+      onChainProfileBasis: contractProfile?.onChainProfileBasis ?? entityBadgeReason,
+      isBridgeUserNoise,
+      fundingSources: contractProfile?.fundingParents.map((p) => p.address) ?? [],
       flowDirection,
       exchangeFlowContext,
       pctOfDailyVolume,
@@ -8564,6 +9361,9 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       assets: [],
     });
 
+    const contractProfile = await profileWalletOnChainContracts(address, 'solana', { maxTxs: 6 }).catch(
+      () => null
+    );
     const entityMeta = classifyWhaleEntityAndContext(
       {
         walletAddress: address,
@@ -8580,7 +9380,8 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       },
       perf,
       metrics,
-      { chainId: 'solana', volume24h: 0, marketCap: 0, fdv: 0, priceUsd: 0 }
+      { chainId: 'solana', volume24h: 0, marketCap: 0, fdv: 0, priceUsd: 0 },
+      contractProfile
     );
 
     const forensicVerdict = isProxyOrTransitWallet
@@ -8602,6 +9403,9 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       explorerUrl: buildServerAccountExplorerUrl(address, 'solana'),
       entityCategory: entityMeta.entityCategory,
       entityLabel: entityMeta.entityLabel,
+      autoBehaviorTags: entityMeta.autoBehaviorTags,
+      smartContractInteractions: entityMeta.smartContractInteractions,
+      onChainProfileBasis: entityMeta.onChainProfileBasis,
       walletRole,
       walletRoleLabel,
       isProxyOrTransitWallet,
@@ -8928,12 +9732,25 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
         (l) => l.relationship === 'asset_sweep_destination' || l.relationship === 'funding_parent'
       ) ?? null;
 
+    const contractProfile = await profileWalletOnChainContracts(address, ch, { maxTxs: 10 }).catch(
+      () => null
+    );
+    const evmCategory = knownSelf?.category ?? (contractProfile && contractProfile.bridgeCallCount > contractProfile.dexCallCount ? 'bridge' : 'whale');
+    const { autoBehaviorTags } = buildAutoBehaviorTags({
+      entityCategory: evmCategory,
+      poolTradeCount: realBuySellTxCount,
+      contractProfile,
+    });
+
     return {
       address,
       chainId: ch,
       explorerUrl: buildServerAccountExplorerUrl(address, ch),
-      entityCategory: knownSelf?.category ?? 'whale',
-      entityLabel: knownSelf?.label ?? 'Whale EVM',
+      entityCategory: evmCategory,
+      entityLabel: knownSelf?.label ?? (autoBehaviorTags.includes('DEX Trader') ? 'DEX Trader EVM' : 'Whale EVM'),
+      autoBehaviorTags,
+      smartContractInteractions: contractProfile?.smartContractInteractions ?? [],
+      onChainProfileBasis: contractProfile?.onChainProfileBasis ?? `Dipindai ${recentTransactions.length} tx ${ch.toUpperCase()}`,
       walletRole: (isProxy ? 'swap_proxy' : 'main_trader') as ServerClusterWalletRole,
       walletRoleLabel: isProxy ? 'Wallet Swap / Transit Proxy' : 'Wallet Eksekutor EVM',
       isProxyOrTransitWallet: isProxy,
@@ -8995,6 +9812,391 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       return res.json(payload);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Gagal menelusuri jaringan wallet whale.';
+      return res.status(502).json({ error: msg });
+    }
+  });
+
+  const fundingClusterGraphCache = new Map<string, { payload: unknown; timestamp: number }>();
+
+  const CLUSTER_PALETTE = ['#22d3ee', '#f59e0b', '#a78bfa', '#34d399', '#fb7185'];
+
+  // Multi-Wallet Visual Cluster & Shared-Funding Source Correlation Graph
+  app.post('/api/solana/whales/funding-cluster-graph', async (req, res) => {
+    const body = (req.body ?? {}) as {
+      addresses?: unknown;
+      chainId?: string;
+      tokenSymbol?: string;
+      walletMeta?: Array<{
+        address?: string;
+        netBuyUsd?: number;
+        entityCategory?: ServerWhaleEntityCategory;
+        entityLabel?: string;
+        autoBehaviorTags?: ServerAutoBehaviorTag[];
+      }>;
+    };
+
+    const rawAddresses = Array.isArray(body.addresses)
+      ? body.addresses.map((a) => String(a ?? '').trim()).filter((a) => isValidSupportedTokenAddress(a))
+      : [];
+    const uniqueAddresses = Array.from(new Set(rawAddresses)).slice(0, 12);
+    if (uniqueAddresses.length === 0) {
+      return res.status(400).json({ error: 'Minimal kirimkan 1 alamat wallet valid untuk pemetaan graf cluster.' });
+    }
+
+    const chainHint = typeof body.chainId === 'string' && body.chainId.trim() ? body.chainId.trim().toLowerCase() : 'solana';
+    const tokenSymbol = typeof body.tokenSymbol === 'string' ? body.tokenSymbol.trim() : undefined;
+    const sortedKey = `${chainHint}:${[...uniqueAddresses].sort().join(',')}`;
+    const existing = fundingClusterGraphCache.get(sortedKey);
+    if (existing && Date.now() - existing.timestamp < 45_000) {
+      return res.json({ ...(existing.payload as Record<string, unknown>), cached: true });
+    }
+
+    try {
+      const metaByAddr = new Map<string, NonNullable<typeof body.walletMeta>[number]>();
+      for (const m of body.walletMeta ?? []) {
+        if (m?.address) metaByAddr.set(m.address.trim(), m);
+      }
+
+      const profiles = await Promise.all(
+        uniqueAddresses.map((addr) =>
+          profileWalletOnChainContracts(addr, chainHint, { maxTxs: 6 }).catch(() => ({
+            address: addr,
+            chainId: chainHint,
+            scannedTxCount: 0,
+            dexCallCount: 0,
+            bridgeCallCount: 0,
+            exchangeCallCount: 0,
+            sweepOrInternalCount: 0,
+            nativeBalance: 0,
+            nativeSymbol: chainHint === 'solana' ? 'SOL' : 'ETH',
+            smartContractInteractions: [],
+            fundingParents: [],
+            fundedChildren: [],
+            assetSweeps: [],
+            onChainProfileBasis: 'Data dasar pool',
+          }))
+        )
+      );
+
+      // Build shared-funder reverse index: funder -> list of target wallets it funded
+      const funderToMembers = new Map<
+        string,
+        Array<{ funderAddress: string; target: string; amount: number; txCount: number; sampleTxHash?: string; isExchange: boolean; label?: string }>
+      >();
+      const profileSet = new Set(uniqueAddresses.map((a) => a.toLowerCase()));
+
+      for (const p of profiles) {
+        for (const fp of p.fundingParents) {
+          const fk = fp.address.toLowerCase();
+          const list = funderToMembers.get(fk) ?? [];
+          list.push({
+            funderAddress: fp.address,
+            target: p.address,
+            amount: fp.totalNative,
+            txCount: fp.txCount,
+            sampleTxHash: fp.sampleTxHash,
+            isExchange: fp.isExchange,
+            label: fp.label,
+          });
+          funderToMembers.set(fk, list);
+        }
+      }
+
+      const clusters: Array<{
+        clusterId: string;
+        funderAddress: string;
+        funderLabel: string;
+        clusterKind: 'same_private_funder' | 'same_cex_funder' | 'direct_transfer_ring';
+        confidencePct: number;
+        memberAddresses: string[];
+        totalFundingNative: number;
+        nativeSymbol: string;
+        evidenceSummary: string;
+      }> = [];
+      const walletClusterAssignment = new Map<string, { clusterId: string; color: string; isPrivate: boolean }>();
+
+      let clusterCounter = 0;
+      for (const [, links] of funderToMembers.entries()) {
+        const distinctMembers = Array.from(new Set(links.map((l) => l.target)));
+        if (distinctMembers.length < 2) continue;
+        const firstLink = links[0];
+        const clusterId = `cluster-${++clusterCounter}`;
+        const color = CLUSTER_PALETTE[(clusterCounter - 1) % CLUSTER_PALETTE.length];
+        const totalNative = Number(links.reduce((s, l) => s + l.amount, 0).toFixed(3));
+        const isCex = firstLink.isExchange;
+        const confidencePct = isCex ? 58 : Math.min(96, 82 + distinctMembers.length * 4);
+        const sym = profiles[0]?.nativeSymbol || 'SOL';
+        const finalFunderAddr = firstLink.funderAddress;
+        const knownF = lookupKnownEntity(finalFunderAddr);
+        const funderLabel = knownF?.label ?? (isCex ? 'Exchange Hot Wallet' : 'Sumber Dana Bersama (Satu Entitas)');
+
+        clusters.push({
+          clusterId,
+          funderAddress: finalFunderAddr,
+          funderLabel,
+          clusterKind: isCex ? 'same_cex_funder' : 'same_private_funder',
+          confidencePct,
+          memberAddresses: distinctMembers,
+          totalFundingNative: totalNative,
+          nativeSymbol: sym,
+          evidenceSummary: isCex
+            ? `${distinctMembers.length} wallet menarik dana dari ${funderLabel} (total ${totalNative} ${sym})`
+            : `${distinctMembers.length} wallet mendapat pendanaan langsung dari sumber pribadi yang sama (${totalNative} ${sym}) — indikasi kuat 1 pengendali`,
+        });
+
+        for (const m of distinctMembers) {
+          const prev = walletClusterAssignment.get(m);
+          if (!prev || (!isCex && !prev.isPrivate)) {
+            walletClusterAssignment.set(m, { clusterId, color, isPrivate: !isCex });
+          }
+        }
+        walletClusterAssignment.set(finalFunderAddr, { clusterId, color, isPrivate: !isCex });
+      }
+
+      // Direct transfer ring between scanned pool whales themselves (W1 -> W2)
+      for (const p of profiles) {
+        const directPeers = [
+          ...p.fundedChildren.filter((c) => profileSet.has(c.address.toLowerCase())),
+          ...p.assetSweeps.filter((s) => profileSet.has(s.address.toLowerCase())),
+        ];
+        if (directPeers.length > 0 && !walletClusterAssignment.has(p.address)) {
+          const clusterId = `cluster-${++clusterCounter}`;
+          const color = CLUSTER_PALETTE[(clusterCounter - 1) % CLUSTER_PALETTE.length];
+          const members = Array.from(new Set([p.address, ...directPeers.map((d) => d.address)]));
+          clusters.push({
+            clusterId,
+            funderAddress: p.address,
+            funderLabel: 'Transfer Langsung Antar-Whale',
+            clusterKind: 'direct_transfer_ring',
+            confidencePct: 91,
+            memberAddresses: members,
+            totalFundingNative: Number(
+              p.fundedChildren
+                .filter((c) => members.includes(c.address))
+                .reduce((s, c) => s + c.totalNative, 0)
+                .toFixed(3)
+            ),
+            nativeSymbol: p.nativeSymbol,
+            evidenceSummary: `Terdeteksi transfer langsung antar wallet trader aktif (${members.length} wallet terhubung).`,
+          });
+          for (const m of members) {
+            walletClusterAssignment.set(m, { clusterId, color, isPrivate: true });
+          }
+        }
+      }
+
+      // Build Nodes & Edges
+      const nodesMap = new Map<string, {
+        id: string;
+        address: string;
+        shortAddress: string;
+        label: string;
+        role: 'funding_source' | 'pool_whale' | 'shared_cluster_member' | 'vault_or_child' | 'exchange' | 'bridge' | 'dex_contract';
+        entityCategory: ServerWhaleEntityCategory;
+        autoBehaviorTags?: ServerAutoBehaviorTag[];
+        clusterId?: string | null;
+        clusterColor?: string | null;
+        netUsd?: number;
+        nativeBalance?: number;
+        nativeSymbol?: string;
+        txCount?: number;
+        explorerUrl: string;
+        isTarget?: boolean;
+      }>();
+
+      const edges: Array<{
+        id: string;
+        source: string;
+        target: string;
+        kind: 'funding_transfer' | 'shared_funding_link' | 'asset_sweep' | 'exchange_flow' | 'bridge_transit' | 'dex_interaction';
+        label: string;
+        amountLabel?: string;
+        txCount: number;
+        confidencePct: number;
+        isSameEntityLink: boolean;
+        sampleTxExplorerUrl?: string;
+      }> = [];
+      const edgeIds = new Set<string>();
+
+      const pushEdge = (e: typeof edges[number]) => {
+        if (edgeIds.has(e.id) || e.source === e.target) return;
+        edgeIds.add(e.id);
+        edges.push(e);
+      };
+
+      for (const p of profiles) {
+        const meta = metaByAddr.get(p.address);
+        const known = lookupKnownEntity(p.address);
+        const { autoBehaviorTags } = buildAutoBehaviorTags({
+          entityCategory: meta?.entityCategory ?? known?.category ?? 'whale',
+          contractProfile: p,
+        });
+        const mergedTags = Array.from(new Set([...(meta?.autoBehaviorTags ?? []), ...autoBehaviorTags]));
+        const assign = walletClusterAssignment.get(p.address);
+        nodesMap.set(p.address, {
+          id: p.address,
+          address: p.address,
+          shortAddress: `${p.address.slice(0, 5)}..${p.address.slice(-4)}`,
+          label: meta?.entityLabel || known?.label || (mergedTags[0] ?? 'Whale Pool'),
+          role: assign?.isPrivate ? 'shared_cluster_member' : 'pool_whale',
+          entityCategory: meta?.entityCategory ?? known?.category ?? 'whale',
+          autoBehaviorTags: mergedTags,
+          clusterId: assign?.clusterId ?? null,
+          clusterColor: assign?.color ?? null,
+          netUsd: meta?.netBuyUsd,
+          nativeBalance: p.nativeBalance,
+          nativeSymbol: p.nativeSymbol,
+          txCount: p.scannedTxCount,
+          explorerUrl: buildServerAccountExplorerUrl(p.address, p.chainId),
+          isTarget: true,
+        });
+      }
+
+      // Add funding parents (prioritize shared funders + top 2 individual funders per wallet)
+      for (const p of profiles) {
+        const sortedFunders = [...p.fundingParents].sort((a, b) => {
+          const aShared = (funderToMembers.get(a.address.toLowerCase())?.length ?? 0) >= 2 ? 1 : 0;
+          const bShared = (funderToMembers.get(b.address.toLowerCase())?.length ?? 0) >= 2 ? 1 : 0;
+          return bShared - aShared || b.txCount - a.txCount || b.totalNative - a.totalNative;
+        });
+        for (const fp of sortedFunders.slice(0, 3)) {
+          const isShared = (funderToMembers.get(fp.address.toLowerCase())?.length ?? 0) >= 2;
+          const knownF = lookupKnownEntity(fp.address);
+          const assign = walletClusterAssignment.get(fp.address);
+          if (!nodesMap.has(fp.address)) {
+            nodesMap.set(fp.address, {
+              id: fp.address,
+              address: fp.address,
+              shortAddress: `${fp.address.slice(0, 5)}..${fp.address.slice(-4)}`,
+              label:
+                knownF?.label ??
+                (isShared ? 'Sumber Dana Bersama' : 'Sumber Dana / Induk'),
+              role: fp.isExchange ? 'exchange' : 'funding_source',
+              entityCategory: fp.isExchange ? 'exchange' : 'fund',
+              autoBehaviorTags: fp.isExchange ? ['CEX Connected'] : ['Internal Cluster'],
+              clusterId: assign?.clusterId ?? null,
+              clusterColor: assign?.color ?? null,
+              txCount: fp.txCount,
+              explorerUrl: buildServerAccountExplorerUrl(fp.address, p.chainId),
+            });
+          }
+          pushEdge({
+            id: `fund:${fp.address}->${p.address}`,
+            source: fp.address,
+            target: p.address,
+            kind: fp.isExchange
+              ? 'exchange_flow'
+              : isShared
+              ? 'shared_funding_link'
+              : 'funding_transfer',
+            label: fp.isExchange
+              ? 'Withdraw Exchange'
+              : isShared
+              ? 'Sumber Dana Sama'
+              : 'Kirim Modal/Gas',
+            amountLabel: `${fp.totalNative.toFixed(2)} ${p.nativeSymbol}`,
+            txCount: fp.txCount,
+            confidencePct: fp.isExchange ? 58 : isShared ? 92 : 76,
+            isSameEntityLink: !fp.isExchange && (isShared || fp.txCount >= 2),
+            sampleTxExplorerUrl: fp.sampleTxHash
+              ? buildServerTxExplorerUrl(fp.sampleTxHash, p.chainId)
+              : undefined,
+          });
+        }
+
+        // Add primary sweep destination or child wallet (max 2 per whale to keep graph crisp)
+        for (const sw of p.assetSweeps.slice(0, 1)) {
+          const knownSw = lookupKnownEntity(sw.address);
+          if (!nodesMap.has(sw.address)) {
+            nodesMap.set(sw.address, {
+              id: sw.address,
+              address: sw.address,
+              shortAddress: `${sw.address.slice(0, 5)}..${sw.address.slice(-4)}`,
+              label: knownSw?.label ?? 'Vault Tujuan / Sweep',
+              role: knownSw?.category === 'exchange' ? 'exchange' : 'vault_or_child',
+              entityCategory: knownSw?.category ?? 'fund',
+              autoBehaviorTags: ['Internal Cluster'],
+              clusterId: walletClusterAssignment.get(p.address)?.clusterId ?? null,
+              clusterColor: walletClusterAssignment.get(p.address)?.color ?? null,
+              txCount: sw.txCount,
+              explorerUrl: buildServerAccountExplorerUrl(sw.address, p.chainId),
+            });
+          }
+          pushEdge({
+            id: `sweep:${p.address}->${sw.address}`,
+            source: p.address,
+            target: sw.address,
+            kind: knownSw?.category === 'exchange' ? 'exchange_flow' : 'asset_sweep',
+            label: knownSw?.category === 'exchange' ? 'Deposit Exchange' : 'Sweep Token',
+            amountLabel: `${sw.txCount}x transfer`,
+            txCount: sw.txCount,
+            confidencePct: knownSw?.category === 'exchange' ? 62 : 88,
+            isSameEntityLink: knownSw?.category !== 'exchange',
+            sampleTxExplorerUrl: sw.sampleTxHash
+              ? buildServerTxExplorerUrl(sw.sampleTxHash, p.chainId)
+              : undefined,
+          });
+        }
+
+        for (const chld of p.fundedChildren.slice(0, 1)) {
+          const knownCh = lookupKnownEntity(chld.address);
+          if (!nodesMap.has(chld.address)) {
+            nodesMap.set(chld.address, {
+              id: chld.address,
+              address: chld.address,
+              shortAddress: `${chld.address.slice(0, 5)}..${chld.address.slice(-4)}`,
+              label: knownCh?.label ?? 'Sub-Wallet Penerima',
+              role: chld.isExchange ? 'exchange' : 'vault_or_child',
+              entityCategory: chld.isExchange ? 'exchange' : 'whale',
+              autoBehaviorTags: chld.isExchange ? ['CEX Connected'] : ['Internal Cluster'],
+              clusterId: walletClusterAssignment.get(p.address)?.clusterId ?? null,
+              clusterColor: walletClusterAssignment.get(p.address)?.color ?? null,
+              txCount: chld.txCount,
+              explorerUrl: buildServerAccountExplorerUrl(chld.address, p.chainId),
+            });
+          }
+          pushEdge({
+            id: `child:${p.address}->${chld.address}`,
+            source: p.address,
+            target: chld.address,
+            kind: chld.isExchange ? 'exchange_flow' : 'funding_transfer',
+            label: chld.isExchange ? 'Deposit CEX' : 'Transfer Keluar',
+            amountLabel: `${chld.totalNative.toFixed(2)} ${p.nativeSymbol}`,
+            txCount: chld.txCount,
+            confidencePct: chld.isExchange ? 60 : 80,
+            isSameEntityLink: !chld.isExchange,
+            sampleTxExplorerUrl: chld.sampleTxHash
+              ? buildServerTxExplorerUrl(chld.sampleTxHash, p.chainId)
+              : undefined,
+          });
+        }
+      }
+
+      const privateClusters = clusters.filter((c) => c.clusterKind !== 'same_cex_funder');
+      const summary =
+        privateClusters.length > 0
+          ? `Terdeteksi ${privateClusters.length} klaster entitas yang menerima pendanaan dari sumber pribadi yang sama (${privateClusters
+              .map((c) => `${c.memberAddresses.length} wallet`)
+              .join(', ')}), kuat mengindikasikan kendali 1 pihak.`
+          : clusters.length > 0
+          ? `Ditemukan ${clusters.length} kelompok wallet yang menarik dana awal dari hot wallet exchange yang sama (${nodesMap.size} node & ${edges.length} jalur dipetakan).`
+          : `Dipetakan ${nodesMap.size} node & ${edges.length} koneksi pendanaan on-chain dari ${profiles.length} whale. Tidak ditemukan sumber pendanaan pribadi bersama di antara sampel terbaru.`;
+
+      const payload = {
+        chainId: chainHint,
+        tokenSymbol,
+        analyzedWalletCount: profiles.length,
+        nodes: Array.from(nodesMap.values()),
+        edges,
+        clusters,
+        summary,
+        dataSource: chainHint === 'solana' ? 'Solana On-Chain RPC (Funding Graph)' : `EVM Explorer (${chainHint.toUpperCase()})`,
+        fetchedAt: new Date().toISOString(),
+      };
+      fundingClusterGraphCache.set(sortedKey, { payload, timestamp: Date.now() });
+      return res.json(payload);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal memetakan graf cluster pendanaan whale.';
       return res.status(502).json({ error: msg });
     }
   });
@@ -9115,9 +10317,9 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
                       timestamp: Date.now(),
                     };
 
-              const perf =
+              const [perf, contractProfile] = await Promise.all([
                 idx < 5
-                  ? await computeWallet30dPnlMetrics(w.walletAddress, metrics, {
+                  ? computeWallet30dPnlMetrics(w.walletAddress, metrics, {
                       buyTradesCount: w.buyCount,
                       sellTradesCount: w.sellCount,
                       buyVolumeUsd: w.totalBuyUsd,
@@ -9130,22 +10332,34 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
                         },
                       ],
                     })
-                  : {
+                  : Promise.resolve({
                       winRatePct: w.netBuyUsd > 0 && w.buyCount >= 2 ? 64 : 50,
                       pnl30dUsd: Number((w.netBuyUsd * (token.priceChange1h / 100)).toFixed(2)),
                       pnl30dPct: Number((token.priceChange1h * 0.8).toFixed(1)),
                       isSmartMoney70Plus: false,
-                    };
+                    }),
+                idx < 4
+                  ? profileWalletOnChainContracts(w.walletAddress, token.chainId, { maxTxs: 5 }).catch(
+                      () => null
+                    )
+                  : Promise.resolve(null),
+              ]);
 
-              const entityContext = classifyWhaleEntityAndContext(w, perf, metrics, {
-                chainId: token.chainId,
-                volume24h: token.volume24h,
-                marketCap: token.marketCap,
-                fdv: token.fdv,
-                priceUsd: token.priceUsd,
-                mintAuthority: 'mintAuthority' in mintSec ? mintSec.mintAuthority : null,
-                freezeAuthority: 'freezeAuthority' in mintSec ? mintSec.freezeAuthority : null,
-              });
+              const entityContext = classifyWhaleEntityAndContext(
+                w,
+                perf,
+                metrics,
+                {
+                  chainId: token.chainId,
+                  volume24h: token.volume24h,
+                  marketCap: token.marketCap,
+                  fdv: token.fdv,
+                  priceUsd: token.priceUsd,
+                  mintAuthority: 'mintAuthority' in mintSec ? mintSec.mintAuthority : null,
+                  freezeAuthority: 'freezeAuthority' in mintSec ? mintSec.freezeAuthority : null,
+                },
+                contractProfile
+              );
 
               return {
                 ...w,
@@ -9154,6 +10368,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
                 pnl30dPct: perf.pnl30dPct,
                 isSmartMoney70Plus: perf.isSmartMoney70Plus,
                 ...entityContext,
+                isNoiseEntity: Boolean(w.isNoiseEntity || entityContext.isBridgeUserNoise),
               };
             })
           );

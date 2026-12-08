@@ -88,10 +88,13 @@ interface WalletPortfolioViewProps {
 const PROVIDER_LABELS: Record<WalletProviderType, string> = {
   phantom: 'Phantom Wallet',
   solflare: 'Solflare Wallet',
+  backpack: 'Backpack Wallet',
   bitget: 'Bitget Wallet',
   metamask: 'MetaMask (EVM)',
+  rabby: 'Rabby Wallet (EVM)',
   okx: 'OKX Wallet (EVM)',
   coinbase: 'Coinbase Wallet (EVM)',
+  trust: 'Trust Wallet (EVM)',
   evm: 'Web3 Wallet (EVM)',
   manual: 'Mode Pantau Alamat',
 };
