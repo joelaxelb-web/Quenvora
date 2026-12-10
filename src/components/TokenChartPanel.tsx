@@ -431,6 +431,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
   );
   const [showRsiOverlay, setShowRsiOverlay] = useState(false);
   const [showTrendlines, setShowTrendlines] = useState(true);
+  const [showTrendStructure, setShowTrendStructure] = useState(true);
 
   const activeTokenKeyRef = useRef(`${mint}::${pairAddress}::${symbol}`);
   activeTokenKeyRef.current = `${mint}::${pairAddress}::${symbol}`;
@@ -1737,6 +1738,21 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                   />
                   <span>Trendline Otomatis (High/Low)</span>
                 </label>
+                <label
+                  className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                    showTrendStructure
+                      ? 'border-cyan-400/55 bg-cyan-500/15 text-cyan-200'
+                      : 'border-slate-700 bg-[#090D16] text-slate-300 hover:border-slate-500'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={showTrendStructure}
+                    onChange={(e) => setShowTrendStructure(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-slate-600 bg-[#090D16] accent-cyan-400"
+                  />
+                  <span>Bukti Trend &amp; BOS/CHoCH</span>
+                </label>
               </>
             )}
             {dexUrl && (
@@ -1774,6 +1790,8 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
             onShowRsiOverlayChange={setShowRsiOverlay}
             showTrendlines={showTrendlines}
             onShowTrendlinesChange={setShowTrendlines}
+            showTrendStructure={showTrendStructure}
+            onShowTrendStructureChange={setShowTrendStructure}
             recentTrades={recentTrades}
             height={290}
             externalTimeframe={timeframe}

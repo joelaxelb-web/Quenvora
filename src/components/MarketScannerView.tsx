@@ -51,6 +51,7 @@ import {
   shortenAddress,
 } from '../utils/solanaWallet';
 import { evaluateCoinExpectancyProfile } from '../utils/expectancy';
+import { analyzeMarketTokenTrendBias } from '../utils/trendStructureAnalysis';
 import { downloadCsvFile } from '../utils/csvExport';
 import { MarketHeatmap } from './MarketHeatmap';
 import { MarketHeatAndVolumePanel } from './MarketHeatAndVolumePanel';
@@ -2977,6 +2978,67 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                   </div>
                 )}
               </div>
+
+              {/* Decisive Bullish/Bearish & Reversal vs Correction Anti-Bias Verdict */}
+              {(() => {
+                const trendBias = analyzeMarketTokenTrendBias(activeToken);
+                return (
+                  <div
+                    className={`rounded-lg border px-3 py-2.5 space-y-1.5 ${
+                      trendBias.verdict === 'BULLISH'
+                        ? 'border-emerald-500/40 bg-emerald-500/10'
+                        : 'border-rose-500/40 bg-rose-500/10'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span
+                          className={`inline-flex items-center gap-1 font-bold ${
+                            trendBias.verdict === 'BULLISH' ? 'text-emerald-300' : 'text-rose-300'
+                          }`}
+                        >
+                          {trendBias.verdict === 'BULLISH' ? (
+                            <TrendingUp className="h-3.5 w-3.5 shrink-0" />
+                          ) : (
+                            <TrendingDown className="h-3.5 w-3.5 shrink-0" />
+                          )}
+                          <span>TREND: {trendBias.verdict}</span>
+                        </span>
+                        <span className="text-slate-500" aria-hidden="true">·</span>
+                        <span
+                          className={`font-semibold ${
+                            trendBias.phase === 'PULLBACK_CORRECTION'
+                              ? 'text-amber-300'
+                              : trendBias.phase === 'REVERSAL_CONFIRMED'
+                              ? 'text-cyan-300'
+                              : 'text-slate-200'
+                          }`}
+                        >
+                          {trendBias.phaseLabel}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[11px] font-semibold text-slate-200 tabular-nums">
+                        {trendBias.confidencePct}%
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-200 leading-snug">
+                      {trendBias.summary}
+                    </p>
+                    {trendBias.keyCheckpoints.length > 0 && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[10px] text-slate-400 font-mono">
+                        <span>{trendBias.keyCheckpoints.join(' · ')}</span>
+                        <button
+                          type="button"
+                          onClick={() => onOpenChart(activeToken)}
+                          className="font-sans font-semibold text-cyan-300 hover:text-cyan-200 transition-colors"
+                        >
+                          Lihat Bukti BOS/CHoCH di Chart →
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Live Price Trajectory Curve */}
               <div className="rounded-lg border border-slate-800/90 bg-[#090D16] p-3">

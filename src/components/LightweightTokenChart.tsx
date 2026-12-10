@@ -16,13 +16,14 @@ import {
   type SeriesMarker,
   type Time,
 } from 'lightweight-charts';
-import { BarChart2, Maximize2, RefreshCw, TrendingUp } from 'lucide-react';
+import { BarChart2, ChevronDown, ChevronUp, Maximize2, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react';
 import { useAdaptiveVisibilityPolling } from '../hooks/useAdaptiveVisibilityPolling';
 import type { OhlcvCandle, OhlcvTimeframe, PoolRecentTrade } from '../types/solana';
 import { computeShortTermTrendlines } from '../utils/chartTrendlines';
 import type { PivotPointLevels } from '../utils/pivotPoints';
 import { formatCompactUsd, formatPrice } from '../utils/solanaWallet';
 import { shouldUseRealtimeSseStream } from '../utils/staticApiFallback';
+import { analyzeCandleTrendStructure } from '../utils/trendStructureAnalysis';
 
 export interface SmartEntryChartLevels {
   entryRef?: number;
@@ -70,6 +71,8 @@ interface LightweightTokenChartProps {
   onShowRsiOverlayChange?: (next: boolean) => void;
   showTrendlines?: boolean;
   onShowTrendlinesChange?: (next: boolean) => void;
+  showTrendStructure?: boolean;
+  onShowTrendStructureChange?: (next: boolean) => void;
   externalTimeframe?: OhlcvTimeframe;
   onTimeframeChange?: (tf: OhlcvTimeframe) => void;
   externalCandles?: OhlcvCandle[];
@@ -418,6 +421,8 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
   onShowRsiOverlayChange,
   showTrendlines: externalShowTrendlines,
   onShowTrendlinesChange,
+  showTrendStructure: externalShowTrendStructure,
+  onShowTrendStructureChange,
   externalTimeframe,
   onTimeframeChange,
   externalCandles,
@@ -471,6 +476,17 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
     },
     [showTrendlines, onShowTrendlinesChange]
   );
+  const [internalShowTrendStructure, setInternalShowTrendStructure] = useState(true);
+  const showTrendStructure = externalShowTrendStructure ?? internalShowTrendStructure;
+  const setShowTrendStructure = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const resolved = typeof next === 'function' ? next(showTrendStructure) : next;
+      setInternalShowTrendStructure(resolved);
+      onShowTrendStructureChange?.(resolved);
+    },
+    [showTrendStructure, onShowTrendStructureChange]
+  );
+  const [showTrendProofDetails, setShowTrendProofDetails] = useState(true);
   const [showMacd, setShowMacd] = useState(defaultShowMacd);
   const [showFibonacci, setShowFibonacci] = useState(defaultShowFibonacci);
   const [showEntryTpMarkers, setShowEntryTpMarkers] = useState(true);
@@ -686,6 +702,11 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
   const shortTermTrendlines = useMemo(
     () => computeShortTermTrendlines(candles, 42),
     [candles]
+  );
+
+  const trendAnalysis = useMemo(
+    () => analyzeCandleTrendStructure(candles, indicators, currentPrice),
+    [candles, indicators, currentPrice]
   );
 
   const resolvedFibLevels = useMemo<ChartFibonacciOverlayLevels | null>(() => {
@@ -1829,9 +1850,90 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
       }
     }
 
-    // Update series markers: ATR Entry/TP + Real-time Suspected Whale Swaps
+    if (showTrendStructure && trendAnalysis) {
+      if (trendAnalysis.invalidationPrice && trendAnalysis.invalidationPrice > 0) {
+        addPriceLine({
+          price: trendAnalysis.invalidationPrice,
+          color: trendAnalysis.verdict === 'BULLISH' ? '#F59E0B' : '#FB7185',
+          lineWidth: 2,
+          lineStyle: LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: trendAnalysis.invalidationLabel,
+        });
+      }
+      if (
+        trendAnalysis.continuationPrice &&
+        trendAnalysis.continuationPrice > 0 &&
+        trendAnalysis.continuationPrice !== trendAnalysis.invalidationPrice
+      ) {
+        addPriceLine({
+          price: trendAnalysis.continuationPrice,
+          color: trendAnalysis.verdict === 'BULLISH' ? '#2DE2B1' : '#EF4444',
+          lineWidth: 1,
+          lineStyle: LineStyle.Dotted,
+          axisLabelVisible: true,
+          title: trendAnalysis.continuationLabel,
+        });
+      }
+    }
+
+    // Update series markers: ATR Entry/TP + Market Structure (HH/HL/LH/LL/BOS/CHoCH) + Real-time Whale Swaps
     if (markersPluginRef.current) {
       const markers: SeriesMarker<Time>[] = [];
+
+      if (showTrendStructure && trendAnalysis && candles.length >= 6) {
+        // Plot recent alternating structural pivots (HH / HL / LH / LL) directly on the candles
+        for (const sp of trendAnalysis.swingPoints.slice(-8)) {
+          const isBullPivot = sp.label === 'HH' || sp.label === 'HL';
+          markers.push({
+            time: sp.timeSec as Time,
+            position: sp.kind === 'high' ? 'aboveBar' : 'belowBar',
+            color: isBullPivot ? '#34D399' : '#F87171',
+            shape: 'circle',
+            text: sp.label,
+          });
+        }
+
+        // Plot exact BOS & CHoCH breakout/breakdown candles as structural proof
+        for (const ev of trendAnalysis.structureEvents.slice(-4)) {
+          const isBullEv = ev.type === 'BOS_BULL' || ev.type === 'CHOCH_BULL';
+          const isChoch = ev.type === 'CHOCH_BULL' || ev.type === 'CHOCH_BEAR';
+          markers.push({
+            time: ev.timeSec as Time,
+            position: isBullEv ? 'belowBar' : 'aboveBar',
+            color: isChoch
+              ? isBullEv
+                ? '#10B981'
+                : '#F43F5E'
+              : isBullEv
+              ? '#2DE2B1'
+              : '#FB7185',
+            shape: isBullEv ? 'arrowUp' : 'arrowDown',
+            text:
+              ev.type === 'CHOCH_BULL'
+                ? 'CHoCH ▲ GANTI BULLISH'
+                : ev.type === 'CHOCH_BEAR'
+                ? 'CHoCH ▼ GANTI BEARISH'
+                : ev.type === 'BOS_BULL'
+                ? 'BOS ▲'
+                : 'BOS ▼',
+          });
+        }
+
+        if (trendAnalysis.phase === 'PULLBACK_CORRECTION') {
+          const latestBar = candles[candles.length - 1];
+          markers.push({
+            time: latestBar.timeSec as Time,
+            position: trendAnalysis.verdict === 'BULLISH' ? 'belowBar' : 'aboveBar',
+            color: '#F59E0B',
+            shape: 'square',
+            text:
+              trendAnalysis.verdict === 'BULLISH'
+                ? 'KOREKSI (TETAP BULLISH)'
+                : 'PANTULAN (TETAP BEARISH)',
+          });
+        }
+      }
 
       if (showEntryTpMarkers && candles.length >= 2) {
         const demandLow = smartLevels?.demandZoneLow ?? derivedEntryRef * 0.98;
@@ -1950,6 +2052,8 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
     showRsiOverlay,
     showTrendlines,
     shortTermTrendlines,
+    showTrendStructure,
+    trendAnalysis,
     showMacd,
     showFibonacci,
     showEntryTpMarkers,
@@ -2158,6 +2262,21 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
             />
             <span>Auto Trendline</span>
           </label>
+          <label
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded border px-2 py-1 font-mono text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+              showTrendStructure
+                ? 'border-cyan-400/55 bg-cyan-500/15 text-cyan-200'
+                : 'border-[#2A2E39] bg-[#0B0E17] text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={showTrendStructure}
+              onChange={(e) => setShowTrendStructure(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-600 bg-[#090D16] accent-cyan-400"
+            />
+            <span>Struktur BOS/CHoCH</span>
+          </label>
           <button
             type="button"
             onClick={() => setShowMacd((v) => !v)}
@@ -2334,6 +2453,86 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
         </div>
       )}
 
+      {/* Decisive Market Structure Verdict & Anti-Bias Guard (Bullish vs Bearish + Correction vs Reversal) */}
+      {showTrendStructure && trendAnalysis && (
+        <div
+          className={`rounded-lg border px-3.5 py-2.5 space-y-1.5 ${
+            trendAnalysis.verdict === 'BULLISH'
+              ? 'border-emerald-500/40 bg-emerald-500/10'
+              : 'border-rose-500/40 bg-rose-500/10'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span
+                className={`inline-flex items-center gap-1.5 font-display text-sm font-bold tracking-tight ${
+                  trendAnalysis.verdict === 'BULLISH' ? 'text-emerald-300' : 'text-rose-300'
+                }`}
+              >
+                {trendAnalysis.verdict === 'BULLISH' ? (
+                  <TrendingUp className="h-4 w-4 shrink-0" />
+                ) : (
+                  <TrendingDown className="h-4 w-4 shrink-0" />
+                )}
+                <span>TREND UTAMA: {trendAnalysis.verdict}</span>
+              </span>
+              <span className="text-slate-500" aria-hidden="true">·</span>
+              <span
+                className={`font-semibold ${
+                  trendAnalysis.phase === 'PULLBACK_CORRECTION'
+                    ? 'text-amber-300'
+                    : trendAnalysis.phase === 'REVERSAL_CONFIRMED'
+                    ? 'text-cyan-300'
+                    : trendAnalysis.phase === 'CRITICAL_TEST'
+                    ? 'text-orange-300'
+                    : trendAnalysis.verdict === 'BULLISH'
+                    ? 'text-emerald-200'
+                    : 'text-rose-200'
+                }`}
+              >
+                {trendAnalysis.phaseLabel}
+              </span>
+              <span className="text-slate-500" aria-hidden="true">·</span>
+              <span className="font-mono text-[11px] text-slate-300 tabular-nums">
+                Keyakinan {trendAnalysis.confidencePct}%
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums">
+              {trendAnalysis.invalidationPrice !== null && (
+                <span className="text-amber-200">
+                  {trendAnalysis.invalidationLabel}:{' '}
+                  <strong>{formatPrice(trendAnalysis.invalidationPrice)}</strong>
+                  {trendAnalysis.invalidationDistancePct !== null && (
+                    <span className="text-slate-400">
+                      {' '}
+                      ({trendAnalysis.invalidationDistancePct >= 0 ? '+' : ''}
+                      {trendAnalysis.invalidationDistancePct.toFixed(1)}%)
+                    </span>
+                  )}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowTrendProofDetails((v) => !v)}
+                className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#0B0E17] px-2 py-0.5 text-[11px] font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors"
+              >
+                <span>{showTrendProofDetails ? 'Tutup Bukti' : 'Lihat 5 Bukti'}</span>
+                {showTrendProofDetails ? (
+                  <ChevronUp className="h-3 w-3" />
+                ) : (
+                  <ChevronDown className="h-3 w-3" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          <p className="text-xs text-slate-200 leading-relaxed">
+            {trendAnalysis.antiBiasDirective}
+          </p>
+        </div>
+      )}
+
       {/* TradingView Chart Canvas Viewport */}
       {error && candles.length === 0 ? (
         <div className="flex h-64 flex-col items-center justify-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-center text-xs text-red-200">
@@ -2357,6 +2556,50 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
       ) : (
         <div className="relative overflow-hidden rounded-lg border border-[#2A2E39]">
           <div ref={containerRef} style={{ width: '100%', height: totalChartHeight }} />
+        </div>
+      )}
+
+      {/* Detailed On-Chart Proof Breakdown (Swing HH/HL/LH/LL, BOS/CHoCH, EMA, Volume, RSI/MACD, Fib) */}
+      {showTrendStructure && trendAnalysis && showTrendProofDetails && (
+        <div className="rounded-lg border border-[#2A2E39] bg-[#0B0E17] p-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+            <span className="text-xs font-semibold text-slate-100">
+              Bukti Analisa Langsung di Chart ({symbol} · TF {timeframe})
+            </span>
+            <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+              {trendAnalysis.chartProofSummary}
+            </span>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            {trendAnalysis.evidences.map((ev) => (
+              <div
+                key={ev.id}
+                className="rounded-md border border-slate-800/90 bg-[#111726] p-2.5 space-y-1"
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-[11px] font-semibold text-slate-200 truncate">
+                    {ev.title}
+                  </span>
+                  <span
+                    className={`font-mono text-[10px] font-bold shrink-0 ${
+                      ev.signal === 'BULLISH'
+                        ? 'text-emerald-400'
+                        : ev.signal === 'BEARISH'
+                        ? 'text-rose-400'
+                        : 'text-amber-300'
+                    }`}
+                  >
+                    {ev.signal}
+                  </span>
+                </div>
+                <p className="font-mono text-[11px] font-semibold text-cyan-200 tabular-nums">
+                  {ev.metricText}
+                </p>
+                <p className="text-[11px] text-slate-400 leading-snug">{ev.explanation}</p>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>
