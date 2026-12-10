@@ -234,6 +234,19 @@ const HERO_VIEW_COPY: Record<
   },
 };
 
+const QUENVORA_X_URL = 'https://x.com/quenvora';
+
+const XSocialLogo: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    aria-hidden="true"
+    className={className}
+  >
+    <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+  </svg>
+);
+
 const DeferredMarketSection: React.FC<{
   delayMs: number;
   minHeightClass?: string;
@@ -4482,8 +4495,18 @@ export default function App() {
             ))}
           </nav>
 
-          {/* Zone 3: Single Primary Wallet Action (Top-Right Corner Only) */}
-          <div className="shrink-0 flex items-center gap-2 sm:gap-3">
+          {/* Zone 3: Official X Link + Primary Wallet Action (Top-Right Corner) */}
+          <div className="shrink-0 flex items-center gap-2 sm:gap-2.5">
+            <a
+              href={QUENVORA_X_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Akun X Resmi Quenvora (@quenvora)"
+              title="Ikuti Quenvora di X (@quenvora)"
+              className="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-md border border-white/15 bg-[#10192B] text-slate-200 hover:border-[#2DE2B1]/60 hover:bg-[#15223B] hover:text-white transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2DE2B1]"
+            >
+              <XSocialLogo className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+            </a>
             {walletSession ? (
               <button
                 type="button"
@@ -5636,6 +5659,43 @@ export default function App() {
           </div>
         </div>
       </main>
+
+      {/* Dedicated Website Official X Social Media Footer */}
+      <footer className="relative z-10 border-t border-white/[0.08] bg-[#080E1A]/90 backdrop-blur-sm">
+        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 px-4 sm:px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="font-display text-sm font-bold tracking-tight text-[#F2F6FC]">
+                Quenvora
+              </span>
+              <span className="text-slate-600" aria-hidden="true">·</span>
+              <span className="text-xs text-slate-400">
+                Multi-Chain On-Chain Intelligence &amp; Whale Radar
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500">
+              Kanal sosial media resmi Quenvora untuk pembaruan fitur, riset pasar, dan info komunitas.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+              Sosial Media Resmi
+            </span>
+            <a
+              href={QUENVORA_X_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Kunjungi akun X resmi Quenvora di https://x.com/quenvora"
+              className="group inline-flex items-center gap-2.5 rounded-lg border border-white/15 bg-[#10192B] px-3.5 py-2 text-xs font-semibold text-slate-100 hover:border-[#2DE2B1]/60 hover:bg-[#15223B] hover:text-white transition-colors"
+            >
+              <XSocialLogo className="h-4 w-4 text-white group-hover:text-[#2DE2B1] transition-colors shrink-0" />
+              <span className="font-mono">@quenvora</span>
+              <ExternalLink className="h-3.5 w-3.5 text-slate-400 group-hover:text-[#2DE2B1] transition-colors shrink-0" />
+            </a>
+          </div>
+        </div>
+      </footer>
 
       {/* Global Specific Coin Candlestick Chart Modal */}
       {chartModalToken && (() => {
