@@ -3013,10 +3013,20 @@ export default function App() {
         updatedAt: string;
       }>(res, 'Gagal memuat data pasar multi-chain Pump.fun.');
 
-      const incomingTokens = Array.isArray(data.tokens) ? data.tokens : [];
+      const rawIncomingTokens = Array.isArray(data.tokens) ? data.tokens : [];
+      const dedupedTokenMap = new Map<string, SolanaTokenMarket>();
+      for (const tok of rawIncomingTokens) {
+        if (!tok?.mint) continue;
+        const k = `${(tok.chainId || 'solana').toLowerCase()}:${tok.mint.toLowerCase()}`;
+        const prevTok = dedupedTokenMap.get(k);
+        if (!prevTok || tok.liquidityUsd > prevTok.liquidityUsd) {
+          dedupedTokenMap.set(k, tok);
+        }
+      }
+      const incomingTokens = Array.from(dedupedTokenMap.values());
       const nextSig = incomingTokens
         .slice(0, 32)
-        .map((t) => `${t.mint}:${t.priceUsd}:${t.priceChange5m}:${t.volume5m}:${t.marketCap}`)
+        .map((t) => `${t.chainId || 'sol'}:${t.mint}:${t.priceUsd}:${t.priceChange5m}:${t.volume5m}:${t.marketCap}`)
         .join('|');
       const changed =
         nextSig !== lastTokensSigRef.current ||
@@ -3058,8 +3068,16 @@ export default function App() {
         'Gagal memuat koin trending multi-chain.'
       );
       if (Array.isArray(data.tokens) && data.tokens.length > 0) {
+        const seenTrending = new Set<string>();
+        const uniqueTrending = data.tokens.filter((t) => {
+          if (!t?.mint) return false;
+          const k = `${(t.chainId || 'solana').toLowerCase()}:${t.mint.toLowerCase()}`;
+          if (seenTrending.has(k)) return false;
+          seenTrending.add(k);
+          return true;
+        });
         const payload = {
-          tokens: data.tokens,
+          tokens: uniqueTrending,
           updatedAt: data.updatedAt ?? new Date().toISOString(),
           nextUpdateAt:
             data.nextUpdateAt ??
@@ -3997,7 +4015,11 @@ export default function App() {
     setCustomMints((prev) => (prev.includes(token.mint) ? prev : [...prev, token.mint]));
     setWatchlistMints((prev) => (prev.includes(token.mint) ? prev : [...prev, token.mint]));
     setTokens((prev) => {
-      const exists = prev.some((t) => t.mint === token.mint);
+      const targetChain = (token.chainId || 'solana').toLowerCase();
+      const targetMint = token.mint.toLowerCase();
+      const exists = prev.some(
+        (t) => (t.chainId || 'solana').toLowerCase() === targetChain && t.mint.toLowerCase() === targetMint
+      );
       return exists ? prev : [token, ...prev];
     });
     setSelectedMint(token.mint);

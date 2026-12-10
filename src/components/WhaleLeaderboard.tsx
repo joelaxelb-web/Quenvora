@@ -509,9 +509,9 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
                         <span className="text-[11px] text-slate-500">Rotasi cepat</span>
                       ) : (
                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11px]">
-                          {entry.accumulatingAssets.slice(0, 3).map((asset) => (
+                          {entry.accumulatingAssets.slice(0, 3).map((asset, aIdx) => (
                             <button
-                              key={asset.mint}
+                              key={`${asset.chainId || 'chain'}-${asset.mint.toLowerCase()}-${aIdx}`}
                               type="button"
                               onClick={() =>
                                 onInspectAssetChart({

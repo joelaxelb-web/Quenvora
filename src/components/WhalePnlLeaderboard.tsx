@@ -576,9 +576,9 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
                         </span>
                       ) : (
                         <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-                          {entry.accumulatingAssets.slice(0, 3).map((asset) => (
+                          {entry.accumulatingAssets.slice(0, 3).map((asset, aIdx) => (
                             <button
-                              key={asset.mint}
+                              key={`${asset.chainId || 'chain'}-${asset.mint.toLowerCase()}-${aIdx}`}
                               type="button"
                               onClick={() =>
                                 onOpenChart({

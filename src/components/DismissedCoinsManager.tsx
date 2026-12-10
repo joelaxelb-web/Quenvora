@@ -140,9 +140,9 @@ export const DismissedCoinsManager: React.FC<DismissedCoinsManagerProps> = ({
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {dismissedCoins.map((coin) => (
+          {dismissedCoins.map((coin, idx) => (
             <div
-              key={coin.mint}
+              key={`${coin.mint.toLowerCase()}-${idx}`}
               className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0F1623] px-3 py-2 text-xs"
             >
               <div className="min-w-0 space-y-0.5">

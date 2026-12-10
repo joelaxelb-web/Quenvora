@@ -93,12 +93,19 @@ export const MarketHeatmap: React.FC<MarketHeatmapProps> = React.memo(({
 
   const heatmapTokens = useMemo(() => {
     const eligible = tokens.filter((t) => t.liquidityUsd >= 5_000 || t.volume5m > 0);
+    const seen = new Set<string>();
     return [...eligible]
       .sort((a, b) => {
         if (b.volumeSpikeRatio !== a.volumeSpikeRatio) {
           return b.volumeSpikeRatio - a.volumeSpikeRatio;
         }
         return b.volume5m - a.volume5m;
+      })
+      .filter((t) => {
+        const k = `${(t.chainId || 'solana').toLowerCase()}:${t.mint.toLowerCase()}`;
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
       })
       .slice(0, 14);
   }, [tokens]);
@@ -215,7 +222,7 @@ export const MarketHeatmap: React.FC<MarketHeatmapProps> = React.memo(({
 
             return (
               <div
-                key={token.mint}
+                key={`${token.chainId || 'chain'}-${token.mint.toLowerCase()}-${token.pairAddress || idx}`}
                 role="button"
                 tabIndex={0}
                 onClick={() => onSelectToken(token)}

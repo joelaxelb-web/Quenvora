@@ -491,11 +491,15 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
           {heatData?.topHeatDrivers && heatData.topHeatDrivers.length > 0 && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-800/80 pt-2 font-mono text-[11px] tabular-nums">
               <span className="text-slate-500">Penggerak 1J:</span>
-              {heatData.topHeatDrivers.map((drv) => {
-                const matched = tokens.find((t) => t.mint === drv.mint);
+              {heatData.topHeatDrivers.map((drv, idx) => {
+                const matched = tokens.find(
+                  (t) =>
+                    t.mint.toLowerCase() === drv.mint.toLowerCase() &&
+                    (!drv.chainId || !t.chainId || t.chainId === drv.chainId)
+                );
                 return (
                   <button
-                    key={drv.mint}
+                    key={`${drv.chainId || 'chain'}-${drv.mint.toLowerCase()}-${drv.dexId || idx}`}
                     type="button"
                     onClick={() => matched && onSelectToken?.(matched)}
                     className="inline-flex items-center gap-1 text-slate-300 hover:text-cyan-300 transition-colors whitespace-nowrap shrink-0"

@@ -1133,14 +1133,14 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                         </p>
                       ) : !isExpanded ? (
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                          {previewPositions.map((pos) => {
+                          {previewPositions.map((pos, idx) => {
                             const pct = getEffectivePositionPct(pos);
                             const pnlUsd = getEffectivePositionUsd(pos);
                             const isWin = pos.status === 'untung';
                             const isLoss = pos.status === 'rugi';
                             return (
                               <div
-                                key={pos.mint}
+                                key={`${pos.mint.toLowerCase()}-${idx}`}
                                 className={`flex items-center justify-between gap-2 rounded-md border bg-[#0F1623] px-2.5 py-2 text-[11px] font-mono tabular-nums ${
                                   isWin
                                     ? 'border-emerald-500/25'
@@ -1243,14 +1243,14 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                           </div>
 
                           <div className="divide-y divide-slate-800/80 rounded-lg border border-slate-800 bg-[#0F1623]">
-                            {visiblePositions.map((pos) => {
+                            {visiblePositions.map((pos, idx) => {
                               const pct = getEffectivePositionPct(pos);
                               const pnlUsd = getEffectivePositionUsd(pos);
                               const isWin = pos.status === 'untung';
                               const isLoss = pos.status === 'rugi';
                               return (
                                 <div
-                                  key={pos.mint}
+                                  key={`${pos.mint.toLowerCase()}-${idx}`}
                                   className="flex flex-col gap-2 px-3 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between"
                                 >
                                   <div className="space-y-0.5 min-w-0">

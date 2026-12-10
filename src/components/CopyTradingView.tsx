@@ -678,9 +678,9 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
 
             {whaleLookupResult.topTokens.length > 0 && (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-                {whaleLookupResult.topTokens.map((tok) => (
+                {whaleLookupResult.topTokens.map((tok, idx) => (
                   <div
-                    key={tok.mint}
+                    key={`${tok.mint.toLowerCase()}-${idx}`}
                     className="rounded border border-slate-800 bg-[#0F1623] px-2.5 py-2 font-mono text-[11px] tabular-nums"
                   >
                     <p className="font-semibold text-slate-100 truncate">{tok.symbol}</p>
@@ -873,8 +873,8 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               onChange={(e) => setSorSelectedMint(e.target.value)}
               className="w-full rounded border border-slate-700 bg-[#0F1623] px-2.5 py-1.5 font-mono text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
             >
-              {availableSorTokens.map((t) => (
-                <option key={t.mint} value={t.mint}>
+              {availableSorTokens.map((t, idx) => (
+                <option key={`${t.mint.toLowerCase()}-${idx}`} value={t.mint}>
                   {t.symbol} · {t.name}
                 </option>
               ))}

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  AtSign,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -14,12 +15,14 @@ import {
   Sparkles,
   TrendingDown,
   TrendingUp,
+  Users,
   Zap,
 } from 'lucide-react';
 import type {
   CoinAndLayer1NewsResponse,
   CoinNewsFeedItem,
   Layer1InterestSummary,
+  XCryptoSourceAccountMeta,
 } from '../types/solana';
 import { formatCompactUsd, formatPrice, formatSignedPct } from '../utils/solanaWallet';
 
@@ -32,7 +35,7 @@ interface CoinAndLayer1NewsPanelProps {
   mint?: string;
   chainId?: string;
   compact?: boolean;
-  defaultTab?: 'coin' | 'layer1';
+  defaultTab?: 'coin' | 'allcoins' | 'layer1';
 }
 
 function getSentimentBadgeClass(sentiment: 'Bullish' | 'Bearish' | 'Netral'): string {
@@ -54,6 +57,19 @@ function getPlatformBadgeClass(platform: CoinNewsFeedItem['platform']): string {
       return 'border-indigo-500/40 bg-indigo-500/15 text-indigo-300';
     default:
       return 'border-slate-700 bg-slate-800/80 text-slate-300';
+  }
+}
+
+function getXCategoryBadgeClass(cat?: CoinNewsFeedItem['sourceCategory']): string {
+  switch (cat) {
+    case 'X News Wire':
+      return 'border-sky-500/35 bg-sky-500/10 text-sky-200';
+    case 'X On-Chain & Whale':
+      return 'border-amber-500/35 bg-amber-500/10 text-amber-200';
+    case 'X Komunitas & Ekosistem':
+      return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200';
+    default:
+      return 'border-slate-700 bg-slate-800/70 text-slate-300';
   }
 }
 
@@ -111,10 +127,15 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
   const [articleKeyword, setArticleKeyword] = useState('');
   const [expandAllSummaries, setExpandAllSummaries] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
-  const [activeTab, setActiveTab] = useState<'coin' | 'layer1'>(defaultTab);
+  const [activeTab, setActiveTab] = useState<'coin' | 'allcoins' | 'layer1'>(defaultTab);
   const [platformFilter, setPlatformFilter] = useState<
     'ALL' | 'X (Twitter)' | 'Google News' | 'Crypto Media'
   >('ALL');
+  const [selectedXHandle, setSelectedXHandle] = useState<string>('ALL');
+  const [selectedXCategory, setSelectedXCategory] = useState<
+    'ALL' | 'X News Wire' | 'X On-Chain & Whale' | 'X Komunitas & Ekosistem'
+  >('ALL');
+  const [selectedAllCoinsTicker, setSelectedAllCoinsTicker] = useState<string>('ALL');
   const [selectedL1Filter, setSelectedL1Filter] = useState<string>('ALL');
   const [data, setData] = useState<CoinAndLayer1NewsResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -151,7 +172,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
         setError(
           err instanceof Error
             ? err.message
-            : 'Tidak dapat memuat berita per koin & Layer-1 saat ini.'
+            : 'Tidak dapat memuat berita per koin & X saat ini.'
         );
       } finally {
         if (seq === requestSeqRef.current) {
@@ -204,13 +225,66 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
       if (platformFilter !== 'ALL' && item.platform !== platformFilter) return false;
       if (kwLower) {
         const hay = `${item.title} ${item.summary} ${item.fullSummary ?? ''} ${item.sourceName} ${
-          item.priceImpactNote ?? ''
-        }`.toLowerCase();
+          item.sourceHandle ?? ''
+        } ${item.priceImpactNote ?? ''} ${(item.matchedCoins ?? []).join(' ')}`.toLowerCase();
         if (!hay.includes(kwLower)) return false;
       }
       return true;
     });
   }, [data?.coin?.items, platformFilter, kwLower]);
+
+  const xAccountsList = useMemo<XCryptoSourceAccountMeta[]>(
+    () => (Array.isArray(data?.allCoinsWire?.xAccounts) ? data.allCoinsWire.xAccounts : []),
+    [data?.allCoinsWire?.xAccounts]
+  );
+
+  const coinsCovered = useMemo(
+    () => (Array.isArray(data?.allCoinsWire?.coinsCovered) ? data.allCoinsWire.coinsCovered : []),
+    [data?.allCoinsWire?.coinsCovered]
+  );
+
+  const allCoinsRawItems = useMemo(() => {
+    if (Array.isArray(data?.allCoinsWire?.items) && data.allCoinsWire.items.length > 0) {
+      return data.allCoinsWire.items;
+    }
+    return Array.isArray(data?.layer1?.items) ? data.layer1.items : [];
+  }, [data?.allCoinsWire?.items, data?.layer1?.items]);
+
+  const allCoinsItems = useMemo(() => {
+    return allCoinsRawItems.filter((item) => {
+      if (platformFilter !== 'ALL' && item.platform !== platformFilter) return false;
+      if (selectedXCategory !== 'ALL' && item.sourceCategory !== selectedXCategory) return false;
+      if (selectedXHandle !== 'ALL') {
+        const handleMatch =
+          item.sourceHandle?.toLowerCase() === selectedXHandle.toLowerCase() ||
+          item.sourceName.toLowerCase().includes(selectedXHandle.toLowerCase());
+        if (!handleMatch) return false;
+      }
+      if (selectedAllCoinsTicker !== 'ALL') {
+        const hasTicker =
+          item.coinSymbol.toUpperCase() === selectedAllCoinsTicker ||
+          item.matchedCoins?.includes(selectedAllCoinsTicker) ||
+          new RegExp(`\\b${selectedAllCoinsTicker}\\b`, 'i').test(`${item.title} ${item.summary}`);
+        if (!hasTicker) return false;
+      }
+      if (kwLower) {
+        const hay = `${item.coinSymbol} ${item.title} ${item.summary} ${
+          item.fullSummary ?? ''
+        } ${item.sourceName} ${item.sourceHandle ?? ''} ${(item.matchedCoins ?? []).join(
+          ' '
+        )}`.toLowerCase();
+        if (!hay.includes(kwLower)) return false;
+      }
+      return true;
+    });
+  }, [
+    allCoinsRawItems,
+    platformFilter,
+    selectedXCategory,
+    selectedXHandle,
+    selectedAllCoinsTicker,
+    kwLower,
+  ]);
 
   const layer1Coins = useMemo(
     () => (Array.isArray(data?.layer1?.coins) ? data.layer1.coins : []),
@@ -220,7 +294,11 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
   const layer1Items = useMemo(() => {
     const items = Array.isArray(data?.layer1?.items) ? data.layer1.items : [];
     return items.filter((item) => {
-      if (selectedL1Filter !== 'ALL' && item.coinSymbol.toUpperCase() !== selectedL1Filter) {
+      if (
+        selectedL1Filter !== 'ALL' &&
+        item.coinSymbol.toUpperCase() !== selectedL1Filter &&
+        !item.matchedCoins?.includes(selectedL1Filter)
+      ) {
         return false;
       }
       if (platformFilter !== 'ALL' && item.platform !== platformFilter) {
@@ -229,7 +307,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
       if (kwLower) {
         const hay = `${item.coinSymbol} ${item.title} ${item.summary} ${
           item.fullSummary ?? ''
-        } ${item.sourceName}`.toLowerCase();
+        } ${item.sourceName} ${item.sourceHandle ?? ''}`.toLowerCase();
         if (!hay.includes(kwLower)) return false;
       }
       return true;
@@ -264,6 +342,13 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
       Boolean(item.priceImpactNote) ||
       Boolean(item.fullSummary && item.fullSummary.length > item.summary.length + 20) ||
       item.summary.length > 180;
+    const tagCoins = (
+      item.matchedCoins && item.matchedCoins.length > 0
+        ? item.matchedCoins
+        : item.coinSymbol && item.coinSymbol !== 'CRYPTO' && item.coinSymbol !== 'L1'
+        ? [item.coinSymbol]
+        : []
+    ).slice(0, 4);
 
     return (
       <article
@@ -273,7 +358,19 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <div className="flex flex-wrap items-center gap-1.5">
-              {(showCoinBadge || item.coinSymbol !== cleanSymbol) && (
+              {showCoinBadge &&
+                tagCoins.map((sym) => (
+                  <button
+                    key={sym}
+                    type="button"
+                    onClick={() => handleSelectCustomCoin(sym)}
+                    title={`Buka analisa & katalis lengkap ${sym}`}
+                    className="rounded border border-slate-700 bg-slate-800/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-100 hover:border-sky-500/60 hover:text-sky-200 transition-colors"
+                  >
+                    ${sym}
+                  </button>
+                ))}
+              {!showCoinBadge && item.coinSymbol !== cleanSymbol && (
                 <span className="rounded border border-slate-700 bg-slate-800/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-100">
                   {item.coinSymbol}
                 </span>
@@ -285,6 +382,15 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
               >
                 {item.platform}
               </span>
+              {item.sourceCategory && item.platform === 'X (Twitter)' && (
+                <span
+                  className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium ${getXCategoryBadgeClass(
+                    item.sourceCategory
+                  )}`}
+                >
+                  {item.sourceCategory}
+                </span>
+              )}
             </div>
             <span
               className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${getSentimentBadgeClass(
@@ -307,6 +413,22 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
             >
               {displayText}
             </p>
+          )}
+
+          {!showCoinBadge && tagCoins.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1 pt-0.5">
+              <span className="font-mono text-[10px] text-slate-500">Koin terkait:</span>
+              {tagCoins.map((sym) => (
+                <button
+                  key={sym}
+                  type="button"
+                  onClick={() => handleSelectCustomCoin(sym)}
+                  className="rounded border border-slate-800 bg-[#0F1623] px-1.5 py-0.5 font-mono text-[10px] text-sky-300 hover:border-sky-500/50 transition-colors"
+                >
+                  ${sym}
+                </button>
+              ))}
+            </div>
           )}
 
           {isExpanded && item.keyPoints && item.keyPoints.length > 0 && (
@@ -332,7 +454,19 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2 font-mono text-[10px] text-slate-400 tabular-nums">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="truncate font-medium text-slate-300">{item.sourceName}</span>
+            {item.xProfileUrl && item.sourceHandle ? (
+              <a
+                href={item.xProfileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="truncate font-semibold text-sky-300 hover:text-sky-200 hover:underline"
+                title={`Buka akun X ${item.sourceHandle}`}
+              >
+                {item.sourceName}
+              </a>
+            ) : (
+              <span className="truncate font-medium text-slate-300">{item.sourceName}</span>
+            )}
             <span className="text-slate-600" aria-hidden="true">·</span>
             <span className="shrink-0">{formatShortTimestamp(item.publishedAt)}</span>
           </div>
@@ -363,7 +497,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 rounded border border-slate-700/80 bg-[#0F1623] px-2 py-0.5 text-[10px] font-medium text-slate-200 hover:border-sky-500/40 hover:text-sky-300 transition-colors whitespace-nowrap"
             >
-              <span>Sumber</span>
+              <span>{item.platform === 'X (Twitter)' ? 'Buka Post' : 'Sumber'}</span>
               <ExternalLink className="h-2.5 w-2.5" />
             </a>
           </div>
@@ -388,7 +522,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'
               }`}
             >
-              Berita Lengkap, Pemicu Naik &amp; Minat Pasar · {cleanSymbol} &amp; Semua Koin
+              Berita Lengkap X (Akun &amp; Komunitas Kripto) · {cleanSymbol} &amp; Semua Koin
             </h3>
           </div>
           <p className="inline-flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-slate-400 tabular-nums">
@@ -398,6 +532,15 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
             <span>Terakhir {updatedLabel}</span>
             <span className="text-slate-600" aria-hidden="true">·</span>
             <span>Berikutnya {nextUpdateLabel}</span>
+            {typeof data?.allCoinsWire?.totalXPosts === 'number' &&
+              data.allCoinsWire.totalXPosts > 0 && (
+                <>
+                  <span className="text-slate-600" aria-hidden="true">·</span>
+                  <span className="text-sky-300">
+                    {data.allCoinsWire.totalXPosts} post X terkurasi
+                  </span>
+                </>
+              )}
           </p>
         </div>
 
@@ -420,7 +563,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
             type="text"
             value={coinSearchInput}
             onChange={(e) => setCoinSearchInput(e.target.value)}
-            placeholder="Cek berita & alasan kenaikan koin lain (misal: BTC, ETH, WIF, SUI, BONK)..."
+            placeholder="Cari berita X & pemicu naik koin apa saja (BTC, ETH, SUI, HYPE, ONDO, WIF, TAO)..."
             className="w-full min-w-0 bg-transparent text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
           />
           <button
@@ -462,7 +605,19 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            Berita &amp; Katalis {cleanSymbol} ({data?.coin?.items?.length ?? 0})
+            Koin {cleanSymbol} ({data?.coin?.items?.length ?? 0})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('allcoins')}
+            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+              activeTab === 'allcoins'
+                ? 'bg-sky-500/20 text-sky-100'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <AtSign className="h-3 w-3 text-sky-400" />
+            <span>Feed X Semua Koin ({allCoinsRawItems.length})</span>
           </button>
           <button
             type="button"
@@ -473,7 +628,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            Semua Koin L1 ({layer1Coins.length || 12})
+            Pulse L1 ({layer1Coins.length || 12})
           </button>
         </div>
 
@@ -482,9 +637,9 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
             {(
               [
                 { id: 'ALL', label: 'Semua' },
-                { id: 'X (Twitter)', label: 'X' },
-                { id: 'Google News', label: 'Google' },
+                { id: 'X (Twitter)', label: 'Khusus X' },
                 { id: 'Crypto Media', label: 'Media' },
+                { id: 'Google News', label: 'Google' },
               ] as const
             ).map((src) => (
               <button
@@ -523,7 +678,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
           type="text"
           value={articleKeyword}
           onChange={(e) => setArticleKeyword(e.target.value)}
-          placeholder="Saring isi rangkuman berita (misal: ETF, listing, whale, upgrade, hack)..."
+          placeholder="Saring isi berita & akun X (misal: @WatcherGuru, @Lookonchain, ETF, whale, mainnet, listing)..."
           className="w-full min-w-0 bg-transparent text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none"
         />
         {articleKeyword && (
@@ -572,7 +727,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
         </div>
       ) : activeTab === 'coin' ? (
         <div className="space-y-3">
-          {/* Why Moving / Price Catalyst Block (Always shown, even in compact mode) */}
+          {/* Why Moving / Price Catalyst Block */}
           {coinData && (
             <div className="rounded-lg border border-emerald-500/30 bg-[#090D16] p-3.5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -650,14 +805,12 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 </div>
               )}
 
-              {/* Narrative Answer: Why Is This Coin Moving */}
               {coinData.whyMovingSummary && (
                 <p className="text-xs leading-relaxed text-slate-200">
                   {coinData.whyMovingSummary}
                 </p>
               )}
 
-              {/* Concrete Catalyst Bullets */}
               {coinData.catalysts && coinData.catalysts.length > 0 && (
                 <div className="rounded-md border border-slate-800/80 bg-[#0F1623] p-2.5 space-y-1.5">
                   <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
@@ -676,7 +829,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 <div className="rounded-md border border-slate-800/80 bg-[#0F1623] p-2.5 space-y-1">
                   <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-300">
                     <MessageSquare className="h-3.5 w-3.5 shrink-0" />
-                    <span>Sentimen &amp; Diskusi di X (Twitter)</span>
+                    <span>Sentimen Akun &amp; Komunitas X (Twitter)</span>
                   </p>
                   <p className="text-xs leading-relaxed text-slate-300">
                     {coinData.xBuzzSummary}
@@ -694,7 +847,6 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 </div>
               </div>
 
-              {/* Direct External Search Links */}
               <div className="flex flex-wrap items-center gap-2 pt-0.5">
                 <a
                   href={coinData.xSearchUrl}
@@ -732,7 +884,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
           {/* Coin Headline + Full Summary Cards */}
           {coinItems.length === 0 ? (
             <div className="rounded-lg border border-slate-800 bg-[#090D16] px-4 py-6 text-center text-xs text-slate-400">
-              Belum ada berita yang cocok dengan filter saat ini untuk {cleanSymbol}. Ubah kata kunci pencarian atau pilih tab &ldquo;Semua Koin L1&rdquo;.
+              Belum ada berita yang cocok dengan filter saat ini untuk {cleanSymbol}. Ubah kata kunci pencarian atau buka tab &ldquo;Feed X Semua Koin&rdquo;.
             </div>
           ) : (
             <div
@@ -746,8 +898,176 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
             </div>
           )}
         </div>
+      ) : activeTab === 'allcoins' ? (
+        /* Dedicated X Crypto Accounts, Communities & All-Coins Stream */
+        <div className="space-y-3.5">
+          {/* Curated X Crypto News Accounts & Communities Directory */}
+          {xAccountsList.length > 0 && (
+            <div className="rounded-lg border border-sky-500/30 bg-[#090D16] p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Users className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                  <span className="font-display text-xs font-semibold text-slate-100">
+                    Sumber Akun Berita &amp; Komunitas Kripto di X
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  {(
+                    [
+                      'ALL',
+                      'X News Wire',
+                      'X On-Chain & Whale',
+                      'X Komunitas & Ekosistem',
+                    ] as const
+                  ).map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => {
+                        setSelectedXCategory(cat);
+                        setSelectedXHandle('ALL');
+                      }}
+                      className={`rounded border px-2 py-0.5 font-mono text-[10px] font-medium transition-colors whitespace-nowrap ${
+                        selectedXCategory === cat
+                          ? 'border-sky-500/60 bg-sky-500/20 text-sky-200'
+                          : 'border-slate-800 bg-[#0F1623] text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                      }`}
+                    >
+                      {cat === 'ALL' ? 'Semua Kategori' : cat}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedXHandle('ALL')}
+                  className={`rounded-md border px-2 py-1 font-mono text-[10px] font-semibold transition-colors whitespace-nowrap ${
+                    selectedXHandle === 'ALL'
+                      ? 'border-sky-500/60 bg-sky-500/20 text-sky-100'
+                      : 'border-slate-800 bg-[#0F1623] text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                  }`}
+                >
+                  Semua Akun X
+                </button>
+                {xAccountsList.map((acc) => {
+                  const isActive = selectedXHandle === acc.handle;
+                  return (
+                    <div
+                      key={acc.handle}
+                      className={`inline-flex items-center rounded-md border text-[10px] font-mono transition-colors ${
+                        isActive
+                          ? 'border-sky-500/60 bg-sky-500/20 text-sky-100'
+                          : 'border-slate-800 bg-[#0F1623] text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedXHandle((prev) => (prev === acc.handle ? 'ALL' : acc.handle))
+                        }
+                        title={acc.description}
+                        className="px-2 py-1 text-left whitespace-nowrap"
+                      >
+                        <span className="font-semibold text-sky-300">{acc.handle}</span>
+                        {typeof acc.postCount === 'number' && acc.postCount > 0 && (
+                          <span className="ml-1 text-slate-400 tabular-nums">({acc.postCount})</span>
+                        )}
+                      </button>
+                      <a
+                        href={acc.xUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Buka profil X ${acc.handle}`}
+                        className="border-l border-slate-800 px-1.5 py-1 text-slate-400 hover:text-sky-300"
+                      >
+                        <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Dynamic Multi-Coin Ticker Bar across ALL coins covered in X Wire */}
+          {coinsCovered.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-800 bg-[#090D16] px-3 py-2">
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-wide text-slate-400 mr-1">
+                Koin Terdeteksi di X:
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedAllCoinsTicker('ALL')}
+                className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors whitespace-nowrap ${
+                  selectedAllCoinsTicker === 'ALL'
+                    ? 'border-emerald-500/60 bg-emerald-500/20 text-emerald-200'
+                    : 'border-slate-800 bg-[#0F1623] text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                }`}
+              >
+                Semua ({allCoinsRawItems.length})
+              </button>
+              {coinsCovered.slice(0, compact ? 14 : 24).map((ticker) => (
+                <button
+                  key={ticker}
+                  type="button"
+                  onClick={() =>
+                    setSelectedAllCoinsTicker((prev) => (prev === ticker ? 'ALL' : ticker))
+                  }
+                  className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors whitespace-nowrap ${
+                    selectedAllCoinsTicker === ticker
+                      ? 'border-sky-500/60 bg-sky-500/20 text-sky-200'
+                      : 'border-slate-800 bg-[#0F1623] text-slate-300 hover:border-slate-700 hover:text-white'
+                  }`}
+                >
+                  ${ticker}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-medium text-slate-300">
+              Menampilkan {allCoinsItems.length} berita X &amp; komunitas kripto lintas semua koin
+              {selectedXHandle !== 'ALL' ? ` · Akun ${selectedXHandle}` : ''}
+              {selectedAllCoinsTicker !== 'ALL' ? ` · $${selectedAllCoinsTicker}` : ''}
+            </p>
+            {(selectedXHandle !== 'ALL' ||
+              selectedXCategory !== 'ALL' ||
+              selectedAllCoinsTicker !== 'ALL') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedXHandle('ALL');
+                  setSelectedXCategory('ALL');
+                  setSelectedAllCoinsTicker('ALL');
+                }}
+                className="rounded-md border border-slate-700 bg-[#090D16] px-2 py-0.5 text-[11px] text-slate-300 hover:text-white"
+              >
+                Reset Filter X
+              </button>
+            )}
+          </div>
+
+          {allCoinsItems.length === 0 ? (
+            <div className="rounded-lg border border-slate-800 bg-[#090D16] px-4 py-6 text-center text-xs text-slate-400">
+              Belum ada post X yang cocok dengan filter akun/koin saat ini. Klik &ldquo;Reset Filter X&rdquo; atau &ldquo;Segarkan Berita&rdquo;.
+            </div>
+          ) : (
+            <div
+              className={`grid gap-2.5 ${
+                compact
+                  ? 'grid-cols-1 max-h-[36rem] overflow-y-auto pr-1'
+                  : 'grid-cols-1 md:grid-cols-2'
+              }`}
+            >
+              {allCoinsItems.map((item) => renderNewsCard(item, true))}
+            </div>
+          )}
+        </div>
       ) : (
-        /* Layer-1 Pulse & All-Coin News Tab */
+        /* Layer-1 Pulse & Interest Tab */
         <div className="space-y-3.5">
           {fearGreed && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#090D16] px-3.5 py-2.5 text-xs">

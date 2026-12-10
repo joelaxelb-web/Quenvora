@@ -500,8 +500,8 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
               }}
               className="w-full sm:w-auto sm:max-w-[290px] max-w-full min-w-0 truncate rounded-lg border border-slate-700 bg-[#090D16] px-3 py-2 text-xs font-medium text-slate-100 focus:border-emerald-500 focus:outline-none"
             >
-              {tokens.map((t) => (
-                <option key={t.mint} value={t.mint}>
+              {tokens.map((t, idx) => (
+                <option key={`${t.chainId || 'chain'}-${t.mint.toLowerCase()}-${idx}`} value={t.mint}>
                   {t.symbol} — {t.name} ({formatPrice(t.priceUsd)})
                 </option>
               ))}

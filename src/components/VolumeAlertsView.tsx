@@ -1281,9 +1281,9 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 </p>
               ) : (
                 <div className="divide-y divide-slate-800/70 border border-slate-800 rounded-lg bg-[#090D16]">
-                  {priceTargetsList.map((target) => (
+                  {priceTargetsList.map((target, idx) => (
                     <div
-                      key={target.mint}
+                      key={`${target.mint.toLowerCase()}-${idx}`}
                       className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
                     >
                       <div className="space-y-0.5">
@@ -1535,9 +1535,9 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          {dismissedEntryCoins.map((coin) => (
+          {dismissedEntryCoins.map((coin, idx) => (
             <div
-              key={coin.mint}
+              key={`${coin.mint.toLowerCase()}-${idx}`}
               className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-[#090D16] px-3.5 py-2.5"
             >
               <div className="min-w-0 space-y-0.5">

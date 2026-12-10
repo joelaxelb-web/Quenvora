@@ -692,7 +692,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                     </td>
                   </tr>
                 ) : (
-                  filteredCandidates.map((item) => {
+                  filteredCandidates.map((item, idx) => {
                     const isSelected = activeCandidate?.mint === item.mint;
                     const phaseColor =
                       item.snipePhase === 'Breakout Awal'
@@ -721,7 +721,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
 
                     return (
                       <tr
-                        key={item.mint}
+                        key={`${item.chainId || 'chain'}-${item.mint.toLowerCase()}-${item.pairAddress || idx}`}
                         onClick={() => setSelectedMint(item.mint)}
                         className={`h-12 cursor-pointer transition-colors ${
                           isSelected ? 'bg-slate-800/70' : 'hover:bg-slate-800/40'

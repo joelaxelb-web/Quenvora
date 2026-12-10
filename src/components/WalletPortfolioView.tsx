@@ -1065,7 +1065,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                     const isWorst = idx === portfolioPerformance.rankedTokens.length - 1;
                     return (
                       <button
-                        key={tok.mint}
+                        key={`${tok.chainId || 'chain'}-${tok.mint.toLowerCase()}-${idx}`}
                         type="button"
                         onClick={() => handleFocusTokenInTable(tok.mint)}
                         className={`rounded-md border px-2.5 py-2 text-left transition-colors ${
@@ -1334,13 +1334,13 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                   </td>
                 </tr>
               ) : (
-                session.tokens.map((token) => {
+                session.tokens.map((token, idx) => {
                   const isHighlighted = highlightedMint === token.mint;
                   const isBestPerformer = portfolioPerformance.bestToken?.mint === token.mint;
                   const isWorstPerformer = portfolioPerformance.worstToken?.mint === token.mint;
                   return (
                   <tr
-                    key={token.mint}
+                    key={`${token.chainId || 'chain'}-${token.mint.toLowerCase()}-${idx}`}
                     ref={(el) => {
                       holdingRowRefs.current[token.mint] = el;
                     }}
@@ -1494,9 +1494,9 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
           </p>
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {coinActivities.map((act) => (
+            {coinActivities.map((act, idx) => (
               <div
-                key={act.mint}
+                key={`${act.chainId || 'chain'}-${act.mint.toLowerCase()}-${idx}`}
                 className="flex flex-col justify-between gap-2 rounded-lg border border-slate-800 bg-[#090D16] p-3.5 text-xs"
               >
                 <div className="flex items-start justify-between gap-2">

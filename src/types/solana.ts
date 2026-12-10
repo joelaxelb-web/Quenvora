@@ -1909,11 +1909,31 @@ export interface TrendingTickerResponse {
   sourceSummary?: string;
 }
 
+export type XCryptoSourceCategory =
+  | 'X News Wire'
+  | 'X On-Chain & Whale'
+  | 'X Komunitas & Ekosistem'
+  | 'Crypto Media'
+  | 'Google News';
+
+export interface XCryptoSourceAccountMeta {
+  handle: string;
+  label: string;
+  category: Exclude<XCryptoSourceCategory, 'Crypto Media' | 'Google News'>;
+  description: string;
+  xUrl: string;
+  postCount?: number;
+}
+
 export interface CoinNewsFeedItem {
   id: string;
   coinSymbol: string;
   platform: 'X (Twitter)' | 'Google News' | 'Crypto Media';
   sourceName: string;
+  sourceHandle?: string;
+  sourceCategory?: XCryptoSourceCategory;
+  xProfileUrl?: string;
+  matchedCoins?: string[];
   title: string;
   summary: string;
   fullSummary?: string;
@@ -1980,6 +2000,12 @@ export interface CoinAndLayer1NewsResponse {
       value: number;
       classification: string;
     } | null;
+  };
+  allCoinsWire?: {
+    items: CoinNewsFeedItem[];
+    coinsCovered: string[];
+    xAccounts: XCryptoSourceAccountMeta[];
+    totalXPosts: number;
   };
   groundingSources: Array<{ title: string; url: string }>;
   engine: 'gemini-search-grounding' | 'live-google-x-rss';

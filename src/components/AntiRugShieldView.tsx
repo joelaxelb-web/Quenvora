@@ -516,11 +516,11 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                 Belum ada koin yang sesuai filter ini. Pilih tab &ldquo;Semua&rdquo; atau tempel alamat mint token di atas untuk audit langsung.
               </div>
             ) : (
-              filteredCandidates.map((item) => {
+              filteredCandidates.map((item, idx) => {
                 const isSelected = activeCandidate?.mint === item.mint;
                 return (
                   <div
-                    key={item.mint}
+                    key={`${item.chainId || 'chain'}-${item.mint.toLowerCase()}-${item.pairAddress || idx}`}
                     onClick={() => setSelectedMint(item.mint)}
                     className={`cursor-pointer p-4 transition-colors space-y-2 ${
                       isSelected ? 'bg-slate-800/70' : 'hover:bg-slate-800/40'

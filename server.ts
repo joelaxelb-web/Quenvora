@@ -1285,7 +1285,8 @@ function selectBestPairPerMint(
     const chainId = normalizeServerChainAlias(pair.chainId);
     if ((!allowAny && !allowedChains.has(chainId)) || !pair.baseToken?.address) continue;
     const mint = pair.baseToken.address;
-    const key = isMulti ? `${chainId}:${mint}` : mint;
+    const mintLower = mint.toLowerCase();
+    const key = isMulti ? `${chainId}:${mintLower}` : mintLower;
     const liq = pair.liquidity?.usd ?? 0;
     const vol = pair.volume?.h24 ?? 0;
     const existing = bestMap.get(key);
@@ -20864,8 +20865,15 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
           ? 'Bearish'
           : 'Netral';
 
+      const seenHeatKeys = new Set<string>();
       const topHeatDrivers = [...validTokens]
         .sort((a, b) => (b.volume1h || 0) - (a.volume1h || 0))
+        .filter((t) => {
+          const k = `${(t.chainId || 'solana').toLowerCase()}:${t.mint.toLowerCase()}`;
+          if (seenHeatKeys.has(k)) return false;
+          seenHeatKeys.add(k);
+          return true;
+        })
         .slice(0, 4)
         .map((t) => ({
           mint: t.mint,
@@ -22994,66 +23002,386 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     return `Katalis Netral / Observasi: Perkembangan ini memberi konteks pasar tambahan bagi ${coinLabel}; pantau reaksi volume berikutnya.`;
   }
 
+  type XCryptoAccountCategory =
+    | 'X News Wire'
+    | 'X On-Chain & Whale'
+    | 'X Komunitas & Ekosistem';
+
+  interface XCryptoAccountConfig {
+    handle: string;
+    label: string;
+    category: XCryptoAccountCategory;
+    description: string;
+    tgChannel?: string;
+    defaultCoins?: string[];
+  }
+
+  const X_CRYPTO_NEWS_ACCOUNTS: ReadonlyArray<XCryptoAccountConfig> = [
+    {
+      handle: '@WatcherGuru',
+      label: 'Watcher.Guru',
+      category: 'X News Wire',
+      description: 'Breaking news makro, regulasi, ETF & pasar kripto real-time.',
+      tgChannel: 'WatcherGuru',
+    },
+    {
+      handle: '@Lookonchain',
+      label: 'Lookonchain',
+      category: 'X On-Chain & Whale',
+      description: 'Pelacakan transaksi smart money, swap whale & arus masuk DEX.',
+    },
+    {
+      handle: '@WuBlockchain',
+      label: 'Wu Blockchain',
+      category: 'X News Wire',
+      description: 'Liputan industri kripto global, exchange & riset pasar Asia.',
+    },
+    {
+      handle: '@SolanaFloor',
+      label: 'SolanaFloor',
+      category: 'X Komunitas & Ekosistem',
+      description: 'Berita ekosistem Solana, peluncuran token, DeFi & komunitas.',
+      defaultCoins: ['SOL'],
+    },
+    {
+      handle: '@whale_alert',
+      label: 'Whale Alert',
+      category: 'X On-Chain & Whale',
+      description: 'Pemantauan transfer whale besar lintas chain & aliran bursa.',
+      tgChannel: 'whale_alert_io',
+    },
+    {
+      handle: '@DegenerateNews',
+      label: 'Degenerate News',
+      category: 'X News Wire',
+      description: 'Breaking crypto alpha, listing, kebijakan & tren komunitas X.',
+      tgChannel: 'DegenerateNews',
+    },
+    {
+      handle: '@arkham',
+      label: 'Arkham Intel',
+      category: 'X On-Chain & Whale',
+      description: 'Intelijen dompet institusi, fund, treasury & entity tracking.',
+    },
+    {
+      handle: '@Cointelegraph',
+      label: 'Cointelegraph X',
+      category: 'X News Wire',
+      description: 'Breaking berita protokol, L1/L2 & adopsi institusional di X.',
+      tgChannel: 'cointelegraph',
+    },
+    {
+      handle: '@CoinDesk',
+      label: 'CoinDesk X',
+      category: 'X News Wire',
+      description: 'Liputan pasar, ETF, institusi & regulasi kripto global di X.',
+      tgChannel: 'CoinDeskGlobal',
+    },
+    {
+      handle: '@DecryptMedia',
+      label: 'Decrypt X',
+      category: 'X Komunitas & Ekosistem',
+      description: 'Berita Web3, AI crypto, altcoin & ekosistem komunitas di X.',
+    },
+    {
+      handle: '@TreeNewsFeed',
+      label: 'Tree News X',
+      category: 'X News Wire',
+      description: 'Feed alert kripto kilat untuk pemicu volatilitas harga.',
+      tgChannel: 'TreeNewsFeed',
+    },
+    {
+      handle: '@XCommunities',
+      label: 'Komunitas Kripto X',
+      category: 'X Komunitas & Ekosistem',
+      description: 'Diskusi komunitas terbuka di X untuk berbagai coin & altcoin.',
+    },
+  ];
+
+  const ALL_COIN_MATCH_DICTIONARY: ReadonlyArray<{ symbol: string; aliases: string[] }> = [
+    { symbol: 'BTC', aliases: ['bitcoin', 'btc', '$btc'] },
+    { symbol: 'ETH', aliases: ['ethereum', 'ether', 'eth', '$eth'] },
+    { symbol: 'SOL', aliases: ['solana', 'sol', '$sol'] },
+    { symbol: 'BNB', aliases: ['binance coin', 'bnb chain', 'bnb', '$bnb'] },
+    { symbol: 'XRP', aliases: ['ripple', 'xrp', '$xrp'] },
+    { symbol: 'SUI', aliases: ['sui network', 'sui mainnet', 'sui', '$sui'] },
+    { symbol: 'HYPE', aliases: ['hyperliquid', 'hype', '$hype'] },
+    { symbol: 'AVAX', aliases: ['avalanche', 'avax', '$avax'] },
+    { symbol: 'TON', aliases: ['toncoin', 'the open network', 'ton', '$ton'] },
+    { symbol: 'ADA', aliases: ['cardano', 'ada', '$ada'] },
+    { symbol: 'NEAR', aliases: ['near protocol', '$near'] },
+    { symbol: 'SEI', aliases: ['sei network', '$sei'] },
+    { symbol: 'DOGE', aliases: ['dogecoin', 'doge', '$doge'] },
+    { symbol: 'PEPE', aliases: ['pepecoin', 'pepe', '$pepe'] },
+    { symbol: 'WIF', aliases: ['dogwifhat', 'wif', '$wif'] },
+    { symbol: 'BONK', aliases: ['bonk', '$bonk'] },
+    { symbol: 'SHIB', aliases: ['shiba inu', 'shib', '$shib'] },
+    { symbol: 'FLOKI', aliases: ['floki', '$floki'] },
+    { symbol: 'PENGU', aliases: ['pudgy penguins', 'pengu', '$pengu'] },
+    { symbol: 'TRUMP', aliases: ['$trump', 'trump coin', 'official trump'] },
+    { symbol: 'POPCAT', aliases: ['popcat', '$popcat'] },
+    { symbol: 'FARTCOIN', aliases: ['fartcoin', '$fartcoin'] },
+    { symbol: 'BOME', aliases: ['book of meme', 'bome', '$bome'] },
+    { symbol: 'DOT', aliases: ['polkadot', 'dot', '$dot'] },
+    { symbol: 'LINK', aliases: ['chainlink', 'link', '$link'] },
+    { symbol: 'UNI', aliases: ['uniswap', 'uni', '$uni'] },
+    { symbol: 'AAVE', aliases: ['aave', '$aave'] },
+    { symbol: 'ARB', aliases: ['arbitrum', 'arb', '$arb'] },
+    { symbol: 'OP', aliases: ['optimism', '$op'] },
+    { symbol: 'POL', aliases: ['polygon', 'matic', '$pol', '$matic'] },
+    { symbol: 'APT', aliases: ['aptos', 'apt', '$apt'] },
+    { symbol: 'TIA', aliases: ['celestia', 'tia', '$tia'] },
+    { symbol: 'INJ', aliases: ['injective', 'inj', '$inj'] },
+    { symbol: 'RENDER', aliases: ['render network', 'rndr', 'render', '$render', '$rndr'] },
+    { symbol: 'TAO', aliases: ['bittensor', 'tao', '$tao'] },
+    { symbol: 'FET', aliases: ['fetch.ai', 'artificial superintelligence', 'fet', '$fet'] },
+    { symbol: 'WLD', aliases: ['worldcoin', 'wld', '$wld'] },
+    { symbol: 'JUP', aliases: ['jupiter exchange', 'jup', '$jup'] },
+    { symbol: 'RAY', aliases: ['raydium', 'ray', '$ray'] },
+    { symbol: 'PYTH', aliases: ['pyth network', 'pyth', '$pyth'] },
+    { symbol: 'JTO', aliases: ['jito', 'jto', '$jto'] },
+    { symbol: 'ENA', aliases: ['ethena', 'ena', '$ena'] },
+    { symbol: 'ONDO', aliases: ['ondo finance', 'ondo', '$ondo'] },
+    { symbol: 'KAS', aliases: ['kaspa', 'kas', '$kas'] },
+    { symbol: 'LTC', aliases: ['litecoin', 'ltc', '$ltc'] },
+    { symbol: 'BCH', aliases: ['bitcoin cash', 'bch', '$bch'] },
+    { symbol: 'TRX', aliases: ['tron', 'trx', '$trx'] },
+    { symbol: 'XLM', aliases: ['stellar', 'xlm', '$xlm'] },
+    { symbol: 'HBAR', aliases: ['hedera', 'hbar', '$hbar'] },
+    { symbol: 'MNT', aliases: ['mantle', '$mnt'] },
+    { symbol: 'STX', aliases: ['stacks', 'stx', '$stx'] },
+    { symbol: 'ORDI', aliases: ['ordinals', 'ordi', '$ordi'] },
+    { symbol: 'PENDLE', aliases: ['pendle', '$pendle'] },
+    { symbol: 'LDO', aliases: ['lido dao', 'ldo', '$ldo'] },
+    { symbol: 'CRV', aliases: ['curve dao', 'crv', '$crv'] },
+    { symbol: 'VIRTUAL', aliases: ['virtuals protocol', 'virtual', '$virtual'] },
+    { symbol: 'ZEC', aliases: ['zcash', 'zec', '$zec'] },
+    { symbol: 'XMR', aliases: ['monero', 'xmr', '$xmr'] },
+    { symbol: 'USDT', aliases: ['tether', 'usdt', '$usdt'] },
+    { symbol: 'USDC', aliases: ['usdc', '$usdc', 'circle'] },
+  ];
+
+  const CASHTAG_BLACKLIST = new Set([
+    'USD',
+    'EUR',
+    'GBP',
+    'JPY',
+    'CNY',
+    'IDR',
+    'API',
+    'CEO',
+    'SEC',
+    'ETF',
+    'ATH',
+    'ATL',
+    'FED',
+    'GDP',
+    'CPI',
+    'USA',
+    'DEX',
+    'CEX',
+    'NFT',
+    'TVL',
+    'APY',
+    'APR',
+    'ROI',
+    'PNL',
+    'GME',
+    'MSTR',
+    'HTTP',
+    'HTTPS',
+  ]);
+
+  function extractMatchedCoinsFromText(
+    text: string,
+    extraTarget?: { symbol?: string; name?: string }
+  ): string[] {
+    const lower = text.toLowerCase();
+    const found = new Set<string>();
+
+    // 1. Explicit $CASHTAGS inside tweet or article body
+    const cashMatches = text.match(/\$([A-Za-z][A-Za-z0-9]{1,9})\b/g) ?? [];
+    for (const tag of cashMatches) {
+      const sym = tag.slice(1).toUpperCase();
+      if (!CASHTAG_BLACKLIST.has(sym) && !/^\d+$/.test(sym)) {
+        found.add(sym);
+      }
+    }
+
+    // 2. Known coin dictionary aliases (word-boundary safe)
+    for (const entry of ALL_COIN_MATCH_DICTIONARY) {
+      for (const alias of entry.aliases) {
+        if (alias.startsWith('$')) {
+          if (lower.includes(alias)) {
+            found.add(entry.symbol);
+            break;
+          }
+          continue;
+        }
+        const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (new RegExp(`\\b${escaped}\\b`, 'i').test(lower)) {
+          found.add(entry.symbol);
+          break;
+        }
+      }
+    }
+
+    // 3. Explicit searched coin target (handles arbitrary niche/new tokens)
+    if (extraTarget?.symbol) {
+      const targetSym = extraTarget.symbol.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const targetName = (extraTarget.name || '').trim().toLowerCase();
+      const symEsc = targetSym.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (
+        (targetSym.length >= 2 &&
+          (lower.includes(`$${targetSym.toLowerCase()}`) ||
+            new RegExp(`\\b${symEsc}\\b`, 'i').test(lower))) ||
+        (targetName.length >= 3 && lower.includes(targetName))
+      ) {
+        found.add(targetSym);
+      }
+    }
+
+    return Array.from(found).slice(0, 8);
+  }
+
+  function cleanXPostAndMediaText(raw: string): string {
+    return decodeXmlEntities(raw)
+      .replace(/https?:\/\/t\.co\/[A-Za-z0-9]+/gi, '')
+      .replace(/\s*[-–|]\s*X\s*$/i, '')
+      .replace(/View Full Coverage on Google News/gi, '')
+      .replace(/The post .*? appeared first on .*?\.?$/i, '')
+      .replace(/Continue reading.*$/i, '')
+      .replace(/Read more.*$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function formatCompactNewsTitle(rawTitle: string, isXPlatform: boolean): string {
+    const cleaned = cleanXPostAndMediaText(rawTitle);
+    if (!isXPlatform || cleaned.length <= 120) return cleaned;
+    const firstSentence = cleaned.split(/(?<=[.!?])\s+/)[0] ?? '';
+    if (firstSentence.length >= 32 && firstSentence.length <= 128) {
+      return firstSentence;
+    }
+    return truncateAtSentenceBoundary(cleaned, 118);
+  }
+
+  function inferIndonesianContextTakeaway(
+    combinedText: string,
+    sourceHandle: string | undefined,
+    matchedCoins: string[],
+    sentiment: 'Bullish' | 'Bearish' | 'Netral',
+    coinLabel: string
+  ): string {
+    const lower = combinedText.toLowerCase();
+    const coinsText = matchedCoins.length > 0 ? matchedCoins.slice(0, 4).join(', ') : coinLabel;
+    const actor = sourceHandle ? `Akun ${sourceHandle}` : 'Sumber berita kripto';
+
+    if (/(transferred from|to unknown wallet|to coinbase|to binance|from binance|from coinbase|whale|deposited .*usdc|bought .*\$)/i.test(lower)) {
+      return `${actor} mendeteksi pergerakan dana besar/smart money terkait ${coinsText} yang dapat memengaruhi likuiditas dan arah order pasar jangka pendek.`;
+    }
+    if (/(hack|exploit|compromised|drained|breach|vulnerability|scam)/i.test(lower)) {
+      return `${actor} melaporkan isu keamanan/eksploitasi yang berdampak ke sentimen ${coinsText}; trader diimbau memantau konfirmasi resmi dan aliran dana.`;
+    }
+    if (/(etf|blackrock|fidelity|institutional|treasury|reserve|sec |approval|bill|lawmaker|stripe|visa|mastercard)/i.test(lower)) {
+      return `${actor} menyorot perkembangan institusional/regulasi penting bagi ${coinsText} yang berpotensi mengubah arus modal dan ekspektasi pasar.`;
+    }
+    if (/(mainnet|testnet|upgrade|simd-|quantum|revenue|tvl|volume|partnership|launch|listing|airdrop)/i.test(lower)) {
+      return `${actor} membagikan katalis fundamental/ekosistem untuk ${coinsText} (upgrade jaringan, pendapatan protokol, atau ekspansi produk).`;
+    }
+    return sentiment === 'Bullish'
+      ? `${actor} mencatat sentimen positif yang mendukung momentum minat beli pada ${coinsText}.`
+      : sentiment === 'Bearish'
+      ? `${actor} mencatat tekanan sentimen yang berpotensi memicu kehati-hatian dan volatilitas pada ${coinsText}.`
+      : `${actor} membagikan pembaruan pasar terbaru terkait ${coinsText} yang layak dipantau trader.`;
+  }
+
   function buildNewsSummaryFields(
     title: string,
     rawContentEncoded: string,
     rawDesc: string,
     sourceName: string,
     sentiment: 'Bullish' | 'Bearish' | 'Netral',
-    coinLabel: string
+    coinLabel: string,
+    opts?: {
+      platform?: 'X (Twitter)' | 'Crypto News' | 'Google News';
+      sourceHandle?: string;
+      matchedCoins?: string[];
+    }
   ): {
+    cleanTitle: string;
     summary: string;
     fullSummary: string;
     keyPoints: string[];
     priceImpactNote: string;
     hasRichBody: boolean;
   } {
-    const cleanTitle = decodeXmlEntities(title);
-    const decodedContent = decodeXmlEntities(rawContentEncoded);
-    const decodedDesc = decodeXmlEntities(rawDesc);
+    const isX = opts?.platform === 'X (Twitter)';
+    const fullTitleClean = cleanXPostAndMediaText(title);
+    const compactTitle = formatCompactNewsTitle(title, isX);
+    const decodedContent = cleanXPostAndMediaText(rawContentEncoded);
+    const decodedDesc = cleanXPostAndMediaText(rawDesc);
     const primaryRaw = decodedContent.length >= decodedDesc.length ? decodedContent : decodedDesc;
 
-    const cleanedBody = primaryRaw
-      .replace(/The post .*? appeared first on .*?\.?$/i, '')
-      .replace(/Continue reading.*$/i, '')
-      .replace(/Read more.*$/i, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-
-    const titleBaseNorm = normalizeHeadlineDedupeKey(cleanTitle);
-    const bodyNorm = cleanedBody.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const titleBaseNorm = normalizeHeadlineDedupeKey(fullTitleClean);
+    const bodyNorm = primaryRaw.toLowerCase().replace(/[^a-z0-9]/g, '');
     const sourceNorm = sourceName.toLowerCase().replace(/[^a-z0-9]/g, '');
-    const isEchoOnly =
-      !cleanedBody ||
-      cleanedBody.length < 55 ||
+    const isBodyEcho =
+      !primaryRaw ||
+      primaryRaw.length < 48 ||
       bodyNorm === titleBaseNorm ||
       bodyNorm === `${titleBaseNorm}${sourceNorm}` ||
-      (titleBaseNorm.length >= 16 &&
+      (titleBaseNorm.length >= 14 &&
         bodyNorm.startsWith(titleBaseNorm) &&
-        bodyNorm.length <= titleBaseNorm.length + sourceNorm.length + 18);
+        bodyNorm.length <= titleBaseNorm.length + sourceNorm.length + 28);
 
-    const effectiveBody = isEchoOnly
-      ? `Liputan dari ${sourceName || 'media kripto'} menyoroti perkembangan utama terkait ${coinLabel}: "${cleanTitle}". Buka sumber asli atau perluas kartu untuk melihat dampak sentimen dan konteks pergerakan pasar.`
-      : cleanedBody;
+    const matchedCoins = opts?.matchedCoins ?? [];
+    const indonesianTakeaway = inferIndonesianContextTakeaway(
+      `${fullTitleClean} ${primaryRaw}`,
+      opts?.sourceHandle,
+      matchedCoins,
+      sentiment,
+      coinLabel
+    );
 
-    const summary = truncateAtSentenceBoundary(effectiveBody, 460);
-    const fullSummary = truncateAtSentenceBoundary(effectiveBody, 1100);
+    // X tweets & breaking wires frequently carry complete multi-sentence information inside title itself
+    let effectiveBody: string;
+    let hasRichBody = !isBodyEcho;
+    if (!isBodyEcho && primaryRaw.length >= 65) {
+      effectiveBody = primaryRaw.includes(fullTitleClean.slice(0, 32))
+        ? `${primaryRaw} — ${indonesianTakeaway}`
+        : `${primaryRaw} (${indonesianTakeaway})`;
+      hasRichBody = true;
+    } else if (fullTitleClean.length >= 55) {
+      effectiveBody = `${fullTitleClean}. ${indonesianTakeaway}`;
+      hasRichBody = fullTitleClean.length >= 90 || isX;
+    } else {
+      effectiveBody = `${sourceName || 'Media kripto'} melaporkan: "${fullTitleClean}". ${indonesianTakeaway}`;
+      hasRichBody = false;
+    }
+
+    const summary = truncateAtSentenceBoundary(effectiveBody, 480);
+    const fullSummary = truncateAtSentenceBoundary(effectiveBody, 1200);
 
     const sentenceCandidates = effectiveBody
       .split(/(?<=[.!?])\s+/)
       .map((s) => s.trim())
-      .filter((s) => s.length >= 28 && normalizeHeadlineDedupeKey(s) !== titleBaseNorm);
+      .filter((s) => s.length >= 26 && normalizeHeadlineDedupeKey(s) !== normalizeHeadlineDedupeKey(compactTitle));
 
     const keyPoints = sentenceCandidates
       .slice(0, 3)
       .map((s) => truncateAtSentenceBoundary(s, 220));
+    if (keyPoints.length === 0) {
+      keyPoints.push(indonesianTakeaway);
+    }
 
     return {
+      cleanTitle: compactTitle || fullTitleClean,
       summary,
       fullSummary,
       keyPoints,
-      priceImpactNote: inferPriceImpactNote(`${cleanTitle} ${effectiveBody}`, sentiment, coinLabel),
-      hasRichBody: !isEchoOnly,
+      priceImpactNote: inferPriceImpactNote(`${fullTitleClean} ${effectiveBody}`, sentiment, coinLabel),
+      hasRichBody,
     };
   }
 
@@ -23081,6 +23409,10 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       'listing',
       'approval',
       'milestone',
+      'expands',
+      'stimmy',
+      'quantum readiness',
+      'live on mainnet',
     ];
     const bearWords = [
       'crash',
@@ -23088,6 +23420,8 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       'bearish',
       'hack',
       'exploit',
+      'compromised',
+      'drained',
       'lawsuit',
       'sec ',
       'outflow',
@@ -23095,11 +23429,13 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       'plunge',
       'sell-off',
       'selloff',
+      'sells all',
       'delay',
       'warning',
       'drop',
       'decline',
       'slump',
+      'prison',
     ];
     let score = 0;
     for (const w of bullWords) if (lower.includes(w)) score += 1;
@@ -23109,11 +23445,436 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     return 'Netral';
   }
 
+  type InternalXWireItem = {
+    id: string;
+    coinSymbol: string;
+    matchedCoins: string[];
+    platform: 'X (Twitter)' | 'Google News' | 'Crypto Media';
+    sourceName: string;
+    sourceHandle?: string;
+    sourceCategory:
+      | 'X News Wire'
+      | 'X On-Chain & Whale'
+      | 'X Komunitas & Ekosistem'
+      | 'Crypto Media'
+      | 'Google News';
+    xProfileUrl?: string;
+    title: string;
+    summary: string;
+    fullSummary?: string;
+    keyPoints?: string[];
+    priceImpactNote?: string;
+    hasRichBody?: boolean;
+    sentiment: 'Bullish' | 'Bearish' | 'Netral';
+    publishedAt: string;
+    url: string;
+  };
+
+  const X_WIRE_POOL_TTL_MS = 1_800_000; // 30 minutes rolling cache
+  const xWirePoolCache: {
+    timestamp: number;
+    payload: {
+      items: InternalXWireItem[];
+      coinsCovered: string[];
+      xAccounts: Array<{
+        handle: string;
+        label: string;
+        category: XCryptoAccountCategory;
+        description: string;
+        xUrl: string;
+        postCount: number;
+      }>;
+      totalXPosts: number;
+    } | null;
+  } = { timestamp: 0, payload: null };
+
+  function detectXAccountInTextOrHandle(
+    rawText: string,
+    defaultAccount?: XCryptoAccountConfig
+  ): XCryptoAccountConfig | undefined {
+    if (defaultAccount) return defaultAccount;
+    const lower = rawText.toLowerCase();
+    for (const acc of X_CRYPTO_NEWS_ACCOUNTS) {
+      const hClean = acc.handle.replace(/^@/, '').toLowerCase();
+      if (
+        lower.includes(`@${hClean}`) ||
+        lower.includes(`x.com/${hClean}`) ||
+        lower.includes(acc.label.toLowerCase())
+      ) {
+        return acc;
+      }
+    }
+    return undefined;
+  }
+
+  async function fetchTelegramXWireChannel(
+    account: XCryptoAccountConfig
+  ): Promise<InternalXWireItem[]> {
+    if (!account.tgChannel) return [];
+    try {
+      const resp = await fetch(`https://t.me/s/${encodeURIComponent(account.tgChannel)}`, {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        },
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!resp.ok) return [];
+      const html = await resp.text();
+      const blocks = html.split('<div class="tgme_widget_message_wrap').slice(1);
+      const out: InternalXWireItem[] = [];
+      const nowMs = Date.now();
+      const maxAgeMs = 45 * 86_400_000;
+
+      for (const blk of blocks.slice(-18)) {
+        const postSlug = blk.match(/data-post="([^"]+)"/)?.[1] ?? '';
+        const textHtml = blk.match(/<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
+        const dtStr = blk.match(/datetime="([^"]+)"/)?.[1] ?? '';
+        if (!textHtml) continue;
+        const cleanBody = cleanXPostAndMediaText(
+          textHtml.replace(/<br\s*\/?>/gi, '. ')
+        )
+          .replace(/🔴\s*Source:\s*WG News Terminal\s*@WatcherGuru/gi, '')
+          .replace(/\s*Details\s*$/i, '')
+          .trim();
+        if (cleanBody.length < 22) continue;
+        // Skip purely CJK posts without English/ticker symbols
+        if (!/[A-Za-z]{3,}/.test(cleanBody)) continue;
+
+        const parsedDate = dtStr ? new Date(dtStr) : new Date();
+        const tsMs = parsedDate.getTime();
+        if (!Number.isFinite(tsMs) || nowMs - tsMs > maxAgeMs) continue;
+
+        const matchedCoins = extractMatchedCoinsFromText(cleanBody);
+        const primaryCoin = matchedCoins[0] || account.defaultCoins?.[0] || 'CRYPTO';
+        const sentiment = inferHeadlineSentiment(cleanBody);
+        const rich = buildNewsSummaryFields(
+          cleanBody,
+          cleanBody,
+          '',
+          `${account.label} (${account.handle})`,
+          sentiment,
+          primaryCoin,
+          {
+            platform: 'X (Twitter)',
+            sourceHandle: account.handle,
+            matchedCoins,
+          }
+        );
+
+        const handleSlug = account.handle.replace(/^@/, '');
+        out.push({
+          id: `tgx-${handleSlug}-${postSlug || Buffer.from(cleanBody).toString('base64').slice(0, 10)}`,
+          coinSymbol: primaryCoin,
+          matchedCoins,
+          platform: 'X (Twitter)',
+          sourceName: `${account.label} (${account.handle})`,
+          sourceHandle: account.handle,
+          sourceCategory: account.category,
+          xProfileUrl: `https://x.com/${handleSlug}`,
+          title: rich.cleanTitle,
+          summary: rich.summary,
+          fullSummary: rich.fullSummary,
+          keyPoints: rich.keyPoints,
+          priceImpactNote: rich.priceImpactNote,
+          hasRichBody: true,
+          sentiment,
+          publishedAt: parsedDate.toISOString(),
+          url: postSlug ? `https://t.me/${postSlug}` : `https://x.com/${handleSlug}`,
+        });
+      }
+      return out.reverse();
+    } catch {
+      return [];
+    }
+  }
+
+  async function fetchRssSourceBatch(cfg: {
+    url: string;
+    platform: 'X (Twitter)' | 'Google News' | 'Crypto Media';
+    defaultAuthor: string;
+    sourceCategory:
+      | 'X News Wire'
+      | 'X On-Chain & Whale'
+      | 'X Komunitas & Ekosistem'
+      | 'Crypto Media'
+      | 'Google News';
+    account?: XCryptoAccountConfig;
+    maxItems?: number;
+    maxAgeDays?: number;
+  }): Promise<InternalXWireItem[]> {
+    try {
+      const resp = await fetch(cfg.url, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; QuenvoraNews/2.0)' },
+        signal: AbortSignal.timeout(7000),
+      });
+      if (!resp.ok) return [];
+      const xml = await resp.text();
+      const itemMatches = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
+      const limit = cfg.maxItems ?? 18;
+      const maxAgeMs = (cfg.maxAgeDays ?? 45) * 86_400_000;
+      const nowMs = Date.now();
+      const out: InternalXWireItem[] = [];
+
+      for (let i = 0; i < Math.min(limit, itemMatches.length); i++) {
+        const block = itemMatches[i];
+        const rawTitle = block.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? '';
+        const rawLink = block.match(/<link>([\s\S]*?)<\/link>/)?.[1] ?? '';
+        const rawDate = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1] ?? '';
+        const rawSource =
+          block.match(/<source[^>]*>([\s\S]*?)<\/source>/)?.[1] ??
+          block.match(/<News:Source>([\s\S]*?)<\/News:Source>/i)?.[1] ??
+          '';
+        const rawContentEncoded =
+          block.match(/<content:encoded>([\s\S]*?)<\/content:encoded>/i)?.[1] ?? '';
+        const rawDesc = block.match(/<description>([\s\S]*?)<\/description>/)?.[1] ?? '';
+
+        const title = cleanXPostAndMediaText(rawTitle);
+        const link = rawLink.trim();
+        if (!title || !link) continue;
+
+        const parsedDate = rawDate ? new Date(rawDate) : new Date();
+        const tsMs = parsedDate.getTime();
+        if (Number.isFinite(tsMs) && nowMs - tsMs > maxAgeMs) continue;
+
+        const descClean = cleanXPostAndMediaText(rawContentEncoded || rawDesc);
+        const combinedText = `${title} ${descClean}`;
+        const matchedAccount = detectXAccountInTextOrHandle(combinedText, cfg.account);
+        const handleStr = matchedAccount?.handle;
+        const handleSlug = handleStr ? handleStr.replace(/^@/, '') : '';
+        const matchedCoins = extractMatchedCoinsFromText(combinedText);
+        const primaryCoin =
+          matchedCoins[0] || matchedAccount?.defaultCoins?.[0] || 'CRYPTO';
+
+        const rawSourceClean = decodeXmlEntities(rawSource);
+        const resolvedSourceName = matchedAccount
+          ? `${matchedAccount.label} (${matchedAccount.handle})`
+          : rawSourceClean && rawSourceClean.toUpperCase() !== 'X'
+          ? rawSourceClean
+          : cfg.defaultAuthor;
+
+        const sentiment = inferHeadlineSentiment(`${title} ${descClean.slice(0, 600)}`);
+        const rich = buildNewsSummaryFields(
+          rawTitle,
+          rawContentEncoded,
+          rawDesc,
+          resolvedSourceName,
+          sentiment,
+          primaryCoin,
+          {
+            platform: cfg.platform === 'X (Twitter)' ? 'X (Twitter)' : 'Crypto News',
+            sourceHandle: handleStr,
+            matchedCoins,
+          }
+        );
+
+        out.push({
+          id: `nw-${cfg.platform}-${handleSlug || 'feed'}-${i}-${Buffer.from(title).toString('base64').slice(0, 8)}`,
+          coinSymbol: primaryCoin,
+          matchedCoins,
+          platform: cfg.platform,
+          sourceName: resolvedSourceName,
+          ...(handleStr ? { sourceHandle: handleStr } : {}),
+          sourceCategory: matchedAccount?.category ?? cfg.sourceCategory,
+          ...(handleSlug ? { xProfileUrl: `https://x.com/${handleSlug}` } : {}),
+          title: rich.cleanTitle,
+          summary: rich.summary,
+          fullSummary: rich.fullSummary,
+          keyPoints: rich.keyPoints,
+          priceImpactNote: rich.priceImpactNote,
+          hasRichBody: rich.hasRichBody,
+          sentiment,
+          publishedAt: Number.isNaN(tsMs) ? new Date().toISOString() : parsedDate.toISOString(),
+          url: link,
+        });
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  }
+
+  async function fetchXCryptoWirePool(forceRefresh = false) {
+    if (
+      !forceRefresh &&
+      xWirePoolCache.payload &&
+      Date.now() - xWirePoolCache.timestamp < X_WIRE_POOL_TTL_MS
+    ) {
+      return xWirePoolCache.payload;
+    }
+
+    const xAccountFeeds = X_CRYPTO_NEWS_ACCOUNTS.filter(
+      (a) => a.handle !== '@TreeNewsFeed' && a.handle !== '@XCommunities'
+    ).map((acc) => {
+      const slug = acc.handle.replace(/^@/, '');
+      return fetchRssSourceBatch({
+        url: `https://news.google.com/rss/search?q=${encodeURIComponent(
+          `site:x.com/${slug}`
+        )}&hl=en-US&gl=US&ceid=US:en`,
+        platform: 'X (Twitter)',
+        defaultAuthor: `${acc.label} (${acc.handle})`,
+        sourceCategory: acc.category,
+        account: acc,
+        maxItems: 14,
+        maxAgeDays: 35,
+      });
+    });
+
+    const xCommunityAndMultiCoinFeeds = [
+      fetchRssSourceBatch({
+        url: `https://news.google.com/rss/search?q=${encodeURIComponent(
+          'site:x.com ($BTC OR $ETH OR $SOL OR $XRP OR $SUI OR $HYPE OR $BNB OR $DOGE OR $PEPE OR $WIF OR $BONK) crypto'
+        )}&hl=en-US&gl=US&ceid=US:en`,
+        platform: 'X (Twitter)',
+        defaultAuthor: 'X Multi-Coin Alpha',
+        sourceCategory: 'X Komunitas & Ekosistem',
+        maxItems: 24,
+        maxAgeDays: 21,
+      }),
+      fetchRssSourceBatch({
+        url: `https://news.google.com/rss/search?q=${encodeURIComponent(
+          'site:x.com ($LINK OR $AVAX OR $ADA OR $TON OR $NEAR OR $ONDO OR $TAO OR $JUP OR $ARB OR $OP OR $ENA OR $KAS) crypto'
+        )}&hl=en-US&gl=US&ceid=US:en`,
+        platform: 'X (Twitter)',
+        defaultAuthor: 'X Altcoin & DeFi Feed',
+        sourceCategory: 'X Komunitas & Ekosistem',
+        maxItems: 24,
+        maxAgeDays: 21,
+      }),
+      fetchRssSourceBatch({
+        url: `https://news.google.com/rss/search?q=${encodeURIComponent(
+          'site:x.com/i/communities (crypto OR bitcoin OR solana OR ethereum OR altcoin OR memecoin)'
+        )}&hl=en-US&gl=US&ceid=US:en`,
+        platform: 'X (Twitter)',
+        defaultAuthor: 'Komunitas Kripto X (@XCommunities)',
+        sourceCategory: 'X Komunitas & Ekosistem',
+        account: X_CRYPTO_NEWS_ACCOUNTS.find((a) => a.handle === '@XCommunities'),
+        maxItems: 15,
+        maxAgeDays: 365,
+      }),
+    ];
+
+    const tgWireFeeds = X_CRYPTO_NEWS_ACCOUNTS.filter((a) => Boolean(a.tgChannel)).map((acc) =>
+      fetchTelegramXWireChannel(acc)
+    );
+
+    const mediaFeeds = [
+      { url: 'https://cointelegraph.com/rss', author: 'Cointelegraph' },
+      { url: 'https://www.theblock.co/rss.xml', author: 'The Block' },
+      { url: 'https://www.coindesk.com/arc/outboundfeeds/rss/', author: 'CoinDesk' },
+      { url: 'https://decrypt.co/feed', author: 'Decrypt' },
+      { url: 'https://www.dlnews.com/arc/outboundfeeds/rss/', author: 'DL News' },
+      { url: 'https://u.today/rss', author: 'U.Today' },
+      { url: 'https://beincrypto.com/feed/', author: 'BeInCrypto' },
+      { url: 'https://www.newsbtc.com/feed/', author: 'NewsBTC' },
+      { url: 'https://cryptopotato.com/feed/', author: 'CryptoPotato' },
+    ].map((m) =>
+      fetchRssSourceBatch({
+        url: m.url,
+        platform: 'Crypto Media',
+        defaultAuthor: m.author,
+        sourceCategory: 'Crypto Media',
+        maxItems: 18,
+        maxAgeDays: 21,
+      })
+    );
+
+    const batches = await Promise.allSettled([
+      ...xAccountFeeds,
+      ...xCommunityAndMultiCoinFeeds,
+      ...tgWireFeeds,
+      ...mediaFeeds,
+    ]);
+
+    const rawAll: InternalXWireItem[] = [];
+    for (const b of batches) {
+      if (b.status === 'fulfilled' && Array.isArray(b.value)) {
+        rawAll.push(...b.value);
+      }
+    }
+
+    const dedup = new Map<string, InternalXWireItem>();
+    for (const item of rawAll) {
+      const k = normalizeHeadlineDedupeKey(item.title);
+      if (!k) continue;
+      const prev = dedup.get(k);
+      const prevScore =
+        (prev?.platform === 'X (Twitter)' ? 2 : 0) +
+        (prev?.sourceHandle ? 2 : 0) +
+        (prev?.hasRichBody ? 1 : 0);
+      const curScore =
+        (item.platform === 'X (Twitter)' ? 2 : 0) +
+        (item.sourceHandle ? 2 : 0) +
+        (item.hasRichBody ? 1 : 0);
+      if (!prev || curScore > prevScore) {
+        dedup.set(k, item);
+      }
+    }
+
+    const items = Array.from(dedup.values()).sort((a, b) => {
+      const timeDiff = new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime();
+      // Keep fresh items sorted chronologically, with slight preference for X accounts on ties
+      if (Math.abs(timeDiff) > 900_000) return timeDiff;
+      return (b.platform === 'X (Twitter)' ? 1 : 0) - (a.platform === 'X (Twitter)' ? 1 : 0);
+    });
+
+    const coinCounts = new Map<string, number>();
+    const handleCounts = new Map<string, number>();
+    let totalXPosts = 0;
+    for (const it of items) {
+      if (it.platform === 'X (Twitter)') totalXPosts += 1;
+      if (it.sourceHandle) {
+        handleCounts.set(it.sourceHandle, (handleCounts.get(it.sourceHandle) ?? 0) + 1);
+      }
+      for (const c of it.matchedCoins) {
+        if (c && c !== 'CRYPTO' && c !== 'L1') {
+          coinCounts.set(c, (coinCounts.get(c) ?? 0) + 1);
+        }
+      }
+    }
+
+    const coinsCovered = Array.from(coinCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([sym]) => sym)
+      .slice(0, 40);
+
+    const xAccounts = X_CRYPTO_NEWS_ACCOUNTS.map((acc) => ({
+      handle: acc.handle,
+      label: acc.label,
+      category: acc.category,
+      description: acc.description,
+      xUrl:
+        acc.handle === '@XCommunities'
+          ? 'https://x.com/i/communities/explore'
+          : `https://x.com/${acc.handle.replace(/^@/, '')}`,
+      postCount: handleCounts.get(acc.handle) ?? 0,
+    }));
+
+    const payload = {
+      items: items.slice(0, 220),
+      coinsCovered,
+      xAccounts,
+      totalXPosts,
+    };
+    xWirePoolCache.timestamp = Date.now();
+    xWirePoolCache.payload = payload;
+    return payload;
+  }
+
   async function fetchLiveGoogleNewsRssItems(symbol: string, name: string): Promise<
     Array<{
       id: string;
       platform: 'X (Twitter)' | 'Crypto News';
       author: string;
+      sourceHandle?: string;
+      sourceCategory?:
+        | 'X News Wire'
+        | 'X On-Chain & Whale'
+        | 'X Komunitas & Ekosistem'
+        | 'Crypto Media'
+        | 'Google News';
+      xProfileUrl?: string;
+      matchedCoins?: string[];
       title: string;
       summary: string;
       fullSummary?: string;
@@ -23125,23 +23886,51 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       url: string;
     }>
   > {
-    const cleanSym = symbol.trim().toUpperCase();
+    const cleanSym = symbol.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') || 'SOL';
     const cleanName = (name || cleanSym).trim();
+    const symEsc = cleanSym.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const symRegex = new RegExp(`(\\$${symEsc}\\b|\\b${symEsc}\\b)`, 'i');
+    const nameLower = cleanName.toLowerCase();
+
+    const matchesCoin = (text: string, itemMatchedCoins?: string[]): boolean => {
+      if (itemMatchedCoins?.includes(cleanSym)) return true;
+      const lower = text.toLowerCase();
+      if (nameLower.length >= 3 && lower.includes(nameLower)) return true;
+      return symRegex.test(lower);
+    };
+
     const queryTerm =
       cleanName && cleanName.toLowerCase() !== cleanSym.toLowerCase()
         ? `(${cleanSym} OR "${cleanName}") crypto`
         : `${cleanSym} crypto`;
-    const queries = [
+
+    const targetedQueries = [
+      {
+        platform: 'X (Twitter)' as const,
+        defaultAuthor: 'X Crypto Community Wire',
+        sourceCategory: 'X Komunitas & Ekosistem' as const,
+        url: `https://news.google.com/rss/search?q=${encodeURIComponent(
+          `site:x.com ("$${cleanSym}" OR ${cleanSym} OR "${cleanName}") (crypto OR token OR coin OR whale OR price)`
+        )}&hl=en-US&gl=US&ceid=US:en`,
+      },
+      {
+        platform: 'X (Twitter)' as const,
+        defaultAuthor: 'X Crypto News Accounts',
+        sourceCategory: 'X News Wire' as const,
+        url: `https://news.google.com/rss/search?q=${encodeURIComponent(
+          `site:x.com (WatcherGuru OR Lookonchain OR WuBlockchain OR SolanaFloor OR DegenerateNews OR whale_alert OR arkham OR Cointelegraph OR CoinDesk) ($${cleanSym} OR ${cleanSym} OR "${cleanName}")`
+        )}&hl=en-US&gl=US&ceid=US:en`,
+      },
       {
         platform: 'Crypto News' as const,
         defaultAuthor: 'Bing / Google News',
-        filterByCoin: false,
+        sourceCategory: 'Google News' as const,
         url: `https://www.bing.com/news/search?q=${encodeURIComponent(queryTerm)}&format=rss`,
       },
       {
         platform: 'X (Twitter)' as const,
         defaultAuthor: 'X / Social Wire',
-        filterByCoin: false,
+        sourceCategory: 'X Komunitas & Ekosistem' as const,
         url: `https://www.bing.com/news/search?q=${encodeURIComponent(
           `${cleanSym} crypto twitter x.com`
         )}&format=rss`,
@@ -23149,143 +23938,83 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       {
         platform: 'Crypto News' as const,
         defaultAuthor: 'Google News',
-        filterByCoin: false,
+        sourceCategory: 'Google News' as const,
         url: `https://news.google.com/rss/search?q=${encodeURIComponent(queryTerm)}&hl=en-US&gl=US&ceid=US:en`,
-      },
-      {
-        platform: 'X (Twitter)' as const,
-        defaultAuthor: 'X / Social Wire',
-        filterByCoin: false,
-        url: `https://news.google.com/rss/search?q=${encodeURIComponent(
-          `(${cleanSym} crypto) (twitter OR "x.com" OR sentiment OR whale)`
-        )}&hl=en-US&gl=US&ceid=US:en`,
-      },
-      {
-        platform: 'Crypto News' as const,
-        defaultAuthor: 'BeInCrypto',
-        filterByCoin: true,
-        url: 'https://beincrypto.com/feed/',
-      },
-      {
-        platform: 'Crypto News' as const,
-        defaultAuthor: 'NewsBTC',
-        filterByCoin: true,
-        url: 'https://www.newsbtc.com/feed/',
-      },
-      {
-        platform: 'Crypto News' as const,
-        defaultAuthor: 'Cointelegraph',
-        filterByCoin: true,
-        url: 'https://cointelegraph.com/rss',
-      },
-      {
-        platform: 'Crypto News' as const,
-        defaultAuthor: 'Decrypt',
-        filterByCoin: true,
-        url: 'https://decrypt.co/feed',
       },
     ];
 
-    const out: Array<{
-      id: string;
-      platform: 'X (Twitter)' | 'Crypto News';
-      author: string;
-      title: string;
-      summary: string;
-      fullSummary?: string;
-      keyPoints?: string[];
-      priceImpactNote?: string;
-      hasRichBody?: boolean;
-      sentiment: 'Bullish' | 'Bearish' | 'Netral';
-      publishedAt: string;
-      url: string;
-    }> = [];
-    const seenByKey = new Map<string, number>();
-    const symRegex = new RegExp(`\\b${cleanSym.toLowerCase()}\\b`);
-    const nameLower = cleanName.toLowerCase();
+    const [wirePool, ...targetedBatches] = await Promise.all([
+      fetchXCryptoWirePool(false).catch(() => null),
+      ...targetedQueries.map((q) =>
+        fetchRssSourceBatch({
+          url: q.url,
+          platform: q.platform === 'X (Twitter)' ? 'X (Twitter)' : 'Google News',
+          defaultAuthor: q.defaultAuthor,
+          sourceCategory: q.sourceCategory,
+          maxItems: 12,
+          maxAgeDays: 90,
+        })
+      ),
+    ]);
 
-    await Promise.all(
-      queries.map(async (q) => {
-        try {
-          const resp = await fetch(q.url, {
-            headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SolScopeNews/1.0)' },
-            signal: AbortSignal.timeout(7000),
-          });
-          if (!resp.ok) return;
-          const xml = await resp.text();
-          const itemMatches = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
-          const maxItems = q.filterByCoin ? 20 : 8;
-          for (let i = 0; i < Math.min(maxItems, itemMatches.length); i++) {
-            const block = itemMatches[i];
-            const rawTitle = block.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? '';
-            const rawLink = block.match(/<link>([\s\S]*?)<\/link>/)?.[1] ?? '';
-            const rawDate = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1] ?? '';
-            const rawSource =
-              block.match(/<source[^>]*>([\s\S]*?)<\/source>/)?.[1] ??
-              block.match(/<News:Source>([\s\S]*?)<\/News:Source>/i)?.[1] ??
-              '';
-            const rawContentEncoded =
-              block.match(/<content:encoded>([\s\S]*?)<\/content:encoded>/i)?.[1] ?? '';
-            const rawDesc = block.match(/<description>([\s\S]*?)<\/description>/)?.[1] ?? '';
-            const title = decodeXmlEntities(rawTitle);
-            const link = rawLink.trim();
-            if (!title || !link) continue;
-
-            const haystack = `${title} ${decodeXmlEntities(rawDesc)} ${decodeXmlEntities(
-              rawContentEncoded
-            )}`.toLowerCase();
-            const matchesName = nameLower.length >= 3 && haystack.includes(nameLower);
-            const matchesSym = symRegex.test(haystack);
-            if (!matchesName && !matchesSym) continue;
-
-            const author = decodeXmlEntities(rawSource) || q.defaultAuthor;
-            const combinedForSent = `${title} ${decodeXmlEntities(rawDesc)} ${decodeXmlEntities(
-              rawContentEncoded
-            ).slice(0, 500)}`;
-            const sentiment = inferHeadlineSentiment(combinedForSent);
-            const rich = buildNewsSummaryFields(
-              title,
-              rawContentEncoded,
-              rawDesc,
-              author,
-              sentiment,
-              cleanSym
-            );
-            const parsedDate = rawDate ? new Date(rawDate) : new Date();
-            const nextItem = {
-              id: `rss-${q.platform}-${i}-${Buffer.from(title).toString('base64').slice(0, 8)}`,
-              platform: q.platform,
-              author,
-              title,
-              summary: rich.summary,
-              fullSummary: rich.fullSummary,
-              keyPoints: rich.keyPoints,
-              priceImpactNote: rich.priceImpactNote,
-              hasRichBody: rich.hasRichBody,
-              sentiment,
-              publishedAt: Number.isNaN(parsedDate.getTime())
-                ? new Date().toISOString()
-                : parsedDate.toISOString(),
-              url: link,
-            };
-
-            const dedupeKey = normalizeHeadlineDedupeKey(title);
-            const existingIdx = seenByKey.get(dedupeKey);
-            if (existingIdx !== undefined) {
-              // Replace short link-echo item if new duplicate has real rich article body
-              if (nextItem.hasRichBody && !out[existingIdx].hasRichBody) {
-                out[existingIdx] = nextItem;
-              }
-              continue;
-            }
-            seenByKey.set(dedupeKey, out.length);
-            out.push(nextItem);
-          }
-        } catch {
-          // skip failed feed
+    const combinedRaw: InternalXWireItem[] = [];
+    if (wirePool) {
+      for (const it of wirePool.items) {
+        if (matchesCoin(`${it.title} ${it.summary}`, it.matchedCoins)) {
+          combinedRaw.push(it);
         }
-      })
-    );
+      }
+    }
+    for (const batch of targetedBatches) {
+      for (const it of batch) {
+        const mc = extractMatchedCoinsFromText(`${it.title} ${it.summary}`, {
+          symbol: cleanSym,
+          name: cleanName,
+        });
+        if (matchesCoin(`${it.title} ${it.summary}`, mc)) {
+          combinedRaw.push({ ...it, matchedCoins: mc });
+        }
+      }
+    }
+
+    const dedup = new Map<string, InternalXWireItem>();
+    for (const item of combinedRaw) {
+      const k = normalizeHeadlineDedupeKey(item.title);
+      if (!k) continue;
+      const prev = dedup.get(k);
+      const prevRank =
+        (prev?.sourceHandle ? 3 : 0) +
+        (prev?.platform === 'X (Twitter)' ? 2 : 0) +
+        (prev?.hasRichBody ? 1 : 0);
+      const curRank =
+        (item.sourceHandle ? 3 : 0) +
+        (item.platform === 'X (Twitter)' ? 2 : 0) +
+        (item.hasRichBody ? 1 : 0);
+      if (!prev || curRank > prevRank) {
+        dedup.set(k, item);
+      }
+    }
+
+    const out = Array.from(dedup.values()).map((it) => ({
+      id: it.id,
+      platform: (it.platform === 'X (Twitter)' ? 'X (Twitter)' : 'Crypto News') as
+        | 'X (Twitter)'
+        | 'Crypto News',
+      author: it.sourceName,
+      sourceHandle: it.sourceHandle,
+      sourceCategory: it.sourceCategory,
+      xProfileUrl: it.xProfileUrl,
+      matchedCoins: it.matchedCoins,
+      title: it.title,
+      summary: it.summary,
+      fullSummary: it.fullSummary,
+      keyPoints: it.keyPoints,
+      priceImpactNote: it.priceImpactNote,
+      hasRichBody: it.hasRichBody,
+      sentiment: it.sentiment,
+      publishedAt: it.publishedAt,
+      url: it.url,
+    }));
 
     const isSeoStub = (t: string) =>
       /Price Today|Live Price|Quotes & News|Price Prediction|^Convert\s+\d+|Currency Converter|Exchange Rate/i.test(
@@ -23300,12 +24029,15 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     };
 
     return filteredOut.sort((a, b) => {
-      const aIsTickerStub = isSeoStub(a.title) ? 1 : 0;
-      const bIsTickerStub = isSeoStub(b.title) ? 1 : 0;
-      if (aIsTickerStub !== bIsTickerStub) return aIsTickerStub - bIsTickerStub;
+      const aStub = isSeoStub(a.title) ? 1 : 0;
+      const bStub = isSeoStub(b.title) ? 1 : 0;
+      if (aStub !== bStub) return aStub - bStub;
       const aTitleMatch = hasTitleMatch(a.title) ? 1 : 0;
       const bTitleMatch = hasTitleMatch(b.title) ? 1 : 0;
       if (bTitleMatch !== aTitleMatch) return bTitleMatch - aTitleMatch;
+      const aXAcc = a.sourceHandle ? 1 : 0;
+      const bXAcc = b.sourceHandle ? 1 : 0;
+      if (bXAcc !== aXAcc) return bXAcc - aXAcc;
       if (Boolean(b.hasRichBody) !== Boolean(a.hasRichBody)) {
         return b.hasRichBody ? 1 : -1;
       }
@@ -24545,6 +25277,15 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
     coinSymbol: string;
     platform: 'X (Twitter)' | 'Google News' | 'Crypto Media';
     sourceName: string;
+    sourceHandle?: string;
+    sourceCategory?:
+      | 'X News Wire'
+      | 'X On-Chain & Whale'
+      | 'X Komunitas & Ekosistem'
+      | 'Crypto Media'
+      | 'Google News';
+    xProfileUrl?: string;
+    matchedCoins?: string[];
     title: string;
     summary: string;
     fullSummary?: string;
@@ -24589,7 +25330,7 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
     }
 
     const idsCsv = L1_NEWS_UNIVERSE.map((c) => c.id).join(',');
-    const [cgMarketsRes, cgTrendingRes, fngRes, rssItemsBatches] = await Promise.all([
+    const [cgMarketsRes, cgTrendingRes, fngRes, xWirePool, extraSearchBatches] = await Promise.all([
       fetch(
         `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${encodeURIComponent(
           idsCsv
@@ -24602,120 +25343,27 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
       fetch('https://api.alternative.me/fng/?limit=1', {
         signal: AbortSignal.timeout(5000),
       }).catch(() => null),
-      Promise.all(
-        [
-          {
-            platform: 'Crypto Media' as const,
-            sourceLabel: 'BeInCrypto',
-            url: 'https://beincrypto.com/feed/',
-          },
-          {
-            platform: 'Crypto Media' as const,
-            sourceLabel: 'NewsBTC',
-            url: 'https://www.newsbtc.com/feed/',
-          },
-          {
-            platform: 'Crypto Media' as const,
-            sourceLabel: 'Cointelegraph',
-            url: 'https://cointelegraph.com/rss',
-          },
-          {
-            platform: 'Crypto Media' as const,
-            sourceLabel: 'CoinDesk',
-            url: 'https://www.coindesk.com/arc/outboundfeeds/rss/',
-          },
-          {
-            platform: 'Crypto Media' as const,
-            sourceLabel: 'Decrypt',
-            url: 'https://decrypt.co/feed',
-          },
-          {
-            platform: 'Google News' as const,
-            sourceLabel: 'Bing / Google News',
-            url: `https://www.bing.com/news/search?q=${encodeURIComponent(
-              'Bitcoin Ethereum Solana BNB XRP Sui Avalanche crypto rally'
-            )}&format=rss`,
-          },
-          {
-            platform: 'X (Twitter)' as const,
-            sourceLabel: 'X / Social Wire',
-            url: `https://www.bing.com/news/search?q=${encodeURIComponent(
-              'Bitcoin Solana Ethereum Sui Hyperliquid twitter x.com crypto'
-            )}&format=rss`,
-          },
-          {
-            platform: 'Google News' as const,
-            sourceLabel: 'Google News',
-            url: `https://news.google.com/rss/search?q=${encodeURIComponent(
-              'Bitcoin OR Ethereum OR Solana OR XRP OR Sui crypto market'
-            )}&hl=en-US&gl=US&ceid=US:en`,
-          },
-        ].map(async (feed) => {
-          try {
-            const resp = await fetch(feed.url, {
-              headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SolScopeNews/1.0)' },
-              signal: AbortSignal.timeout(7000),
-            });
-            if (!resp.ok) return [];
-            const xml = await resp.text();
-            const itemMatches = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
-            const parsed: RichNewsItemRecord[] = [];
-            for (let i = 0; i < Math.min(10, itemMatches.length); i++) {
-              const block = itemMatches[i];
-              const rawTitle = block.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? '';
-              const rawLink = block.match(/<link>([\s\S]*?)<\/link>/)?.[1] ?? '';
-              const rawDate = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1] ?? '';
-              const rawSource =
-                block.match(/<source[^>]*>([\s\S]*?)<\/source>/)?.[1] ??
-                block.match(/<News:Source>([\s\S]*?)<\/News:Source>/i)?.[1] ??
-                '';
-              const rawContentEncoded =
-                block.match(/<content:encoded>([\s\S]*?)<\/content:encoded>/i)?.[1] ?? '';
-              const rawDesc = block.match(/<description>([\s\S]*?)<\/description>/)?.[1] ?? '';
-              const title = decodeXmlEntities(rawTitle);
-              const link = rawLink.trim();
-              if (!title || !link) continue;
-              const desc = decodeXmlEntities(rawContentEncoded || rawDesc);
-              const combined = `${title} ${desc}`.toLowerCase();
-              const matchedL1 = L1_NEWS_UNIVERSE.find(
-                (c) =>
-                  combined.includes(c.name.toLowerCase()) ||
-                  new RegExp(`\\b${c.symbol.toLowerCase()}\\b`).test(combined)
-              );
-              const sourceName = decodeXmlEntities(rawSource) || feed.sourceLabel;
-              const sentiment = inferHeadlineSentiment(`${title} ${desc.slice(0, 500)}`);
-              const rich = buildNewsSummaryFields(
-                title,
-                rawContentEncoded,
-                rawDesc,
-                sourceName,
-                sentiment,
-                matchedL1?.symbol || 'Kripto L1'
-              );
-              const parsedDate = rawDate ? new Date(rawDate) : new Date();
-              parsed.push({
-                id: `l1-${feed.platform}-${i}-${Buffer.from(title).toString('base64').slice(0, 8)}`,
-                coinSymbol: matchedL1?.symbol || 'L1',
-                platform: feed.platform,
-                sourceName,
-                title,
-                summary: rich.summary,
-                fullSummary: rich.fullSummary,
-                keyPoints: rich.keyPoints,
-                priceImpactNote: rich.priceImpactNote,
-                sentiment,
-                publishedAt: Number.isNaN(parsedDate.getTime())
-                  ? new Date().toISOString()
-                  : parsedDate.toISOString(),
-                url: link,
-              });
-            }
-            return parsed;
-          } catch {
-            return [];
-          }
-        })
-      ),
+      fetchXCryptoWirePool(forceRefresh).catch(() => null),
+      Promise.all([
+        fetchRssSourceBatch({
+          url: `https://www.bing.com/news/search?q=${encodeURIComponent(
+            'Bitcoin Ethereum Solana BNB XRP Sui Avalanche crypto rally'
+          )}&format=rss`,
+          platform: 'Google News',
+          defaultAuthor: 'Bing / Google News',
+          sourceCategory: 'Google News',
+          maxItems: 10,
+        }),
+        fetchRssSourceBatch({
+          url: `https://news.google.com/rss/search?q=${encodeURIComponent(
+            'Bitcoin OR Ethereum OR Solana OR XRP OR Sui crypto market'
+          )}&hl=en-US&gl=US&ceid=US:en`,
+          platform: 'Google News',
+          defaultAuthor: 'Google News',
+          sourceCategory: 'Google News',
+          maxItems: 10,
+        }),
+      ]),
     ]);
 
     const marketById = new Map<
@@ -24762,17 +25410,69 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
       }
     }
 
+    const combinedPool: RichNewsItemRecord[] = [
+      ...(xWirePool?.items ?? []).map((it) => {
+        const matchedL1 = L1_NEWS_UNIVERSE.find(
+          (c) =>
+            it.matchedCoins.includes(c.symbol) ||
+            `${it.title} ${it.summary}`.toLowerCase().includes(c.name.toLowerCase())
+        );
+        return {
+          id: it.id,
+          coinSymbol: matchedL1?.symbol || it.coinSymbol || 'L1',
+          platform: it.platform,
+          sourceName: it.sourceName,
+          sourceHandle: it.sourceHandle,
+          sourceCategory: it.sourceCategory,
+          xProfileUrl: it.xProfileUrl,
+          matchedCoins: it.matchedCoins,
+          title: it.title,
+          summary: it.summary,
+          fullSummary: it.fullSummary,
+          keyPoints: it.keyPoints,
+          priceImpactNote: it.priceImpactNote,
+          sentiment: it.sentiment,
+          publishedAt: it.publishedAt,
+          url: it.url,
+        };
+      }),
+      ...extraSearchBatches.flat().map((it) => {
+        const matchedL1 = L1_NEWS_UNIVERSE.find(
+          (c) =>
+            it.matchedCoins.includes(c.symbol) ||
+            `${it.title} ${it.summary}`.toLowerCase().includes(c.name.toLowerCase())
+        );
+        return {
+          id: it.id,
+          coinSymbol: matchedL1?.symbol || it.coinSymbol || 'L1',
+          platform: it.platform,
+          sourceName: it.sourceName,
+          sourceHandle: it.sourceHandle,
+          sourceCategory: it.sourceCategory,
+          xProfileUrl: it.xProfileUrl,
+          matchedCoins: it.matchedCoins,
+          title: it.title,
+          summary: it.summary,
+          fullSummary: it.fullSummary,
+          keyPoints: it.keyPoints,
+          priceImpactNote: it.priceImpactNote,
+          sentiment: it.sentiment,
+          publishedAt: it.publishedAt,
+          url: it.url,
+        };
+      }),
+    ];
+
     const seenTitles = new Set<string>();
-    const l1Items = rssItemsBatches
-      .flat()
+    const l1Items = combinedPool
       .filter((item) => {
-        const key = item.title.toLowerCase();
-        if (seenTitles.has(key)) return false;
+        const key = normalizeHeadlineDedupeKey(item.title);
+        if (!key || seenTitles.has(key)) return false;
         seenTitles.add(key);
         return true;
       })
       .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime())
-      .slice(0, 36);
+      .slice(0, 60);
 
     const l1Coins = L1_NEWS_UNIVERSE.map((coin) => {
       const mk = marketById.get(coin.id);
@@ -24906,21 +25606,26 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
       const dexSearchTerm =
         name && name.toLowerCase() !== symbol.toLowerCase() && name.length >= 3 ? name : symbol;
 
-      const [coinRssRaw, layer1Data, dexTokenRes, dexSearchRes, cgSearchRes] = await Promise.all([
-        fetchLiveGoogleNewsRssItems(symbol, name).catch(() => []),
-        fetchLayer1NewsAndInterest(forceRefresh),
-        mint
-          ? fetch(`https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(mint)}`, {
+      const [coinRssRaw, layer1Data, xWirePool, dexTokenRes, dexSearchRes, cgSearchRes] =
+        await Promise.all([
+          fetchLiveGoogleNewsRssItems(symbol, name).catch(() => []),
+          fetchLayer1NewsAndInterest(forceRefresh),
+          fetchXCryptoWirePool(forceRefresh).catch(() => null),
+          mint
+            ? fetch(`https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(mint)}`, {
+                signal: AbortSignal.timeout(5000),
+              }).catch(() => null)
+            : Promise.resolve(null),
+          fetch(
+            `https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(dexSearchTerm)}`,
+            {
               signal: AbortSignal.timeout(5000),
-            }).catch(() => null)
-          : Promise.resolve(null),
-        fetch(`https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(dexSearchTerm)}`, {
-          signal: AbortSignal.timeout(5000),
-        }).catch(() => null),
-        fetch(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(symbol)}`, {
-          signal: AbortSignal.timeout(4500),
-        }).catch(() => null),
-      ]);
+            }
+          ).catch(() => null),
+          fetch(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(symbol)}`, {
+            signal: AbortSignal.timeout(4500),
+          }).catch(() => null),
+        ]);
 
       let officialXUrl: string | null = null;
       let dexBuzzBoost = 0;
@@ -25067,14 +25772,23 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
           coinSymbol: symbol,
           platform: (item.platform === 'X (Twitter)'
             ? 'X (Twitter)'
-            : item.author === 'BeInCrypto' ||
+            : item.sourceCategory === 'Crypto Media' ||
+              item.author === 'BeInCrypto' ||
               item.author === 'NewsBTC' ||
               item.author === 'Cointelegraph' ||
               item.author === 'Decrypt' ||
-              item.author === 'CoinDesk'
+              item.author === 'CoinDesk' ||
+              item.author === 'The Block' ||
+              item.author === 'DL News' ||
+              item.author === 'U.Today' ||
+              item.author === 'CryptoPotato'
             ? 'Crypto Media'
             : 'Google News') as RichNewsItemRecord['platform'],
           sourceName: item.author,
+          sourceHandle: item.sourceHandle,
+          sourceCategory: item.sourceCategory,
+          xProfileUrl: item.xProfileUrl,
+          matchedCoins: item.matchedCoins,
           title: item.title,
           summary: item.summary,
           fullSummary: item.fullSummary,
@@ -25519,6 +26233,15 @@ Kembalikan HANYA JSON VALID di dalam \`\`\`json ... \`\`\`:
           : 'Tenang';
 
       const nowMs = Date.now();
+      const allCoinsWire = xWirePool
+        ? {
+            items: xWirePool.items.slice(0, 90).map(({ hasRichBody: _d, ...rest }) => rest),
+            coinsCovered: xWirePool.coinsCovered,
+            xAccounts: xWirePool.xAccounts,
+            totalXPosts: xWirePool.totalXPosts,
+          }
+        : undefined;
+
       const payload = {
         coin: {
           symbol,
@@ -25543,6 +26266,7 @@ Kembalikan HANYA JSON VALID di dalam \`\`\`json ... \`\`\`:
           items: coinItems,
         },
         layer1: layer1Data,
+        ...(allCoinsWire ? { allCoinsWire } : {}),
         groundingSources: groundingSources.slice(0, 8),
         engine,
         ...(warning ? { warning } : {}),

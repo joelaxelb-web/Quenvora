@@ -1001,12 +1001,12 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                 )}
               </div>
             ) : (
-              filteredCandidates.map((item) => {
+              filteredCandidates.map((item, idx) => {
                 const isSelected = activeCandidate?.mint === item.mint;
                 const itemChainMeta = getPumpFunChainMeta(item.chainId, item.mint);
                 return (
                   <div
-                    key={`${item.chainId || 'sol'}-${item.mint}`}
+                    key={`${item.chainId || 'sol'}-${item.mint.toLowerCase()}-${item.pairAddress || idx}`}
                     onClick={() => setSelectedMint(item.mint)}
                     className={`cursor-pointer p-4 transition-colors space-y-2 ${
                       isSelected ? 'bg-slate-800/70' : 'hover:bg-slate-800/40'
@@ -2554,7 +2554,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                             return b.currentHoldingValueUsd - a.currentHoldingValueUsd;
                           })
                           .slice(0, 9)
-                          .map((pos) => {
+                          .map((pos, idx) => {
                             const pct =
                               typeof pos.unrealizedPnlPct === 'number'
                                 ? pos.unrealizedPnlPct
@@ -2568,7 +2568,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                             const isFocused = pos.mint === activeCandidate?.mint;
                             return (
                               <div
-                                key={pos.mint}
+                                key={`${pos.mint.toLowerCase()}-${idx}`}
                                 className={`rounded-lg border bg-[#0F1623] px-3 py-2.5 text-xs font-mono tabular-nums space-y-1 ${
                                   isFocused
                                     ? 'border-cyan-500/50'
@@ -2645,9 +2645,9 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                        {inspectedWhale.tokens.slice(0, 9).map((t) => (
+                        {inspectedWhale.tokens.slice(0, 9).map((t, idx) => (
                           <div
-                            key={t.mint}
+                            key={`${t.mint.toLowerCase()}-${idx}`}
                             className="rounded-lg border border-slate-800 bg-[#0F1623] px-3 py-2 text-xs font-mono tabular-nums"
                           >
                             <div className="flex items-center justify-between">

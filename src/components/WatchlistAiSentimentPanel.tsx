@@ -248,11 +248,11 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
           </div>
           {quickSuggestTokens.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 max-w-full">
-              {quickSuggestTokens.map((tok) => {
+              {quickSuggestTokens.map((tok, idx) => {
                 const chainMeta = getPumpFunChainMeta(tok.chainId, tok.mint);
                 return (
                   <button
-                    key={tok.mint}
+                    key={`${tok.chainId || 'chain'}-${tok.mint.toLowerCase()}-${idx}`}
                     type="button"
                     onClick={() => onToggleWatchlist(tok.mint)}
                     className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0F1623] px-2.5 sm:px-3 py-1.5 font-mono text-[11px] sm:text-xs text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors"
@@ -305,9 +305,9 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
           {/* Loading Skeleton */}
           {loading && !insights ? (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {watchlistTokens.slice(0, 3).map((t) => (
+              {watchlistTokens.slice(0, 3).map((t, idx) => (
                 <div
-                  key={t.mint}
+                  key={`${t.chainId || 'chain'}-${t.mint.toLowerCase()}-${idx}`}
                   className="h-36 animate-pulse rounded-lg border border-slate-800 bg-[#090D16] p-3.5"
                 />
               ))}
@@ -316,7 +316,7 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
             insights &&
             insights.items.length > 0 && (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-                {insights.items.map((item) => {
+                {insights.items.map((item, idx) => {
                   const matchedMarket = watchlistTokens.find(
                     (wt) => wt.mint === item.mint
                   )?.marketToken;
@@ -327,7 +327,7 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
 
                   return (
                     <article
-                      key={item.mint}
+                      key={`${item.chainId || 'chain'}-${item.mint.toLowerCase()}-${idx}`}
                       className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 flex flex-col justify-between gap-3 hover:border-slate-700 transition-colors"
                     >
                       <div className="space-y-2.5">

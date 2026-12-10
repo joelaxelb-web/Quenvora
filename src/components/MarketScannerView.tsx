@@ -1720,7 +1720,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
           </p>
         ) : (
           <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3">
-            {smartEntryCandidates.slice(0, 6).map((tok) => {
+            {smartEntryCandidates.slice(0, 6).map((tok, idx) => {
               const sig = tok.smartEntrySignal!;
               const sigEv =
                 sig.expectancy ??
@@ -1737,7 +1737,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                 });
               return (
                 <div
-                  key={tok.mint}
+                  key={`${tok.chainId || 'chain'}-${tok.mint.toLowerCase()}-${tok.pairAddress || idx}`}
                   className="rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-2"
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -2342,12 +2342,12 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                 </button>
               </div>
               <div className="grid max-h-[420px] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
-                {remoteResults.slice(0, 32).map((item) => {
+                {remoteResults.slice(0, 32).map((item, idx) => {
                   const cm = getPumpFunChainMeta(item.chainId, item.mint);
                   const ch1h = Number.isFinite(item.priceChange1h) ? item.priceChange1h : 0;
                   return (
                     <div
-                      key={`${item.chainId || 'chain'}-${item.pairAddress || item.mint}`}
+                      key={`${item.chainId || 'chain'}-${item.mint.toLowerCase()}-${item.pairAddress || idx}`}
                       className="flex flex-col justify-between gap-2 rounded-lg border border-slate-800 bg-[#0F1623] p-3 hover:border-slate-700 transition-colors"
                     >
                       <div className="min-w-0 space-y-1">
@@ -2443,9 +2443,11 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                 )}
               </div>
             ) : (
-              displayedTokens.map((token) => {
+              displayedTokens.map((token, idx) => {
                 const chainMeta = getPumpFunChainMeta(token.chainId, token.mint);
-                const isSelected = activeToken?.mint === token.mint;
+                const isSelected =
+                  activeToken?.mint === token.mint &&
+                  (!activeToken?.chainId || !token.chainId || activeToken.chainId === token.chainId);
                 const isWatched = watchlistMintSet.has(token.mint);
                 const hasSpike =
                   token.volumeSpikeRatio >= spikeMultiplierThreshold &&
@@ -2470,7 +2472,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                 const pct5mPos = token.priceChange5m >= 0;
                 return (
                   <div
-                    key={token.mint}
+                    key={`${token.chainId || 'chain'}-${token.mint.toLowerCase()}-${token.pairAddress || idx}`}
                     onClick={() => handleInspectAndSelectToken(token)}
                     className={`p-3.5 space-y-2.5 transition-colors cursor-pointer ${
                       isSelected ? 'bg-[#15223B]' : 'hover:bg-[#131D33]/70'
@@ -2681,16 +2683,19 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                     </td>
                   </tr>
                 ) : (
-                  displayedTokens.map((token) => {
+                  displayedTokens.map((token, idx) => {
                     const sec = getTokenSecurity(token);
                     const hasSpike =
                       token.volumeSpikeRatio >= spikeMultiplierThreshold &&
                       token.liquidityUsd >= 25000;
+                    const isRowSelected =
+                      activeToken?.mint === token.mint &&
+                      (!activeToken?.chainId || !token.chainId || activeToken.chainId === token.chainId);
                     return (
                       <MarketTokenRow
-                        key={token.mint}
+                        key={`${token.chainId || 'chain'}-${token.mint.toLowerCase()}-${token.pairAddress || idx}`}
                         token={token}
-                        isSelected={activeToken?.mint === token.mint}
+                        isSelected={isRowSelected}
                         isWatched={watchlistMintSet.has(token.mint)}
                         hasSpike={hasSpike}
                         compactView={compactView}
@@ -3280,7 +3285,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                   </p>
                 ) : (
                   <div className="space-y-2">
-                    {activeTokenWhales.slice(0, 5).map((whale) => {
+                    {activeTokenWhales.slice(0, 5).map((whale, idx) => {
                       const pnlPct = computeWhaleUnrealizedPnlPct(
                         whale.avgBuyPriceUsd,
                         activeToken.priceUsd
@@ -3289,7 +3294,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
 
                       return (
                         <div
-                          key={whale.walletAddress}
+                          key={`${whale.walletAddress.toLowerCase()}-${idx}`}
                           className="flex items-center justify-between gap-2 rounded-md border border-slate-800/80 bg-[#0F1623] px-2.5 py-1.5"
                         >
                           <div className="min-w-0 space-y-0.5">
@@ -3488,7 +3493,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
         ) : (
           <div className="space-y-3">
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-              {(showAllActivities ? coinActivities : coinActivities.slice(0, 6)).map((act) => {
+              {(showAllActivities ? coinActivities : coinActivities.slice(0, 6)).map((act, idx) => {
                 const sourceLabel =
                   act.source === 'both'
                     ? 'WATCHLIST + PORTOFOLIO'
@@ -3498,7 +3503,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
 
                 return (
                   <div
-                    key={act.mint}
+                    key={`${act.chainId || 'chain'}-${act.mint.toLowerCase()}-${act.pairAddress || idx}`}
                     className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-2"
                   >
                     <div className="flex items-start justify-between gap-2">
