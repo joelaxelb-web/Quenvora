@@ -8,12 +8,12 @@
     "active": true,
     "autoTelegramNotify": true,
     "lastSeenSignature": "3kGrHwmb3fQXms656nKNuVaUtpXRLte8VLsArrAYegeR3Jewoucq6GB64LkpxoWPAhTAkDpLeD4mdd3fFb1duKp1",
-    "lastActivitySummary": "BELI / SWAP SOL · Delta +0.0000 SOL",
+    "lastActivitySummary": "BUY / SWAP SOL · Delta +0.0000 SOL",
     "recentActivities": [
       {
         "signature": "3kGrHwmb3fQXms656nKNuVaUtpXRLte8VLsArrAYegeR3Jewoucq6GB64LkpxoWPAhTAkDpLeD4mdd3fFb1duKp1",
         "timestamp": "2026-12-10T02:02:19.000Z",
-        "actionLabel": "BELI / SWAP SOL",
+        "actionLabel": "BUY / SWAP SOL",
         "tradeSide": "buy",
         "coinSymbol": "SOL",
         "coinMint": "So11111111111111111111111111111111111111112",
@@ -30,7 +30,7 @@
       {
         "signature": "2iojpdyU7dGggtV1irBj3y8uT8PLcsWnK1yrxzaLu6EXyPNa3BU1pjX4eotxJND7UFaPe4dRMVKsKoKMAiVo86ma",
         "timestamp": "2026-12-08T01:36:55.000Z",
-        "actionLabel": "BELI / SWAP SOL",
+        "actionLabel": "BUY / SWAP SOL",
         "tradeSide": "buy",
         "coinSymbol": "SOL",
         "coinMint": "So11111111111111111111111111111111111111112",
@@ -47,7 +47,7 @@
       {
         "signature": "3XaNhAr42miXrTaNtNWEoduHDXXei2sa8aUY2gNJt8pPyeRU72TamVySNUeS7eUWp6ny3vA6SLF14sM4bEVKvDPt",
         "timestamp": "2026-12-07T06:56:51.000Z",
-        "actionLabel": "BELI / SWAP SOL",
+        "actionLabel": "BUY / SWAP SOL",
         "tradeSide": "buy",
         "coinSymbol": "SOL",
         "coinMint": "So11111111111111111111111111111111111111112",
@@ -64,7 +64,7 @@
       {
         "signature": "4pEwc9PuuqZvf1trdZZgFP5Q1m62iWrTtrCfvWv3gDQfsThZHdk96mxTkk91n2fXo4CtCauQonmPvWfAn5MppS6M",
         "timestamp": "2026-12-07T06:34:22.000Z",
-        "actionLabel": "BELI / SWAP SOL",
+        "actionLabel": "BUY / SWAP SOL",
         "tradeSide": "buy",
         "coinSymbol": "SOL",
         "coinMint": "So11111111111111111111111111111111111111112",
@@ -81,7 +81,7 @@
       {
         "signature": "25qncq4nrudrKKT9PjwZ8jDBioDDRTXNaQ3Gac4kRQ9Cu1jCqms5TEke198YS1LZksv6obt6vo5MLBAF5PqeGMPK",
         "timestamp": "2026-12-06T01:38:42.000Z",
-        "actionLabel": "BELI / SWAP SOL",
+        "actionLabel": "BUY / SWAP SOL",
         "tradeSide": "buy",
         "coinSymbol": "SOL",
         "coinMint": "So11111111111111111111111111111111111111112",
@@ -98,7 +98,7 @@
       {
         "signature": "3RNNRMxPp6Uuz6f6iih7hgh8JiguBWZYjh3x5mJQLMbHf7E1mk964UrKyMsCmY9CeC2N9Y1pZ2Wp3BhFHoXecsTD",
         "timestamp": "2026-12-06T01:35:44.000Z",
-        "actionLabel": "BELI / SWAP SOL",
+        "actionLabel": "BUY / SWAP SOL",
         "tradeSide": "buy",
         "coinSymbol": "SOL",
         "coinMint": "So11111111111111111111111111111111111111112",

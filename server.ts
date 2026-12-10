@@ -1985,7 +1985,8 @@ async function startServer() {
   });
 
   // 1b. Secure HMAC-Signed Persistent Wallet Session Helpers (never stores private keys or leaks across users)
-  const SESSION_SECRET_PATH = path.resolve(__dirname, 'data', '.session-secret');
+  const SESSION_SECRET_PATH = path.join(os.tmpdir(), '.quenvora-session-secret');
+  const LEGACY_SESSION_SECRET_PATH = path.resolve(__dirname, 'data', '.session-secret');
   const SAVED_SESSIONS_PATH = path.resolve(__dirname, 'data', 'wallet-sessions.json');
   const SAVED_WALLETS_REGISTRY_PATH = path.resolve(__dirname, 'data', 'saved-wallets-registry.json');
   const PERSISTENT_COOKIE_MAX_AGE_SEC = 30 * 24 * 60 * 60; // 30 days manual session persistence
@@ -2002,14 +2003,43 @@ async function startServer() {
   }
 
   function getOrCreateSessionSecret(): string {
-    if (process.env.SESSION_SECRET?.trim()) return process.env.SESSION_SECRET.trim();
+    if (process.env.SESSION_SECRET?.trim()) {
+      try {
+        if (fs.existsSync(LEGACY_SESSION_SECRET_PATH)) {
+          fs.unlinkSync(LEGACY_SESSION_SECRET_PATH);
+        }
+      } catch {
+        // Ignore legacy cleanup error
+      }
+      return process.env.SESSION_SECRET.trim();
+    }
     try {
       if (fs.existsSync(SESSION_SECRET_PATH)) {
-        const existing = fs.readFileSync(SESSION_SECRET_PATH, 'utf8').trim();
-        if (existing.length >= 32) return existing;
+        const existingTmp = fs.readFileSync(SESSION_SECRET_PATH, 'utf8').trim();
+        if (existingTmp.length >= 32) {
+          if (fs.existsSync(LEGACY_SESSION_SECRET_PATH)) {
+            try {
+              fs.unlinkSync(LEGACY_SESSION_SECRET_PATH);
+            } catch {
+              // Ignore legacy cleanup error
+            }
+          }
+          return existingTmp;
+        }
+      }
+      if (fs.existsSync(LEGACY_SESSION_SECRET_PATH)) {
+        const legacySecret = fs.readFileSync(LEGACY_SESSION_SECRET_PATH, 'utf8').trim();
+        if (legacySecret.length >= 32) {
+          fs.writeFileSync(SESSION_SECRET_PATH, legacySecret, { encoding: 'utf8', mode: 0o600 });
+          try {
+            fs.unlinkSync(LEGACY_SESSION_SECRET_PATH);
+          } catch {
+            // Ignore legacy cleanup error
+          }
+          return legacySecret;
+        }
       }
       const generated = crypto.randomBytes(32).toString('hex');
-      fs.mkdirSync(path.dirname(SESSION_SECRET_PATH), { recursive: true });
       fs.writeFileSync(SESSION_SECRET_PATH, generated, { encoding: 'utf8', mode: 0o600 });
       return generated;
     } catch {
@@ -14920,14 +14950,31 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
   let whaleEarlyConfig: StoredWhaleEarlyConfig = loadWhaleEarlyConfig();
 
+  function atomicWriteJsonFile(filePath: string, payload: unknown): void {
+    const dir = path.dirname(filePath);
+    fs.mkdirSync(dir, { recursive: true });
+    const tmpPath = `${filePath}.${process.pid}.tmp`;
+    try {
+      fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o644 });
+      fs.renameSync(tmpPath, filePath);
+      try {
+        fs.chmodSync(filePath, 0o644);
+      } catch {
+        // Ignore chmod failure on unsupported fs
+      }
+    } catch (err) {
+      try {
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch {
+        // Ignore temp cleanup failure
+      }
+      throw err;
+    }
+  }
+
   function saveWhaleEarlyConfig(): void {
     try {
-      fs.mkdirSync(path.dirname(WHALE_EARLY_CONFIG_PATH), { recursive: true });
-      fs.writeFileSync(
-        WHALE_EARLY_CONFIG_PATH,
-        JSON.stringify(whaleEarlyConfig, null, 2),
-        'utf8'
-      );
+      atomicWriteJsonFile(WHALE_EARLY_CONFIG_PATH, whaleEarlyConfig);
     } catch {
       // Ignore write error if filesystem is read-only
     }
@@ -14966,10 +15013,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
   function saveWhalesVault(list: StoredFollowedWhale[]): void {
     try {
-      fs.mkdirSync(path.dirname(FOLLOWED_WHALES_STORE_PATH), { recursive: true });
-      const tmpPath = `${FOLLOWED_WHALES_STORE_PATH}.tmp`;
-      fs.writeFileSync(tmpPath, JSON.stringify(list.slice(0, 50), null, 2), 'utf8');
-      fs.renameSync(tmpPath, FOLLOWED_WHALES_STORE_PATH);
+      atomicWriteJsonFile(FOLLOWED_WHALES_STORE_PATH, list.slice(0, 50));
     } catch {
       // Ignore write failure on read-only fs
     }
@@ -15059,15 +15103,10 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
                 copyTradeStrategies: Array.isArray(val.copyTradeStrategies)
                   ? val.copyTradeStrategies
                   : [],
-                watchlistMints: Array.isArray(val.watchlistMints) ? val.watchlistMints : [],
-                customMints: Array.isArray(val.customMints) ? val.customMints : [],
-                dismissedEntryCoins: Array.isArray(val.dismissedEntryCoins)
-                  ? val.dismissedEntryCoins
-                  : [],
-                customPriceAlerts:
-                  val.customPriceAlerts && typeof val.customPriceAlerts === 'object'
-                    ? val.customPriceAlerts
-                    : {},
+                watchlistMints: sanitizeMintArray(val.watchlistMints, 60),
+                customMints: sanitizeMintArray(val.customMints, 40),
+                dismissedEntryCoins: sanitizeDismissedEntryCoins(val.dismissedEntryCoins, 150),
+                customPriceAlerts: sanitizePriceAlertsRecord(val.customPriceAlerts),
                 alertConfig: val.alertConfig,
                 earlyPushEnabled: val.earlyPushEnabled !== false,
                 privateWalletMeta:
@@ -15083,18 +15122,35 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
                 incomingWhales,
                 key
               );
-              prevEntry.watchlistMints = Array.from(
-                new Set([
-                  ...prevEntry.watchlistMints,
-                  ...(Array.isArray(val.watchlistMints) ? val.watchlistMints : []),
-                ])
-              ).slice(0, 60);
-              prevEntry.customMints = Array.from(
-                new Set([
-                  ...prevEntry.customMints,
-                  ...(Array.isArray(val.customMints) ? val.customMints : []),
-                ])
-              ).slice(0, 40);
+              if (Array.isArray(val.copyTradeStrategies) && val.copyTradeStrategies.length > 0) {
+                const seenIds = new Set(prevEntry.copyTradeStrategies.map((s) => s.id));
+                for (const strat of val.copyTradeStrategies) {
+                  if (strat && !seenIds.has(strat.id)) {
+                    seenIds.add(strat.id);
+                    prevEntry.copyTradeStrategies.push(strat);
+                  }
+                }
+              }
+              prevEntry.watchlistMints = sanitizeMintArray(
+                [...prevEntry.watchlistMints, ...(Array.isArray(val.watchlistMints) ? val.watchlistMints : [])],
+                60
+              );
+              prevEntry.customMints = sanitizeMintArray(
+                [...prevEntry.customMints, ...(Array.isArray(val.customMints) ? val.customMints : [])],
+                40
+              );
+              if (Array.isArray(val.dismissedEntryCoins) && val.dismissedEntryCoins.length > 0) {
+                prevEntry.dismissedEntryCoins = sanitizeDismissedEntryCoins(
+                  [...(prevEntry.dismissedEntryCoins ?? []), ...val.dismissedEntryCoins],
+                  150
+                );
+              }
+              if (val.customPriceAlerts && typeof val.customPriceAlerts === 'object') {
+                prevEntry.customPriceAlerts = {
+                  ...sanitizePriceAlertsRecord(val.customPriceAlerts),
+                  ...prevEntry.customPriceAlerts,
+                };
+              }
               if (!prevEntry.privateWalletMeta && key !== 'guest' && val.privateWalletMeta) {
                 prevEntry.privateWalletMeta = val.privateWalletMeta;
               }
@@ -15188,10 +15244,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       whaleLeaderboardCache.clear();
     }
     try {
-      fs.mkdirSync(path.dirname(WALLET_PROFILES_STORE_PATH), { recursive: true });
-      const tmpPath = `${WALLET_PROFILES_STORE_PATH}.tmp`;
-      fs.writeFileSync(tmpPath, JSON.stringify(walletProfiles, null, 2), 'utf8');
-      fs.renameSync(tmpPath, WALLET_PROFILES_STORE_PATH);
+      atomicWriteJsonFile(WALLET_PROFILES_STORE_PATH, walletProfiles);
     } catch {
       // Ignore write failure on read-only fs
     }
@@ -15203,7 +15256,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     for (const item of raw) {
       if (typeof item !== 'string') continue;
       const trimmed = item.trim();
-      if (!isValidSolanaPublicKey(trimmed)) continue;
+      if (!trimmed || !isValidSupportedTokenAddress(trimmed)) continue;
       seen.add(trimmed);
       if (seen.size >= maxLen) break;
     }
@@ -15217,7 +15270,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       if (!item || typeof item !== 'object') continue;
       const obj = item as Partial<StoredDismissedEntryCoin>;
       const rawMint = typeof obj.mint === 'string' ? obj.mint.trim() : '';
-      if (!rawMint || !isValidSolanaPublicKey(rawMint)) continue;
+      if (!rawMint || !isValidSupportedTokenAddress(rawMint)) continue;
       byMint.set(rawMint, {
         mint: rawMint,
         symbol:
@@ -15246,7 +15299,8 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     const out: Record<string, StoredPriceTarget> = {};
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
     for (const [key, val] of Object.entries(raw)) {
-      if (!isValidSolanaPublicKey(key) || !val || typeof val !== 'object') continue;
+      const cleanKey = key.trim();
+      if (!cleanKey || !isValidSupportedTokenAddress(cleanKey) || !val || typeof val !== 'object') continue;
       const item = val as Partial<StoredPriceTarget>;
       const abovePrice =
         typeof item.abovePrice === 'number' && Number.isFinite(item.abovePrice) && item.abovePrice > 0
@@ -15269,8 +15323,8 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
           ? item.retestBaselinePrice
           : undefined;
 
-      out[key] = {
-        mint: key,
+      out[cleanKey] = {
+        mint: cleanKey,
         pairAddress: typeof item.pairAddress === 'string' ? item.pairAddress.slice(0, 64) : '',
         symbol: typeof item.symbol === 'string' ? item.symbol.slice(0, 24) : 'TOKEN',
         abovePrice,
@@ -15424,13 +15478,13 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
             parsed.frequencyMode === 'vol_100k' || parsed.frequencyMode === 'whale_70'
               ? parsed.frequencyMode
               : 'all',
-          priceTargets: parsed.priceTargets ?? {},
-          trackedMints: Array.isArray(parsed.trackedMints) ? parsed.trackedMints : [],
-          watchlistMints: Array.isArray(parsed.watchlistMints) ? parsed.watchlistMints : [],
-          portfolioMints: Array.isArray(parsed.portfolioMints) ? parsed.portfolioMints : [],
-          deliveryLogs: Array.isArray(parsed.deliveryLogs) ? parsed.deliveryLogs.slice(0, 25) : [],
+          priceTargets: sanitizePriceAlertsRecord(parsed.priceTargets),
+          trackedMints: sanitizeMintArray(parsed.trackedMints, 30),
+          watchlistMints: sanitizeMintArray(parsed.watchlistMints, 25),
+          portfolioMints: sanitizeMintArray(parsed.portfolioMints, 25),
+          deliveryLogs: Array.isArray(parsed.deliveryLogs) ? parsed.deliveryLogs.slice(0, 15) : [],
           recentServerAlerts: Array.isArray(parsed.recentServerAlerts)
-            ? parsed.recentServerAlerts.slice(0, 50)
+            ? parsed.recentServerAlerts.slice(0, 25)
             : [],
         };
       }
@@ -15441,15 +15495,24 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
   }
 
   let lastSwingTelegramMonitorAt = 0;
+  let telegramStateDirty = false;
+  let lastTelegramDiskFlushAt = Date.now();
 
   let telegramSubscription = loadTelegramSubscription();
 
   function saveTelegramSubscription(): void {
     try {
-      fs.mkdirSync(path.dirname(TELEGRAM_STORE_PATH), { recursive: true });
-      fs.writeFileSync(TELEGRAM_STORE_PATH, JSON.stringify(telegramSubscription, null, 2), 'utf8');
+      atomicWriteJsonFile(TELEGRAM_STORE_PATH, telegramSubscription);
+      telegramStateDirty = false;
+      lastTelegramDiskFlushAt = Date.now();
     } catch {
       // Keep running with in-memory subscription if filesystem is read-only
+    }
+  }
+
+  function flushTelegramSubscriptionIfNeeded(): void {
+    if (telegramStateDirty || Date.now() - lastTelegramDiskFlushAt >= 5 * 60_000) {
+      saveTelegramSubscription();
     }
   }
 
@@ -15457,7 +15520,8 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     telegramSubscription.recentServerAlerts = [
       entry,
       ...telegramSubscription.recentServerAlerts.filter((a) => a.id !== entry.id),
-    ].slice(0, 50);
+    ].slice(0, 25);
+    telegramStateDirty = true;
   }
 
   function getTelegramBotToken(): string | null {
@@ -15514,7 +15578,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
   }
 
   function recordTelegramDelivery(entry: StoredTelegramLog): void {
-    telegramSubscription.deliveryLogs = [entry, ...telegramSubscription.deliveryLogs].slice(0, 25);
+    telegramSubscription.deliveryLogs = [entry, ...telegramSubscription.deliveryLogs].slice(0, 15);
     saveTelegramSubscription();
   }
 
@@ -20542,7 +20606,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         }
       }
 
-      saveTelegramSubscription();
+      flushTelegramSubscriptionIfNeeded();
     } catch {
       // Skip tick silently on transient network outage; next tick will retry
     } finally {
@@ -20639,22 +20703,16 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       telegramSubscription.minVolume5mUsd = body.minVolume5mUsd;
     }
     if (body.priceTargets && typeof body.priceTargets === 'object') {
-      telegramSubscription.priceTargets = body.priceTargets;
+      telegramSubscription.priceTargets = sanitizePriceAlertsRecord(body.priceTargets);
     }
     if (Array.isArray(body.trackedMints)) {
-      telegramSubscription.trackedMints = Array.from(
-        new Set(body.trackedMints.filter((m) => isValidSolanaPublicKey(m) !== null))
-      ).slice(0, 30);
+      telegramSubscription.trackedMints = sanitizeMintArray(body.trackedMints, 30);
     }
     if (Array.isArray(body.watchlistMints)) {
-      telegramSubscription.watchlistMints = Array.from(
-        new Set(body.watchlistMints.filter((m) => isValidSolanaPublicKey(m) !== null))
-      ).slice(0, 25);
+      telegramSubscription.watchlistMints = sanitizeMintArray(body.watchlistMints, 25);
     }
     if (Array.isArray(body.portfolioMints)) {
-      telegramSubscription.portfolioMints = Array.from(
-        new Set(body.portfolioMints.filter((m) => isValidSolanaPublicKey(m) !== null))
-      ).slice(0, 25);
+      telegramSubscription.portfolioMints = sanitizeMintArray(body.portfolioMints, 25);
     }
 
     saveTelegramSubscription();
