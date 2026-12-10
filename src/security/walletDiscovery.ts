@@ -151,9 +151,9 @@ export function getDiscoveredEip6963Wallets(): DiscoveredEip6963Wallet[] {
 }
 
 /**
- * Deteksi Multi-Wallet Aman dengan EIP-6963 (Anti-Wallet Spoofing).
- * Memisahkan setiap provider resmi berdasarkan info.uuid sehingga tidak tertimpa
- * oleh injeksi tunggal window.ethereum.
+ * Secure Multi-Wallet Discovery via EIP-6963 (Anti-Wallet Spoofing).
+ * Isolates each official provider by info.uuid so it cannot be overwritten
+ * by a single injected window.ethereum object.
  */
 export function deteksiSemuaWalletEVM(
   onWalletDitemukan: (wallets: DiscoveredEip6963Wallet[]) => void

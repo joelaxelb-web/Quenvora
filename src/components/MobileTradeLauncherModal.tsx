@@ -66,7 +66,7 @@ export const MobileTradeLauncherModal: React.FC<MobileTradeLauncherModalProps> =
   if (!open || !target) return null;
 
   const isJupiter = target.platform === 'jupiter';
-  const platformTitle = isJupiter ? 'Beli via Jupiter di HP' : 'Beli via Pump.fun di HP';
+  const platformTitle = isJupiter ? 'Buy via Jupiter on Mobile' : 'Buy via Pump.fun on Mobile';
 
   const handleSelectDestination = (option: MobileTradeDestinationOption) => {
     if (rememberChoice) {
@@ -141,14 +141,14 @@ export const MobileTradeLauncherModal: React.FC<MobileTradeLauncherModalProps> =
                     {' · '}
                   </>
                 ) : null}
-                <span>Pilih aplikasi tujuan di HP Anda</span>
+                <span>Select your destination app on mobile</span>
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup pilihan aplikasi trading HP"
+            aria-label="Close mobile trading app options"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-900/80 text-slate-300 hover:text-white"
           >
             <X className="h-4 w-4" />
@@ -161,8 +161,9 @@ export const MobileTradeLauncherModal: React.FC<MobileTradeLauncherModalProps> =
             <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
               <ShieldCheck className="h-4 w-4 shrink-0 text-[#2DE2B1]" />
               <span>
-                Anda sedang berada di dalam browser{' '}
-                <strong className="text-white">{env.inAppWalletLabel || 'Wallet HP'}</strong>. Pilih opsi pertama agar wallet langsung tersambung saat swap.
+                You are inside the{' '}
+                <strong className="text-white">{env.inAppWalletLabel || 'Mobile Wallet'}</strong>{' '}
+                browser. Pick the first option to connect your wallet automatically when swapping.
               </span>
             </div>
           )}
@@ -231,7 +232,7 @@ export const MobileTradeLauncherModal: React.FC<MobileTradeLauncherModalProps> =
                 className="h-4 w-4 rounded border-slate-600 bg-slate-900 text-[#2DE2B1] focus:ring-[#2DE2B1]"
               />
               <span>
-                Ingat pilihan untuk 1-tap langsung ke app ({isJupiter ? 'Jupiter' : 'Pump.fun'})
+                Remember choice for 1-tap app launch ({isJupiter ? 'Jupiter' : 'Pump.fun'})
               </span>
             </span>
           </label>
@@ -247,7 +248,7 @@ export const MobileTradeLauncherModal: React.FC<MobileTradeLauncherModalProps> =
               ) : (
                 <Copy className="h-3.5 w-3.5 text-slate-400" />
               )}
-              <span>{copiedUrl ? 'Link Disalin' : 'Salin Link'}</span>
+              <span>{copiedUrl ? 'Link Copied' : 'Copy Link'}</span>
             </button>
 
             {hasSavedPref && (
@@ -257,7 +258,7 @@ export const MobileTradeLauncherModal: React.FC<MobileTradeLauncherModalProps> =
                 className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-200 hover:bg-amber-500/20"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                <span>Reset Pilihan</span>
+                <span>Reset Choice</span>
               </button>
             )}
           </div>

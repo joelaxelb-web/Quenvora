@@ -173,64 +173,64 @@ const HERO_VIEW_COPY: Record<
   }
 > = {
   market: {
-    upright: 'Analisa',
-    italic: 'pasar',
+    upright: 'Market',
+    italic: 'intelligence',
     subtitle:
-      'Pantau pergerakan altcoin multi-chain, lonjakan volume, sentimen X, serta jejak akumulasi whale secara real-time.',
+      'Track multi-chain altcoin movement, volume spikes, X sentiment, and real-time whale accumulation footprints.',
   },
   portfolio: {
-    upright: 'Portofolio',
-    italic: 'multi-chain',
+    upright: 'Multi-chain',
+    italic: 'portfolio',
     subtitle:
-      'Saldo wallet, riwayat transaksi on-chain, PNL mingguan, dan verifikasi tanda tangan Solana serta EVM.',
+      'Wallet balances, on-chain transaction history, weekly PnL, and cryptographic signature verification for Solana and EVM.',
   },
   snipe: {
     upright: 'Momentum',
     italic: 'sniper',
     subtitle:
-      'Pemindaian entry presisi target +25% hingga +50% lengkap dengan rasio beli, likuiditas, dan skor risiko.',
+      'Precision entry scanner targeting +25% to +50% with buy ratio, liquidity depth, and risk scoring.',
   },
   copytrade: {
-    upright: 'Copy-trade',
-    italic: 'smart money',
+    upright: 'Smart money',
+    italic: 'copy-trade',
     subtitle:
-      'Otomatisasi konfigurasi copy-trading berdasarkan track record whale profitabel, take-profit, dan stop-loss.',
+      'Automate copy-trading configurations based on profitable whale track records, take-profit, and stop-loss.',
   },
   antirug: {
-    upright: 'Audit',
-    italic: 'anti-rugpull',
+    upright: 'Anti-rugpull',
+    italic: 'audit',
     subtitle:
-      'Pemeriksaan otoritas mint, freeze, konsentrasi holder, dan perilaku dev dump sebelum masuk posisi.',
+      'Inspect mint authority, freeze status, holder concentration, and dev dump behavior before entering a position.',
   },
   whales: {
-    upright: 'Radar',
-    italic: 'aktivitas whale',
+    upright: 'Whale',
+    italic: 'activity radar',
     subtitle:
-      'Lacak wallet whale berwinrate tinggi, riwayat beli/jual terbaru, dan sinkronisasi alert 24/7.',
+      'Track high-win-rate whale wallets, recent buy/sell activity, and 24/7 real-time alert sync.',
   },
   heatmap: {
-    upright: 'Heatmap',
-    italic: 'aktivitas whale',
+    upright: 'Whale',
+    italic: 'activity heatmap',
     subtitle:
-      'Peta panas klaster transaksi whale frekuensi tinggi lintas jaringan untuk mendeteksi akumulasi atau distribusi cepat.',
+      'Cross-chain high-frequency whale transaction cluster heatmap to detect rapid accumulation or distribution.',
   },
   swing: {
     upright: 'Swing',
     italic: 'Fibonacci & Stoch',
     subtitle:
-      'Sinyal swing terisolasi pada zona retracement 0.618–0.786 dan konfirmasi oversold Stochastic.',
+      'Isolated swing signals at the 0.618–0.786 retracement zone with Stochastic oversold confirmation.',
   },
   sentiment: {
-    upright: 'Sentimen',
-    italic: 'pasar cerdas',
+    upright: 'Smart market',
+    italic: 'sentiment',
     subtitle:
-      'Evaluasi sentimen komunitas X, momentum teknikal, dan tingkat keyakinan arah pasar per token.',
+      'Evaluate X community sentiment, technical momentum, and directional conviction score per token.',
   },
   alerts: {
-    upright: 'Notifikasi',
-    italic: 'real-time',
+    upright: 'Real-time',
+    italic: 'notifications',
     subtitle:
-      'Atur target harga kustom, lonjakan volume, peringatan dump whale, serta integrasi push Telegram 24/7.',
+      'Configure custom price targets, volume spikes, whale dump warnings, and 24/7 Telegram push alerts.',
   },
 };
 
@@ -1160,7 +1160,7 @@ export default function App() {
         }
         const data = await safeParseJsonResponse<WalletProfileResponse>(
           res,
-          'Gagal membaca profil wallet.'
+          'Failed to read wallet profile.'
         );
         const normKey = normalizeClientWalletKey(data.walletKey);
         const p = data.profile;
@@ -1194,7 +1194,7 @@ export default function App() {
             if (saveRes.ok) {
               const saveData = await safeParseJsonResponse<{
                 followedWhales?: FollowedWhaleProfile[];
-              }>(saveRes, 'Gagal menyinkronkan daftar whale.');
+              }>(saveRes, 'Failed to sync followed whales list.');
               if (Array.isArray(saveData.followedWhales) && saveData.followedWhales.length > 0) {
                 effectiveWhales = filterDeletedClientWhales(saveData.followedWhales);
               }
@@ -1316,7 +1316,7 @@ export default function App() {
     ) => {
       const cleanAddress = meta.address?.trim();
       if (!cleanAddress || !isValidSupportedAddress(cleanAddress)) {
-        throw new Error('Alamat wallet Solana/EVM tidak valid untuk sinkronisasi RPC.');
+        throw new Error('Invalid Solana/EVM wallet address for RPC sync.');
       }
       const isEvm = Boolean(meta.isEvm) || isValidEvmAddress(cleanAddress);
       const resolvedChain = meta.walletChain || (isEvm ? 'base' : 'solana');
@@ -1334,17 +1334,17 @@ export default function App() {
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') {
           throw new Error(
-            `Koneksi ke RPC ${isEvm ? resolvedChain.toUpperCase() : 'Solana Mainnet'} melebihi batas waktu (${Math.round(timeoutMs / 1000)} detik).`
+            `Connection to ${isEvm ? resolvedChain.toUpperCase() : 'Solana Mainnet'} RPC timed out (${Math.round(timeoutMs / 1000)}s).`
           );
         }
-        throw new Error('Gagal menjangkau server RPC jaringan. Periksa koneksi jaringan.');
+        throw new Error('Failed to reach network RPC server. Please check your connection.');
       } finally {
         window.clearTimeout(timeoutId);
       }
 
       const data = await safeParseJsonResponse<
         Omit<WalletSession, 'provider' | 'verified' | 'signature' | 'verifiedAt'>
-      >(res, 'Gagal mengambil data wallet dari jaringan RPC.');
+      >(res, 'Failed to fetch wallet data from the RPC network.');
 
       setWalletSession({
         ...data,
@@ -1420,7 +1420,7 @@ export default function App() {
         if (res.ok) {
           const data = await safeParseJsonResponse<{ sessionToken?: string }>(
             res,
-            'Gagal menyimpan sesi wallet.'
+            'Failed to save wallet session.'
           );
           if (data.sessionToken) {
             localStorage.setItem(STORAGE_SESSION_TOKEN_KEY, data.sessionToken);
@@ -1532,8 +1532,8 @@ export default function App() {
         attempt: 1,
         maxAttempts: 1,
         phase: isEvm
-          ? `Menyinkronkan saldo ${chainMeta.nativeSymbol} (${chainMeta.label}) via EVM RPC...`
-          : 'Menyinkronkan saldo SOL & token SPL via Solana RPC...',
+          ? `Syncing ${chainMeta.nativeSymbol} (${chainMeta.label}) balance via EVM RPC...`
+          : 'Syncing SOL & SPL token balances via Solana RPC...',
       });
       try {
         const cleanUrl = new URL(window.location.href);
@@ -1603,8 +1603,8 @@ export default function App() {
         } catch (err) {
           setWalletRefreshError(
             err instanceof Error
-              ? `${err.message} Klik "Coba Lagi" untuk menyinkronkan ulang.`
-              : 'Gagal menyinkronkan saldo wallet dari jaringan RPC.'
+              ? `${err.message} Click "Retry" to sync again.`
+              : 'Failed to sync wallet balance from the RPC network.'
           );
         } finally {
           setWalletRefreshing(false);
@@ -1652,7 +1652,7 @@ export default function App() {
         setWalletRefreshStatus({
           attempt: 1,
           maxAttempts,
-          phase: `Menyambung ulang sesi ${providerName}...`,
+          phase: `Reconnecting ${providerName} session...`,
         });
         const rebind = await Promise.race([
           trySilentReconnectProvider(walletSession.provider, isEvm),
@@ -1677,9 +1677,9 @@ export default function App() {
           phase:
             attempt === 1
               ? isEvm
-                ? `Menyinkronkan saldo via ${resolvedChain.toUpperCase()} RPC...`
-                : 'Menyinkronkan saldo SOL & token SPL via Solana RPC...'
-              : `RPC lambat atau terputus — mencoba ulang (${attempt}/${maxAttempts})...`,
+                ? `Syncing balance via ${resolvedChain.toUpperCase()} RPC...`
+                : 'Syncing SOL & SPL token balances via Solana RPC...'
+              : `RPC slow or disconnected — retrying (${attempt}/${maxAttempts})...`,
         });
 
         try {
@@ -1705,14 +1705,14 @@ export default function App() {
           lastErr =
             err instanceof Error
               ? err
-              : new Error('Gagal menyinkronkan saldo wallet dari jaringan RPC.');
+              : new Error('Failed to sync wallet balance from the RPC network.');
 
           if (attempt < maxAttempts) {
             const backoffMs = 700 * attempt;
             setWalletRefreshStatus({
               attempt,
               maxAttempts,
-              phase: `Gagal terhubung ke RPC (${lastErr.message}). Mengulang otomatis...`,
+              phase: `Failed to reach RPC (${lastErr.message}). Retrying automatically...`,
             });
             await new Promise((resolve) => window.setTimeout(resolve, backoffMs));
           }
@@ -1721,9 +1721,9 @@ export default function App() {
 
       const finalMsg =
         lastErr?.message ||
-        'Gagal menyinkronkan saldo wallet setelah 3 kali percobaan RPC.';
+        'Failed to sync wallet balance after 3 RPC attempts.';
       setWalletRefreshError(
-        `${finalMsg} Klik "Coba Lagi" untuk menyinkronkan ulang sesi ${walletSession.provider}.`
+        `${finalMsg} Click "Retry" to re-sync your ${walletSession.provider} session.`
       );
     } finally {
       setWalletRefreshing(false);
@@ -1813,7 +1813,7 @@ export default function App() {
       await fetchWalletOnChain(nextMeta);
     } catch (err) {
       setWalletRefreshError(
-        err instanceof Error ? err.message : 'Gagal memverifikasi tanda tangan wallet.'
+        err instanceof Error ? err.message : 'Failed to verify wallet signature.'
       );
     }
   };
@@ -1883,7 +1883,7 @@ export default function App() {
       await fetchWalletOnChain(nextMeta);
     } catch (err) {
       setWalletRefreshError(
-        err instanceof Error ? err.message : 'Gagal memverifikasi tanda tangan EIP-712 EVM.'
+        err instanceof Error ? err.message : 'Failed to verify EVM EIP-712 signature.'
       );
     }
   };
@@ -1895,7 +1895,7 @@ export default function App() {
     setWalletRefreshStatus({
       attempt: 1,
       maxAttempts: 1,
-      phase: `Menyiapkan transaksi tanda tangan on-chain (${provider})...`,
+      phase: `Preparing on-chain signature transaction (${provider})...`,
     });
     try {
       const currentKey = normalizeClientWalletKey(walletSession?.address ?? 'guest');
@@ -1961,7 +1961,7 @@ export default function App() {
       setWalletRefreshError(
         err instanceof Error
           ? err.message
-          : 'Gagal menyelesaikan tanda tangan on-chain Solana Memo.'
+          : 'Failed to complete Solana Memo on-chain signature.'
       );
     } finally {
       setWalletRefreshing(false);
@@ -2050,8 +2050,8 @@ export default function App() {
         Notification.permission === 'granted'
       ) {
         try {
-          new Notification(`Lonjakan Volume ${event.symbol} (${event.spikeMultiplier.toFixed(1)}x)`, {
-            body: `Vol 5m ${formatCompactUsd(event.volume5m)} · Harga ${formatPrice(event.priceUsd)} (${formatSignedPct(event.priceChange5m)})`,
+          new Notification(`Volume Spike ${event.symbol} (${event.spikeMultiplier.toFixed(1)}x)`, {
+            body: `5m Vol ${formatCompactUsd(event.volume5m)} · Price ${formatPrice(event.priceUsd)} (${formatSignedPct(event.priceChange5m)})`,
           });
         } catch {
           // Ignore browser notification failure
@@ -2104,9 +2104,9 @@ export default function App() {
               marketCap: token.marketCap,
               buyPressurePct: token.buyRatio1h,
               rugSafetyScore: token.safetyScore ?? 72,
-              mintAuthorityRenounced: token.riskLevel !== 'Tinggi',
-              freezeAuthorityDisabled: token.riskLevel !== 'Tinggi',
-              devDumpDetected: token.riskLevel === 'Tinggi',
+              mintAuthorityRenounced: token.riskLevel !== 'High',
+              freezeAuthorityDisabled: token.riskLevel !== 'High',
+              devDumpDetected: token.riskLevel === 'High',
               top10HoldersPct: null,
               priceChange1h: token.priceChange1h,
               priceChange24h: token.priceChange24h,
@@ -2132,7 +2132,7 @@ export default function App() {
                 ? `Overbought (RSI ${sig.rsi14.toFixed(1)} >70)`
                 : sig.atSupportDemand
                 ? `At Support/Demand (<=2% · RSI ${sig.rsi14.toFixed(1)})`
-                : `RSI ${sig.rsi14.toFixed(1)} Netral`
+                : `RSI ${sig.rsi14.toFixed(1)} Neutral`
               : undefined;
             const evSummary = `EV+ E=+${ev.expectedPct.toFixed(2)}% (TP +25%..+50% · PF ${ev.profitFactor.toFixed(2)}x)`;
             newlyTriggered.push({
@@ -2206,7 +2206,7 @@ export default function App() {
                   timestamp: new Date(now).toISOString(),
                   read: false,
                   alertKind: 'price_target' as const,
-                  note: `Target Harga Naik >= ${formatPrice(aboveTarget)} tercapai`,
+                  note: `Upper Price Target >= ${formatPrice(aboveTarget)} reached`,
                 },
                 ...prev,
               ].slice(0, 60)
@@ -2219,8 +2219,8 @@ export default function App() {
               Notification.permission === 'granted'
             ) {
               try {
-                new Notification(`Target Harga Naik ${token.symbol} Tercapai`, {
-                  body: `Harga ${formatPrice(token.priceUsd)} menembus target >= ${formatPrice(aboveTarget)}`,
+                new Notification(`Upper Price Target ${token.symbol} Reached`, {
+                  body: `Price ${formatPrice(token.priceUsd)} broke above target >= ${formatPrice(aboveTarget)}`,
                 });
               } catch {
                 // Ignore browser notification failure
@@ -2283,7 +2283,7 @@ export default function App() {
                     timestamp: new Date(now).toISOString(),
                     read: false,
                     alertKind: 'price_target' as const,
-                    note: `Re-test Support Teknis ~ ${formatPrice(retestZone)} terpicu (pullback)`,
+                    note: `Technical Support Re-test ~ ${formatPrice(retestZone)} triggered (pullback)`,
                   },
                   ...prev,
                 ].slice(0, 60)
@@ -2296,8 +2296,8 @@ export default function App() {
                 Notification.permission === 'granted'
               ) {
                 try {
-                  new Notification(`Re-test Support ${token.symbol} Terpicu`, {
-                    body: `Harga ${formatPrice(token.priceUsd)} pullback ke zona support teknis ${formatPrice(retestZone)}`,
+                  new Notification(`Support Re-test ${token.symbol} Triggered`, {
+                    body: `Price ${formatPrice(token.priceUsd)} pulled back into technical support zone ${formatPrice(retestZone)}`,
                   });
                 } catch {
                   // Ignore browser notification failure
@@ -2311,7 +2311,7 @@ export default function App() {
                   symbol: token.symbol,
                   mint: token.mint,
                   priceUsd: token.priceUsd,
-                  note: `Re-test Support Teknis ~ ${formatPrice(retestZone)} terpicu (pullback ke zona support tersimpan)`,
+                  note: `Technical Support Re-test ~ ${formatPrice(retestZone)} triggered (pullback to saved support zone)`,
                 }),
               }).catch(() => {});
             }
@@ -2348,7 +2348,7 @@ export default function App() {
                   timestamp: new Date(now).toISOString(),
                   read: false,
                   alertKind: 'price_target' as const,
-                  note: `Batas Harga Bawah <= ${formatPrice(belowTarget)} terpicu`,
+                  note: `Lower Price Floor <= ${formatPrice(belowTarget)} triggered`,
                 },
                 ...prev,
               ].slice(0, 60)
@@ -2361,8 +2361,8 @@ export default function App() {
               Notification.permission === 'granted'
             ) {
               try {
-                new Notification(`Alert Harga Bawah ${token.symbol} Terpicu`, {
-                  body: `Harga ${formatPrice(token.priceUsd)} menyentuh batas <= ${formatPrice(belowTarget)}`,
+                new Notification(`Lower Price Alert ${token.symbol} Triggered`, {
+                  body: `Price ${formatPrice(token.priceUsd)} hit lower threshold <= ${formatPrice(belowTarget)}`,
                 });
               } catch {
                 // Ignore browser notification failure
@@ -2459,15 +2459,15 @@ export default function App() {
       ) {
         const dumpPctLabel =
           typeof payload.soldPortionPct === 'number'
-            ? `${payload.soldPortionPct.toFixed(1)}% posisi`
-            : '>25% posisi';
+            ? `${payload.soldPortionPct.toFixed(1)}% of position`
+            : '>25% of position';
         try {
-          new Notification(`Sell Alert: ${payload.walletLabel} dump ${payload.symbol}`, {
-            body: `${payload.walletLabel} melepas ${dumpPctLabel}${
+          new Notification(`Sell Alert: ${payload.walletLabel} dumped ${payload.symbol}`, {
+            body: `${payload.walletLabel} sold ${dumpPctLabel}${
               typeof payload.estimatedUsd === 'number' && payload.estimatedUsd >= 1
                 ? ` (~$${Math.round(payload.estimatedUsd).toLocaleString('en-US')})`
                 : ''
-            } dalam 1 transaksi.`,
+            } in a single transaction.`,
           });
         } catch {
           // Ignore browser notification failure
@@ -2534,10 +2534,12 @@ export default function App() {
           freshFollowedAlerts.find(
             (a) =>
               a.tradeSide === 'sell' ||
+              (a.note ?? '').toLowerCase().includes('sell') ||
               (a.note ?? '').toLowerCase().includes('jual')
           ) ?? freshFollowedAlerts[0];
         const isSell =
           priorityWhaleAlert.tradeSide === 'sell' ||
+          (priorityWhaleAlert.note ?? '').toLowerCase().includes('sell') ||
           (priorityWhaleAlert.note ?? '').toLowerCase().includes('jual');
         const isSignificantDump = Boolean(
           isSell &&
@@ -2559,13 +2561,13 @@ export default function App() {
           try {
             new Notification(
               isSell
-                ? `PERINGATAN JUAL WHALE: ${priorityWhaleAlert.symbol}`
-                : `Whale Follow Beli: ${priorityWhaleAlert.symbol}`,
+                ? `WHALE SELL ALERT: ${priorityWhaleAlert.symbol}`
+                : `Followed Whale Buy: ${priorityWhaleAlert.symbol}`,
               {
                 body:
                   priorityWhaleAlert.note ||
                   `${priorityWhaleAlert.walletLabel ?? 'Whale'} ${
-                    isSell ? 'menjual' : 'membeli'
+                    isSell ? 'sold' : 'bought'
                   } ${priorityWhaleAlert.symbol}`,
               }
             );
@@ -2587,7 +2589,7 @@ export default function App() {
         ) {
           try {
             new Notification(`Early Whale Entry: ${latestEarly.symbol} (<$50K Liq)`, {
-              body: latestEarly.note || `Harga ${formatPrice(latestEarly.priceUsd)} · Akumulasi whale follow`,
+              body: latestEarly.note || `Price ${formatPrice(latestEarly.priceUsd)} · Followed whale accumulation`,
             });
           } catch {
             // Ignore browser notification errors
@@ -2617,7 +2619,7 @@ export default function App() {
         ) {
           try {
             new Notification(`Swing Fib 0.618–0.786 + Oversold · ${latestSwing.symbol}`, {
-              body: latestSwing.note || `Peluang entry Swing ${latestSwing.symbol}`,
+              body: latestSwing.note || `Swing entry opportunity for ${latestSwing.symbol}`,
             });
           } catch {
             // Ignore browser notification errors
@@ -2862,7 +2864,7 @@ export default function App() {
           read: false,
           isTest,
           alertKind: 'early_whale_entry',
-          note: `Early Whale Entry (${coin.accumulatedByWhale.walletLabel} · WR ${whaleWinRate}%) · Akumulasi ${formatCompactUsd(
+          note: `Early Whale Entry (${coin.accumulatedByWhale.walletLabel} · WR ${whaleWinRate}%) · Accumulated ${formatCompactUsd(
             totalAccumUsd
           )} · Liq ${formatCompactUsd(coin.liquidityUsd)} (<$50K) · E=+${coinEv.expectedPct.toFixed(
             2
@@ -2891,11 +2893,11 @@ export default function App() {
       ) {
         try {
           new Notification(
-            `${isTest ? '[TES] ' : ''}Early Whale Entry: ${primary.symbol} (<$50K Liq)`,
+            `${isTest ? '[TEST] ' : ''}Early Whale Entry: ${primary.symbol} (<$50K Liq)`,
             {
               body: `${primary.accumulatedByWhale.walletLabel} (WR ${
                 primary.accumulatedByWhale.winRatePct ?? 70
-              }%) akumulasi ${formatCompactUsd(
+              }%) accumulated ${formatCompactUsd(
                 primary.accumulatedByWhale.totalAccumulatedUsd ??
                   primary.accumulatedByWhale.accumulatedUsd
               )} · Liq ${formatCompactUsd(primary.liquidityUsd)}`,
@@ -2942,12 +2944,12 @@ export default function App() {
               priceUsd: coin.priceUsd,
               priceChange5m: coin.priceChange5m,
               volume5m: coin.volume5m,
-              note: `Whale Follow ${coin.accumulatedByWhale.walletLabel} (${shortenAddress(
+              note: `Followed Whale ${coin.accumulatedByWhale.walletLabel} (${shortenAddress(
                 coin.accumulatedByWhale.walletAddress,
                 4
-              )}, WR ${whaleWinRate}%) akumulasi ${coin.symbol} total ${formatCompactUsd(
+              )}, WR ${whaleWinRate}%) accumulated ${coin.symbol} total ${formatCompactUsd(
                 totalAccumUsd
-              )} · Likuiditas ${formatCompactUsd(
+              )} · Liquidity ${formatCompactUsd(
                 coin.liquidityUsd
               )} (<$50K) · E=+${coinEv.expectedPct.toFixed(2)}% (TP +25%..+50%) · Risk ${coin.riskLevel} (${coin.rugSafetyScore}/100).`,
             }),
@@ -3050,7 +3052,7 @@ export default function App() {
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || 'Gagal menyimpan konfigurasi Telegram.');
+        throw new Error(err.error || 'Failed to save Telegram configuration.');
       }
       const data = (await res.json()) as TelegramStatusResponse;
       setTelegramStatus(data);
@@ -3076,7 +3078,7 @@ export default function App() {
       error?: string;
     };
     if (!res.ok) {
-      throw new Error(data.error || 'Gagal mendeteksi Chat ID Telegram.');
+      throw new Error(data.error || 'Failed to detect Telegram Chat ID.');
     }
     return data.chats ?? [];
   }, []);
@@ -3093,7 +3095,7 @@ export default function App() {
       subscription?: TelegramStatusResponse['subscription'];
     };
     if (!res.ok) {
-      throw new Error(data.error || 'Gagal mengirim pesan tes Telegram.');
+      throw new Error(data.error || 'Failed to send Telegram test message.');
     }
     if (data.subscription) {
       setTelegramStatus((prev) =>
@@ -3199,7 +3201,7 @@ export default function App() {
       const data = await safeParseJsonResponse<{
         tokens: SolanaTokenMarket[];
         updatedAt: string;
-      }>(res, 'Gagal memuat data pasar multi-chain Pump.fun.');
+      }>(res, 'Failed to load multi-chain Pump.fun market data.');
 
       const rawIncomingTokens = Array.isArray(data.tokens) ? data.tokens : [];
       const dedupedTokenMap = new Map<string, SolanaTokenMarket>();
@@ -3234,7 +3236,7 @@ export default function App() {
       }
       setMarketError(null);
     } catch (err) {
-      setMarketError(err instanceof Error ? err.message : 'Gagal terhubung ke feed pasar.');
+      setMarketError(err instanceof Error ? err.message : 'Failed to connect to market feed.');
     } finally {
       marketInFlightRef.current = false;
       if (showLoader) setMarketLoading(false);
@@ -3253,7 +3255,7 @@ export default function App() {
       if (!res.ok) return;
       const data = await safeParseJsonResponse<TrendingTickerResponse>(
         res,
-        'Gagal memuat koin trending multi-chain.'
+        'Failed to load multi-chain trending coins.'
       );
       if (Array.isArray(data.tokens) && data.tokens.length > 0) {
         const seenTrending = new Set<string>();
@@ -3312,11 +3314,11 @@ export default function App() {
       const data = await safeParseJsonResponse<{
         transactions: WalletTxHistoryItem[];
         weeklyPnl?: WeeklyPnlBarPoint[];
-      }>(res, 'Gagal memuat riwayat transaksi wallet.');
+      }>(res, 'Failed to load wallet transaction history.');
       setWalletTransactions(data.transactions ?? []);
       setWeeklyPnl(data.weeklyPnl ?? []);
     } catch (err) {
-      setTxError(err instanceof Error ? err.message : 'Gagal mengambil riwayat tx wallet.');
+      setTxError(err instanceof Error ? err.message : 'Failed to fetch wallet tx history.');
     } finally {
       setTxLoading(false);
     }
@@ -3371,7 +3373,7 @@ export default function App() {
         error?: string;
       };
       if (!res.ok) {
-        throw new Error(data.error || 'Gagal menyimpan strategi copy-trading.');
+        throw new Error(data.error || 'Failed to save copy-trading strategy.');
       }
       setCopyStrategies(data.strategies ?? []);
     },
@@ -3405,7 +3407,7 @@ export default function App() {
         error?: string;
       };
       if (!res.ok) {
-        throw new Error(data.error || 'Gagal memperbarui strategi copy-trading.');
+        throw new Error(data.error || 'Failed to update copy-trading strategy.');
       }
       setCopyStrategies(data.strategies ?? []);
     },
@@ -3422,7 +3424,7 @@ export default function App() {
       error?: string;
     };
     if (!res.ok) {
-      throw new Error(data.error || 'Gagal menghapus strategi copy-trading.');
+      throw new Error(data.error || 'Failed to delete copy-trading strategy.');
     }
     setCopyStrategies(data.strategies ?? []);
   }, []);
@@ -3441,7 +3443,7 @@ export default function App() {
       const data = await safeParseJsonResponse<{
         walletKey?: string;
         followedWhales: FollowedWhaleProfile[];
-      }>(res, 'Gagal memuat daftar whale.');
+      }>(res, 'Failed to load followed whales list.');
       const responseKey = data.walletKey ? normalizeClientWalletKey(data.walletKey) : expectedKey;
       // Guard against stale async fetch overwriting another wallet's list
       if (responseKey !== expectedKey) return;
@@ -3568,7 +3570,7 @@ export default function App() {
         error?: string;
       };
       if (!res.ok) {
-        throw new Error(data.error || 'Gagal menambahkan whale follow.');
+        throw new Error(data.error || 'Failed to add followed whale.');
       }
       const responseKey = data.walletKey ? normalizeClientWalletKey(data.walletKey) : activeKey;
       if (data.whale?.id) {
@@ -3632,7 +3634,7 @@ export default function App() {
         error?: string;
       };
       if (!res.ok) {
-        throw new Error(data.error || 'Gagal memperbarui status whale follow.');
+        throw new Error(data.error || 'Failed to update followed whale status.');
       }
       const responseKey = data.walletKey ? normalizeClientWalletKey(data.walletKey) : activeKey;
       const next = data.followedWhales ?? [];
@@ -3672,7 +3674,7 @@ export default function App() {
       error?: string;
     };
     if (!res.ok) {
-      throw new Error(data.error || 'Gagal menghapus whale dari daftar follow.');
+      throw new Error(data.error || 'Failed to remove whale from follow list.');
     }
     const responseKey = data.walletKey ? normalizeClientWalletKey(data.walletKey) : activeKey;
     const removeTargetNorm = matched
@@ -3729,7 +3731,7 @@ export default function App() {
       error?: string;
     };
     if (!res.ok) {
-      throw new Error(data.error || 'Gagal menyimpan daftar wallet whale.');
+      throw new Error(data.error || 'Failed to save whale wallet list.');
     }
     const responseKey = data.walletKey ? normalizeClientWalletKey(data.walletKey) : activeKey;
     const next = data.followedWhales ?? payloadWhales;
@@ -3768,7 +3770,7 @@ export default function App() {
         error?: string;
       };
       if (!res.ok) {
-        throw new Error(data.error || 'Gagal memulihkan daftar wallet whale.');
+        throw new Error(data.error || 'Failed to restore whale wallet list.');
       }
       const responseKey = data.walletKey ? normalizeClientWalletKey(data.walletKey) : activeKey;
       const next = data.followedWhales ?? [];
@@ -3831,7 +3833,7 @@ export default function App() {
       );
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || 'Gagal menjalankan pemindaian anti-rugpull.');
+        throw new Error(err.error || 'Failed to run anti-rugpull scan.');
       }
       const data = (await res.json()) as {
         candidates: AntiRugAuditCandidate[];
@@ -3868,7 +3870,7 @@ export default function App() {
             }
 
             if (
-              c.rugRiskLevel === 'Aman / Rendah' &&
+              c.rugRiskLevel === 'Safe / Low' &&
               !c.devDumpDetected &&
               c.mintAuthorityRenounced &&
               c.repeatProfitWhaleCount >= 1
@@ -3893,8 +3895,8 @@ export default function App() {
                   ? ` · EV ${c.expectancy.expectedPct >= 0 ? '+' : ''}${c.expectancy.expectedPct.toFixed(1)}%`
                   : '';
                 const note = topW
-                  ? `Whale ${shortenAddress(topW.walletAddress, 4)} (${topW.trackRecordLabel}, ${topW.buyCount}x beli) · Tekanan Beli ${c.buyPressurePct.toFixed(0)}% · Target +25%..+50%${evNote}`
-                  : `${c.repeatProfitWhaleCount} whale beli berulang · Tekanan Beli ${c.buyPressurePct.toFixed(0)}% · Target +25%..+50%${evNote}`;
+                  ? `Whale ${shortenAddress(topW.walletAddress, 4)} (${topW.trackRecordLabel}, ${topW.buyCount}x buys) · Buy Pressure ${c.buyPressurePct.toFixed(0)}% · Target +25%..+50%${evNote}`
+                  : `${c.repeatProfitWhaleCount} repeat-buying whales · Buy Pressure ${c.buyPressurePct.toFixed(0)}% · Target +25%..+50%${evNote}`;
 
                 newlyDetected.push({
                   id: `whale-${c.mint}-${now}`,
@@ -3930,7 +3932,7 @@ export default function App() {
               Notification.permission === 'granted'
             ) {
               try {
-                new Notification(`Whale Beli Berulang · ${first.symbol} (Aman Anti-Rug)`, {
+                new Notification(`Repeat Whale Buy · ${first.symbol} (Anti-Rug Safe)`, {
                   body: first.note || `Target +25%..+50% (${formatPrice(first.priceUsd * 1.25)})`,
                 });
               } catch {
@@ -3959,7 +3961,7 @@ export default function App() {
         }
       } catch (err) {
         if (showLoader) {
-          setAntiRugError(err instanceof Error ? err.message : 'Gagal memuat audit anti-rugpull.');
+          setAntiRugError(err instanceof Error ? err.message : 'Failed to load anti-rugpull audit.');
         }
       } finally {
         antiRugInFlightRef.current = false;
@@ -4040,7 +4042,7 @@ export default function App() {
         const data = await safeParseJsonResponse<{
           session: SavedWalletSessionMeta | null;
           sessionToken: string | null;
-        }>(res, 'Gagal membaca sesi wallet tersimpan.');
+        }>(res, 'Failed to read saved wallet session.');
         if (
           data.session &&
           data.session.address &&
@@ -4390,13 +4392,13 @@ export default function App() {
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || 'Gagal memproses analisa sentimen AI.');
+        throw new Error(err.error || 'Failed to process AI sentiment analysis.');
       }
       const result = (await res.json()) as SentimentAnalysisResult;
       setSentimentResult(result);
     } catch (err) {
       setSentimentError(
-        err instanceof Error ? err.message : 'Gagal menjalankan analisa sentimen pasar.'
+        err instanceof Error ? err.message : 'Failed to run market sentiment analysis.'
       );
     } finally {
       setAnalyzingSentiment(false);
@@ -4737,7 +4739,7 @@ export default function App() {
               setActiveView('market');
             }}
             className="inline-flex items-center whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2DE2B1] rounded"
-            aria-label="Quenvora Beranda"
+            aria-label="Quenvora Home"
           >
             {!logoImgFailed ? (
               <img
@@ -4756,12 +4758,12 @@ export default function App() {
 
           {/* Zone 2: Clean Single-Line Editorial Navigation Links (Laptop/Desktop) */}
           <nav
-            aria-label="Navigasi Utama Quenvora"
+            aria-label="Quenvora Main Navigation"
             className="hidden lg:flex items-center gap-4 xl:gap-6 text-[13px] font-medium"
           >
             {(
               [
-                { id: 'market', label: 'Pasar', isActive: activeView === 'market' || activeView === 'sentiment' },
+                { id: 'market', label: 'Market', isActive: activeView === 'market' || activeView === 'sentiment' },
                 { id: 'snipe', label: 'Snipe 25–50%', isActive: activeView === 'snipe' },
                 {
                   id: 'copytrade',
@@ -4769,17 +4771,17 @@ export default function App() {
                   isActive: activeView === 'copytrade',
                 },
                 { id: 'antirug', label: 'Anti-Rug', isActive: activeView === 'antirug' },
-                { id: 'whales', label: 'Whale', isActive: activeView === 'whales' },
-                { id: 'heatmap', label: 'Heatmap Whale', isActive: activeView === 'heatmap' },
+                { id: 'whales', label: 'Whales', isActive: activeView === 'whales' },
+                { id: 'heatmap', label: 'Whale Heatmap', isActive: activeView === 'heatmap' },
                 { id: 'swing', label: 'Swing Fib', isActive: activeView === 'swing' },
                 {
                   id: 'alerts',
                   label:
                     dailyUnreadCount > 0
-                      ? `Notifikasi (${dailyUnreadCount})`
+                      ? `Alerts (${dailyUnreadCount})`
                       : unreadAlertsCount > 0
-                      ? `Notifikasi (${unreadAlertsCount})`
-                      : 'Notifikasi',
+                      ? `Alerts (${unreadAlertsCount})`
+                      : 'Alerts',
                   isActive: activeView === 'alerts',
                 },
               ] as Array<{ id: ActiveView; label: string; isActive: boolean }>
@@ -4811,8 +4813,8 @@ export default function App() {
               href={QUENVORA_X_URL}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Akun X Resmi Quenvora (@quenvora)"
-              title="Ikuti Quenvora di X (@quenvora)"
+              aria-label="Official Quenvora X Account (@quenvora)"
+              title="Follow Quenvora on X (@quenvora)"
               className="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-md border border-white/15 bg-[#10192B] text-slate-200 hover:border-[#2DE2B1]/60 hover:bg-[#15223B] hover:text-white transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2DE2B1]"
             >
               <XSocialLogo className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
@@ -4843,7 +4845,7 @@ export default function App() {
                 className="btn-primary inline-flex items-center gap-1.5 sm:gap-2 rounded-md px-3 sm:px-4 py-1.5 sm:py-2 text-[11px] sm:text-xs whitespace-nowrap shrink-0"
               >
                 <Wallet className="h-3.5 w-3.5 shrink-0" />
-                <span>Hubungkan Wallet</span>
+                <span>Connect Wallet</span>
               </button>
             )}
           </div>
@@ -4853,21 +4855,21 @@ export default function App() {
         <div className="flex lg:hidden items-center gap-4 overflow-x-auto border-t border-white/[0.06] px-3.5 sm:px-6 py-2 text-xs font-medium">
           {(
             [
-              { id: 'market', label: 'Pasar' },
+              { id: 'market', label: 'Market' },
               { id: 'snipe', label: 'Snipe' },
               {
                 id: 'copytrade',
                 label: copyStrategies.length > 0 ? `Copy-Trade (${copyStrategies.length})` : 'Copy-Trade',
               },
               { id: 'antirug', label: 'Anti-Rug' },
-              { id: 'whales', label: 'Whale' },
+              { id: 'whales', label: 'Whales' },
               { id: 'heatmap', label: 'Heatmap' },
               { id: 'swing', label: 'Swing' },
-              { id: 'sentiment', label: 'Sentimen' },
-              { id: 'portfolio', label: 'Portofolio' },
+              { id: 'sentiment', label: 'Sentiment' },
+              { id: 'portfolio', label: 'Portfolio' },
               {
                 id: 'alerts',
-                label: unreadAlertsCount > 0 ? `Notifikasi (${unreadAlertsCount})` : 'Notifikasi',
+                label: unreadAlertsCount > 0 ? `Alerts (${unreadAlertsCount})` : 'Alerts',
               },
             ] as Array<{ id: ActiveView; label: string }>
           ).map((item) => (
@@ -4937,7 +4939,7 @@ export default function App() {
                 </div>
                 <button
                   type="button"
-                  aria-label="Tutup notifikasi swing"
+                  aria-label="Dismiss swing notification"
                   onClick={() => setSwingToastAlert(null)}
                   className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100 shrink-0"
                 >
@@ -4958,14 +4960,14 @@ export default function App() {
                   }}
                   className="rounded-md bg-cyan-500/20 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/30 transition-colors"
                 >
-                  Buka Swing Chart
+                  Open Swing Chart
                 </button>
                 <button
                   type="button"
                   onClick={() => setSwingToastAlert(null)}
                   className="rounded-md border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white transition-colors"
                 >
-                  Tutup
+                  Dismiss
                 </button>
               </div>
             </div>
@@ -4978,7 +4980,7 @@ export default function App() {
             <section
               role="alert"
               aria-live="assertive"
-              aria-label="Sell Alert Whale Dump Signifikan"
+              aria-label="Significant Whale Dump Sell Alert"
               className="pointer-events-auto space-y-2.5"
             >
               {whaleSellAlerts.map((sellAlert) => {
@@ -5003,7 +5005,7 @@ export default function App() {
                             <span>Sell Alert</span>
                           </span>
                           <span className="font-mono text-[11px] font-semibold text-red-300 tabular-nums whitespace-nowrap">
-                            Whale Dump -{dumpPctDisplay} Posisi
+                            Whale Dump -{dumpPctDisplay} Position
                           </span>
                         </div>
 
@@ -5029,8 +5031,8 @@ export default function App() {
 
                         <p className="font-mono text-xs text-slate-300 tabular-nums">
                           <strong className="text-slate-100">{sellAlert.walletLabel}</strong> (
-                          {shortenAddress(sellAlert.walletAddress, 4)}) melepas{' '}
-                          <strong className="text-red-300">{dumpPctDisplay}</strong> kepemilikan
+                          {shortenAddress(sellAlert.walletAddress, 4)}) sold{' '}
+                          <strong className="text-red-300">{dumpPctDisplay}</strong> of holdings
                           {typeof sellAlert.estimatedUsd === 'number' && sellAlert.estimatedUsd >= 1
                             ? ` · ~$${Math.round(sellAlert.estimatedUsd).toLocaleString('en-US')}`
                             : ''}
@@ -5039,7 +5041,7 @@ export default function App() {
                         {typeof sellAlert.preTradeTokenAmount === 'number' &&
                           typeof sellAlert.postTradeTokenAmount === 'number' && (
                             <p className="font-mono text-[11px] text-slate-400 tabular-nums">
-                              Posisi:{' '}
+                              Position:{' '}
                               {sellAlert.preTradeTokenAmount.toLocaleString('en-US', {
                                 maximumFractionDigits: 2,
                               })}{' '}
@@ -5054,7 +5056,7 @@ export default function App() {
 
                       <button
                         type="button"
-                        aria-label="Tutup Sell Alert"
+                        aria-label="Dismiss Sell Alert"
                         onClick={() =>
                           setWhaleSellAlerts((prev) =>
                             prev.filter((item) => item.id !== sellAlert.id)
@@ -5086,7 +5088,7 @@ export default function App() {
                         }}
                         className="inline-flex items-center gap-1.5 rounded-md bg-red-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-red-400 transition-colors whitespace-nowrap"
                       >
-                        Buka Trade Chart
+                        Open Trade Chart
                       </button>
                       <a
                         href={sellAlert.tradeChartUrl}
@@ -5126,11 +5128,13 @@ export default function App() {
               const isWhaleSell =
                 isFollowedWhale &&
                 (toastAlert.tradeSide === 'sell' ||
+                  (toastAlert.note ?? '').toLowerCase().includes('sell') ||
                   (toastAlert.note ?? '').toLowerCase().includes('jual'));
               const isWhaleBuy =
                 isFollowedWhale &&
                 !isWhaleSell &&
                 (toastAlert.tradeSide === 'buy' ||
+                  (toastAlert.note ?? '').toLowerCase().includes('buy') ||
                   (toastAlert.note ?? '').toLowerCase().includes('beli'));
 
               return (
@@ -5151,27 +5155,27 @@ export default function App() {
                       {toastAlert.alertKind === 'whale_repeat_buy' ? (
                         <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
                           <ShieldCheck className="h-4 w-4 shrink-0" />
-                          <span>[Whale Activity] Beli Berulang · Lolos Anti-Rug</span>
+                          <span>[Whale Activity] Repeat Buy · Passed Anti-Rug</span>
                         </div>
                       ) : toastAlert.alertKind === 'early_whale_entry' ? (
                         <div className="flex items-center gap-1.5 text-xs font-semibold text-cyan-300">
                           <Bell className="h-4 w-4 shrink-0" />
-                          <span>[Early Whale Entry] Likuiditas &lt;$50K USD</span>
+                          <span>[Early Whale Entry] Liquidity &lt;$50K USD</span>
                         </div>
                       ) : isWhaleSell ? (
                         <div className="flex items-center gap-1.5 text-xs font-semibold text-red-400">
                           <AlertTriangle className="h-4 w-4 shrink-0" />
-                          <span>[PERINGATAN WHALE JUAL KOIN · AMANKAN POSISI]</span>
+                          <span>[WHALE SELL ALERT · PROTECT POSITION]</span>
                         </div>
                       ) : isWhaleBuy ? (
                         <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
                           <ShieldCheck className="h-4 w-4 shrink-0" />
-                          <span>[WHALE FOLLOW BELI KOIN]</span>
+                          <span>[FOLLOWED WHALE BUYING]</span>
                         </div>
                       ) : isFollowedWhale ? (
                         <div className="flex items-center gap-1.5 text-xs font-semibold text-sky-400">
                           <ShieldCheck className="h-4 w-4 shrink-0" />
-                          <span>[Whale Activity] Wallet Follow Terdeteksi</span>
+                          <span>[Whale Activity] Followed Wallet Detected</span>
                         </div>
                       ) : toastAlert.alertKind === 'watchlist_activity' ||
                         toastAlert.alertKind === 'portfolio_activity' ? (
@@ -5179,14 +5183,14 @@ export default function App() {
                           <Bell className="h-4 w-4 shrink-0" />
                           <span>
                             {toastAlert.alertKind === 'portfolio_activity'
-                              ? '[Portfolio Coin] Update Aktivitas'
-                              : '[Watchlist Coin] Update Aktivitas'}
+                              ? '[Portfolio Coin] Activity Update'
+                              : '[Watchlist Coin] Activity Update'}
                           </span>
                         </div>
                       ) : (
                         <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
                           <Flame className="h-4 w-4 shrink-0" />
-                          <span>[Entry Tepat] Lonjakan Volume {toastAlert.spikeMultiplier.toFixed(1)}x</span>
+                          <span>[Optimal Entry] {toastAlert.spikeMultiplier.toFixed(1)}x Volume Spike</span>
                         </div>
                       )}
                       <p className="text-sm font-semibold text-slate-100">
@@ -5205,17 +5209,17 @@ export default function App() {
                       <p className="font-mono text-xs text-slate-300 tabular-nums">
                         {toastAlert.note
                           ? toastAlert.note
-                          : `Vol 5m: ${formatCompactUsd(toastAlert.volume5m)} · Rasio Beli ${toastAlert.buyRatio.toFixed(0)}%`}
+                          : `5m Vol: ${formatCompactUsd(toastAlert.volume5m)} · Buy Ratio ${toastAlert.buyRatio.toFixed(0)}%`}
                       </p>
                       {isWhaleSell && (
                         <p className="text-[11px] leading-snug text-red-300">
-                          Whale sedang melepas aset ini — hindari entry FOMO atau evaluasi keluar agar tetap aman.
+                          A whale is unloading this asset — avoid FOMO entries or review your exit to stay safe.
                         </p>
                       )}
                     </div>
                     <button
                       type="button"
-                      aria-label="Tutup notifikasi"
+                      aria-label="Dismiss notification"
                       onClick={() => setToastAlert(null)}
                       className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
                     >
@@ -5252,7 +5256,7 @@ export default function App() {
                           : 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
                       }`}
                     >
-                      {isWhaleSell ? 'Cek Chart & Risiko' : 'Buka Chart & Ikuti'}
+                      {isWhaleSell ? 'Check Chart & Risk' : 'Open Chart & Follow'}
                     </button>
                     <button
                       type="button"
@@ -5262,7 +5266,7 @@ export default function App() {
                       }}
                       className="rounded-md border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white transition-colors"
                     >
-                      Lihat Riwayat
+                      View History
                     </button>
                   </div>
                 </div>
@@ -5295,10 +5299,10 @@ export default function App() {
                     <Bell className="h-4 w-4 shrink-0" />
                     <span>
                       {priceToastAlert.direction === 'above'
-                        ? 'Target Harga Naik Terpenuhi'
+                        ? 'Upper Price Target Reached'
                         : priceToastAlert.direction === 'retest'
-                        ? 'Re-test Support Teknis Terpicu'
-                        : 'Batas Harga Bawah Terpicu'}
+                        ? 'Technical Support Re-test Triggered'
+                        : 'Lower Price Floor Triggered'}
                     </span>
                   </div>
                   <p className="text-sm font-semibold text-slate-100">
@@ -5317,7 +5321,7 @@ export default function App() {
                 </div>
                 <button
                   type="button"
-                  aria-label="Tutup alert harga"
+                  aria-label="Dismiss price alert"
                   onClick={() => setPriceToastAlert(null)}
                   className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
                 >
@@ -5340,7 +5344,7 @@ export default function App() {
                   }}
                   className="rounded-md bg-purple-500/20 px-3 py-1.5 text-xs font-medium text-purple-200 hover:bg-purple-500/30 transition-colors"
                 >
-                  Buka Chart &amp; Target
+                  Open Chart &amp; Targets
                 </button>
               </div>
             </div>
@@ -5356,7 +5360,7 @@ export default function App() {
                 <div className="space-y-1">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-cyan-300">
                     <Bell className="h-4 w-4 shrink-0" />
-                    <span>Whale Follow Aktif (Web &amp; Telegram)</span>
+                    <span>Whale Follow Active (Web &amp; Telegram)</span>
                   </div>
                   <p className="text-sm font-semibold text-slate-100">
                     {whaleFollowToast.label} ·{' '}
@@ -5367,12 +5371,12 @@ export default function App() {
                   </p>
                   <p className="font-mono text-xs text-slate-300">
                     {whaleFollowToast.lastActivitySummary ||
-                      'Memantau transaksi beli/jual koin terbaru secara real-time.'}
+                      'Monitoring latest token buy/sell transactions in real time.'}
                   </p>
                 </div>
                 <button
                   type="button"
-                  aria-label="Tutup notifikasi follow whale"
+                  aria-label="Dismiss follow whale notification"
                   onClick={() => setWhaleFollowToast(null)}
                   className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
                 >
@@ -5388,14 +5392,14 @@ export default function App() {
                   }}
                   className="rounded-md bg-cyan-500/20 px-3 py-1.5 text-xs font-medium text-cyan-300 hover:bg-cyan-500/30 transition-colors"
                 >
-                  Lihat Log Beli/Jual Whale
+                  View Whale Buy/Sell Log
                 </button>
                 <button
                   type="button"
                   onClick={() => setWhaleFollowToast(null)}
                   className="rounded-md border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white transition-colors"
                 >
-                  Tutup
+                  Dismiss
                 </button>
               </div>
             </div>
@@ -5413,8 +5417,8 @@ export default function App() {
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-cyan-300">
                     <Bell className="h-4 w-4 shrink-0" />
                     <span>
-                      Early Whale Entry · Likuiditas &lt;$50K
-                      {earlyWhaleToast.isTest ? ' (Tes Push)' : ''}
+                      Early Whale Entry · Liquidity &lt;$50K
+                      {earlyWhaleToast.isTest ? ' (Test Push)' : ''}
                     </span>
                   </div>
                   <p className="text-sm font-semibold text-slate-100 truncate">
@@ -5429,7 +5433,7 @@ export default function App() {
                           : 'text-red-400'
                       }`}
                     >
-                      ({formatSignedPct(earlyWhaleToast.coin.priceChange1h)} 1j)
+                      ({formatSignedPct(earlyWhaleToast.coin.priceChange1h)} 1h)
                     </span>
                   </p>
                   <p className="font-mono text-xs text-slate-300 tabular-nums">
@@ -5447,7 +5451,7 @@ export default function App() {
                 </div>
                 <button
                   type="button"
-                  aria-label="Tutup push notifikasi early whale entry"
+                  aria-label="Dismiss early whale entry notification"
                   onClick={() => setEarlyWhaleToast(null)}
                   className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100 shrink-0"
                 >
@@ -5473,7 +5477,7 @@ export default function App() {
                   }}
                   className="rounded-md bg-cyan-500/20 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/30 transition-colors"
                 >
-                  Buka Chart &amp; AI Entry
+                  Open Chart &amp; AI Entry
                 </button>
                 <a
                   href={buildChainDexTradeUrl({
@@ -5488,7 +5492,7 @@ export default function App() {
                   className="rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors"
                 >
                   {!earlyWhaleToast.coin.chainId || earlyWhaleToast.coin.chainId === 'solana'
-                    ? 'Beli 0.01 SOL'
+                    ? 'Buy 0.01 SOL'
                     : `Trade ${getPumpFunChainMeta(earlyWhaleToast.coin.chainId, earlyWhaleToast.coin.mint).shortLabel}`}
                 </a>
                 <a
@@ -5504,7 +5508,7 @@ export default function App() {
                   onClick={() => setEarlyWhaleToast(null)}
                   className="rounded-md border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white transition-colors"
                 >
-                  Tutup
+                  Dismiss
                 </button>
               </div>
             </div>
@@ -5551,7 +5555,7 @@ export default function App() {
                 onClick={() => setMarketError(null)}
                 className="text-red-300 hover:text-white"
               >
-                Tutup
+                Dismiss
               </button>
             </div>
           )}
@@ -5570,7 +5574,7 @@ export default function App() {
                       : 'text-slate-400 hover:text-[#F2F6FC]'
                   }`}
                 >
-                  Scanner Pasar Real-Time
+                  Real-Time Market Scanner
                 </button>
                 <button
                   type="button"
@@ -5583,7 +5587,7 @@ export default function App() {
                       : 'text-slate-400 hover:text-[#F2F6FC]'
                   }`}
                 >
-                  Analisa Sentimen Pasar
+                  Market Sentiment Analysis
                 </button>
               </div>
             </div>
@@ -5984,19 +5988,19 @@ export default function App() {
               </span>
             </div>
             <p className="text-[11px] text-slate-500">
-              Kanal sosial media resmi Quenvora untuk pembaruan fitur, riset pasar, dan info komunitas.
+              Official Quenvora social media channels for feature updates, market research, and community news.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
             <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
-              Sosial Media Resmi
+              Official Socials
             </span>
             <a
               href={QUENVORA_X_URL}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Kunjungi akun X resmi Quenvora di https://x.com/quenvora"
+              aria-label="Visit official Quenvora X account at https://x.com/quenvora"
               className="group inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#10192B] px-3.5 py-2 text-xs font-semibold text-slate-100 hover:border-[#2DE2B1]/60 hover:bg-[#15223B] hover:text-white transition-colors"
             >
               <XSocialLogo className="h-4 w-4 text-white group-hover:text-[#2DE2B1] transition-colors shrink-0" />
@@ -6007,7 +6011,7 @@ export default function App() {
               href={QUENVORA_TIKTOK_URL}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Kunjungi akun TikTok resmi Quenvora di https://www.tiktok.com/@quenvora.chainlabs"
+              aria-label="Visit official Quenvora TikTok account at https://www.tiktok.com/@quenvora.chainlabs"
               className="group inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#10192B] px-3.5 py-2 text-xs font-semibold text-slate-100 hover:border-[#2DE2B1]/60 hover:bg-[#15223B] hover:text-white transition-colors"
             >
               <TikTokSocialLogo className="h-4 w-4 text-white group-hover:text-[#2DE2B1] transition-colors shrink-0" />
@@ -6018,7 +6022,7 @@ export default function App() {
               href={QUENVORA_INSTAGRAM_URL}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Kunjungi akun Instagram resmi Quenvora di https://www.instagram.com/quenvora.chainlabs/"
+              aria-label="Visit official Quenvora Instagram account at https://www.instagram.com/quenvora.chainlabs/"
               className="group inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#10192B] px-3.5 py-2 text-xs font-semibold text-slate-100 hover:border-[#2DE2B1]/60 hover:bg-[#15223B] hover:text-white transition-colors"
             >
               <InstagramSocialLogo className="h-4 w-4 text-white group-hover:text-[#2DE2B1] transition-colors shrink-0" />
@@ -6047,7 +6051,7 @@ export default function App() {
                 <div className="w-full max-w-md rounded-xl border border-slate-700 bg-[#0F1623] p-6 text-center shadow-2xl space-y-2">
                   <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-[#2DE2B1] border-t-transparent" />
                   <p className="text-xs font-mono text-slate-300">
-                    Memuat chart live {chartModalToken.symbol}...
+                    Loading {chartModalToken.symbol} live chart...
                   </p>
                 </div>
               </div>
@@ -6122,7 +6126,7 @@ export default function App() {
           className="fixed inset-x-4 bottom-4 z-[85] mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl border border-[#2DE2B1]/45 bg-[#0E131D]/95 px-4 py-3 text-xs text-slate-100 shadow-2xl backdrop-blur-md"
         >
           <span className="truncate">
-            Membuka via <strong className="text-[#2DE2B1]">{mobileTradeToast.optionTitle}</strong>
+            Opening via <strong className="text-[#2DE2B1]">{mobileTradeToast.optionTitle}</strong>
           </span>
           <div className="flex items-center gap-2 shrink-0">
             <button
@@ -6134,11 +6138,11 @@ export default function App() {
               }}
               className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-[11px] font-semibold text-white"
             >
-              Ubah App
+              Switch App
             </button>
             <button
               type="button"
-              aria-label="Tutup notifikasi redirect app"
+              aria-label="Dismiss app redirect notification"
               onClick={() => setMobileTradeToast(null)}
               className="rounded p-1 text-slate-400 hover:text-white"
             >

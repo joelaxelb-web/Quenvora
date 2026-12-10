@@ -34,7 +34,7 @@ export interface StructureBreakEvent {
 export interface TrendProofFactor {
   id: 'structure' | 'ema' | 'volume' | 'momentum' | 'retracement';
   title: string;
-  signal: 'BULLISH' | 'BEARISH' | 'KOREKSI';
+  signal: 'BULLISH' | 'BEARISH' | 'CORRECTION';
   metricText: string;
   explanation: string;
 }
@@ -109,11 +109,23 @@ interface RawPivot {
   kind: 'high' | 'low';
 }
 
+function estimateAvgBarRangePct(bars: CandleInputBar[]): number {
+  const sample = bars.slice(-Math.min(30, bars.length));
+  if (sample.length === 0) return 0.01;
+  let sum = 0;
+  for (const b of sample) {
+    if (b.close > 0) {
+      sum += Math.max(0, (b.high - b.low) / b.close);
+    }
+  }
+  return Math.max(0.004, Math.min(0.06, sum / sample.length));
+}
+
 function extractAlternatingPivots(bars: CandleInputBar[]): RawPivot[] {
   const n = bars.length;
   if (n < 5) return [];
 
-  const wing = n >= 24 ? 2 : 1;
+  const wing = n >= 32 ? 3 : n >= 18 ? 2 : 1;
   const raw: RawPivot[] = [];
 
   for (let i = wing; i < n - wing; i++) {
@@ -152,7 +164,7 @@ function extractAlternatingPivots(bars: CandleInputBar[]): RawPivot[] {
     }
   }
 
-  // Fallback if candles are monotonic/sparse so we still anchor structural swings
+  // Fallback if candles are monotonic/sparse so structural swings remain anchored
   if (raw.length < 2) {
     let maxIdx = 0;
     let minIdx = 0;
@@ -168,7 +180,7 @@ function extractAlternatingPivots(bars: CandleInputBar[]): RawPivot[] {
     return items.filter((p, i, arr) => i === 0 || p.index !== arr[i - 1].index);
   }
 
-  // Enforce strictly alternating High <-> Low ZigZag pivots (keeping more extreme pivot on consecutive same-side swings)
+  // Enforce strictly alternating High <-> Low ZigZag pivots
   const alternating: RawPivot[] = [];
   for (const p of raw) {
     const prev = alternating[alternating.length - 1];
@@ -185,6 +197,30 @@ function extractAlternatingPivots(bars: CandleInputBar[]): RawPivot[] {
     } else {
       alternating.push(p);
     }
+  }
+
+  // Prune micro-noise swings smaller than dynamic ATR prominence threshold
+  const minSwingPct = Math.max(0.008, estimateAvgBarRangePct(bars) * 0.85);
+  if (alternating.length >= 4) {
+    const filtered: RawPivot[] = [alternating[0]];
+    for (let i = 1; i < alternating.length; i++) {
+      const cur = alternating[i];
+      const prev = filtered[filtered.length - 1];
+      const ampPct = prev.price > 0 ? Math.abs(cur.price - prev.price) / prev.price : 1;
+      if (ampPct < minSwingPct && i < alternating.length - 1) {
+        continue;
+      }
+      if (prev.kind === cur.kind) {
+        if (cur.kind === 'high' && cur.price >= prev.price) {
+          filtered[filtered.length - 1] = cur;
+        } else if (cur.kind === 'low' && cur.price <= prev.price) {
+          filtered[filtered.length - 1] = cur;
+        }
+      } else {
+        filtered.push(cur);
+      }
+    }
+    if (filtered.length >= 2) return filtered;
   }
 
   return alternating;
@@ -210,6 +246,11 @@ function labelSwingSequence(pivots: RawPivot[]): StructuralSwingPoint[] {
   return out;
 }
 
+/**
+ * Deterministic Anti-Repaint Market Structure & Reversal vs. Correction Analyzer.
+ * Evaluates structural pivots, BOS/CHoCH breaks, and primary trend strictly on CLOSED bars
+ * (0 .. n - 2) so live forming candle wicks and sub-second ticks NEVER flicker the verdict.
+ */
 export function analyzeCandleTrendStructure(
   bars: CandleInputBar[],
   indicators: TrendIndicatorInputs,
@@ -218,13 +259,22 @@ export function analyzeCandleTrendStructure(
   const n = bars.length;
   if (n < 6) return null;
 
-  const lastBar = bars[n - 1];
+  // Settled closed bars lock structure against intra-candle live tick noise
+  const hasSeparateFormingBar = n >= 8;
+  const settledEnd = hasSeparateFormingBar ? n - 1 : n;
+  const evalIdx = settledEnd - 1;
+  const settledBars = bars.slice(0, settledEnd);
+  const closedBar = bars[evalIdx];
+
   const livePrice =
     typeof currentPriceOverride === 'number' && Number.isFinite(currentPriceOverride) && currentPriceOverride > 0
       ? currentPriceOverride
-      : lastBar.close;
+      : bars[n - 1].close;
 
-  const alternating = extractAlternatingPivots(bars);
+  const avgBarRangePct = estimateAvgBarRangePct(settledBars);
+  const breakBuffer = Math.max(0.0035, Math.min(0.015, avgBarRangePct * 0.35));
+
+  const alternating = extractAlternatingPivots(settledBars);
   const swingPoints = labelSwingSequence(alternating);
 
   const pivotsByIndex = new Map<number, StructuralSwingPoint>();
@@ -232,9 +282,11 @@ export function analyzeCandleTrendStructure(
     pivotsByIndex.set(sp.index, sp);
   }
 
-  // 1. Walk forward to detect genuine BOS (Break of Structure) & CHoCH (Change of Character)
+  // 1. Walk CLOSED candles to detect genuine BOS & CHoCH with breakout margin
   let regime: 'bullish' | 'bearish' =
-    bars[Math.min(n - 1, Math.floor(n * 0.4))].close >= bars[0].open ? 'bullish' : 'bearish';
+    settledBars[Math.min(settledEnd - 1, Math.floor(settledEnd * 0.4))].close >= settledBars[0].open
+      ? 'bullish'
+      : 'bearish';
   let protectedLow: number | null = null;
   let protectedHigh: number | null = null;
   let targetHigh: number | null = null;
@@ -243,7 +295,6 @@ export function analyzeCandleTrendStructure(
 
   const structureEvents: StructureBreakEvent[] = [];
 
-  // Initialize from earliest two opposite pivots if available
   const firstHigh = swingPoints.find((s) => s.kind === 'high');
   const firstLow = swingPoints.find((s) => s.kind === 'low');
   if (firstHigh && firstLow) {
@@ -255,8 +306,8 @@ export function analyzeCandleTrendStructure(
   }
 
   const startWalk = Math.max(2, swingPoints[0]?.index ?? 2);
-  for (let i = startWalk; i < n; i++) {
-    const bar = bars[i];
+  for (let i = startWalk; i < settledEnd; i++) {
+    const bar = settledBars[i];
     const volMa = indicators.volMa20[i];
     const volRatio = volMa && volMa > 0 ? bar.volume / volMa : 1;
     const volumeConfirmed = volRatio >= 1.1;
@@ -280,11 +331,11 @@ export function analyzeCandleTrendStructure(
       }
     }
 
-    // Avoid firing duplicate breaks on consecutive bars
-    if (i - lastBreakIdx < 2) continue;
+    // Require minimum 3-bar cooldown between breaks to suppress chop
+    if (i - lastBreakIdx < 3) continue;
 
     if (regime === 'bullish') {
-      if (protectedLow !== null && bar.close < protectedLow * 0.9985) {
+      if (protectedLow !== null && bar.close < protectedLow * (1 - breakBuffer)) {
         structureEvents.push({
           index: i,
           timeSec: bar.timeSec,
@@ -295,10 +346,11 @@ export function analyzeCandleTrendStructure(
           volumeRatio: volRatio,
         });
         regime = 'bearish';
-        protectedHigh = targetHigh ?? Math.max(...bars.slice(Math.max(0, i - 10), i + 1).map((b) => b.high));
+        protectedHigh =
+          targetHigh ?? Math.max(...settledBars.slice(Math.max(0, i - 10), i + 1).map((b) => b.high));
         targetLow = bar.low;
         lastBreakIdx = i;
-      } else if (targetHigh !== null && bar.close > targetHigh * 1.0015) {
+      } else if (targetHigh !== null && bar.close > targetHigh * (1 + breakBuffer)) {
         structureEvents.push({
           index: i,
           timeSec: bar.timeSec,
@@ -309,7 +361,6 @@ export function analyzeCandleTrendStructure(
           volumeRatio: volRatio,
         });
         targetHigh = bar.high;
-        // Raise protectedLow to most recent higher low pivot before this BOS
         const recentLow = [...swingPoints]
           .reverse()
           .find((s) => s.kind === 'low' && s.index < i);
@@ -319,7 +370,7 @@ export function analyzeCandleTrendStructure(
         lastBreakIdx = i;
       }
     } else {
-      if (protectedHigh !== null && bar.close > protectedHigh * 1.0015) {
+      if (protectedHigh !== null && bar.close > protectedHigh * (1 + breakBuffer)) {
         structureEvents.push({
           index: i,
           timeSec: bar.timeSec,
@@ -330,10 +381,11 @@ export function analyzeCandleTrendStructure(
           volumeRatio: volRatio,
         });
         regime = 'bullish';
-        protectedLow = targetLow ?? Math.min(...bars.slice(Math.max(0, i - 10), i + 1).map((b) => b.low));
+        protectedLow =
+          targetLow ?? Math.min(...settledBars.slice(Math.max(0, i - 10), i + 1).map((b) => b.low));
         targetHigh = bar.high;
         lastBreakIdx = i;
-      } else if (targetLow !== null && bar.close < targetLow * 0.9985) {
+      } else if (targetLow !== null && bar.close < targetLow * (1 - breakBuffer)) {
         structureEvents.push({
           index: i,
           timeSec: bar.timeSec,
@@ -360,53 +412,56 @@ export function analyzeCandleTrendStructure(
   const recentHighSwing = [...swingPoints].reverse().find((s) => s.kind === 'high') ?? null;
   const recentLowSwing = [...swingPoints].reverse().find((s) => s.kind === 'low') ?? null;
 
-  // 2. EMA Alignment & Slope Analysis
-  const lastEma9 = indicators.ema9[n - 1];
-  const lastEma21 = indicators.ema21[n - 1];
-  const prevEma21 = indicators.ema21[Math.max(0, n - 5)];
-  const lastMa50 = indicators.ma50[n - 1];
+  // 2. Closed-Candle EMA Alignment & Slope Analysis (no unclosed tick oscillation)
+  const closedPrice = closedBar.close;
+  const lastEma9 = indicators.ema9[evalIdx];
+  const lastEma21 = indicators.ema21[evalIdx];
+  const prevEma21 = indicators.ema21[Math.max(0, evalIdx - 5)];
+  const lastMa50 = indicators.ma50[evalIdx];
 
   const ema21Rising =
-    lastEma21 !== null && prevEma21 !== null ? lastEma21 > prevEma21 : livePrice >= bars[Math.max(0, n - 5)].close;
+    lastEma21 !== null && prevEma21 !== null
+      ? lastEma21 > prevEma21
+      : closedPrice >= settledBars[Math.max(0, settledEnd - 5)].close;
 
   let emaAlignment: CandleTrendAnalysisResult['emaAlignment'] = 'MIXED';
   let emaScore = 0;
 
   if (lastEma9 !== null && lastEma21 !== null) {
     if (lastMa50 !== null) {
-      if (livePrice >= lastEma21 && lastEma9 >= lastEma21 && lastEma21 >= lastMa50) {
-        emaAlignment = 'BULLISH_ALIGNED';
-        emaScore = 25;
-      } else if (livePrice <= lastEma21 && lastEma9 <= lastEma21 && lastEma21 <= lastMa50) {
-        emaAlignment = 'BEARISH_ALIGNED';
-        emaScore = -25;
-      } else if (livePrice > lastMa50 && (lastEma9 > lastEma21 || ema21Rising)) {
-        emaAlignment = 'CROSSING_UP';
-        emaScore = 14;
-      } else if (livePrice < lastMa50 && (lastEma9 < lastEma21 || !ema21Rising)) {
-        emaAlignment = 'CROSSING_DOWN';
-        emaScore = -14;
-      } else {
-        emaScore = livePrice >= lastMa50 ? 6 : -6;
-      }
-    } else {
-      if (livePrice >= lastEma9 && lastEma9 >= lastEma21) {
+      if (closedPrice >= lastEma21 && lastEma9 >= lastEma21 && lastEma21 >= lastMa50) {
         emaAlignment = 'BULLISH_ALIGNED';
         emaScore = 22;
-      } else if (livePrice <= lastEma9 && lastEma9 <= lastEma21) {
+      } else if (closedPrice <= lastEma21 && lastEma9 <= lastEma21 && lastEma21 <= lastMa50) {
         emaAlignment = 'BEARISH_ALIGNED';
         emaScore = -22;
+      } else if (closedPrice > lastMa50 && (lastEma9 > lastEma21 || ema21Rising)) {
+        emaAlignment = 'CROSSING_UP';
+        emaScore = 12;
+      } else if (closedPrice < lastMa50 && (lastEma9 < lastEma21 || !ema21Rising)) {
+        emaAlignment = 'CROSSING_DOWN';
+        emaScore = -12;
       } else {
-        emaScore = livePrice >= lastEma21 ? 10 : -10;
+        emaScore = closedPrice >= lastMa50 ? 5 : -5;
+      }
+    } else {
+      if (closedPrice >= lastEma9 && lastEma9 >= lastEma21) {
+        emaAlignment = 'BULLISH_ALIGNED';
+        emaScore = 20;
+      } else if (closedPrice <= lastEma9 && lastEma9 <= lastEma21) {
+        emaAlignment = 'BEARISH_ALIGNED';
+        emaScore = -20;
+      } else {
+        emaScore = closedPrice >= lastEma21 ? 8 : -8;
       }
     }
   }
 
-  // 3. Volume Proof (Impulse vs Pullback/Reversal Candle Volume)
-  const latestVolMa = indicators.volMa20[n - 1];
+  // 3. Closed-Candle Volume Proof (Impulse vs Pullback/Reversal Candle Volume)
+  const latestVolMa = indicators.volMa20[evalIdx];
   const recent4AvgVol =
-    bars.slice(-4).reduce((acc, b) => acc + b.volume, 0) / Math.min(4, bars.length);
-  const priorImpulseSlice = bars.slice(Math.max(0, n - 14), Math.max(1, n - 4));
+    settledBars.slice(-4).reduce((acc, b) => acc + b.volume, 0) / Math.min(4, settledBars.length);
+  const priorImpulseSlice = settledBars.slice(Math.max(0, settledEnd - 14), Math.max(1, settledEnd - 4));
   const priorAvgVol =
     priorImpulseSlice.length > 0
       ? priorImpulseSlice.reduce((acc, b) => acc + b.volume, 0) / priorImpulseSlice.length
@@ -414,35 +469,35 @@ export function analyzeCandleTrendStructure(
   const volumeImpulseRatio =
     priorAvgVol > 0 ? Number((recent4AvgVol / priorAvgVol).toFixed(2)) : null;
   const currentBarVolRatio =
-    latestVolMa && latestVolMa > 0 ? Number((lastBar.volume / latestVolMa).toFixed(2)) : null;
+    latestVolMa && latestVolMa > 0 ? Number((closedBar.volume / latestVolMa).toFixed(2)) : null;
 
   let volumeBehavior: CandleTrendAnalysisResult['volumeBehavior'] = 'LOW_CONVICTION';
   let volumeScore = 0;
 
-  const isRecentChoch = latestEvent && n - 1 - latestEvent.index <= 12;
+  const isRecentChoch = latestEvent && evalIdx - latestEvent.index <= 12;
   if (
     isRecentChoch &&
     (latestEvent.type === 'CHOCH_BULL' || latestEvent.type === 'CHOCH_BEAR') &&
     (latestEvent.volumeConfirmed || (currentBarVolRatio !== null && currentBarVolRatio >= 1.1))
   ) {
     volumeBehavior = 'REVERSAL_VOLUME_SPIKE';
-    volumeScore = latestEvent.type === 'CHOCH_BULL' ? 15 : -15;
+    volumeScore = latestEvent.type === 'CHOCH_BULL' ? 14 : -14;
   } else if (volumeImpulseRatio !== null && volumeImpulseRatio < 0.92) {
     volumeBehavior = 'PULLBACK_WEAK_VOL';
     volumeScore = regime === 'bullish' ? 8 : -8;
   } else if (currentBarVolRatio !== null && currentBarVolRatio >= 1.15) {
     volumeBehavior = 'IMPULSE_SUPPORTED';
-    volumeScore = lastBar.close >= lastBar.open ? 14 : -14;
+    volumeScore = closedBar.close >= closedBar.open ? 12 : -12;
   } else {
-    volumeScore = lastBar.close >= lastBar.open ? 5 : -5;
+    volumeScore = regime === 'bullish' ? 4 : -4;
   }
 
-  // 4. Momentum (RSI14 + Divergence + MACD Histogram)
-  const lastRsi = indicators.rsi14[n - 1];
-  const lastMacd = indicators.macd.macdLine[n - 1];
-  const lastMacdSig = indicators.macd.signalLine[n - 1];
-  const lastHist = indicators.macd.histogram[n - 1];
-  const prevHist = indicators.macd.histogram[Math.max(0, n - 2)];
+  // 4. Closed-Candle Momentum (RSI14 + Divergence + MACD Histogram)
+  const lastRsi = indicators.rsi14[evalIdx];
+  const lastMacd = indicators.macd.macdLine[evalIdx];
+  const lastMacdSig = indicators.macd.signalLine[evalIdx];
+  const lastHist = indicators.macd.histogram[evalIdx];
+  const prevHist = indicators.macd.histogram[Math.max(0, evalIdx - 1)];
 
   const macdBias: 'BULLISH' | 'BEARISH' =
     lastMacd !== null && lastMacdSig !== null
@@ -453,11 +508,11 @@ export function analyzeCandleTrendStructure(
       ? lastHist >= 0
         ? 'BULLISH'
         : 'BEARISH'
-      : livePrice >= bars[Math.max(0, n - 3)].close
+      : closedPrice >= settledBars[Math.max(0, settledEnd - 3)].close
       ? 'BULLISH'
       : 'BEARISH';
 
-  // RSI Divergence check across last 2 swing highs or last 2 swing lows
+  // RSI Divergence check strictly on closed-candle swings
   let rsiDivergence: CandleTrendAnalysisResult['rsiDivergence'] = 'NONE';
   const highSwings = swingPoints.filter((s) => s.kind === 'high');
   const lowSwings = swingPoints.filter((s) => s.kind === 'low');
@@ -470,8 +525,8 @@ export function analyzeCandleTrendStructure(
     if (
       rsiPrev !== null &&
       rsiLast !== null &&
-      hLast.price > hPrev.price * 1.003 &&
-      rsiLast < rsiPrev - 3.5
+      hLast.price > hPrev.price * 1.004 &&
+      rsiLast < rsiPrev - 4.0
     ) {
       rsiDivergence = 'BEARISH_DIV';
     }
@@ -484,8 +539,8 @@ export function analyzeCandleTrendStructure(
     if (
       rsiPrev !== null &&
       rsiLast !== null &&
-      lLast.price < lPrev.price * 0.997 &&
-      rsiLast > rsiPrev + 3.5
+      lLast.price < lPrev.price * 0.996 &&
+      rsiLast > rsiPrev + 4.0
     ) {
       rsiDivergence = 'BULLISH_DIV';
     }
@@ -493,20 +548,20 @@ export function analyzeCandleTrendStructure(
 
   let momentumScore = 0;
   if (lastRsi !== null) {
-    if (lastRsi >= 55) momentumScore += 8;
-    else if (lastRsi >= 45) momentumScore += macdBias === 'BULLISH' ? 4 : -2;
-    else momentumScore -= 8;
+    if (lastRsi >= 54) momentumScore += 7;
+    else if (lastRsi >= 46) momentumScore += macdBias === 'BULLISH' ? 3 : -3;
+    else momentumScore -= 7;
   }
-  momentumScore += macdBias === 'BULLISH' ? 7 : -7;
+  momentumScore += macdBias === 'BULLISH' ? 6 : -6;
   if (lastHist !== null && prevHist !== null) {
-    momentumScore += lastHist > prevHist ? 3 : -3;
+    momentumScore += lastHist > prevHist ? 2 : -2;
   }
-  if (rsiDivergence === 'BEARISH_DIV') momentumScore -= 5;
-  if (rsiDivergence === 'BULLISH_DIV') momentumScore += 5;
-  momentumScore = Math.max(-15, Math.min(15, momentumScore));
+  if (rsiDivergence === 'BEARISH_DIV') momentumScore -= 4;
+  if (rsiDivergence === 'BULLISH_DIV') momentumScore += 4;
+  momentumScore = Math.max(-14, Math.min(14, momentumScore));
 
-  // 5. Structural Score + Retracement Depth vs Active Swing Leg
-  const recentWindow = bars.slice(-Math.min(48, n));
+  // 5. Structural Anchor + Retracement Depth vs Active Closed Swing Leg
+  const recentWindow = settledBars.slice(-Math.min(48, settledEnd));
   let windowHigh = -Infinity;
   let windowLow = Infinity;
   for (const b of recentWindow) {
@@ -523,23 +578,24 @@ export function analyzeCandleTrendStructure(
   const swingRangeBear = Math.max(1e-12, activeHigh - bearLegLow);
 
   const bullRetracementPct = Number(
-    Math.max(0, Math.min(140, ((bullLegHigh - livePrice) / swingRangeBull) * 100)).toFixed(1)
+    Math.max(0, Math.min(140, ((bullLegHigh - closedPrice) / swingRangeBull) * 100)).toFixed(1)
   );
   const bearRetracementPct = Number(
-    Math.max(0, Math.min(140, ((livePrice - bearLegLow) / swingRangeBear) * 100)).toFixed(1)
+    Math.max(0, Math.min(140, ((closedPrice - bearLegLow) / swingRangeBear) * 100)).toFixed(1)
   );
 
-  let structureScore = regime === 'bullish' ? 28 : -28;
+  // Heavy structural weight so trend never flips without real structural breakdown
+  let structureScore = regime === 'bullish' ? 34 : -34;
   const latestHighLabel = recentHighSwing?.label ?? 'HH';
   const latestLowLabel = recentLowSwing?.label ?? 'HL';
   if (latestHighLabel === 'HH' && latestLowLabel === 'HL') {
-    structureScore += 7;
+    structureScore += 8;
   } else if (latestHighLabel === 'LH' && latestLowLabel === 'LL') {
-    structureScore -= 7;
+    structureScore -= 8;
   }
   if (latestEvent?.type === 'CHOCH_BULL') structureScore += 6;
   if (latestEvent?.type === 'CHOCH_BEAR') structureScore -= 6;
-  structureScore = Math.max(-35, Math.min(35, structureScore));
+  structureScore = Math.max(-42, Math.min(42, structureScore));
 
   const retracementScore =
     regime === 'bullish'
@@ -547,27 +603,25 @@ export function analyzeCandleTrendStructure(
         ? 10
         : bullRetracementPct <= 78.6
         ? 3
-        : -6
+        : -5
       : bearRetracementPct <= 61.8
       ? -10
       : bearRetracementPct <= 78.6
       ? -3
-      : 6;
+      : 5;
 
   const netScore = Math.max(
     -100,
     Math.min(100, structureScore + emaScore + volumeScore + momentumScore + retracementScore)
   );
 
-  // Strict unambiguous primary verdict (no wishy-washy "neutral" dodge)
-  const verdict: PrimaryTrendVerdict =
-    netScore > 0
-      ? 'BULLISH'
-      : netScore < 0
-      ? 'BEARISH'
-      : livePrice >= (lastEma21 ?? lastBar.open)
-      ? 'BULLISH'
-      : 'BEARISH';
+  // Hysteresis Guard: Hold closed-candle regime unless multi-pillar netScore decisively overrides by >= 22 pts
+  let verdict: PrimaryTrendVerdict = regime === 'bullish' ? 'BULLISH' : 'BEARISH';
+  if (regime === 'bullish' && netScore <= -22) {
+    verdict = 'BEARISH';
+  } else if (regime === 'bearish' && netScore >= 22) {
+    verdict = 'BULLISH';
+  }
 
   const retracementPct = verdict === 'BULLISH' ? bullRetracementPct : bearRetracementPct;
   const invalidationPrice =
@@ -592,43 +646,47 @@ export function analyzeCandleTrendStructure(
       ? Number((((livePrice - invalidationPrice) / invalidationPrice) * 100).toFixed(2))
       : null;
 
-  // Phase Classification: Reversal (Ganti Trend) vs Correction (Koreksi) vs Critical Test vs Impulsive
+  // Phase Classification strictly distinguishes Confirmed Reversal vs Pullback/Bounce vs Live Critical Test
   let phase: TrendPhaseKind = 'TREND_IMPULSIVE';
   const chochFresh =
     latestEvent &&
-    n - 1 - latestEvent.index <= 14 &&
+    evalIdx - latestEvent.index <= 14 &&
     ((verdict === 'BULLISH' && latestEvent.type === 'CHOCH_BULL') ||
       (verdict === 'BEARISH' && latestEvent.type === 'CHOCH_BEAR'));
 
   const absDistToInvalidation =
     invalidationDistancePct !== null ? Math.abs(invalidationDistancePct) : 99;
+  const liveTestingInvalidation =
+    invalidationPrice !== null &&
+    ((verdict === 'BULLISH' && livePrice <= invalidationPrice * 1.015) ||
+      (verdict === 'BEARISH' && livePrice >= invalidationPrice * 0.985));
 
   if (chochFresh) {
     phase = 'REVERSAL_CONFIRMED';
-  } else if (absDistToInvalidation <= 2.2 || retracementPct >= 72) {
+  } else if (liveTestingInvalidation || absDistToInvalidation <= 2.0 || retracementPct >= 74) {
     phase = 'CRITICAL_TEST';
   } else if (
     verdict === 'BULLISH' &&
-    ((lastEma9 !== null && livePrice < lastEma9) || retracementPct >= 14) &&
-    retracementPct < 72
+    ((lastEma9 !== null && closedPrice < lastEma9) || retracementPct >= 16) &&
+    retracementPct < 74
   ) {
     phase = 'PULLBACK_CORRECTION';
   } else if (
     verdict === 'BEARISH' &&
-    ((lastEma9 !== null && livePrice > lastEma9) || retracementPct >= 14) &&
-    retracementPct < 72
+    ((lastEma9 !== null && closedPrice > lastEma9) || retracementPct >= 16) &&
+    retracementPct < 74
   ) {
     phase = 'PULLBACK_CORRECTION';
   } else {
     phase = 'TREND_IMPULSIVE';
   }
 
-  const confidencePct = Math.min(97, Math.max(54, Math.round(52 + Math.abs(netScore) * 0.45)));
+  const confidencePct = Math.min(97, Math.max(58, Math.round(54 + Math.abs(netScore) * 0.43)));
 
   const invalidationLabel =
-    verdict === 'BULLISH' ? 'Batas Bullish (HL)' : 'Batas Bearish (LH)';
+    verdict === 'BULLISH' ? 'Bullish Guard (HL)' : 'Bearish Guard (LH)';
   const continuationLabel =
-    verdict === 'BULLISH' ? 'Target BOS (HH)' : 'Break BOS (LL)';
+    verdict === 'BULLISH' ? 'BOS Target (HH)' : 'BOS Floor (LL)';
 
   const invText = invalidationPrice ? formatPrice(invalidationPrice) : '--';
   const contText = continuationPrice ? formatPrice(continuationPrice) : '--';
@@ -639,43 +697,42 @@ export function analyzeCandleTrendStructure(
 
   if (verdict === 'BULLISH') {
     if (phase === 'REVERSAL_CONFIRMED') {
-      phaseLabel = 'GANTI TREND KE BULLISH (REVERSAL)';
-      shortCallout = 'CHoCH ▲ Terkonfirmasi';
-      antiBiasDirective = `Trend resmi GANTI KE BULLISH setelah candle mematahkan Lower High di ${contText} (CHoCH ▲). Bias bearish lama sudah patah selama harga bertahan di atas support HL ${invText}.`;
+      phaseLabel = 'TREND REVERSAL TO BULLISH (CONFIRMED)';
+      shortCallout = 'CHoCH ▲ Confirmed on Close';
+      antiBiasDirective = `Trend officially FLIPPED BULLISH after a closed candle broke above Lower High at ${contText} (CHoCH ▲). Previous bearish bias is invalidated while price holds above Higher Low guard ${invText}.`;
     } else if (phase === 'PULLBACK_CORRECTION') {
-      phaseLabel = 'HANYA KOREKSI SEHAT · TREND TETAP BULLISH';
-      shortCallout = 'Pullback Dalam Uptrend (Bukan Reversal)';
-      antiBiasDirective = `Jangan terkecoh candle merah jangka pendek: penurunan ${retracementPct}% ini HANYA KOREKSI SEHAT selama harga tetap bertahan di atas batas struktural HL ${invText}. Baru berubah ke Bearish jika candle tutup di bawah ${invText}.`;
+      phaseLabel = 'HEALTHY CORRECTION · TREND REMAINS BULLISH';
+      shortCallout = 'Uptrend Pullback (Not a Reversal)';
+      antiBiasDirective = `Do not get shaken out by short-term red candles: this ${retracementPct}% pullback is a HEALTHY CORRECTION while closed candles hold above Higher Low guard ${invText}. Trend only flips Bearish on a confirmed candle close below ${invText}.`;
     } else if (phase === 'CRITICAL_TEST') {
-      phaseLabel = 'UJI BATAS SUPPORT KRITIS (WASPADA)';
-      shortCallout = 'Dekat Batas Invalidation HL';
-      antiBiasDirective = `Harga menguji batas akhir Bullish di ${invText} (retracement ${retracementPct}%). Bertahan & memantul = lanjut Bullish menuju ${contText}; candle tutup menembus ke bawah ${invText} = sinyal CHoCH ▼ Ganti Trend ke Bearish.`;
+      phaseLabel = 'TESTING CRITICAL SUPPORT GUARD (HOLD WATCH)';
+      shortCallout = 'Probing Bullish Guard HL';
+      antiBiasDirective = `Price is testing the Bullish structural guard at ${invText} (${retracementPct}% retracement). Live wicks are ignored until candle close: holding above ${invText} preserves Bullish continuation toward ${contText}; a confirmed close below ${invText} triggers CHoCH ▼ to Bearish.`;
     } else {
-      phaseLabel = 'BULLISH IMPULSIF (LANJUT NAIK)';
-      shortCallout = 'Struktur HH/HL Utuh';
-      antiBiasDirective = `Struktur Bullish aktif (${latestHighLabel}/${latestLowLabel}) dengan harga berada di atas EMA utama. Tetap objektif: trend baru patah hanya jika harga jebol tutup di bawah ${invText}.`;
+      phaseLabel = 'IMPULSIVE BULLISH (CONTINUATION)';
+      shortCallout = 'HH/HL Structure Intact';
+      antiBiasDirective = `Active Bullish market structure (${latestHighLabel}/${latestLowLabel}) locked on closed candles above key moving averages. Stay disciplined: trend only invalidates on a confirmed candle close below ${invText}.`;
     }
   } else {
     if (phase === 'REVERSAL_CONFIRMED') {
-      phaseLabel = 'GANTI TREND KE BEARISH (REVERSAL)';
-      shortCallout = 'CHoCH ▼ Terkonfirmasi';
-      antiBiasDirective = `Trend resmi GANTI KE BEARISH setelah candle menjebol Higher Low di ${invText} (CHoCH ▼). Jangan terjebak bias bullish lama sampai harga mampu merebut kembali di atas ${invText}.`;
+      phaseLabel = 'TREND REVERSAL TO BEARISH (CONFIRMED)';
+      shortCallout = 'CHoCH ▼ Confirmed on Close';
+      antiBiasDirective = `Trend officially FLIPPED BEARISH after a closed candle broke below Higher Low at ${invText} (CHoCH ▼). Avoid outdated bullish bias unless a candle reclaims and closes above ${invText}.`;
     } else if (phase === 'PULLBACK_CORRECTION') {
-      phaseLabel = 'HANYA PANTULAN KOREKSI · TREND TETAP BEARISH';
-      shortCallout = 'Relief Bounce Dalam Downtrend (Awas Bull Trap)';
-      antiBiasDirective = `Jangan terkecoh candle hijau sementara: pantulan ${retracementPct}% ini baru KOREKSI NAIK (Dead Cat Bounce) selama belum mampu tutup di atas resistance LH ${invText}. Baru ganti ke Bullish jika menembus ${invText}.`;
+      phaseLabel = 'RELIEF BOUNCE ONLY · TREND REMAINS BEARISH';
+      shortCallout = 'Downtrend Bounce (Bull Trap Risk)';
+      antiBiasDirective = `Do not chase temporary green candles: this ${retracementPct}% bounce is only a RELIEF CORRECTION (Dead Cat Bounce) inside a Bearish structure until a candle closes above Lower High guard ${invText}.`;
     } else if (phase === 'CRITICAL_TEST') {
-      phaseLabel = 'UJI BATAS RESISTANCE KRITIS (WASPADA)';
-      shortCallout = 'Dekat Batas Invalidation LH';
-      antiBiasDirective = `Harga menekan batas atas Bearish di ${invText} (retracement ${retracementPct}%). Gagal tembus & ditolak = lanjut Bearish menuju ${contText}; candle tutup di atas ${invText} = CHoCH ▲ Ganti Trend ke Bullish.`;
+      phaseLabel = 'TESTING CRITICAL RESISTANCE GUARD (BREAK WATCH)';
+      shortCallout = 'Probing Bearish Guard LH';
+      antiBiasDirective = `Price is pressing the Bearish structural ceiling at ${invText} (${retracementPct}% bounce). Rejection keeps Bearish target at ${contText}; only a confirmed candle close above ${invText} triggers CHoCH ▲ to Bullish.`;
     } else {
-      phaseLabel = 'BEARISH IMPULSIF (LANJUT TURUN)';
-      shortCallout = 'Struktur LH/LL Utuh';
-      antiBiasDirective = `Struktur Bearish aktif (${latestHighLabel}/${latestLowLabel}) di bawah tekanan EMA. Jangan FOMO melawan arus kecuali candle berhasil break & tutup di atas ${invText}.`;
+      phaseLabel = 'IMPULSIVE BEARISH (DOWNTREND CONTINUATION)';
+      shortCallout = 'LH/LL Structure Intact';
+      antiBiasDirective = `Active Bearish market structure (${latestHighLabel}/${latestLowLabel}) locked on closed candles below trend EMAs. Do not counter-trend FOMO unless a candle closes decisively above ${invText}.`;
     }
   }
 
-  // Build 5 explicit on-chart proof items
   const latestSwingsSummary = swingPoints
     .slice(-4)
     .map((s) => `${s.label} (${formatPrice(s.price)})`)
@@ -684,28 +741,28 @@ export function analyzeCandleTrendStructure(
   const eventProofText = latestEvent
     ? `${
         latestEvent.type === 'CHOCH_BULL'
-          ? 'CHoCH ▲ Ganti Bullish'
+          ? 'CHoCH ▲ Bullish Shift'
           : latestEvent.type === 'CHOCH_BEAR'
-          ? 'CHoCH ▼ Ganti Bearish'
+          ? 'CHoCH ▼ Bearish Shift'
           : latestEvent.type === 'BOS_BULL'
-          ? 'BOS ▲ Lanjut Bullish'
-          : 'BOS ▼ Lanjut Bearish'
+          ? 'BOS ▲ Bullish Cont.'
+          : 'BOS ▼ Bearish Cont.'
       } @ ${formatPrice(latestEvent.brokenLevelPrice)}`
-    : `${latestHighLabel}/${latestLowLabel} Aktif`;
+    : `${latestHighLabel}/${latestLowLabel} Structure Active`;
 
   const emaMetric =
     lastEma9 !== null && lastEma21 !== null && lastMa50 !== null
-      ? `EMA9 ${livePrice >= lastEma9 ? '▲' : '▼'} · EMA21 ${livePrice >= lastEma21 ? '▲' : '▼'} · MA50 ${livePrice >= lastMa50 ? '▲' : '▼'}`
+      ? `EMA9 ${closedPrice >= lastEma9 ? '▲' : '▼'} · EMA21 ${closedPrice >= lastEma21 ? '▲' : '▼'} · MA50 ${closedPrice >= lastMa50 ? '▲' : '▼'}`
       : lastEma21 !== null
-      ? `Harga vs EMA21: ${livePrice >= lastEma21 ? 'Di Atas' : 'Di Bawah'}`
-      : 'Menunggu bar EMA';
+      ? `Close vs EMA21: ${closedPrice >= lastEma21 ? 'Above' : 'Below'}`
+      : 'Waiting for EMA bars';
 
   const volMetric =
     volumeImpulseRatio !== null
-      ? `Rasio Vol Wave ${volumeImpulseRatio.toFixed(2)}x${currentBarVolRatio !== null ? ` · Bar ${currentBarVolRatio.toFixed(2)}x VolMA` : ''}`
-      : 'Volume Stabil';
+      ? `Wave Vol Ratio ${volumeImpulseRatio.toFixed(2)}x${currentBarVolRatio !== null ? ` · Closed Bar ${currentBarVolRatio.toFixed(2)}x VolMA` : ''}`
+      : 'Volume Steady';
 
-  const momMetric = `${lastRsi !== null ? `RSI ${lastRsi.toFixed(1)}` : 'RSI --'} · MACD ${macdBias === 'BULLISH' ? 'Positif' : 'Negatif'}${
+  const momMetric = `${lastRsi !== null ? `RSI ${lastRsi.toFixed(1)}` : 'RSI --'} · MACD ${macdBias === 'BULLISH' ? 'Positive' : 'Negative'}${
     rsiDivergence === 'BEARISH_DIV'
       ? ' · Bearish Div'
       : rsiDivergence === 'BULLISH_DIV'
@@ -715,65 +772,65 @@ export function analyzeCandleTrendStructure(
 
   const retraceMetric = `Retrace ${retracementPct}% ${
     retracementPct <= 38.2
-      ? '(Dangkal)'
+      ? '(Shallow)'
       : retracementPct <= 61.8
       ? '(Golden Zone 0.382–0.618)'
       : retracementPct <= 78.6
-      ? '(Dalam / Uji 0.786)'
-      : '(Patah Struktur >78.6%)'
+      ? '(Deep / Testing 0.786)'
+      : '(Overextended >78.6%)'
   }`;
 
   const evidences: TrendProofFactor[] = [
     {
       id: 'structure',
-      title: 'Struktur Swing & BOS/CHoCH',
+      title: 'Swing Structure & Closed BOS/CHoCH',
       signal: verdict,
       metricText: eventProofText,
       explanation: latestSwingsSummary
-        ? `Urutan swing di chart: ${latestSwingsSummary}.`
-        : 'Memantau pembentukan swing high/low terbaru.',
+        ? `Closed-candle swing sequence: ${latestSwingsSummary}.`
+        : 'Monitoring closed-candle swing highs and lows.',
     },
     {
       id: 'ema',
-      title: 'Posisi Harga vs EMA 9 / 21 / MA50',
+      title: 'Closed Price vs EMA 9 / 21 / MA50',
       signal:
         emaAlignment === 'BULLISH_ALIGNED' || emaAlignment === 'CROSSING_UP'
           ? 'BULLISH'
           : emaAlignment === 'BEARISH_ALIGNED' || emaAlignment === 'CROSSING_DOWN'
           ? 'BEARISH'
-          : 'KOREKSI',
+          : 'CORRECTION',
       metricText: emaMetric,
       explanation:
         emaAlignment === 'BULLISH_ALIGNED'
-          ? 'Harga & EMA jangka pendek tersusun rapi di atas MA50 (struktur naik solid).'
+          ? 'Closed price and short-term EMAs sit cleanly stacked above MA50 (intact uptrend).'
           : emaAlignment === 'BEARISH_ALIGNED'
-          ? 'Harga tertekan di bawah EMA21 & MA50 (tekanan distribusi dominan).'
+          ? 'Closed price remains suppressed beneath EMA21 and MA50 (distribution pressure).'
           : phase === 'PULLBACK_CORRECTION'
-          ? 'Harga sempat menyentuh/melampaui EMA9 sementara tanpa mematahkan struktur utama.'
-          : 'EMA sedang bersilangan mengonfirmasi transisi momentum.',
+          ? 'Closed bar dipped briefly across EMA9 without breaking primary swing structure.'
+          : 'EMAs are compressing and crossing as closed momentum transitions.',
     },
     {
       id: 'volume',
-      title: 'Validasi Volume (Koreksi vs Reversal)',
+      title: 'Volume Validation (Correction vs Reversal)',
       signal:
         volumeBehavior === 'PULLBACK_WEAK_VOL'
-          ? 'KOREKSI'
+          ? 'CORRECTION'
           : volumeScore >= 0
           ? 'BULLISH'
           : 'BEARISH',
       metricText: volMetric,
       explanation:
         volumeBehavior === 'REVERSAL_VOLUME_SPIKE'
-          ? 'Patah struktur CHoCH disertai lonjakan volume nyata — konfirmasi perpindahan kendali.'
+          ? 'CHoCH structural break closed with expanded volume — confirms genuine control shift.'
           : volumeBehavior === 'PULLBACK_WEAK_VOL'
-          ? 'Volume saat counter-move mengecil (<0.92x wave impuls sebelumnya), tanda hanya koreksi sehat.'
+          ? 'Counter-trend volume contracted (<0.92x prior impulse wave), confirming a healthy correction.'
           : volumeBehavior === 'IMPULSE_SUPPORTED'
-          ? 'Volume mengembang searah candle dominan (>1.15x VolMA20).'
-          : 'Volume moderat; ikuti batas invalidation di garis chart.',
+          ? 'Closed candle volume expanded in the dominant trend direction (>1.15x VolMA20).'
+          : 'Moderate volume; follow the plotted structural guard line on the chart.',
     },
     {
       id: 'momentum',
-      title: 'RSI(14), Divergensi & MACD',
+      title: 'RSI(14), Divergence & MACD (Closed)',
       signal:
         rsiDivergence === 'BEARISH_DIV'
           ? 'BEARISH'
@@ -785,19 +842,19 @@ export function analyzeCandleTrendStructure(
       metricText: momMetric,
       explanation:
         rsiDivergence === 'BEARISH_DIV'
-          ? 'Terdeteksi Bearish Divergence (harga cetak puncak lebih tinggi, RSI melemah) — waspada koreksi dalam/reversal.'
+          ? 'Bearish Divergence detected on closed swings (higher price high, lower RSI peak) — watch guard closely.'
           : rsiDivergence === 'BULLISH_DIV'
-          ? 'Terdeteksi Bullish Divergence (harga cetak lembah lebih rendah, RSI menguat) — sinyal awal pembalikan naik.'
+          ? 'Bullish Divergence detected on closed swings (lower price low, higher RSI trough) — early reversal warning.'
           : macdBias === 'BULLISH'
-          ? 'MACD di atas Signal Line menjaga momentum dorongan naik.'
-          : 'MACD berada di bawah Signal Line menandakan tekanan jual masih dominan.',
+          ? 'MACD remains above Signal Line on closed candles, sustaining upside momentum.'
+          : 'MACD sits below Signal Line on closed candles, maintaining downside pressure.',
     },
     {
       id: 'retracement',
-      title: 'Kedalaman Retracement Fibonacci',
+      title: 'Fibonacci Retracement Depth',
       signal:
         phase === 'PULLBACK_CORRECTION'
-          ? 'KOREKSI'
+          ? 'CORRECTION'
           : retracementPct <= 61.8
           ? verdict
           : verdict === 'BULLISH'
@@ -806,13 +863,13 @@ export function analyzeCandleTrendStructure(
       metricText: retraceMetric,
       explanation:
         retracementPct <= 61.8
-          ? `Retracement masih di area sehat (${retracementPct}% <= 61.8%) terhadap batas ${invText}.`
-          : `Retracement dalam (${retracementPct}%) mendekati batas pembatalan ${invText}.`,
+          ? `Pullback stays inside healthy bounds (${retracementPct}% <= 61.8%) relative to guard ${invText}.`
+          : `Deep retracement (${retracementPct}%) approaching invalidation guard ${invText}.`,
     },
   ];
 
-  const chartProofSummary = `Garis chart aktif: ${invalidationLabel} di ${invText} & ${continuationLabel} di ${contText}${
-    latestEvent ? ` · Event terakhir: ${eventProofText}` : ''
+  const chartProofSummary = `Active Chart Guards: ${invalidationLabel} at ${invText} · ${continuationLabel} at ${contText}${
+    latestEvent ? ` · Latest Closed Break: ${eventProofText}` : ''
   }`;
 
   return {
@@ -853,8 +910,9 @@ export interface QuickTokenTrendVerdict {
 }
 
 /**
- * Fast multi-timeframe + priceHistory structural bias classifier for Market Scanner Inspector
- * before the full candlestick modal is opened.
+ * Stable multi-timeframe structural bias classifier for Market Scanner Inspector.
+ * Anchors heavily on 24h/6h trajectory & priceHistory HH/HL swings so 5m jitter
+ * classifies as PULLBACK_CORRECTION rather than flipping the primary trend verdict.
  */
 export function analyzeMarketTokenTrendBias(token: SolanaTokenMarket): QuickTokenTrendVerdict {
   const sig = token.smartEntrySignal;
@@ -863,17 +921,17 @@ export function analyzeMarketTokenTrendBias(token: SolanaTokenMarket): QuickToke
   let score = 0;
   const checkpoints: string[] = [];
 
-  // 1. Multi-timeframe directional alignment (5m, 1h, 6h, 24h)
-  if (token.priceChange1h > 2) score += 20;
-  else if (token.priceChange1h < -2) score -= 20;
+  // 1. Higher-timeframe structural weights first (24h + 6h + 1h)
+  if (token.priceChange24h > 3) score += 26;
+  else if (token.priceChange24h < -3) score -= 26;
 
-  if (token.priceChange6h > 3) score += 22;
-  else if (token.priceChange6h < -3) score -= 22;
+  if (token.priceChange6h > 2.5) score += 26;
+  else if (token.priceChange6h < -2.5) score -= 26;
 
-  if (token.priceChange24h > 4) score += 18;
-  else if (token.priceChange24h < -4) score -= 18;
+  if (token.priceChange1h > 2.5) score += 14;
+  else if (token.priceChange1h < -2.5) score -= 14;
 
-  // 2. PriceHistory ZigZag check (higher low vs lower high)
+  // 2. PriceHistory ZigZag check (HH/HL vs LH/LL)
   if (hist.length >= 6) {
     const mid = Math.floor(hist.length / 2);
     const firstMin = Math.min(...hist.slice(0, mid));
@@ -881,88 +939,92 @@ export function analyzeMarketTokenTrendBias(token: SolanaTokenMarket): QuickToke
     const firstMax = Math.max(...hist.slice(0, mid));
     const secondMax = Math.max(...hist.slice(mid));
     if (secondMin > firstMin && secondMax >= firstMax) {
-      score += 18;
-      checkpoints.push('Kurva membentuk HH/HL');
+      score += 20;
+      checkpoints.push('Curve forms HH/HL');
     } else if (secondMax < firstMax && secondMin <= firstMin) {
-      score -= 18;
-      checkpoints.push('Kurva membentuk LH/LL');
+      score -= 20;
+      checkpoints.push('Curve forms LH/LL');
     } else if (secondMax > firstMax && token.priceChange5m < 0) {
-      score += 8;
-      checkpoints.push('Retrace dari puncak baru');
+      score += 10;
+      checkpoints.push('Pullback from higher peak');
     }
   }
 
-  // 3. Orderflow buy ratio & 5m txns
-  const total5mTx = (token.txns5mBuys ?? 0) + (token.txns5mSells ?? 0);
-  const buyPct5m = total5mTx > 0 ? (token.txns5mBuys / total5mTx) * 100 : token.buyRatio1h;
-  if (token.buyRatio1h >= 54 && buyPct5m >= 50) {
-    score += 14;
-    checkpoints.push(`Buy ratio ${token.buyRatio1h.toFixed(0)}% dominan`);
-  } else if (token.buyRatio1h <= 46 && buyPct5m <= 48) {
-    score -= 14;
-    checkpoints.push(`Sell pressure ${(100 - token.buyRatio1h).toFixed(0)}% dominan`);
+  // 3. Orderflow buy ratio dominance
+  if (token.buyRatio1h >= 54) {
+    score += 12;
+    checkpoints.push(`Buy ratio ${token.buyRatio1h.toFixed(0)}% dominant`);
+  } else if (token.buyRatio1h <= 46) {
+    score -= 12;
+    checkpoints.push(`Sell pressure ${(100 - token.buyRatio1h).toFixed(0)}% dominant`);
   }
 
   // 4. Server technical signal if present
   if (sig) {
-    if (sig.rsi14 >= 52 && !sig.isOverbought) score += 8;
-    else if (sig.rsi14 < 45 && !sig.isOversold) score -= 8;
+    if (sig.rsi14 >= 52 && !sig.isOverbought) score += 6;
+    else if (sig.rsi14 < 45 && !sig.isOversold) score -= 6;
 
-    if (sig.atSupportDemand && token.priceChange1h >= -2) {
-      score += 10;
-      checkpoints.push('Bertahan di zona support/demand');
+    if (sig.atSupportDemand && token.priceChange1h >= -3) {
+      score += 8;
+      checkpoints.push('Holding support/demand zone');
     }
 
-    if (sig.smartEntryScore >= 65) score += 8;
-    else if (sig.smartEntryScore <= 35) score -= 8;
+    if (sig.smartEntryScore >= 65) score += 6;
+    else if (sig.smartEntryScore <= 35) score -= 6;
   }
 
-  const verdict: PrimaryTrendVerdict =
-    score > 0 ? 'BULLISH' : score < 0 ? 'BEARISH' : token.priceChange1h >= 0 ? 'BULLISH' : 'BEARISH';
+  const macroAnchor: PrimaryTrendVerdict =
+    token.priceChange6h >= 0 || token.priceChange24h >= 4 ? 'BULLISH' : 'BEARISH';
 
-  // Detect Correction vs Reversal
+  // Hysteresis band: stay anchored on 6h/24h macro structure unless score decisively breaks ±14
+  const verdict: PrimaryTrendVerdict =
+    score >= 14 ? 'BULLISH' : score <= -14 ? 'BEARISH' : macroAnchor;
+
+  const total5mTx = (token.txns5mBuys ?? 0) + (token.txns5mSells ?? 0);
+  const buyPct5m = total5mTx > 0 ? (token.txns5mBuys / total5mTx) * 100 : token.buyRatio1h;
+
   let phase: TrendPhaseKind = 'TREND_IMPULSIVE';
-  let phaseLabel = verdict === 'BULLISH' ? 'BULLISH LANJUT' : 'BEARISH LANJUT';
+  let phaseLabel = verdict === 'BULLISH' ? 'BULLISH CONTINUATION' : 'BEARISH CONTINUATION';
   let summary = '';
 
   if (verdict === 'BULLISH') {
-    if (token.priceChange24h < -8 && token.priceChange1h > 4 && buyPct5m >= 56) {
+    if (token.priceChange24h < -10 && token.priceChange1h > 5 && buyPct5m >= 56) {
       phase = 'REVERSAL_CONFIRMED';
-      phaseLabel = 'INDIKASI GANTI KE BULLISH';
-      summary = `Momentum 1j (${token.priceChange1h >= 0 ? '+' : ''}${token.priceChange1h.toFixed(1)}%) membalikkan tren turun 24j dengan rasio beli ${buyPct5m.toFixed(0)}%. Buka chart candlestick untuk konfirmasi CHoCH ▲.`;
-    } else if (token.priceChange5m < -0.8 || (token.priceChange1h < 0 && token.priceChange6h > 5)) {
+      phaseLabel = 'SHIFTING TO BULLISH (REVERSAL)';
+      summary = `1h momentum (${token.priceChange1h >= 0 ? '+' : ''}${token.priceChange1h.toFixed(1)}%) with ${buyPct5m.toFixed(0)}% buy ratio is overturning the 24h downtrend. Open the candlestick chart to verify closed CHoCH ▲ proof.`;
+    } else if (token.priceChange5m < -1.0 || (token.priceChange1h < -1.0 && token.priceChange6h > 4)) {
       phase = 'PULLBACK_CORRECTION';
-      phaseLabel = 'HANYA KOREKSI · TREND BULLISH';
-      summary = `Penurunan 5m/1j ini masih tergolong koreksi wajar di dalam struktur naik 6j (+${token.priceChange6h.toFixed(1)}%). Cek garis Batas Bullish (HL) di chart untuk pastikan tidak jebol.`;
+      phaseLabel = 'HEALTHY CORRECTION · TREND BULLISH';
+      summary = `Short-term 5m/1h dip remains a normal pullback inside the broader 6h uptrend (+${token.priceChange6h.toFixed(1)}%). Inspect the Bullish Guard (HL) line on the chart before assuming reversal.`;
     } else {
       phase = 'TREND_IMPULSIVE';
-      phaseLabel = 'BULLISH TERKONFIRMASI';
-      summary = `Aliran beli (${token.buyRatio1h.toFixed(0)}%) dan struktur timeframe selaras mengarah naik.`;
+      phaseLabel = 'BULLISH CONFIRMED';
+      summary = `Buy flow (${token.buyRatio1h.toFixed(0)}%) and higher-timeframe structure remain cleanly aligned upward.`;
     }
   } else {
-    if (token.priceChange24h > 10 && token.priceChange1h < -4 && buyPct5m <= 46) {
+    if (token.priceChange24h > 12 && token.priceChange1h < -5 && buyPct5m <= 45) {
       phase = 'REVERSAL_CONFIRMED';
-      phaseLabel = 'INDIKASI GANTI KE BEARISH';
-      summary = `Tekanan jual 1j (${token.priceChange1h.toFixed(1)}%) mulai mematahkan reli 24j. Buka chart candlestick untuk cek penembusan CHoCH ▼.`;
-    } else if (token.priceChange5m > 0.8 || (token.priceChange1h > 1.5 && token.priceChange6h < -5)) {
+      phaseLabel = 'SHIFTING TO BEARISH (REVERSAL)';
+      summary = `1h selling pressure (${token.priceChange1h.toFixed(1)}%) is breaking down the 24h rally. Open the candlestick chart to check closed CHoCH ▼ breakdown.`;
+    } else if (token.priceChange5m > 1.0 || (token.priceChange1h > 1.5 && token.priceChange6h < -4)) {
       phase = 'PULLBACK_CORRECTION';
-      phaseLabel = 'PANTULAN KOREKSI · TREND BEARISH';
-      summary = `Kenaikan pendek 5m/1j ini rawan Dead Cat Bounce di dalam tren turun 6j (${token.priceChange6h.toFixed(1)}%). Jangan terjebak bias bullish sebelum LH di chart ditembus.`;
+      phaseLabel = 'RELIEF BOUNCE · TREND BEARISH';
+      summary = `Short-term 5m/1h bounce risks a Dead Cat Bounce inside the broader 6h downtrend (${token.priceChange6h.toFixed(1)}%). Avoid bullish bias until price closes above the Bearish Guard (LH).`;
     } else {
       phase = 'TREND_IMPULSIVE';
-      phaseLabel = 'BEARISH TERKONFIRMASI';
-      summary = `Tekanan jual (${(100 - token.buyRatio1h).toFixed(0)}%) & momentum multi-timeframe masih turun.`;
+      phaseLabel = 'BEARISH CONFIRMED';
+      summary = `Sell pressure (${(100 - token.buyRatio1h).toFixed(0)}%) and multi-timeframe momentum remain pointed lower.`;
     }
   }
 
   if (sig?.supportPrice && sig.supportPrice > 0) {
-    checkpoints.push(`Support kunci ${formatPrice(sig.supportPrice)}`);
+    checkpoints.push(`Key Support ${formatPrice(sig.supportPrice)}`);
   }
   if (sig?.resistancePrice && sig.resistancePrice > 0) {
     checkpoints.push(`Resistance ${formatPrice(sig.resistancePrice)}`);
   }
 
-  const confidencePct = Math.min(94, Math.max(55, Math.round(52 + Math.abs(score) * 0.42)));
+  const confidencePct = Math.min(94, Math.max(58, Math.round(54 + Math.abs(score) * 0.4)));
 
   return {
     verdict,

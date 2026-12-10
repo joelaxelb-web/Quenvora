@@ -124,7 +124,7 @@ interface DexPairRaw {
 }
 
 interface MarketTokenAiTrend {
-  label: 'Trending' | 'Overbought' | 'Oversold' | 'Netral';
+  label: 'Trending' | 'Overbought' | 'Oversold' | 'Neutral';
   confidencePct: number;
   socialBuzzScore1h: number;
   volumeVsSocialReason: string;
@@ -137,8 +137,8 @@ export type SmartEntryConfluenceLabel =
   | 'Oversold'
   | 'At Support/Demand'
   | 'Overbought'
-  | 'Momentum Tren'
-  | 'Netral';
+  | 'Trend Momentum'
+  | 'Neutral';
 
 export interface ServerTradeExpectancyMetrics {
   pw: number;
@@ -159,7 +159,7 @@ export interface ServerTradeExpectancyMetrics {
   tradesForDaily25: number | null;
   projectedDaily2TradesPct: number;
   meetsDaily25Rule: boolean;
-  evGrade: 'EV Kuat (+25%/Hari Siap)' | 'EV Positif' | 'EV Lemah / Skip';
+  evGrade: 'Strong EV (+25%/Day Ready)' | 'Positive EV' | 'Weak EV / Skip';
 }
 
 export interface SmartTechnicalEntrySignal {
@@ -270,16 +270,25 @@ const DEFAULT_MULTI_SCAN_NON_SOLANA = [
 
 const CHAIN_TO_GECKO_NETWORK: Record<string, string> = {
   solana: 'solana',
+  sol: 'solana',
   ethereum: 'eth',
+  eth: 'eth',
   base: 'base',
   bsc: 'bsc',
+  binance: 'bsc',
+  bnb: 'bsc',
   elysium: 'elysium',
   hyperevm: 'hyperevm',
   arbitrum: 'arbitrum',
+  'arbitrum-one': 'arbitrum',
   polygon: 'polygon_pos',
+  polygon_pos: 'polygon_pos',
+  matic: 'polygon_pos',
   avalanche: 'avax',
+  avax: 'avax',
   optimism: 'optimism',
   sui: 'sui-network',
+  'sui-network': 'sui-network',
   ton: 'ton',
   unichain: 'unichain',
   berachain: 'berachain',
@@ -287,13 +296,18 @@ const CHAIN_TO_GECKO_NETWORK: Record<string, string> = {
   abstract: 'abstract',
   monad: 'monad',
   cronos: 'cro',
+  cro: 'cro',
   linea: 'linea',
   blast: 'blast',
   pulsechain: 'pulsechain',
   seiv2: 'sei-evm',
+  'sei-evm': 'sei-evm',
   scroll: 'scroll',
   mantle: 'mantle',
   celo: 'celo',
+  fantom: 'ftm',
+  ftm: 'ftm',
+  zksync: 'zksync',
   arc: 'arc',
   ink: 'ink',
 };
@@ -465,19 +479,19 @@ async function callSolanaRpc<T>(method: string, params: unknown[]): Promise<{ re
       clearTimeout(timeout);
 
       if (!response.ok) {
-        throw new Error(`RPC HTTP ${response.status} dari ${endpoint}`);
+        throw new Error(`RPC HTTP ${response.status} from ${endpoint}`);
       }
 
       const rawText = await response.text();
       if (rawText.trimStart().startsWith('<')) {
-        throw new Error(`RPC mengembalikan HTML bukan JSON dari ${endpoint}`);
+        throw new Error(`RPC returned HTML instead of JSON from ${endpoint}`);
       }
       const json = JSON.parse(rawText) as { result?: T; error?: { message?: string } };
       if (json.error) {
-        throw new Error(json.error.message || 'Solana RPC mengembalikan error');
+        throw new Error(json.error.message || 'Solana RPC returned an error');
       }
       if (json.result === undefined) {
-        throw new Error('Respons RPC kosong');
+        throw new Error('Empty RPC response');
       }
 
       return { result: json.result, endpoint };
@@ -486,7 +500,7 @@ async function callSolanaRpc<T>(method: string, params: unknown[]): Promise<{ re
     }
   }
 
-  throw lastError ?? new Error('Semua endpoint Solana RPC tidak dapat dijangkau.');
+  throw lastError ?? new Error('All Solana RPC endpoints are unreachable.');
 }
 
 const dexPairByMintCache = new Map<string, { pairs: DexPairRaw[]; timestamp: number }>();
@@ -1144,7 +1158,7 @@ interface SnipeCandidate extends NormalizedTokenMarket {
   volToLiqRatio1h: number;
   mcapToLiqRatio: number;
   snipeScore: number;
-  snipePhase: 'Breakout Awal' | 'Momentum Aktif' | 'Pantauan' | 'Sudah Ekstensi';
+  snipePhase: 'Early Breakout' | 'Active Momentum' | 'Watchlist' | 'Overextended';
   target25PriceUsd: number;
   target50PriceUsd: number;
   snipeReasons: string[];
@@ -1170,10 +1184,10 @@ function computeSnipeCandidate(token: NormalizedTokenMarket): SnipeCandidate {
   // 1. Volume Ignition (0-28 pts): Early surge in 5m volume vs 1h baseline
   if (token.volumeSpikeRatio >= 3.0) {
     score += 28;
-    reasons.push(`Lonjakan vol 5m ${token.volumeSpikeRatio.toFixed(1)}x`);
+    reasons.push(`5m vol surge ${token.volumeSpikeRatio.toFixed(1)}x`);
   } else if (token.volumeSpikeRatio >= 1.8) {
     score += 20;
-    reasons.push(`Akselerasi vol ${token.volumeSpikeRatio.toFixed(1)}x`);
+    reasons.push(`Vol acceleration ${token.volumeSpikeRatio.toFixed(1)}x`);
   } else if (token.volumeSpikeRatio >= 1.2) {
     score += 11;
   }
@@ -1181,10 +1195,10 @@ function computeSnipeCandidate(token: NormalizedTokenMarket): SnipeCandidate {
   // 2. Order Flow Buy Absorption (0-25 pts): Aggressive buyers on 5m & 1h
   if (buyRatio5m >= 62 && token.txns5mBuys >= 8) {
     score += 25;
-    reasons.push(`Tekanan beli 5m ${buyRatio5m.toFixed(0)}%`);
+    reasons.push(`5m buy pressure ${buyRatio5m.toFixed(0)}%`);
   } else if (buyRatio5m >= 54 && token.txns5mBuys >= 4) {
     score += 17;
-    reasons.push(`Dominasi beli ${buyRatio5m.toFixed(0)}%`);
+    reasons.push(`Buy dominance ${buyRatio5m.toFixed(0)}%`);
   } else if (token.buyRatio1h >= 52) {
     score += 10;
   }
@@ -1192,10 +1206,10 @@ function computeSnipeCandidate(token: NormalizedTokenMarket): SnipeCandidate {
   // 3. Upside Room for >=50% Expansion (0-22 pts): Lower/Mid MCap with solid pool turnover
   if (token.marketCap > 0 && token.marketCap <= 10_000_000 && token.liquidityUsd >= 15_000) {
     score += 22;
-    reasons.push('Kapitalisasi <$10M (ruang ekspansi +50% terbuka)');
+    reasons.push('Market cap <$10M (+50% expansion room open)');
   } else if (token.marketCap > 10_000_000 && token.marketCap <= 40_000_000 && token.liquidityUsd >= 35_000) {
     score += 15;
-    reasons.push('Mid-cap likuid (<$40M)');
+    reasons.push('Liquid mid-cap (<$40M)');
   } else if (token.marketCap > 40_000_000 && token.marketCap <= 150_000_000) {
     score += 8;
   }
@@ -1203,10 +1217,10 @@ function computeSnipeCandidate(token: NormalizedTokenMarket): SnipeCandidate {
   // 4. Early Breakout Price Stage vs Overextended (0-15 pts)
   if (token.priceChange5m >= 1.5 && token.priceChange1h >= 2 && token.priceChange1h <= 65) {
     score += 15;
-    reasons.push(`Breakout awal (+${token.priceChange1h.toFixed(1)}% 1j)`);
+    reasons.push(`Early breakout (+${token.priceChange1h.toFixed(1)}% 1h)`);
   } else if (token.priceChange5m > 0 && token.priceChange1h > 65) {
     score += 6;
-    reasons.push('Sudah naik tinggi (>65% 1j)');
+    reasons.push('Already extended (>65% 1h)');
   } else if (token.priceChange5m > 0) {
     score += 9;
   }
@@ -1214,20 +1228,20 @@ function computeSnipeCandidate(token: NormalizedTokenMarket): SnipeCandidate {
   // 5. Pool Turnover & Liquidity Safety (0-10 pts)
   if (volToLiqRatio1h >= 0.4 && token.liquidityUsd >= 20_000 && (mcapToLiqRatio === 0 || mcapToLiqRatio <= 45)) {
     score += 10;
-    reasons.push(`Perputaran likuiditas ${volToLiqRatio1h.toFixed(1)}x/jam`);
+    reasons.push(`Liquidity turnover ${volToLiqRatio1h.toFixed(1)}x/hr`);
   } else if (token.liquidityUsd >= 15_000) {
     score += 5;
   }
 
   const clampedScore = Math.min(100, Math.max(0, Math.round(score)));
 
-  let snipePhase: SnipeCandidate['snipePhase'] = 'Pantauan';
+  let snipePhase: SnipeCandidate['snipePhase'] = 'Watchlist';
   if (token.priceChange1h > 90 || token.priceChange6h > 220) {
-    snipePhase = 'Sudah Ekstensi';
+    snipePhase = 'Overextended';
   } else if (clampedScore >= 70 && token.priceChange5m > 0 && token.priceChange1h <= 55) {
-    snipePhase = 'Breakout Awal';
+    snipePhase = 'Early Breakout';
   } else if (clampedScore >= 55 && token.priceChange1h > 0) {
-    snipePhase = 'Momentum Aktif';
+    snipePhase = 'Active Momentum';
   }
 
   const estimatedRugScore = Math.min(
@@ -1385,7 +1399,7 @@ function normalizePair(pair: DexPairRaw): NormalizedTokenMarket {
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    throw new Error('GEMINI_API_KEY belum dikonfigurasi pada environment server.');
+    throw new Error('GEMINI_API_KEY is not configured in the server environment.');
   }
   return new GoogleGenAI({
     apiKey,
@@ -1401,16 +1415,16 @@ function getGeminiClient(): GoogleGenAI {
 function formatGeminiErrorMessage(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
   if (raw.includes('API_KEY_INVALID') || raw.includes('PERMISSION_DENIED') || raw.includes('403') || raw.includes('400')) {
-    return 'API Key Gemini tidak valid atau belum memiliki akses. Periksa pengaturan Secrets.';
+    return 'Invalid Gemini API Key or insufficient permissions. Check your Secrets configuration.';
   }
   if (raw.includes('RESOURCE_EXHAUSTED') || raw.includes('429')) {
-    return 'Kuota permintaan AI Gemini sedang penuh (429). Tunggu beberapa saat lalu coba lagi.';
+    return 'Gemini AI request quota exceeded (429). Please wait a moment and try again.';
   }
   if (raw.includes('504') || raw.includes('DEADLINE_EXCEEDED') || raw.includes('timeout')) {
-    return 'Waktu respons AI Gemini habis sementara (504). Silakan klik coba lagi.';
+    return 'Gemini AI response timed out (504). Please click retry.';
   }
   if (raw.includes('503') || raw.includes('UNAVAILABLE') || raw.includes('high demand')) {
-    return 'Server AI Gemini sedang mengalami lonjakan trafik sementara (503). Silakan klik coba lagi dalam beberapa detik.';
+    return 'Gemini AI servers are experiencing temporary high demand (503). Please try again in a few seconds.';
   }
   return raw;
 }
@@ -1590,11 +1604,11 @@ function evaluateServerExpectancy(input: {
   const projectedDaily2TradesPct = Number((expectedPct * 2).toFixed(2));
   const meetsDaily25Rule = expectedPct >= 10.0 && clampedPw >= 0.52 && cPct <= 3.5;
 
-  const evGrade: 'EV Kuat (+25%/Hari Siap)' | 'EV Positif' | 'EV Lemah / Skip' = meetsDaily25Rule
-    ? 'EV Kuat (+25%/Hari Siap)'
+  const evGrade: 'Strong EV (+25%/Day Ready)' | 'Positive EV' | 'Weak EV / Skip' = meetsDaily25Rule
+    ? 'Strong EV (+25%/Day Ready)'
     : expectedPct > 0
-    ? 'EV Positif'
-    : 'EV Lemah / Skip';
+    ? 'Positive EV'
+    : 'Weak EV / Skip';
 
   return {
     pw: clampedPw,
@@ -1636,7 +1650,7 @@ function validateStrategyNotificationExpectancyServer(input: {
   const inTargetBand25to50 = wPct >= 25 && wPct <= 50;
   const isValid = inTargetBand25to50 && expectedPct > 0;
   const reason = !inTargetBand25to50
-    ? `TP +${wPct}% di luar rentang 25%–50%`
+    ? `TP +${wPct}% outside 25%–50% range`
     : expectedPct <= 0
     ? `E=${expectedPct.toFixed(2)}% <= 0%`
     : `Valid EV+ (E=+${expectedPct.toFixed(2)}%)`;
@@ -1777,7 +1791,7 @@ async function fetchGeckoTerminalJson<T>(
               return { data: existing.data, cached: true };
             }
             throw new Error(
-              'Server grafik & transaksi DEX (GeckoTerminal) sedang padat (429). Tunggu beberapa detik lalu muat ulang.'
+              'DEX chart & trade server (GeckoTerminal) is busy (429). Wait a few seconds and reload.'
             );
           }
 
@@ -1801,7 +1815,7 @@ async function fetchGeckoTerminalJson<T>(
           }
         }
       }
-      throw new Error('Gagal mengambil data dari GeckoTerminal.');
+      throw new Error('Failed to fetch data from GeckoTerminal.');
     } finally {
       releaseGeckoSlot();
       geckoInFlight.delete(cacheKey);
@@ -1894,7 +1908,7 @@ async function startServer() {
     const isSol = Boolean(trimmedAddr && isValidSolanaPublicKey(trimmedAddr));
     const isEvm = Boolean(trimmedAddr && isValidEvmAddress(trimmedAddr));
     if (!trimmedAddr || (!isSol && !isEvm)) {
-      return res.status(400).json({ error: 'Alamat wallet Solana atau EVM tidak valid.' });
+      return res.status(400).json({ error: 'Invalid Solana or EVM wallet address.' });
     }
 
     const nonce = crypto.randomBytes(16).toString('hex');
@@ -2263,7 +2277,7 @@ async function startServer() {
         value?: { blockhash?: string; lastValidBlockHeight?: number };
       }>('getLatestBlockhash', [{ commitment: 'confirmed' }]);
       if (!result?.value?.blockhash) {
-        return res.status(502).json({ error: 'Gagal mendapatkan blockhash terbaru dari Solana RPC.' });
+        return res.status(502).json({ error: 'Failed to get latest blockhash from Solana RPC.' });
       }
       return res.json({
         blockhash: result.value.blockhash,
@@ -2272,7 +2286,7 @@ async function startServer() {
       });
     } catch (err) {
       return res.status(502).json({
-        error: err instanceof Error ? err.message : 'Gagal menghubungi Solana RPC untuk blockhash.',
+        error: err instanceof Error ? err.message : 'Failed to reach Solana RPC for blockhash.',
       });
     }
   });
@@ -2281,7 +2295,7 @@ async function startServer() {
     try {
       const { signedTxBase64 } = (req.body ?? {}) as { signedTxBase64?: string };
       if (!signedTxBase64 || typeof signedTxBase64 !== 'string' || signedTxBase64.length < 32) {
-        return res.status(400).json({ error: 'Transaksi bertanda tangan tidak valid.' });
+        return res.status(400).json({ error: 'Invalid signed transaction.' });
       }
       const { result: txSignature, endpoint } = await callSolanaRpc<string>('sendTransaction', [
         signedTxBase64,
@@ -2293,7 +2307,7 @@ async function startServer() {
       });
     } catch (err) {
       return res.status(502).json({
-        error: err instanceof Error ? err.message : 'Gagal mengirim transaksi on-chain ke Solana RPC.',
+        error: err instanceof Error ? err.message : 'Failed to send on-chain transaction to Solana RPC.',
       });
     }
   });
@@ -2324,14 +2338,14 @@ async function startServer() {
     const siwxDomain = headerMatch[1].trim();
     const msgAddress = (lines[1] || '').trim();
     if (!siwxDomain || !msgAddress) {
-      return { isSiwx: true, valid: false, error: 'Header pesan CAIP-122 SIWx tidak lengkap.' };
+      return { isSiwx: true, valid: false, error: 'Incomplete CAIP-122 SIWx message header.' };
     }
 
     const addressMatched = params.isEvm
       ? msgAddress.toLowerCase() === params.expectedAddress.toLowerCase()
       : msgAddress === params.expectedAddress;
     if (!addressMatched) {
-      return { isSiwx: true, valid: false, error: 'Alamat wallet di pesan CAIP-122 SIWx tidak cocok.' };
+      return { isSiwx: true, valid: false, error: 'Wallet address in CAIP-122 SIWx message does not match.' };
     }
 
     const fields = new Map<string, string>();
@@ -2355,7 +2369,7 @@ async function startServer() {
       return {
         isSiwx: true,
         valid: false,
-        error: 'Field wajib CAIP-122 SIWx (URI, Version, Chain ID, Nonce, Issued At, Expiration Time) tidak lengkap.',
+        error: 'Required CAIP-122 SIWx fields (URI, Version, Chain ID, Nonce, Issued At, Expiration Time) are incomplete.',
       };
     }
 
@@ -2368,7 +2382,7 @@ async function startServer() {
       return {
         isSiwx: true,
         valid: false,
-        error: 'Statement SIWx mengandung instruksi transaksi yang ditolak.',
+        error: 'SIWx statement contains disallowed transaction instructions.',
       };
     }
 
@@ -2377,18 +2391,18 @@ async function startServer() {
     try {
       const parsedUri = new URL(uri);
       if (parsedUri.protocol !== 'https:' && parsedUri.protocol !== 'http:') {
-        return { isSiwx: true, valid: false, error: 'Skema URI CAIP-122 SIWx harus http atau https.' };
+        return { isSiwx: true, valid: false, error: 'CAIP-122 SIWx URI scheme must be http or https.' };
       }
       parsedUriHost = parsedUri.host.toLowerCase();
     } catch {
-      return { isSiwx: true, valid: false, error: 'Format URI pada pesan CAIP-122 SIWx tidak valid.' };
+      return { isSiwx: true, valid: false, error: 'Invalid URI format in CAIP-122 SIWx message.' };
     }
 
     if (parsedUriHost !== siwxDomain.toLowerCase()) {
       return {
         isSiwx: true,
         valid: false,
-        error: 'Domain header dan URI pada pesan CAIP-122 SIWx tidak konsisten.',
+        error: 'Header domain and URI in CAIP-122 SIWx message are inconsistent.',
       };
     }
 
@@ -2397,7 +2411,7 @@ async function startServer() {
       return {
         isSiwx: true,
         valid: false,
-        error: 'Domain pada pesan CAIP-122 SIWx tidak cocok dengan domain Quenvora (perlindungan phishing).',
+        error: 'Domain in CAIP-122 SIWx message does not match the Quenvora domain (phishing protection).',
       };
     }
 
@@ -2406,32 +2420,32 @@ async function startServer() {
     const expMs = Date.parse(expirationRaw);
     const nowMs = Date.now();
     if (!Number.isFinite(issuedMs) || !Number.isFinite(expMs)) {
-      return { isSiwx: true, valid: false, error: 'Format timestamp CAIP-122 SIWx tidak valid.' };
+      return { isSiwx: true, valid: false, error: 'Invalid CAIP-122 SIWx timestamp format.' };
     }
     if (expMs < nowMs) {
       return {
         isSiwx: true,
         valid: false,
-        error: 'Tanda tangan CAIP-122 SIWx telah kedaluwarsa (batas waktu 5 menit). Silakan tanda tangani ulang.',
+        error: 'CAIP-122 SIWx signature has expired (5-minute limit). Please sign again.',
       };
     }
     if (issuedMs > nowMs + 120_000 || expMs - issuedMs > 10 * 60 * 1000 || expMs <= issuedMs) {
       return {
         isSiwx: true,
         valid: false,
-        error: 'Masa berlaku pesan CAIP-122 SIWx melebihi batas keamanan 5 menit.',
+        error: 'CAIP-122 SIWx message validity exceeds the 5-minute security limit.',
       };
     }
 
     if (params.expectedNonce && nonce !== params.expectedNonce) {
-      return { isSiwx: true, valid: false, error: 'Nonce pada pesan CAIP-122 SIWx tidak cocok.' };
+      return { isSiwx: true, valid: false, error: 'Nonce in CAIP-122 SIWx message does not match.' };
     }
 
     if (usedAuthNonces.has(nonce)) {
       return {
         isSiwx: true,
         valid: false,
-        error: 'Nonce CAIP-122 SIWx sudah pernah digunakan (anti-replay). Silakan login ulang.',
+        error: 'CAIP-122 SIWx nonce has already been used (anti-replay). Please sign in again.',
       };
     }
 
@@ -2495,14 +2509,14 @@ async function startServer() {
       preLoginWhales?: Array<Partial<StoredFollowedWhale>>;
     };
     if (!address || !signature) {
-      return res.status(400).json({ error: 'Alamat wallet dan tanda tangan wajib dikirim.' });
+      return res.status(400).json({ error: 'Wallet address and signature are required.' });
     }
 
     const trimmedAddress = address.trim();
     const isEvmAddr = isValidEvmAddress(trimmedAddress);
     const pubKeyBytes = isEvmAddr ? null : isValidSolanaPublicKey(trimmedAddress);
     if (!isEvmAddr && !pubKeyBytes) {
-      return res.status(400).json({ error: 'Format alamat wallet Solana atau EVM tidak valid.' });
+      return res.status(400).json({ error: 'Invalid Solana or EVM wallet address format.' });
     }
 
     const trimmedNonce = typeof nonce === 'string' ? nonce.trim() : '';
@@ -2575,7 +2589,7 @@ async function startServer() {
 
       if (!consumeValidServerNonce(typedMatches)) {
         return res.status(401).json({
-          error: 'Nonce atau struktur EIP-712 QuenvoraSignLogin tidak valid atau sudah kedaluwarsa.',
+          error: 'Invalid or expired EIP-712 QuenvoraSignLogin nonce or structure.',
         });
       }
     } else {
@@ -2588,7 +2602,7 @@ async function startServer() {
           req,
         });
         if (siwxCheck.isSiwx && !siwxCheck.valid) {
-          return res.status(401).json({ error: siwxCheck.error || 'Validasi CAIP-122 SIWx gagal.' });
+          return res.status(401).json({ error: siwxCheck.error || 'CAIP-122 SIWx validation failed.' });
         }
 
         const msgMatchesAddr = isEvmAddr
@@ -2607,7 +2621,7 @@ async function startServer() {
           challenges.delete(challengeKey);
           return res
             .status(401)
-            .json({ error: 'Sesi challenge telah kedaluwarsa atau nonce tidak valid. Silakan tanda tangani ulang.' });
+            .json({ error: 'Challenge session has expired or nonce is invalid. Please sign again.' });
         }
         const siwxChallengeCheck = validateCaip122SiwxPayload({
           message: challenge.message,
@@ -2618,7 +2632,7 @@ async function startServer() {
         });
         if (siwxChallengeCheck.isSiwx && !siwxChallengeCheck.valid) {
           challenges.delete(challengeKey);
-          return res.status(401).json({ error: siwxChallengeCheck.error || 'Challenge CAIP-122 SIWx kedaluwarsa.' });
+          return res.status(401).json({ error: siwxChallengeCheck.error || 'CAIP-122 SIWx challenge expired.' });
         }
         challenges.delete(challengeKey);
         usedAuthNonces.add(challenge.nonce);
@@ -2640,7 +2654,7 @@ async function startServer() {
             : '';
           const authStructFields = activeTypeKey ? tdTypes[activeTypeKey] : undefined;
           if (!Array.isArray(authStructFields) || authStructFields.length === 0) {
-            return res.status(400).json({ error: 'Skema EIP-712 QuenvoraSignLogin tidak lengkap.' });
+            return res.status(400).json({ error: 'Incomplete EIP-712 QuenvoraSignLogin schema.' });
           }
           const recoveredAddr = verifyTypedData(
             typedData.domain as Parameters<typeof verifyTypedData>[0],
@@ -2650,7 +2664,7 @@ async function startServer() {
           );
           if (recoveredAddr.toLowerCase() !== trimmedAddress.toLowerCase()) {
             return res.status(401).json({
-              error: 'Verifikasi tanda tangan EIP-712 gagal: penanda tangan tidak cocok dengan alamat wallet.',
+              error: 'EIP-712 signature verification failed: signer does not match wallet address.',
             });
           }
           verifiedAuthMethod = 'evm_typed_data_v4';
@@ -2658,7 +2672,7 @@ async function startServer() {
           const recoveredAddr = verifyMessage(messageToVerify ?? '', trimmedSig);
           if (recoveredAddr.toLowerCase() !== trimmedAddress.toLowerCase()) {
             return res.status(401).json({
-              error: 'Verifikasi tanda tangan EVM CAIP-122 SIWx gagal: alamat tidak cocok.',
+              error: 'EVM CAIP-122 SIWx signature verification failed: address mismatch.',
             });
           }
           verifiedAuthMethod = 'evm_personal_sign';
@@ -2667,7 +2681,7 @@ async function startServer() {
         const signatureBytes = decodeSolanaSignatureBytes(signature);
         if (!signatureBytes) {
           return res.status(400).json({
-            error: 'Format tanda tangan Ed25519 Solana (Base58/Base64) tidak valid.',
+            error: 'Invalid Solana Ed25519 signature format (Base58/Base64).',
           });
         }
         const messageBytes = new TextEncoder().encode(messageToVerify ?? '');
@@ -2675,7 +2689,7 @@ async function startServer() {
         if (!isValid) {
           return res
             .status(401)
-            .json({ error: 'Verifikasi tanda tangan Ed25519 gagal. Tanda tangan tidak cocok.' });
+            .json({ error: 'Ed25519 signature verification failed. Signature does not match.' });
         }
         verifiedAuthMethod = 'ed25519_sig';
       }
@@ -2791,7 +2805,7 @@ async function startServer() {
         profile: readWalletProfile(ownerKey),
       });
     } catch {
-      return res.status(401).json({ error: 'Verifikasi tanda tangan wallet gagal.' });
+      return res.status(401).json({ error: 'Wallet signature verification failed.' });
     }
   });
 
@@ -2817,15 +2831,15 @@ async function startServer() {
       const trimmedAddress = typeof address === 'string' ? address.trim() : '';
       const trimmedTxSig = typeof txSignature === 'string' ? txSignature.trim() : '';
       if (!trimmedAddress || !isValidSolanaPublicKey(trimmedAddress)) {
-        return res.status(400).json({ error: 'Alamat wallet Solana tidak valid.' });
+        return res.status(400).json({ error: 'Invalid Solana wallet address.' });
       }
       if (!trimmedTxSig || trimmedTxSig.length < 40) {
-        return res.status(400).json({ error: 'Signature transaksi on-chain tidak valid.' });
+        return res.status(400).json({ error: 'Invalid on-chain transaction signature.' });
       }
 
       const trimmedNonce = typeof nonce === 'string' ? nonce.trim() : '';
       if (!trimmedNonce) {
-        return res.status(400).json({ error: 'Nonce autentikasi on-chain wajib dikirim.' });
+        return res.status(400).json({ error: 'On-chain authentication nonce is required.' });
       }
 
       // Validate nonce authenticity via preAuthNonces or HMAC nonceToken
@@ -2845,7 +2859,7 @@ async function startServer() {
         }
       }
       if (!nonceValid) {
-        return res.status(401).json({ error: 'Nonce autentikasi on-chain telah kedaluwarsa atau sudah digunakan.' });
+        return res.status(401).json({ error: 'On-chain authentication nonce has expired or has already been used.' });
       }
 
       // Poll Solana Mainnet RPC for confirmed transaction up to ~12s
@@ -2887,12 +2901,12 @@ async function startServer() {
 
       if (!confirmedTx) {
         return res.status(404).json({
-          error: 'Transaksi on-chain belum terkonfirmasi di Solana RPC. Tunggu beberapa detik lalu coba verifikasi ulang.',
+          error: 'On-chain transaction not yet confirmed on Solana RPC. Wait a few seconds and retry verification.',
         });
       }
 
       if (confirmedTx.meta?.err !== null && confirmedTx.meta?.err !== undefined) {
-        return res.status(400).json({ error: 'Transaksi on-chain gagal dieksekusi (meta.err).' });
+        return res.status(400).json({ error: 'On-chain transaction failed execution (meta.err).' });
       }
 
       const keys = confirmedTx.transaction?.message?.accountKeys ?? [];
@@ -2902,7 +2916,7 @@ async function startServer() {
       });
       if (!signerMatched) {
         return res.status(401).json({
-          error: 'Alamat wallet tidak tercatat sebagai signer pada transaksi on-chain tersebut.',
+          error: 'Wallet address is not recorded as a signer on that on-chain transaction.',
         });
       }
 
@@ -2912,7 +2926,7 @@ async function startServer() {
       const ixText = JSON.stringify(ixList);
       if (!logsText.includes(trimmedNonce) && !ixText.includes(trimmedNonce)) {
         return res.status(401).json({
-          error: 'Memo autentikasi di dalam transaksi on-chain tidak cocok dengan nonce server.',
+          error: 'Authentication memo inside the on-chain transaction does not match server nonce.',
         });
       }
 
@@ -3012,7 +3026,7 @@ async function startServer() {
       });
     } catch (err) {
       return res.status(500).json({
-        error: err instanceof Error ? err.message : 'Gagal memverifikasi tanda tangan on-chain.',
+        error: err instanceof Error ? err.message : 'Failed to verify on-chain signature.',
       });
     }
   });
@@ -3042,7 +3056,7 @@ async function startServer() {
   app.post('/api/auth/heartbeat', (req, res) => {
     const current = resolveAuthenticatedSession(req);
     if (!current) {
-      return res.status(401).json({ error: 'Sesi wallet tidak ditemukan.' });
+      return res.status(401).json({ error: 'Wallet session not found.' });
     }
     const updated: PersistedWalletSession = {
       ...current,
@@ -3069,7 +3083,7 @@ async function startServer() {
     const trimmedAddress = typeof address === 'string' ? address.trim() : '';
     const isEvmAddr = isValidEvmAddress(trimmedAddress);
     if (!trimmedAddress || (!isEvmAddr && !isValidSolanaPublicKey(trimmedAddress))) {
-      return res.status(400).json({ error: 'Alamat wallet Solana atau EVM tidak valid.' });
+      return res.status(400).json({ error: 'Invalid Solana or EVM wallet address.' });
     }
 
     // Security isolation: never accept client-asserted `verified: true` without an already signed session token for this exact address
@@ -3142,14 +3156,14 @@ async function startServer() {
   app.patch('/api/auth/saved-wallets/:address', (req, res) => {
     const callerSession = resolveAuthenticatedSession(req);
     if (!callerSession) {
-      return res.status(401).json({ error: 'Sesi wallet privat diperlukan untuk mengubah label wallet.' });
+      return res.status(401).json({ error: 'Private wallet session required to update wallet label.' });
     }
     const addr = req.params.address?.trim();
     if (!addr || !isValidSupportedTokenAddress(addr)) {
-      return res.status(400).json({ error: 'Alamat wallet tidak valid.' });
+      return res.status(400).json({ error: 'Invalid wallet address.' });
     }
     if (callerSession.address.toLowerCase() !== addr.toLowerCase()) {
-      return res.status(403).json({ error: 'Akses ditolak: Anda hanya dapat mengubah label wallet Anda sendiri.' });
+      return res.status(403).json({ error: 'Access denied: You can only update your own wallet label.' });
     }
     const { label } = (req.body ?? {}) as { label?: string };
     const cleanLabel = typeof label === 'string' ? label.trim().slice(0, 48) : '';
@@ -3175,14 +3189,14 @@ async function startServer() {
   app.delete('/api/auth/saved-wallets/:address', (req, res) => {
     const callerSession = resolveAuthenticatedSession(req);
     if (!callerSession) {
-      return res.status(401).json({ error: 'Sesi wallet privat diperlukan.' });
+      return res.status(401).json({ error: 'Private wallet session required.' });
     }
     const addr = req.params.address?.trim();
     if (!addr || !isValidSupportedTokenAddress(addr)) {
-      return res.status(400).json({ error: 'Alamat wallet tidak valid.' });
+      return res.status(400).json({ error: 'Invalid wallet address.' });
     }
     if (callerSession.address.toLowerCase() !== addr.toLowerCase()) {
-      return res.status(403).json({ error: 'Akses ditolak: Anda hanya dapat menghapus catatan wallet Anda sendiri.' });
+      return res.status(403).json({ error: 'Access denied: You can only remove your own wallet record.' });
     }
     const profile = getMutableWalletProfile(callerSession.address);
     delete profile.privateWalletMeta;
@@ -3326,11 +3340,11 @@ async function startServer() {
     cleanupExpiredQrSessions();
     const sessionId = String(req.params.id ?? '').trim();
     if (!/^[a-f0-9]{16,40}$/i.test(sessionId)) {
-      return res.status(400).json({ error: 'ID sesi QR tidak valid.' });
+      return res.status(400).json({ error: 'Invalid QR session ID.' });
     }
     const entry = qrAuthSessions.get(sessionId);
     if (!entry) {
-      return res.status(404).json({ error: 'Sesi QR tidak ditemukan atau sudah kedaluwarsa.' });
+      return res.status(404).json({ error: 'QR session not found or expired.' });
     }
     if (entry.expiresAt < Date.now() && entry.status !== 'completed') {
       entry.status = 'expired';
@@ -3386,15 +3400,15 @@ async function startServer() {
   app.post('/api/auth/qr/session/:id/scan', (req, res) => {
     const sessionId = String(req.params.id ?? '').trim();
     if (!/^[a-f0-9]{16,40}$/i.test(sessionId)) {
-      return res.status(400).json({ error: 'ID sesi QR tidak valid.' });
+      return res.status(400).json({ error: 'Invalid QR session ID.' });
     }
     const entry = qrAuthSessions.get(sessionId);
     if (!entry) {
-      return res.status(404).json({ error: 'Sesi QR tidak ditemukan.' });
+      return res.status(404).json({ error: 'QR session not found.' });
     }
     if (entry.expiresAt < Date.now() && entry.status !== 'completed') {
       entry.status = 'expired';
-      return res.status(410).json({ error: 'Sesi QR sudah kedaluwarsa. Buat QR baru di layar utama.' });
+      return res.status(410).json({ error: 'QR session has expired. Generate a new QR code on the main screen.' });
     }
     const providedNonce = typeof req.body?.nonce === 'string' ? req.body.nonce.trim() : '';
     if (
@@ -3402,7 +3416,7 @@ async function startServer() {
       providedNonce.length !== entry.nonce.length ||
       !crypto.timingSafeEqual(Buffer.from(providedNonce), Buffer.from(entry.nonce))
     ) {
-      return res.status(401).json({ error: 'Challenge QR tidak cocok.' });
+      return res.status(401).json({ error: 'QR challenge does not match.' });
     }
     if (entry.status === 'pending') {
       entry.status = 'scanned';
@@ -3421,18 +3435,18 @@ async function startServer() {
   app.post('/api/auth/qr/session/:id/complete', (req, res) => {
     const sessionId = String(req.params.id ?? '').trim();
     if (!/^[a-f0-9]{16,40}$/i.test(sessionId)) {
-      return res.status(400).json({ error: 'ID sesi QR tidak valid.' });
+      return res.status(400).json({ error: 'Invalid QR session ID.' });
     }
     const entry = qrAuthSessions.get(sessionId);
     if (!entry) {
-      return res.status(404).json({ error: 'Sesi QR tidak ditemukan.' });
+      return res.status(404).json({ error: 'QR session not found.' });
     }
     if (entry.expiresAt < Date.now()) {
       entry.status = 'expired';
-      return res.status(410).json({ error: 'Sesi QR telah kedaluwarsa. Silakan muat ulang QR baru.' });
+      return res.status(410).json({ error: 'QR session has expired. Please reload a new QR code.' });
     }
     if (entry.status === 'completed') {
-      return res.status(409).json({ error: 'Sesi QR ini sudah digunakan.' });
+      return res.status(409).json({ error: 'This QR session has already been used.' });
     }
 
     const {
@@ -3466,19 +3480,19 @@ async function startServer() {
       cleanNonce.length !== entry.nonce.length ||
       !crypto.timingSafeEqual(Buffer.from(cleanNonce), Buffer.from(entry.nonce))
     ) {
-      return res.status(401).json({ error: 'Nonce QR tidak cocok atau tidak valid.' });
+      return res.status(401).json({ error: 'QR nonce does not match or is invalid.' });
     }
 
     const trimmedAddress = typeof address === 'string' ? address.trim() : '';
     const trimmedSig = typeof signature === 'string' ? signature.trim() : '';
     if (!trimmedAddress || !trimmedSig) {
-      return res.status(400).json({ error: 'Alamat wallet dan tanda tangan wajib dikirim.' });
+      return res.status(400).json({ error: 'Wallet address and signature are required.' });
     }
 
     const isEvmAddr = isValidEvmAddress(trimmedAddress);
     const pubKeyBytes = isEvmAddr ? null : isValidSolanaPublicKey(trimmedAddress);
     if (!isEvmAddr && !pubKeyBytes) {
-      return res.status(400).json({ error: 'Format alamat wallet tidak valid.' });
+      return res.status(400).json({ error: 'Invalid wallet address format.' });
     }
 
     try {
@@ -3512,7 +3526,7 @@ async function startServer() {
             msgNonce !== expectedUintNonce ||
             !Array.isArray(authStructFields)
           ) {
-            return res.status(401).json({ error: 'Payload EIP-712 QR tidak cocok dengan sesi.' });
+            return res.status(401).json({ error: 'QR EIP-712 payload does not match session.' });
           }
           const recovered = verifyTypedData(
             typedData.domain as Parameters<typeof verifyTypedData>[0],
@@ -3521,13 +3535,13 @@ async function startServer() {
             trimmedSig
           );
           if (recovered.toLowerCase() !== trimmedAddress.toLowerCase()) {
-            return res.status(401).json({ error: 'Verifikasi tanda tangan EIP-712 gagal.' });
+            return res.status(401).json({ error: 'EIP-712 signature verification failed.' });
           }
           verifiedAuthMethod = 'evm_typed_data_v4';
         } else {
           const recovered = verifyMessage(entry.message, trimmedSig);
           if (recovered.toLowerCase() !== trimmedAddress.toLowerCase()) {
-            return res.status(401).json({ error: 'Verifikasi tanda tangan EVM QR gagal.' });
+            return res.status(401).json({ error: 'QR EVM signature verification failed.' });
           }
           verifiedAuthMethod = 'evm_personal_sign';
         }
@@ -3535,7 +3549,7 @@ async function startServer() {
         const sigBytes = bs58.decode(trimmedSig);
         const msgBytes = new TextEncoder().encode(entry.message);
         if (!nacl.sign.detached.verify(msgBytes, sigBytes, pubKeyBytes!)) {
-          return res.status(401).json({ error: 'Verifikasi tanda tangan Ed25519 QR gagal.' });
+          return res.status(401).json({ error: 'QR Ed25519 signature verification failed.' });
         }
         verifiedAuthMethod = 'ed25519_sig';
       }
@@ -3654,7 +3668,7 @@ async function startServer() {
         verifiedAt,
       });
     } catch {
-      return res.status(401).json({ error: 'Verifikasi tanda tangan QR gagal.' });
+      return res.status(401).json({ error: 'QR signature verification failed.' });
     }
   });
 
@@ -3887,7 +3901,7 @@ async function startServer() {
   app.get('/api/solana/wallet/:address', async (req, res) => {
     const address = req.params.address?.trim();
     if (!address || !isValidSupportedTokenAddress(address)) {
-      return res.status(400).json({ error: 'Alamat wallet Solana/EVM tidak valid.' });
+      return res.status(400).json({ error: 'Invalid Solana/EVM wallet address.' });
     }
 
     if (isValidEvmAddress(address)) {
@@ -4191,7 +4205,7 @@ async function startServer() {
         if (cached) {
           return res.json(cached.data);
         }
-        throw new Error('Seluruh endpoint Solana RPC sedang sibuk atau membatasi permintaan.');
+        throw new Error('All Solana RPC endpoints are currently busy or rate-limiting requests.');
       }
 
       const solBalance = (balanceRes?.result?.value ?? 0) / 1_000_000_000;
@@ -4333,8 +4347,8 @@ async function startServer() {
       if (cached) {
         return res.json(cached.data);
       }
-      const message = err instanceof Error ? err.message : 'Gagal membaca data on-chain Solana.';
-      return res.status(502).json({ error: `Koneksi Solana RPC bermasalah: ${message}` });
+      const message = err instanceof Error ? err.message : 'Failed to read Solana on-chain data.';
+      return res.status(502).json({ error: `Solana RPC connection issue: ${message}` });
     }
   });
 
@@ -4499,7 +4513,7 @@ async function startServer() {
     const atSupportDemand = !isOverbought && (touchedSupport || touchedDemand);
     const meetsSmartEntry = (isOversold || atSupportDemand) && !isOverbought;
 
-    let confluenceLabel: SmartEntryConfluenceLabel = 'Netral';
+    let confluenceLabel: SmartEntryConfluenceLabel = 'Neutral';
     if (isOversold && atSupportDemand) {
       confluenceLabel = 'Oversold + At Support/Demand';
     } else if (isOversold) {
@@ -4509,7 +4523,7 @@ async function startServer() {
     } else if (atSupportDemand) {
       confluenceLabel = 'At Support/Demand';
     } else if (token.priceChange1h > 0 && token.buyRatio1h >= 54) {
-      confluenceLabel = 'Momentum Tren';
+      confluenceLabel = 'Trend Momentum';
     }
 
     // Calibrated Entry, ATR-like Stop-Loss, and 25%-50% Take-Profit prices
@@ -4549,17 +4563,17 @@ async function startServer() {
 
     let entrySyaratAlasan = '';
     if (confluenceLabel === 'Oversold + At Support/Demand') {
-      entrySyaratAlasan = `RSI(14) ${rsi14} (<30 Oversold) & harga berada <=2% dari Support/Demand ($${supportPrice.toPrecision(4)}) — sinyal entry probabilitas tinggi.`;
+      entrySyaratAlasan = `RSI(14) ${rsi14} (<30 Oversold) & price is <=2% from Support/Demand ($${supportPrice.toPrecision(4)}) — high-probability entry signal.`;
     } else if (confluenceLabel === 'Oversold') {
-      entrySyaratAlasan = `RSI(14) ${rsi14} (<30 Oversold) setelah koreksi 1j ${token.priceChange1h.toFixed(1)}% — area akumulasi pantulan tanpa bergantung sinyal whale.`;
+      entrySyaratAlasan = `RSI(14) ${rsi14} (<30 Oversold) after 1h pullback ${token.priceChange1h.toFixed(1)}% — bounce accumulation zone independent of whale signals.`;
     } else if (confluenceLabel === 'At Support/Demand') {
-      entrySyaratAlasan = `Harga menguji zona Support/Demand (+${distanceToSupportPct.toFixed(1)}% <= 2% dari floor $${supportPrice.toPrecision(4)}) — risiko SL tipis.`;
+      entrySyaratAlasan = `Price testing Support/Demand zone (+${distanceToSupportPct.toFixed(1)}% <= 2% from $${supportPrice.toPrecision(4)} floor) — tight SL risk.`;
     } else if (confluenceLabel === 'Overbought') {
-      entrySyaratAlasan = `RSI(14) ${rsi14} (>70 Overbought) jenuh beli (+${token.priceChange1h.toFixed(1)}% 1j) — area take-profit, hindari FOMO entry atas.`;
-    } else if (confluenceLabel === 'Momentum Tren') {
-      entrySyaratAlasan = `Momentum tren sehat (beli ${token.buyRatio1h.toFixed(0)}%, RSI ${rsi14}), tunggu retest ke $${recommendedEntryPrice.toPrecision(4)} agar R:R optimal.`;
+      entrySyaratAlasan = `RSI(14) ${rsi14} (>70 Overbought) overextended (+${token.priceChange1h.toFixed(1)}% 1h) — take-profit zone, avoid top FOMO entry.`;
+    } else if (confluenceLabel === 'Trend Momentum') {
+      entrySyaratAlasan = `Healthy trend momentum (${token.buyRatio1h.toFixed(0)}% buy, RSI ${rsi14}), wait for retest to $${recommendedEntryPrice.toPrecision(4)} for optimal R:R.`;
     } else {
-      entrySyaratAlasan = `RSI(14) ${rsi14} netral (+${distanceToSupportPct.toFixed(1)}% di atas support). Pasang Re-test Alert di dekat support $${supportPrice.toPrecision(4)}.`;
+      entrySyaratAlasan = `RSI(14) ${rsi14} neutral (+${distanceToSupportPct.toFixed(1)}% above support). Set a Re-test Alert near support $${supportPrice.toPrecision(4)}.`;
     }
 
     const slRiskPct =
@@ -4621,7 +4635,7 @@ async function startServer() {
       return {
         ok: false,
         sig,
-        reason: `Telat/Overbought (RSI ${sig.rsi14.toFixed(0)}, 1j ${tok.priceChange1h >= 0 ? '+' : ''}${tok.priceChange1h.toFixed(1)}%)`,
+        reason: `Late/Overbought (RSI ${sig.rsi14.toFixed(0)}, 1h ${tok.priceChange1h >= 0 ? '+' : ''}${tok.priceChange1h.toFixed(1)}%)`,
       };
     }
 
@@ -4633,8 +4647,8 @@ async function startServer() {
         ok,
         sig,
         reason: ok
-          ? `Timing Whale Valid (${sig.confluenceLabel} · RSI ${sig.rsi14.toFixed(0)})`
-          : `Belum di zona entry ideal (RSI ${sig.rsi14.toFixed(0)} · +${sig.distanceToSupportPct.toFixed(1)}% di atas support)`,
+          ? `Valid Whale Timing (${sig.confluenceLabel} · RSI ${sig.rsi14.toFixed(0)})`
+          : `Not in ideal entry zone yet (RSI ${sig.rsi14.toFixed(0)} · +${sig.distanceToSupportPct.toFixed(1)}% above support)`,
       };
     }
 
@@ -4642,8 +4656,8 @@ async function startServer() {
       ok: sig.meetsSmartEntry,
       sig,
       reason: sig.meetsSmartEntry
-        ? `Timing Entry Tepat (${sig.confluenceLabel} · RSI ${sig.rsi14.toFixed(0)})`
-        : `Belum memenuhi syarat Oversold/Support (RSI ${sig.rsi14.toFixed(0)})`,
+        ? `Optimal Entry Timing (${sig.confluenceLabel} · RSI ${sig.rsi14.toFixed(0)})`
+        : `Oversold/Support criteria not met yet (RSI ${sig.rsi14.toFixed(0)})`,
     };
   }
 
@@ -4683,7 +4697,7 @@ async function startServer() {
     } else if (isOverbought) {
       label = 'Overbought';
     } else if (token.priceChange1h <= -3 && rsi14 < 48) {
-      label = 'Netral';
+      label = 'Neutral';
     }
 
     let conf = 58;
@@ -4705,21 +4719,21 @@ async function startServer() {
 
     const socialTags = [
       socialCtx.isCoingeckoTrending ? 'CoinGecko Trending' : null,
-      socialCtx.isTopBoosted || socialCtx.activeBoosts > 0 ? 'Boost Sosial DEX' : null,
+      socialCtx.isTopBoosted || socialCtx.activeBoosts > 0 ? 'DEX Social Boost' : null,
       socialCtx.hasTwitter ? 'X/Twitter' : null,
       socialCtx.hasTelegram ? 'Telegram' : null,
     ].filter(Boolean);
     const socialSourceText =
-      socialTags.length > 0 ? socialTags.join(' + ') : `Aktivitas 1j (${total1hTx} tx)`;
+      socialTags.length > 0 ? socialTags.join(' + ') : `1h Activity (${total1hTx} tx)`;
 
     const volumeVsSocialReason =
       label === 'Overbought'
-        ? `RSI(14) ${rsi14.toFixed(1)} (>70 Overbought) dengan reli 1j ${token.priceChange1h >= 0 ? '+' : ''}${token.priceChange1h.toFixed(1)}% & ${socialSourceText}; area jenuh beli / pertimbangkan take-profit.`
+        ? `RSI(14) ${rsi14.toFixed(1)} (>70 Overbought) with 1h rally ${token.priceChange1h >= 0 ? '+' : ''}${token.priceChange1h.toFixed(1)}% & ${socialSourceText}; overbought zone / consider taking profit.`
         : label === 'Oversold'
-        ? `RSI(14) ${rsi14.toFixed(1)} (<30 Oversold) pasca koreksi ${token.priceChange1h.toFixed(1)}% (1j); bukan kondisi jenuh beli, pantau zona demand.`
-        : label === 'Netral'
-        ? `Koreksi 1j ${token.priceChange1h.toFixed(1)}% dengan RSI ${rsi14.toFixed(1)} & ${socialSourceText}; menunggu retest support atau konfirmasi beli.`
-        : `Lonjakan vol ${token.volumeSpikeRatio.toFixed(1)}x (${token.buyRatio1h.toFixed(0)}% beli 1j) sejalan buzz sosial ${socialBuzzScore1h}/100 (${socialSourceText}).`;
+        ? `RSI(14) ${rsi14.toFixed(1)} (<30 Oversold) after ${token.priceChange1h.toFixed(1)}% (1h) pullback; not overbought, watch demand zone.`
+        : label === 'Neutral'
+        ? `1h pullback ${token.priceChange1h.toFixed(1)}% with RSI ${rsi14.toFixed(1)} & ${socialSourceText}; waiting for support retest or buy confirmation.`
+        : `Vol surge ${token.volumeSpikeRatio.toFixed(1)}x (${token.buyRatio1h.toFixed(0)}% 1h buy) aligned with social buzz ${socialBuzzScore1h}/100 (${socialSourceText}).`;
 
     return {
       label,
@@ -4735,7 +4749,7 @@ async function startServer() {
     string,
     {
       score: number;
-      riskLevel: 'Rendah' | 'Sedang' | 'Tinggi';
+      riskLevel: 'Low' | 'Medium' | 'High';
       reasons: string[];
       timestamp: number;
     }
@@ -4745,7 +4759,7 @@ async function startServer() {
     token: NormalizedTokenMarket
   ): {
     safetyScore: number;
-    riskLevel: 'Rendah' | 'Sedang' | 'Tinggi';
+    riskLevel: 'Low' | 'Medium' | 'High';
     riskReasons: string[];
   } {
     const cachedAudit = tokenSafetyHintCache.get(token.mint);
@@ -4762,24 +4776,24 @@ async function startServer() {
 
     if (token.liquidityUsd < 10_000) {
       score -= 34;
-      reasons.push(`Likuiditas sangat tipis ($${Math.round(token.liquidityUsd).toLocaleString('en-US')})`);
+      reasons.push(`Very thin liquidity ($${Math.round(token.liquidityUsd).toLocaleString('en-US')})`);
     } else if (token.liquidityUsd < 25_000) {
       score -= 20;
-      reasons.push(`Likuiditas rendah ($${Math.round(token.liquidityUsd).toLocaleString('en-US')})`);
+      reasons.push(`Low liquidity ($${Math.round(token.liquidityUsd).toLocaleString('en-US')})`);
     } else if (token.liquidityUsd >= 100_000) {
       score += 12;
-      reasons.push(`Likuiditas solid ($${Math.round(token.liquidityUsd / 1000)}K)`);
+      reasons.push(`Solid liquidity ($${Math.round(token.liquidityUsd / 1000)}K)`);
     } else if (token.liquidityUsd >= 50_000) {
       score += 6;
     }
 
     if (token.priceChange5m <= -15 || token.priceChange1h <= -25) {
       score -= 24;
-      reasons.push(`Penurunan tajam (${token.priceChange1h.toFixed(1)}% 1j) — risiko dump aktif`);
+      reasons.push(`Sharp drop (${token.priceChange1h.toFixed(1)}% 1h) — active dump risk`);
     }
     if (token.buyRatio1h < 35) {
       score -= 18;
-      reasons.push(`Tekanan jual dominan (${(100 - token.buyRatio1h).toFixed(0)}% jual 1j)`);
+      reasons.push(`Dominant sell pressure (${(100 - token.buyRatio1h).toFixed(0)}% 1h sell)`);
     } else if (token.buyRatio1h < 43) {
       score -= 8;
     } else if (token.buyRatio1h >= 54) {
@@ -4789,14 +4803,14 @@ async function startServer() {
     const total1hTx = token.txns1hBuys + token.txns1hSells;
     if (total1hTx < 15 && token.liquidityUsd < 40_000) {
       score -= 10;
-      reasons.push('Aktivitas transaksi organik masih rendah');
+      reasons.push('Organic transaction activity is still low');
     } else if (total1hTx >= 80) {
       score += 4;
     }
 
     if (token.marketCap > 0 && token.liquidityUsd > 0 && token.marketCap / token.liquidityUsd > 38) {
       score -= 10;
-      reasons.push('Rasio Market Cap / Likuiditas terlalu lebar (rawan slippage)');
+      reasons.push('Market Cap / Liquidity ratio is too wide (slippage risk)');
     }
 
     if (
@@ -4805,25 +4819,25 @@ async function startServer() {
       token.liquidityUsd < 25_000
     ) {
       score -= 12;
-      reasons.push('Pair baru (<3 jam) dengan likuiditas belum teruji');
+      reasons.push('New pair (<3h) with untested liquidity');
     }
 
     const safetyScore = Math.max(8, Math.min(98, Math.round(score)));
-    const riskLevel: 'Rendah' | 'Sedang' | 'Tinggi' =
-      safetyScore < 55 ? 'Tinggi' : safetyScore < 72 ? 'Sedang' : 'Rendah';
+    const riskLevel: 'Low' | 'Medium' | 'High' =
+      safetyScore < 55 ? 'High' : safetyScore < 72 ? 'Medium' : 'Low';
 
     if (reasons.length === 0) {
       reasons.push(
-        riskLevel === 'Rendah'
-          ? 'Likuiditas sehat dan aliran order stabil'
-          : 'Metrik likuiditas & order flow berada pada level moderat'
+        riskLevel === 'Low'
+          ? 'Healthy liquidity and stable order flow'
+          : 'Liquidity & order flow metrics are at moderate levels'
       );
     }
 
     return { safetyScore, riskLevel, riskReasons: reasons.slice(0, 3) };
   }
 
-  // 4. Real-Time Multi-Chain Market Feed (All Blockchains: Solana, Ethereum, Base, BSC, Elysium, Arbitrum, Sui, TON, HyperEVM, dll)
+  // 4. Real-Time Multi-Chain Market Feed (All Blockchains: Solana, Ethereum, Base, BSC, Elysium, Arbitrum, Sui, TON, HyperEVM, etc.)
   app.get('/api/solana/market', async (req, res) => {
     const chainParam = normalizeServerChainAlias(req.query.chain);
     const targetChains = resolveTargetPumpFunChains(chainParam);
@@ -4861,7 +4875,7 @@ async function startServer() {
           latencyMs: result.latencyMs,
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Gagal mengambil data pasar multi-chain.';
+        const message = err instanceof Error ? err.message : 'Failed to fetch multi-chain market data.';
         return res.status(502).json({ error: message });
       }
     }
@@ -4968,7 +4982,7 @@ async function startServer() {
           latencyMs: lastMarketFeedLatencyMs,
         });
       }
-      const message = err instanceof Error ? err.message : 'Gagal mengambil data pasar multi-chain.';
+      const message = err instanceof Error ? err.message : 'Failed to fetch multi-chain market data.';
       return res.status(502).json({ error: message });
     } finally {
       marketInFlight.delete(cacheKey);
@@ -5005,7 +5019,7 @@ async function startServer() {
     tokens: Array<
       NormalizedTokenMarket & {
         safetyScore?: number;
-        riskLevel?: 'Rendah' | 'Sedang' | 'Tinggi';
+        riskLevel?: 'Low' | 'Medium' | 'High';
         riskReasons?: string[];
       }
     >;
@@ -5047,7 +5061,7 @@ async function startServer() {
           sourceSummary: result.sourceSummary,
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Gagal memuat koin trending multi-chain.';
+        const message = err instanceof Error ? err.message : 'Failed to load multi-chain trending coins.';
         return res.status(502).json({ error: message });
       }
     }
@@ -5236,7 +5250,7 @@ async function startServer() {
           sourceSummary: trendingTickerCache.sourceSummary,
         });
       }
-      const message = err instanceof Error ? err.message : 'Gagal memuat koin trending multi-chain.';
+      const message = err instanceof Error ? err.message : 'Failed to load multi-chain trending coins.';
       return res.status(502).json({ error: message });
     }
   });
@@ -5247,7 +5261,7 @@ async function startServer() {
     const rawChain = normalizeServerChainAlias(req.query.chain);
     const scope = typeof req.query.scope === 'string' ? req.query.scope.trim().toLowerCase() : 'global';
     if (!q || q.length < 2) {
-      return res.status(400).json({ error: 'Masukkan minimal 2 karakter untuk mencari token.' });
+      return res.status(400).json({ error: 'Enter at least 2 characters to search for a token.' });
     }
 
     try {
@@ -5336,7 +5350,7 @@ async function startServer() {
 
       return res.json({ results });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Gagal mencari pair DEX multi-chain.';
+      const message = err instanceof Error ? err.message : 'Failed to search multi-chain DEX pairs.';
       return res.status(502).json({ error: message });
     }
   });
@@ -5375,7 +5389,7 @@ async function startServer() {
         const result = await pending;
         return res.json({ ...result, cached: true });
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Gagal memindai New Listings multi-chain.';
+        const msg = err instanceof Error ? err.message : 'Failed to scan multi-chain New Listings.';
         return res.status(502).json({ error: msg });
       }
     }
@@ -5403,10 +5417,10 @@ async function startServer() {
       const nowMs = Date.now();
 
       const formatAgeLabel = (ageMin: number): string => {
-        if (ageMin < 60) return `${ageMin}m lalu`;
+        if (ageMin < 60) return `${ageMin}m ago`;
         const h = Math.floor(ageMin / 60);
         const m = ageMin % 60;
-        return m > 0 ? `${h}j ${m}m lalu` : `${h}j lalu`;
+        return m > 0 ? `${h}h ${m}m ago` : `${h}h ago`;
       };
 
       const chainCounts: Record<string, number> = {};
@@ -5598,67 +5612,67 @@ async function startServer() {
 
             const filterBlockReasons: string[] = [];
             if (isSolanaChain && !sec.mintAuthorityRenounced) {
-              filterBlockReasons.push('Mint authority masih aktif');
+              filterBlockReasons.push('Mint authority is still active');
             }
             if (isSolanaChain && !sec.freezeAuthorityDisabled) {
-              filterBlockReasons.push('Freeze authority masih aktif');
+              filterBlockReasons.push('Freeze authority is still active');
             }
-            if (devDumpDetected) filterBlockReasons.push('Terdeteksi tekanan jual/dump');
-            if (rugSafetyScore < 65) filterBlockReasons.push(`Skor keamanan ${rugSafetyScore} < 65`);
+            if (devDumpDetected) filterBlockReasons.push('Sell/dump pressure detected');
+            if (rugSafetyScore < 65) filterBlockReasons.push(`Safety score ${rugSafetyScore} < 65`);
             if (tok.liquidityUsd < 3_500) {
               filterBlockReasons.push(
-                `Likuiditas $${Math.round(tok.liquidityUsd).toLocaleString('en-US')} < $3.5K`
+                `Liquidity $${Math.round(tok.liquidityUsd).toLocaleString('en-US')} < $3.5K`
               );
             }
             if (tok.marketCap > 5_000_000) {
-              filterBlockReasons.push('Market cap > $5M (ruang +25% terbatas)');
+              filterBlockReasons.push('Market cap > $5M (limited +25% room)');
             }
             if (tok.priceChange1h > 95) {
-              filterBlockReasons.push('Sudah naik > +95% (rawan telat entry)');
+              filterBlockReasons.push('Already up > +95% (late entry risk)');
             }
             if (tok.buyRatio1h < 54) {
-              filterBlockReasons.push(`Rasio beli ${tok.buyRatio1h.toFixed(0)}% < 54%`);
+              filterBlockReasons.push(`Buy ratio ${tok.buyRatio1h.toFixed(0)}% < 54%`);
             }
             if (minWhales > 0 && whaleCount < minWhales) {
-              filterBlockReasons.push(`Whale masuk ${whaleCount} < min ${minWhales}`);
+              filterBlockReasons.push(`Active whales ${whaleCount} < min ${minWhales}`);
             } else if (
               minWhales === 0 &&
               whaleCount === 0 &&
               (tok.buyRatio1h < 60 || tok.txns1hBuys < 25)
             ) {
-              filterBlockReasons.push('Belum ada whale masuk / order beli belum kuat');
+              filterBlockReasons.push('No whale entry yet / buy orders not strong enough');
             }
             if (whaleCount > 0 && whaleNetBuyUsd <= 0) {
-              filterBlockReasons.push('Net flow whale belum positif');
+              filterBlockReasons.push('Whale net flow not yet positive');
             }
             if (upsideProbabilityPct < 55) {
-              filterBlockReasons.push(`Probabilitas naik ${upsideProbabilityPct}% < 55%`);
+              filterBlockReasons.push(`Upside probability ${upsideProbabilityPct}% < 55%`);
             }
             if (expectancy.expectedPct < 6 || expectancy.profitFactor < 1.35) {
               filterBlockReasons.push(
-                `EV ${expectancy.expectedPct >= 0 ? '+' : ''}${expectancy.expectedPct.toFixed(1)}% / PF ${expectancy.profitFactor.toFixed(2)}x belum memenuhi ≥25%`
+                `EV ${expectancy.expectedPct >= 0 ? '+' : ''}${expectancy.expectedPct.toFixed(1)}% / PF ${expectancy.profitFactor.toFixed(2)}x below >=25% threshold`
               );
             }
 
             const callQualified = filterBlockReasons.length === 0;
             const callReasons: string[] = [];
-            callReasons.push(`[${tokChain.toUpperCase()}] Rilis ${formatAgeLabel(ageMinutes)}`);
+            callReasons.push(`[${tokChain.toUpperCase()}] Launched ${formatAgeLabel(ageMinutes)}`);
             if (whaleCount > 0) {
               callReasons.push(
-                `${whaleCount} Whale ($${Math.max(0, whaleNetBuyUsd).toLocaleString('en-US')} net)`
+                `${whaleCount} Whale(s) ($${Math.max(0, whaleNetBuyUsd).toLocaleString('en-US')} net)`
               );
             }
             callReasons.push(
-              `Prob. Naik ${upsideProbabilityPct}% · Opp +25%–+${minProfitOpportunityPct.toFixed(0)}% (EV +${expectancy.expectedPct.toFixed(1)}%)`
+              `Upside Prob. ${upsideProbabilityPct}% · Opp +25%–+${minProfitOpportunityPct.toFixed(0)}% (EV +${expectancy.expectedPct.toFixed(1)}%)`
             );
             if (isSolanaChain && sec.mintAuthorityRenounced && sec.freezeAuthorityDisabled) {
-              callReasons.push(`Mint & Freeze Nonaktif · Buy ${tok.buyRatio1h.toFixed(0)}%`);
+              callReasons.push(`Mint & Freeze Disabled · Buy ${tok.buyRatio1h.toFixed(0)}%`);
             } else if (!isSolanaChain) {
-              callReasons.push(`Likuiditas & Order Flow Sehat · Buy ${tok.buyRatio1h.toFixed(0)}%`);
+              callReasons.push(`Healthy Liquidity & Order Flow · Buy ${tok.buyRatio1h.toFixed(0)}%`);
             }
 
-            const riskLevel: 'Rendah' | 'Sedang' | 'Tinggi' =
-              rugSafetyScore >= 72 ? 'Rendah' : rugSafetyScore >= 55 ? 'Sedang' : 'Tinggi';
+            const riskLevel: 'Low' | 'Medium' | 'High' =
+              rugSafetyScore >= 72 ? 'Low' : rugSafetyScore >= 55 ? 'Medium' : 'High';
 
             return {
               ...tok,
@@ -5731,7 +5745,7 @@ async function startServer() {
       if (stale) {
         return res.json({ ...stale.payload, cached: true });
       }
-      const msg = err instanceof Error ? err.message : 'Gagal memindai New Listings multi-chain.';
+      const msg = err instanceof Error ? err.message : 'Failed to scan multi-chain New Listings.';
       return res.status(502).json({ error: msg });
     } finally {
       newListingsInFlight.delete(cacheKey);
@@ -5766,87 +5780,87 @@ async function startServer() {
     else if (volSpike >= 2.0 && buyRatio < 46) rawScore -= 10;
 
     const score = Math.max(8, Math.min(95, Math.round(rawScore)));
-    const sentimentLabel: 'Bullish Kuat' | 'Bullish' | 'Netral' | 'Bearish' | 'Tekanan Jual' =
+    const sentimentLabel: 'Strong Bullish' | 'Bullish' | 'Neutral' | 'Bearish' | 'Sell Pressure' =
       score >= 74
-        ? 'Bullish Kuat'
+        ? 'Strong Bullish'
         : score >= 58
         ? 'Bullish'
         : score >= 44
-        ? 'Netral'
+        ? 'Neutral'
         : score >= 30
         ? 'Bearish'
-        : 'Tekanan Jual';
+        : 'Sell Pressure';
 
     const riskFactors: string[] = [];
     if (token.liquidityUsd < 35_000) {
       riskFactors.push(
-        `Likuiditas pool relatif tipis ($${Math.round(token.liquidityUsd).toLocaleString('en-US')}) sehingga rentan slippage saat order besar.`
+        `Pool liquidity is relatively thin ($${Math.round(token.liquidityUsd).toLocaleString('en-US')}), making large orders vulnerable to slippage.`
       );
     } else {
       riskFactors.push(
-        `Perhatikan rasio perputaran volume 24j terhadap likuiditas (${volToLiq.toFixed(1)}x) jika terjadi pengambilan profit mendadak.`
+        `Monitor 24h volume-to-liquidity turnover (${volToLiq.toFixed(1)}x) in case sudden profit-taking hits the pool.`
       );
     }
     if (Math.abs(token.priceChange5m) >= 5) {
       riskFactors.push(
-        `Volatilitas jangka pendek 5m cukup tajam (${token.priceChange5m >= 0 ? '+' : ''}${token.priceChange5m.toFixed(2)}%), rawan wick koreksi cepat.`
+        `Short-term 5m volatility is elevated (${token.priceChange5m >= 0 ? '+' : ''}${token.priceChange5m.toFixed(2)}%), prone to sharp pullback wicks.`
       );
     } else {
       riskFactors.push(
-        `Dominasi order beli 1j saat ini ${buyRatio.toFixed(1)}% (${token.txns1hBuys} beli vs ${token.txns1hSells} jual); perubahan di bawah 48% dapat memicu tekanan jual.`
+        `Current 1h buy dominance is ${buyRatio.toFixed(1)}% (${token.txns1hBuys} buys vs ${token.txns1hSells} sells); slipping below 48% could trigger sell pressure.`
       );
     }
 
     const keyReasons: Array<{
       title: string;
       detail: string;
-      impact: 'bullish' | 'bearish' | 'netral';
+      impact: 'bullish' | 'bearish' | 'neutral';
       metricTag: string;
     }> = [];
 
     if (volSpike >= 1.6 && buyRatio >= 52) {
       keyReasons.push({
-        title: `Bullish karena volume naik ${volSpike.toFixed(1)}x`,
-        detail: `Volume 5m mencapai $${Math.round(token.volume5m).toLocaleString('en-US')} dengan penyerapan beli yang kuat.`,
+        title: `Bullish as volume surged ${volSpike.toFixed(1)}x`,
+        detail: `5m volume reached $${Math.round(token.volume5m).toLocaleString('en-US')} backed by strong buy absorption.`,
         impact: 'bullish',
         metricTag: `Vol ${volSpike.toFixed(1)}x`,
       });
     } else if (volSpike >= 1.6 && buyRatio < 48) {
       keyReasons.push({
-        title: `Bearish karena lonjakan volume disertai tekanan jual`,
-        detail: `Volume melonjak ${volSpike.toFixed(1)}x namun dominasi beli hanya ${buyRatio.toFixed(0)}%, mengindikasikan distribusi.`,
+        title: `Bearish as volume spike faces sell pressure`,
+        detail: `Volume jumped ${volSpike.toFixed(1)}x while buy dominance is only ${buyRatio.toFixed(0)}%, signaling active distribution.`,
         impact: 'bearish',
         metricTag: `Vol ${volSpike.toFixed(1)}x`,
       });
     } else {
       keyReasons.push({
-        title: `Volume perdagangan 5m bergerak stabil (${volSpike.toFixed(1)}x)`,
-        detail: `Aktivitas 5m ($${Math.round(token.volume5m).toLocaleString('en-US')}) sejalan rata-rata 1 jam terakhir.`,
-        impact: 'netral',
+        title: `5m trading volume remains steady (${volSpike.toFixed(1)}x)`,
+        detail: `5m activity ($${Math.round(token.volume5m).toLocaleString('en-US')}) aligns with the 1-hour baseline average.`,
+        impact: 'neutral',
         metricTag: `Vol ${volSpike.toFixed(1)}x`,
       });
     }
 
     if (buyRatio >= 54) {
       keyReasons.push({
-        title: `Bullish karena order beli mendominasi (${buyRatio.toFixed(1)}%)`,
-        detail: `Dalam 1 jam tercatat ${token.txns1hBuys} transaksi beli vs ${token.txns1hSells} transaksi jual di DEX.`,
+        title: `Bullish as buy orders dominate (${buyRatio.toFixed(1)}%)`,
+        detail: `Over the past 1h, ${token.txns1hBuys} buy trades outpaced ${token.txns1hSells} sell trades on DEX.`,
         impact: 'bullish',
-        metricTag: `${buyRatio.toFixed(0)}% Beli`,
+        metricTag: `${buyRatio.toFixed(0)}% Buy`,
       });
     } else if (buyRatio <= 46) {
       keyReasons.push({
-        title: `Bearish karena tekanan jual lebih tinggi (${(100 - buyRatio).toFixed(1)}% jual)`,
-        detail: `Order jual (${token.txns1hSells} tx) melampaui order beli (${token.txns1hBuys} tx) dalam 1 jam terakhir.`,
+        title: `Bearish as sell pressure dominates (${(100 - buyRatio).toFixed(1)}% sell)`,
+        detail: `Sell orders (${token.txns1hSells} tx) outpaced buy orders (${token.txns1hBuys} tx) over the past 1h.`,
         impact: 'bearish',
-        metricTag: `${(100 - buyRatio).toFixed(0)}% Jual`,
+        metricTag: `${(100 - buyRatio).toFixed(0)}% Sell`,
       });
     } else {
       keyReasons.push({
-        title: `Order flow beli dan jual relatif berimbang (${buyRatio.toFixed(1)}%)`,
-        detail: `Tercatat ${token.txns1hBuys} beli vs ${token.txns1hSells} jual dalam 1 jam; pasar menunggu pemicu baru.`,
-        impact: 'netral',
-        metricTag: `${buyRatio.toFixed(0)}% Beli`,
+        title: `Buy and sell order flow is balanced (${buyRatio.toFixed(1)}%)`,
+        detail: `Recorded ${token.txns1hBuys} buys vs ${token.txns1hSells} sells in 1h; market awaits a fresh catalyst.`,
+        impact: 'neutral',
+        metricTag: `${buyRatio.toFixed(0)}% Buy`,
       });
     }
 
@@ -5858,57 +5872,57 @@ async function startServer() {
 
     if ((socialActiveSignals >= 2 && buyRatio5m >= 52) || (token.aiTrend?.socialBuzzScore1h ?? 0) >= 65) {
       keyReasons.push({
-        title: `Bullish karena sentimen sosial & minat pasar meningkat`,
-        detail: `Kehadiran komunitas (${socialMeta?.isCoingeckoTrending ? 'CoinGecko Trending, ' : ''}${socialMeta?.hasTwitter ? 'X/Twitter aktif' : 'aktivitas ritel DEX'}) selaras dengan beli 5m ${buyRatio5m.toFixed(0)}%.`,
+        title: `Bullish as social sentiment & market interest rise`,
+        detail: `Community visibility (${socialMeta?.isCoingeckoTrending ? 'CoinGecko Trending, ' : ''}${socialMeta?.hasTwitter ? 'active X/Twitter' : 'DEX retail flow'}) aligns with ${buyRatio5m.toFixed(0)}% 5m buy share.`,
         impact: 'bullish',
         metricTag: `Buzz ${token.aiTrend?.socialBuzzScore1h ?? 68}/100`,
       });
     } else if (buyRatio5m < 45 || (total5m < 8 && price1h < -2)) {
       keyReasons.push({
-        title: `Bearish karena sentimen sosial & momentum jangka pendek menurun`,
-        detail: `Minat kejar harga di timeframe 5m melemah (${buyRatio5m.toFixed(0)}% beli dari ${total5m} tx) tanpa katalis sosial kuat.`,
+        title: `Bearish as social momentum & short-term appetite fade`,
+        detail: `5m chase interest cooled (${buyRatio5m.toFixed(0)}% buy across ${total5m} txs) without a strong social catalyst.`,
         impact: 'bearish',
-        metricTag: `5m ${buyRatio5m.toFixed(0)}% Beli`,
+        metricTag: `5m ${buyRatio5m.toFixed(0)}% Buy`,
       });
     } else {
       keyReasons.push({
-        title: `Sentimen sosial cenderung netral menunggu katalis`,
-        detail: `Arus percakapan komunitas dan kecepatan transaksi 5m (${total5m} tx) belum menunjukkan lonjakan FOMO satu arah.`,
-        impact: 'netral',
+        title: `Social sentiment remains neutral awaiting a catalyst`,
+        detail: `Community chatter and 5m transaction pace (${total5m} txs) have not formed a one-sided FOMO wave yet.`,
+        impact: 'neutral',
         metricTag: `${total5m} tx/5m`,
       });
     }
 
     if (price1h >= 3) {
       keyReasons.push({
-        title: `Bullish karena struktur harga 1 jam menguat (+${price1h.toFixed(1)}%)`,
-        detail: `Likuiditas pool $${Math.round(token.liquidityUsd).toLocaleString('en-US')} menopang ekspansi tren jangka pendek.`,
+        title: `Bullish on 1h price strength (+${price1h.toFixed(1)}%)`,
+        detail: `Pool liquidity of $${Math.round(token.liquidityUsd).toLocaleString('en-US')} supports short-term trend expansion.`,
         impact: 'bullish',
-        metricTag: `+${price1h.toFixed(1)}% 1j`,
+        metricTag: `+${price1h.toFixed(1)}% 1h`,
       });
     } else if (price1h <= -3) {
       keyReasons.push({
-        title: `Bearish karena harga terkoreksi ${price1h.toFixed(1)}% dalam 1 jam`,
-        detail: `Tekanan distribusi jangka pendek menekan harga menuju area support terdekat.`,
+        title: `Bearish as price pulled back ${price1h.toFixed(1)}% over 1h`,
+        detail: `Short-term distribution pressure is pushing price toward nearby support.`,
         impact: 'bearish',
-        metricTag: `${price1h.toFixed(1)}% 1j`,
+        metricTag: `${price1h.toFixed(1)}% 1h`,
       });
     }
 
     return {
       sentimentLabel,
       score,
-      summary: `${token.symbol} saat ini menunjukkan bias ${sentimentLabel.toLowerCase()} dengan skor sentimen ${score}/100. Harga bergerak ${price1h >= 0 ? '+' : ''}${price1h.toFixed(2)}% dalam 1 jam terakhir dengan rasio beli ${buyRatio.toFixed(1)}% dan volume 5m sebesar $${Math.round(token.volume5m).toLocaleString('en-US')}.`,
+      summary: `${token.symbol} currently shows a ${sentimentLabel.toLowerCase()} bias with a sentiment score of ${score}/100. Price moved ${price1h >= 0 ? '+' : ''}${price1h.toFixed(2)}% over the last 1h with ${buyRatio.toFixed(1)}% buy ratio and $${Math.round(token.volume5m).toLocaleString('en-US')} in 5m volume.`,
       volumeDriver:
         volSpike >= 1.8
-          ? `Terdeteksi akselerasi volume ${volSpike.toFixed(2)}x di atas rata-rata 5m dalam 1 jam ($${Math.round(token.volume5m).toLocaleString('en-US')} vs 1j $${Math.round(token.volume1h).toLocaleString('en-US')}).`
-          : `Volume 5m berada pada ritme normal (${volSpike.toFixed(2)}x baseline) dengan total volume 24j $${Math.round(token.volume24h).toLocaleString('en-US')}.`,
-      orderFlowInsight: `Dalam 5 menit terakhir tercatat ${token.txns5mBuys} beli vs ${token.txns5mSells} jual (${buyRatio5m.toFixed(0)}% beli), sedangkan akumulasi 1 jam mencatat ${token.txns1hBuys} beli vs ${token.txns1hSells} jual (${buyRatio.toFixed(1)}% beli).`,
+          ? `Detected volume acceleration ${volSpike.toFixed(2)}x above the 1h 5m average ($${Math.round(token.volume5m).toLocaleString('en-US')} vs 1h $${Math.round(token.volume1h).toLocaleString('en-US')}).`
+          : `5m volume is moving at a normal pace (${volSpike.toFixed(2)}x baseline) with $${Math.round(token.volume24h).toLocaleString('en-US')} 24h volume.`,
+      orderFlowInsight: `In the last 5 minutes: ${token.txns5mBuys} buys vs ${token.txns5mSells} sells (${buyRatio5m.toFixed(0)}% buy), while 1h cumulative flow shows ${token.txns1hBuys} buys vs ${token.txns1hSells} sells (${buyRatio.toFixed(1)}% buy).`,
       riskFactors,
       tacticalWatch:
         buyRatio >= 55
-          ? `Pantau apakah dominasi beli 5m tetap bertahan di atas 55% dan volume 5m terjaga di atas $${Math.max(1000, Math.round(token.volume1h / 12)).toLocaleString('en-US')} sebagai konfirmasi lanjutan.`
-          : `Tunggu konfirmasi pembalikan rasio beli >54% dan penguatan candle 5m sebelum mengikuti momentum baru.`,
+          ? `Watch whether 5m buy dominance holds above 55% and 5m volume stays above $${Math.max(1000, Math.round(token.volume1h / 12)).toLocaleString('en-US')} for continuation confirmation.`
+          : `Wait for buy ratio recovery >54% and stronger 5m candle structure before chasing new momentum.`,
       keyReasons: keyReasons.slice(0, 4),
     };
   }
@@ -5916,13 +5930,13 @@ async function startServer() {
   app.post('/api/sentiment/analyze', async (req, res) => {
     const { token } = req.body as { token?: NormalizedTokenMarket };
     if (!token || !token.symbol || !token.mint) {
-      return res.status(400).json({ error: 'Data pasar token wajib dikirim untuk analisa sentimen.' });
+      return res.status(400).json({ error: 'Token market data is required for sentiment analysis.' });
     }
 
     try {
       const socialMeta = await fetchSocialSignalsForToken(token.mint, token.symbol).catch(() => undefined);
       let parsed: {
-        sentimentLabel: 'Bullish Kuat' | 'Bullish' | 'Netral' | 'Bearish' | 'Tekanan Jual';
+        sentimentLabel: 'Strong Bullish' | 'Bullish' | 'Neutral' | 'Bearish' | 'Sell Pressure';
         score: number;
         summary: string;
         volumeDriver: string;
@@ -5932,7 +5946,7 @@ async function startServer() {
         keyReasons?: Array<{
           title: string;
           detail: string;
-          impact: 'bullish' | 'bearish' | 'netral';
+          impact: 'bullish' | 'bearish' | 'neutral';
           metricTag?: string;
         }>;
       } | null = null;
@@ -5940,34 +5954,34 @@ async function startServer() {
       if (process.env.GEMINI_API_KEY?.trim()) {
         try {
           const prompt = `
-Analisa sentimen pasar real-time untuk altcoin ekosistem Solana berikut berdasarkan data on-chain DEX aktual saat ini. Berikan output terstruktur dalam Bahasa Indonesia yang tajam, objektif, dan profesional untuk trader crypto.
-Sertakan tepat 3-4 poin ringkas di keyReasons dengan judul jelas seperti "Bullish karena volume naik ..." atau "Bearish karena tekanan jual / sentimen sosial menurun ...".
+Analyze real-time market sentiment for the following token based on live on-chain DEX data. Return structured output in crisp, objective, professional English for crypto traders.
+Include 3-4 concise points in keyReasons with clear titles like "Bullish as volume surged ..." or "Bearish due to sell pressure / fading momentum ...".
 
-Data Pasar Real-Time (${token.symbol} / ${token.name}):
-- Mint Address: ${token.mint}
-- DEX Utama: ${token.dexId}
-- Harga Saat Ini: $${token.priceUsd}
-- Perubahan Harga: 5m = ${token.priceChange5m}%, 1h = ${token.priceChange1h}%, 6h = ${token.priceChange6h}%, 24h = ${token.priceChange24h}%
-- Volume Perdagangan: 5m = $${Math.round(token.volume5m).toLocaleString('en-US')}, 1h = $${Math.round(token.volume1h).toLocaleString('en-US')}, 6h = $${Math.round(token.volume6h).toLocaleString('en-US')}, 24h = $${Math.round(token.volume24h).toLocaleString('en-US')}
-- Rasio Lonjakan Volume (5m vs rata-rata 5m dalam 1 jam): ${token.volumeSpikeRatio}x
-- Order Flow 5m: ${token.txns5mBuys} Beli vs ${token.txns5mSells} Jual
-- Order Flow 1h: ${token.txns1hBuys} Beli vs ${token.txns1hSells} Jual (Dominasi Beli: ${token.buyRatio1h}%)
-- Likuiditas Pool: $${Math.round(token.liquidityUsd).toLocaleString('en-US')}
+Live Market Data (${token.symbol} / ${token.name}):
+- Mint / Contract Address: ${token.mint}
+- Primary DEX: ${token.dexId}
+- Current Price: $${token.priceUsd}
+- Price Change: 5m = ${token.priceChange5m}%, 1h = ${token.priceChange1h}%, 6h = ${token.priceChange6h}%, 24h = ${token.priceChange24h}%
+- Trading Volume: 5m = $${Math.round(token.volume5m).toLocaleString('en-US')}, 1h = $${Math.round(token.volume1h).toLocaleString('en-US')}, 6h = $${Math.round(token.volume6h).toLocaleString('en-US')}, 24h = $${Math.round(token.volume24h).toLocaleString('en-US')}
+- Volume Spike Ratio (5m vs 1h 5m average): ${token.volumeSpikeRatio}x
+- 5m Order Flow: ${token.txns5mBuys} Buys vs ${token.txns5mSells} Sells
+- 1h Order Flow: ${token.txns1hBuys} Buys vs ${token.txns1hSells} Sells (Buy Dominance: ${token.buyRatio1h}%)
+- Pool Liquidity: $${Math.round(token.liquidityUsd).toLocaleString('en-US')}
 - Market Cap / FDV: $${Math.round(token.marketCap).toLocaleString('en-US')}
-- Sinyal Sosial: Twitter=${socialMeta?.hasTwitter ? 'Ada' : 'Terbatas'}, Telegram=${socialMeta?.hasTelegram ? 'Ada' : 'Terbatas'}, Boosts=${socialMeta?.activeBoosts ?? 0}, CoinGeckoTrending=${socialMeta?.isCoingeckoTrending ? 'Ya' : 'Tidak'}
+- Social Signals: Twitter=${socialMeta?.hasTwitter ? 'Present' : 'Limited'}, Telegram=${socialMeta?.hasTelegram ? 'Present' : 'Limited'}, Boosts=${socialMeta?.activeBoosts ?? 0}, CoinGeckoTrending=${socialMeta?.isCoingeckoTrending ? 'Yes' : 'No'}
 `;
 
           parsed = await generateGeminiJson({
             prompt,
             systemInstruction:
-              'Anda adalah analis kuantitatif aset kripto khusus ekosistem Solana. Semua analisa harus berlandaskan data numerik yang diberikan, ditulis dalam Bahasa Indonesia yang lugas dan bebas jargon berlebihan.',
+              'You are a senior quantitative crypto market analyst. All analysis must be strictly grounded in the provided numerical data, written in clear English without unnecessary jargon.',
             responseSchema: {
               type: Type.OBJECT,
               properties: {
                 sentimentLabel: {
                   type: Type.STRING,
                   description:
-                    "Salah satu dari: 'Bullish Kuat', 'Bullish', 'Netral', 'Bearish', 'Tekanan Jual'",
+                    "Must be one of: 'Strong Bullish', 'Bullish', 'Neutral', 'Bearish', 'Sell Pressure'",
                 },
                 score: { type: Type.NUMBER },
                 summary: { type: Type.STRING },
@@ -6015,10 +6029,10 @@ Data Pasar Real-Time (${token.symbol} / ${token.name}):
                 ? parsed.keyReasons.map((r) => ({
                     title: r.title,
                     detail: r.detail,
-                    impact: (r.impact === 'bullish' || r.impact === 'bearish' ? r.impact : 'netral') as
+                    impact: (r.impact === 'bullish' || r.impact === 'bearish' ? r.impact : 'neutral') as
                       | 'bullish'
                       | 'bearish'
-                      | 'netral',
+                      | 'neutral',
                     metricTag: r.metricTag,
                   }))
                 : fallback.keyReasons,
@@ -6038,7 +6052,7 @@ Data Pasar Real-Time (${token.symbol} / ${token.name}):
         },
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Gagal menjalankan analisa sentimen.';
+      const message = err instanceof Error ? err.message : 'Failed to run sentiment analysis.';
       return res.status(502).json({ error: message });
     }
   });
@@ -6164,8 +6178,8 @@ Data Pasar Real-Time (${token.symbol} / ${token.name}):
     }
 
     const correlationScore = Math.max(-95, Math.min(95, Math.round(corr)));
-    const directionalBias: 'bullish' | 'bearish' | 'netral' =
-      correlationScore >= 18 ? 'bullish' : correlationScore <= -18 ? 'bearish' : 'netral';
+    const directionalBias: 'bullish' | 'bearish' | 'neutral' =
+      correlationScore >= 18 ? 'bullish' : correlationScore <= -18 ? 'bearish' : 'neutral';
 
     const confidencePct = Math.min(
       94,
@@ -6181,51 +6195,51 @@ Data Pasar Real-Time (${token.symbol} / ${token.name}):
     );
 
     const socialPresenceText = [
-      socialMeta.hasTwitter ? 'akun X/Twitter terverifikasi' : 'pantauan ticker X/Twitter',
-      socialMeta.hasTelegram ? 'komunitas Telegram aktif' : null,
-      socialMeta.activeBoosts > 0 ? `${socialMeta.activeBoosts} boost sosial DexScreener` : null,
-      socialMeta.isCoingeckoTrending ? 'masuk daftar trending CoinGecko' : null,
+      socialMeta.hasTwitter ? 'verified X/Twitter account' : 'X/Twitter ticker watch',
+      socialMeta.hasTelegram ? 'active Telegram community' : null,
+      socialMeta.activeBoosts > 0 ? `${socialMeta.activeBoosts} DexScreener boosts` : null,
+      socialMeta.isCoingeckoTrending ? 'CoinGecko trending list' : null,
     ]
       .filter(Boolean)
       .join(', ');
 
     const headline =
       directionalBias === 'bullish'
-        ? `Korelasi Positif: Narasi sosial ${token.symbol} terkonfirmasi oleh akselerasi volume beli ${candleAccelRatio.toFixed(2)}x`
+        ? `Positive Correlation: ${token.symbol} social narrative confirmed by ${candleAccelRatio.toFixed(2)}x buy-volume acceleration`
         : directionalBias === 'bearish'
-        ? `Divergensi Bearish: Lonjakan aktivitas ${token.symbol} didominasi tekanan distribusi (${recentBuyShare.toFixed(0)}% beli)`
-        : `Konsolidasi Seimbang: Aktivitas sosial & candle volume ${token.symbol} masih menunggu pemicu arah tegas`;
+        ? `Bearish Divergence: ${token.symbol} activity spike is dominated by distribution (${recentBuyShare.toFixed(0)}% buy)`
+        : `Balanced Consolidation: ${token.symbol} social buzz & volume candles await a decisive directional catalyst`;
 
     const twitterSentimentSummary =
       directionalBias === 'bullish'
-        ? `Sinyal momentum jangka pendek bergaya Twitter/X (${socialPresenceText}) memperlihatkan respons agresif trader ritel: order 5m mencatat ${token.txns5mBuys} beli vs ${token.txns5mSells} jual (${buyRatio5m.toFixed(0)}% beli) dengan rasio lonjakan volume ${token.volumeSpikeRatio.toFixed(2)}x.`
+        ? `Short-term Twitter/X momentum signals (${socialPresenceText}) show aggressive retail participation: 5m orders logged ${token.txns5mBuys} buys vs ${token.txns5mSells} sells (${buyRatio5m.toFixed(0)}% buy) with a ${token.volumeSpikeRatio.toFixed(2)}x volume spike.`
         : directionalBias === 'bearish'
-        ? `Eksposur cepat bergaya Twitter/X (${socialPresenceText}) belum diikuti penyerapan beli yang kuat. Order 5m berada di ${buyRatio5m.toFixed(0)}% beli (${token.txns5mBuys} beli / ${token.txns5mSells} jual), menandakan minat kejar harga mulai melemah atau terjadi profit-taking cepat.`
-        : `Sentimen kilat X/Twitter (${socialPresenceText}) cenderung datar dengan ${token.txns5mBuys} beli vs ${token.txns5mSells} jual di timeframe 5m dan belum membentuk FOMO satu arah.`;
+        ? `Fast Twitter/X exposure (${socialPresenceText}) is not backed by strong buy absorption. 5m order flow sits at ${buyRatio5m.toFixed(0)}% buy (${token.txns5mBuys} buys / ${token.txns5mSells} sells), signaling fading chase appetite or rapid profit-taking.`
+        : `Flash X/Twitter sentiment (${socialPresenceText}) is flat with ${token.txns5mBuys} buys vs ${token.txns5mSells} sells on the 5m timeframe and no one-sided FOMO breakout yet.`;
 
     const redditSentimentSummary =
       directionalBias === 'bullish'
-        ? `Dari sisi evaluasi komunitas jangka menengah (gaya diskusi Reddit: ketahanan holder, likuiditas $${Math.round(token.liquidityUsd).toLocaleString('en-US')}, dan rasio transaksi 1j), struktur ${token.buyRatio1h.toFixed(1)}% beli dari ${token.txns1hBuys + token.txns1hSells} transaksi 1j mendukung keyakinan akumulasi yang sehat.`
+        ? `Mid-term community conviction (holder resilience, $${Math.round(token.liquidityUsd).toLocaleString('en-US')} liquidity, and 1h transaction ratio) reflects ${token.buyRatio1h.toFixed(1)}% buy dominance across ${token.txns1hBuys + token.txns1hSells} 1h trades, supporting healthy accumulation.`
         : directionalBias === 'bearish'
-        ? `Perspektif evaluasi risiko komunitas (gaya Reddit) menyoroti potensi tekanan jual: dalam sampel order pool terbaru tercatat jual $${Math.round(recentSellUsd).toLocaleString('en-US')} vs beli $${Math.round(recentBuyUsd).toLocaleString('en-US')} dengan perubahan harga 1j ${token.priceChange1h >= 0 ? '+' : ''}${token.priceChange1h.toFixed(2)}%.`
-        : `Komunitas jangka menengah cenderung menunggu konfirmasi kestabilan likuiditas ($${Math.round(token.liquidityUsd).toLocaleString('en-US')}) sebelum menambah posisi agresif karena arus masuk dan keluar dalam 1 jam masih berimbang (${token.buyRatio1h.toFixed(1)}% beli).`;
+        ? `Community risk assessment highlights active sell pressure: the latest pool trade sample shows $${Math.round(recentSellUsd).toLocaleString('en-US')} sold vs $${Math.round(recentBuyUsd).toLocaleString('en-US')} bought with 1h price change at ${token.priceChange1h >= 0 ? '+' : ''}${token.priceChange1h.toFixed(2)}%.`
+        : `Longer-horizon participants appear to be waiting for liquidity stability ($${Math.round(token.liquidityUsd).toLocaleString('en-US')}) before sizing up, as 1h inflows and outflows remain balanced (${token.buyRatio1h.toFixed(1)}% buy).`;
 
     const volumeSpikeCorrelation =
       recent8.length >= 2
-        ? `Rata-rata volume 4 candle 15m terakhir ($${Math.round(last4Avg).toLocaleString('en-US')}) bergerak ${candleAccelRatio.toFixed(2)}x dibanding 4 candle sebelumnya ($${Math.round(prev4Avg).toLocaleString('en-US')}), berkorelasi ${correlationScore >= 0 ? 'searah (konfirmasi)' : 'berlawanan (divergensi)'} dengan dominasi beli aktual ${recentBuyShare.toFixed(1)}%.`
-        : `Rasio lonjakan volume 5m berada di ${token.volumeSpikeRatio.toFixed(2)}x ($${Math.round(token.volume5m).toLocaleString('en-US')}) terhadap rata-rata 1j ($${Math.round(token.volume1h / 12).toLocaleString('en-US')}), menghasilkan skor korelasi ${correlationScore >= 0 ? '+' : ''}${correlationScore}/100.`;
+        ? `Average volume over the last 4 15m candles ($${Math.round(last4Avg).toLocaleString('en-US')}) shifted ${candleAccelRatio.toFixed(2)}x versus the prior 4 candles ($${Math.round(prev4Avg).toLocaleString('en-US')}), showing ${correlationScore >= 0 ? 'aligned confirmation' : 'bearish divergence'} with ${recentBuyShare.toFixed(1)}% live buy share.`
+        : `5m volume spike stands at ${token.volumeSpikeRatio.toFixed(2)}x ($${Math.round(token.volume5m).toLocaleString('en-US')}) against the 1h baseline ($${Math.round(token.volume1h / 12).toLocaleString('en-US')}), yielding a ${correlationScore >= 0 ? '+' : ''}${correlationScore}/100 correlation score.`;
 
     const descriptiveAnalysis =
       directionalBias === 'bullish'
-        ? `Secara keseluruhan, ${token.symbol} berada dalam fase korelasi bullish antara perhatian pasar dan aliran modal DEX nyata. Kenaikan aktivitas diiringi arus beli bersih ($${Math.round(recentBuyUsd).toLocaleString('en-US')} beli vs $${Math.round(recentSellUsd).toLocaleString('en-US')} jual pada sampel trade terbaru) serta akselerasi candle ${candleAccelRatio.toFixed(2)}x. Selama dominasi beli 1j tetap di atas 53% dan tidak muncul dump besar, struktur mendukung kelanjutan tren naik.`
+        ? `Overall, ${token.symbol} shows positive bullish alignment between market attention and real DEX capital inflows. Rising activity is backed by net buy flow ($${Math.round(recentBuyUsd).toLocaleString('en-US')} bought vs $${Math.round(recentSellUsd).toLocaleString('en-US')} sold in recent trades) and ${candleAccelRatio.toFixed(2)}x candle acceleration. As long as 1h buy share holds above 53% without heavy dumps, structure favors trend continuation.`
         : directionalBias === 'bearish'
-        ? `Data candle volume dan order flow ${token.symbol} mengindikasikan kecenderungan bearish/distribusi. Meskipun terdapat pergerakan volume ($${Math.round(token.volume1h).toLocaleString('en-US')} dalam 1 jam), porsi transaksi jual mendominasi aliran modal terbaru ($${Math.round(recentSellUsd).toLocaleString('en-US')} jual vs $${Math.round(recentBuyUsd).toLocaleString('en-US')} beli) sehingga lonjakan aktivitas lebih mencerminkan distribusi.`
-        : `Saat ini korelasi narasi sosial dan volume ${token.symbol} masih netral (${correlationScore}/100). Volume 5m ($${Math.round(token.volume5m).toLocaleString('en-US')}) dan rasio beli 1j (${token.buyRatio1h.toFixed(1)}%) belum memperlihatkan ketidakseimbangan ekstrem ke sisi bullish maupun bearish.`;
+        ? `Volume candles and order flow for ${token.symbol} point to a bearish/distribution tilt. Despite $${Math.round(token.volume1h).toLocaleString('en-US')} in 1h turnover, sell orders dominate recent capital flow ($${Math.round(recentSellUsd).toLocaleString('en-US')} sold vs $${Math.round(recentBuyUsd).toLocaleString('en-US')} bought), suggesting spikes are being used to exit.`
+        : `Social narrative and volume correlation for ${token.symbol} remain neutral (${correlationScore}/100). Neither 5m volume ($${Math.round(token.volume5m).toLocaleString('en-US')}) nor 1h buy ratio (${token.buyRatio1h.toFixed(1)}%) shows an extreme imbalance yet.`;
 
     const watchTriggers = [
-      `Pantau dominasi beli 1j: bertahan > 56% menguatkan validasi bullish, turun < 46% membuka risiko koreksi lanjutan.`,
-      `Amati volume candle 15m berikutnya: perlu melampaui $${Math.max(1000, Math.round(last4Avg)).toLocaleString('en-US')} agar momentum tetap hidup.`,
-      `Cek arus order besar DEX: waspadai jika single sell melebihi $${Math.max(1500, Math.round(token.liquidityUsd * 0.04)).toLocaleString('en-US')} saat harga mendatar.`,
+      `Track 1h buy dominance: holding > 56% strengthens bullish validation; dropping < 46% opens downside risk.`,
+      `Watch the next 15m candle volume: needs to exceed $${Math.max(1000, Math.round(last4Avg)).toLocaleString('en-US')} to sustain momentum.`,
+      `Monitor large DEX orders: watch for any single sell exceeding $${Math.max(1500, Math.round(token.liquidityUsd * 0.04)).toLocaleString('en-US')} while price stalls.`,
     ];
 
     return {
@@ -6246,7 +6260,7 @@ Data Pasar Real-Time (${token.symbol} / ${token.name}):
   app.post('/api/sentiment/deep-insight', async (req, res) => {
     const { token } = req.body as { token?: NormalizedTokenMarket };
     if (!token || !token.symbol || !token.mint) {
-      return res.status(400).json({ error: 'Pilih token Solana terlebih dahulu untuk DeepMarketInsight.' });
+      return res.status(400).json({ error: 'Please select a token first for DeepMarketInsight.' });
     }
 
     try {
@@ -6297,7 +6311,7 @@ Data Pasar Real-Time (${token.symbol} / ${token.name}):
           : `5m $${Math.round(token.volume5m)}, 1h $${Math.round(token.volume1h)}, 6h $${Math.round(token.volume6h)}`;
 
       let geminiParsed: {
-        directionalBias: 'bullish' | 'bearish' | 'netral';
+        directionalBias: 'bullish' | 'bearish' | 'neutral';
         confidencePct: number;
         correlationScore: number;
         headline: string;
@@ -6311,38 +6325,38 @@ Data Pasar Real-Time (${token.symbol} / ${token.name}):
       if (process.env.GEMINI_API_KEY?.trim()) {
         try {
           const prompt = `
-Analisa mendalam (DeepMarketInsight) korelasi antara potensi sentimen komunitas sosial (Twitter/X & Reddit) dengan riwayat lonjakan volume aktual token Solana berikut.
+Perform an in-depth correlation analysis (DeepMarketInsight) between social community sentiment potential (Twitter/X & Reddit) and live volume spike history for the following token.
 
 Token: ${token.symbol} (${token.name}) · Mint: ${token.mint}
-Sinyal Sosial Terdeteksi: Twitter/X verified=${socialMeta.hasTwitter}, Telegram=${socialMeta.hasTelegram}, Boosts aktif=${socialMeta.activeBoosts}, CoinGecko Trending=${socialMeta.isCoingeckoTrending}
-Metrik On-Chain & Riwayat Volume:
-- Harga: $${token.priceUsd} (5m: ${token.priceChange5m}%, 1j: ${token.priceChange1h}%, 6j: ${token.priceChange6h}%, 24j: ${token.priceChange24h}%)
-- Lonjakan Volume 5m vs baseline 1j: ${token.volumeSpikeRatio.toFixed(2)}x
-- Volume: 5m $${Math.round(token.volume5m).toLocaleString('en-US')} | 1j $${Math.round(token.volume1h).toLocaleString('en-US')} | 6j $${Math.round(token.volume6h).toLocaleString('en-US')} | 24j $${Math.round(token.volume24h).toLocaleString('en-US')}
-- Tren Volume Candle 15m Terakhir: ${volumeTrendText}
-- Order Flow 1j: ${token.txns1hBuys} beli vs ${token.txns1hSells} jual (${token.buyRatio1h.toFixed(1)}% beli)
-- Likuiditas: $${Math.round(token.liquidityUsd).toLocaleString('en-US')} | MCap: $${Math.round(token.marketCap).toLocaleString('en-US')}
-- Transaksi Pool Terbaru: ${recentTradesSummary || 'Belum ada trade besar tercatat'}
+Detected Social Signals: Twitter/X verified=${socialMeta.hasTwitter}, Telegram=${socialMeta.hasTelegram}, Active Boosts=${socialMeta.activeBoosts}, CoinGecko Trending=${socialMeta.isCoingeckoTrending}
+On-Chain & Volume History Metrics:
+- Price: $${token.priceUsd} (5m: ${token.priceChange5m}%, 1h: ${token.priceChange1h}%, 6h: ${token.priceChange6h}%, 24h: ${token.priceChange24h}%)
+- 5m Volume Spike vs 1h baseline: ${token.volumeSpikeRatio.toFixed(2)}x
+- Volume: 5m $${Math.round(token.volume5m).toLocaleString('en-US')} | 1h $${Math.round(token.volume1h).toLocaleString('en-US')} | 6h $${Math.round(token.volume6h).toLocaleString('en-US')} | 24h $${Math.round(token.volume24h).toLocaleString('en-US')}
+- Recent 15m Candle Volume Trend: ${volumeTrendText}
+- 1h Order Flow: ${token.txns1hBuys} buys vs ${token.txns1hSells} sells (${token.buyRatio1h.toFixed(1)}% buy)
+- Liquidity: $${Math.round(token.liquidityUsd).toLocaleString('en-US')} | MCap: $${Math.round(token.marketCap).toLocaleString('en-US')}
+- Recent Pool Trades: ${recentTradesSummary || 'No large trades recorded yet'}
 `;
 
           geminiParsed = await generateGeminiJson({
             prompt,
             systemInstruction:
-              'Anda adalah analis riset pasar kripto senior yang mengevaluasi korelasi narasi sosial (Twitter/X & Reddit) dengan akselerasi volume DEX Solana. Semua kesimpulan wajib berakar pada metrik volume & order flow aktual.',
+              'You are a senior crypto market research analyst evaluating social narrative (Twitter/X & Reddit) correlation with DEX volume acceleration. Every conclusion must be strictly rooted in actual volume and order flow metrics, written in English.',
             responseSchema: {
               type: Type.OBJECT,
               properties: {
                 directionalBias: {
                   type: Type.STRING,
-                  description: "Harus salah satu dari: 'bullish', 'bearish', atau 'netral'",
+                  description: "Must be one of: 'bullish', 'bearish', or 'neutral'",
                 },
                 confidencePct: {
                   type: Type.NUMBER,
-                  description: 'Skor keyakinan dalam persentase integer 0 hingga 100',
+                  description: 'Confidence score as an integer percentage from 0 to 100',
                 },
                 correlationScore: {
                   type: Type.NUMBER,
-                  description: 'Skor korelasi volume-sosial dalam skala integer -100 hingga 100',
+                  description: 'Volume-social correlation score on an integer scale from -100 to 100',
                 },
                 headline: { type: Type.STRING },
                 twitterSentimentSummary: { type: Type.STRING },
@@ -6376,7 +6390,7 @@ Metrik On-Chain & Riwayat Volume:
         const normalizedBias =
           geminiParsed.directionalBias === 'bullish' || geminiParsed.directionalBias === 'bearish'
             ? geminiParsed.directionalBias
-            : 'netral';
+            : 'neutral';
         const rawConf = Number(geminiParsed.confidencePct ?? 60);
         const normalizedConfidence = Math.min(
           98,
@@ -6408,7 +6422,7 @@ Metrik On-Chain & Riwayat Volume:
       });
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : 'Gagal menjalankan DeepMarketInsight.';
+        err instanceof Error ? err.message : 'Failed to run DeepMarketInsight.';
       return res.status(502).json({ error: message });
     }
   });
@@ -6467,7 +6481,7 @@ Metrik On-Chain & Riwayat Volume:
         const result = await pending;
         return res.json({ ...result, cached: true });
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Gagal memproses AI Tren 1 jam.';
+        const msg = err instanceof Error ? err.message : 'Failed to process 1h AI Trends.';
         return res.status(502).json({ error: msg });
       }
     }
@@ -6512,7 +6526,7 @@ Metrik On-Chain & Riwayat Volume:
               const rsiVal = smartSignalsMap[t.mint]?.rsi14 ?? 50;
               const isTrendingCg = trendingSymbols.has(t.symbol.trim().toUpperCase());
               const isBoosted = boostedSet.has(t.mint);
-              return `- ${t.symbol} (mint: ${t.mint}): Δ5m ${t.priceChange5m.toFixed(1)}%, Δ1j ${t.priceChange1h.toFixed(1)}%, RSI14 ${rsiVal}, VolSpike ${t.volumeSpikeRatio.toFixed(2)}x, Vol1j $${Math.round(t.volume1h)}, Beli1j ${t.buyRatio1h.toFixed(0)}%, BuzzSosial1j ${buzz}/100, CGTrending=${isTrendingCg}, DexBoost=${isBoosted}`;
+              return `- ${t.symbol} (mint: ${t.mint}): Δ5m ${t.priceChange5m.toFixed(1)}%, Δ1h ${t.priceChange1h.toFixed(1)}%, RSI14 ${rsiVal}, VolSpike ${t.volumeSpikeRatio.toFixed(2)}x, Vol1h $${Math.round(t.volume1h)}, Buy1h ${t.buyRatio1h.toFixed(0)}%, SocialBuzz1h ${buzz}/100, CGTrending=${isTrendingCg}, DexBoost=${isBoosted}`;
             })
             .join('\n');
 
@@ -6524,9 +6538,9 @@ Metrik On-Chain & Riwayat Volume:
               volumeVsSocialReason: string;
             }>;
           }>({
-            prompt: `Bandingkan lonjakan volume 1 jam terakhir dengan sentimen & buzz media sosial (Twitter/X, Telegram, CoinGecko Trending, DexBoost) dan RSI(14) untuk setiap token Solana berikut. Klasifikasikan masing-masing secara ketat dan mutually exclusive: "Oversold" (HANYA jika RSI < 30), "Overbought" (HANYA jika RSI > 70), "Trending" (30 <= RSI <= 70 dengan momentum beli positif), atau "Netral" (30 <= RSI <= 70 saat konsolidasi/koreksi biasa).\n\n${snapshotLines}`,
+            prompt: `Compare the 1-hour volume spike against social media buzz (Twitter/X, Telegram, CoinGecko Trending, DexBoost) and RSI(14) for each token below. Classify each strictly and mutually exclusively as: "Oversold" (ONLY if RSI < 30), "Overbought" (ONLY if RSI > 70), "Trending" (30 <= RSI <= 70 with positive buy momentum), or "Neutral" (30 <= RSI <= 70 during consolidation or standard pullback).\n\n${snapshotLines}`,
             systemInstruction:
-              'Anda adalah analis kuantitatif DEX Solana. Aturan mutlak: Oversold hanya untuk RSI < 30 dan Overbought hanya untuk RSI > 70; keduanya tidak boleh konflik. Kembalikan output ringkas dalam Bahasa Indonesia.',
+              'You are a quantitative DEX analyst. Strict rule: Oversold only for RSI < 30 and Overbought only for RSI > 70; they must never conflict. Return concise English output.',
             responseSchema: {
               type: Type.OBJECT,
               properties: {
@@ -6538,15 +6552,15 @@ Metrik On-Chain & Riwayat Volume:
                       mint: { type: Type.STRING },
                       label: {
                         type: Type.STRING,
-                        description: "Harus persis 'Trending', 'Overbought', 'Oversold', atau 'Netral'",
+                        description: "Must be exactly 'Trending', 'Overbought', 'Oversold', or 'Neutral'",
                       },
                       confidencePct: {
                         type: Type.NUMBER,
-                        description: 'Persentase integer 50 sampai 98',
+                        description: 'Integer percentage from 50 to 98',
                       },
                       volumeVsSocialReason: {
                         type: Type.STRING,
-                        description: 'Alasan 1 kalimat ringkas perbandingan volume vs sosial 1 jam terakhir',
+                        description: 'One concise sentence comparing 1h volume spike vs social buzz',
                       },
                     },
                     required: ['mint', 'label', 'confidencePct', 'volumeVsSocialReason'],
@@ -6567,8 +6581,8 @@ Metrik On-Chain & Riwayat Volume:
               ? 'Oversold'
               : rawLower.includes('overbought')
               ? 'Overbought'
-              : rawLower.includes('netral')
-              ? 'Netral'
+              : rawLower.includes('neutral') || rawLower.includes('netral')
+              ? 'Neutral'
               : 'Trending';
 
             // Hard technical guard: strictly enforce Oversold (RSI < 30) & Overbought (RSI > 70) mutually exclusive
@@ -6577,7 +6591,7 @@ Metrik On-Chain & Riwayat Volume:
             } else if (rsiVal > 70 || sig?.isOverbought) {
               cleanLabel = 'Overbought';
             } else if (cleanLabel === 'Overbought' || cleanLabel === 'Oversold') {
-              cleanLabel = rsiVal < 48 ? 'Netral' : 'Trending';
+              cleanLabel = rsiVal < 48 ? 'Neutral' : 'Trending';
             }
 
             const rawConf = Number(item.confidencePct ?? 72);
@@ -6616,7 +6630,7 @@ Metrik On-Chain & Riwayat Volume:
       const result = await runner;
       return res.json({ ...result, cached: false });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal menjalankan analisa AI tren pasar.';
+      const msg = err instanceof Error ? err.message : 'Failed to run market AI trend analysis.';
       return res.status(502).json({ error: msg });
     } finally {
       marketAiTrendsInFlight.delete(cacheKey);
@@ -6681,7 +6695,7 @@ Metrik On-Chain & Riwayat Volume:
         cached: false,
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Gagal memindai kandidat snipe multi-chain.';
+      const message = err instanceof Error ? err.message : 'Failed to scan multi-chain snipe candidates.';
       return res.status(502).json({ error: message });
     }
   });
@@ -6690,7 +6704,7 @@ Metrik On-Chain & Riwayat Volume:
   app.get('/api/solana/mint-audit/:mint', async (req, res) => {
     const mint = req.params.mint?.trim();
     if (!mint || !isValidSupportedTokenAddress(mint)) {
-      return res.status(400).json({ error: 'Alamat kontrak/mint token tidak valid.' });
+      return res.status(400).json({ error: 'Invalid token contract/mint address.' });
     }
 
     if (!isValidSolanaPublicKey(mint)) {
@@ -6727,7 +6741,7 @@ Metrik On-Chain & Riwayat Volume:
       }>('getAccountInfo', [mint, { encoding: 'jsonParsed', commitment: 'confirmed' }]);
 
       if (!result.value || !result.value.data?.parsed?.info) {
-        return res.status(404).json({ error: 'Akun mint SPL tidak ditemukan di Solana Mainnet.' });
+        return res.status(404).json({ error: 'SPL mint account not found on Solana Mainnet.' });
       }
 
       const info = result.value.data.parsed.info;
@@ -6747,7 +6761,7 @@ Metrik On-Chain & Riwayat Volume:
         checkedAt: new Date().toISOString(),
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Gagal mengaudit kontrak mint token.';
+      const message = err instanceof Error ? err.message : 'Failed to audit token mint contract.';
       return res.status(502).json({ error: message });
     }
   });
@@ -6763,35 +6777,35 @@ Metrik On-Chain & Riwayat Volume:
     };
 
     if (!candidate || !candidate.mint || !candidate.symbol) {
-      return res.status(400).json({ error: 'Data kandidat token wajib dikirim.' });
+      return res.status(400).json({ error: 'Token candidate data is required.' });
     }
 
     try {
       const prompt = `
-Evaluasi setup snipe momentum untuk altcoin Solana berikut dengan target ekspansi minimal +50%. Berikan penilaian ketat berbasis data on-chain dan struktur likuiditas agar trader tidak terjebak fake breakout atau likuiditas tipis.
+Evaluate the momentum snipe setup for the following token targeting at least +50% expansion. Provide a strict assessment grounded in on-chain data and liquidity structure so traders avoid fake breakouts or thin liquidity traps.
 
-Kandidat Token: ${candidate.symbol} (${candidate.name})
-- Mint: ${candidate.mint}
+Token Candidate: ${candidate.symbol} (${candidate.name})
+- Mint / Contract: ${candidate.mint}
 - DEX: ${candidate.dexId}
-- Harga Saat Ini: $${candidate.priceUsd} (Target +50%: $${candidate.target50PriceUsd})
+- Current Price: $${candidate.priceUsd} (+50% Target: $${candidate.target50PriceUsd})
 - Market Cap / FDV: $${Math.round(candidate.marketCap).toLocaleString('en-US')}
-- Likuiditas Pool: $${Math.round(candidate.liquidityUsd).toLocaleString('en-US')} (Rasio MCap/Liq: ${candidate.mcapToLiqRatio}x)
-- Perubahan Harga: 5m = ${candidate.priceChange5m}%, 1j = ${candidate.priceChange1h}%, 6j = ${candidate.priceChange6h}%, 24j = ${candidate.priceChange24h}%
-- Volume: 5m = $${Math.round(candidate.volume5m).toLocaleString('en-US')}, 1j = $${Math.round(candidate.volume1h).toLocaleString('en-US')}, Lonjakan 5m = ${candidate.volumeSpikeRatio}x
-- Order Flow 5m: ${candidate.txns5mBuys} Beli vs ${candidate.txns5mSells} Jual (${candidate.buyRatio5m}% Beli)
-- Order Flow 1j: ${candidate.txns1hBuys} Beli vs ${candidate.txns1hSells} Jual (${candidate.buyRatio1h}% Beli)
-- Skor Momentum Kuantitatif: ${candidate.snipeScore}/100 (Fase: ${candidate.snipePhase})
-- Status Audit Mint On-Chain: ${
+- Pool Liquidity: $${Math.round(candidate.liquidityUsd).toLocaleString('en-US')} (MCap/Liq Ratio: ${candidate.mcapToLiqRatio}x)
+- Price Change: 5m = ${candidate.priceChange5m}%, 1h = ${candidate.priceChange1h}%, 6h = ${candidate.priceChange6h}%, 24h = ${candidate.priceChange24h}%
+- Volume: 5m = $${Math.round(candidate.volume5m).toLocaleString('en-US')}, 1h = $${Math.round(candidate.volume1h).toLocaleString('en-US')}, 5m Spike = ${candidate.volumeSpikeRatio}x
+- 5m Order Flow: ${candidate.txns5mBuys} Buys vs ${candidate.txns5mSells} Sells (${candidate.buyRatio5m}% Buy)
+- 1h Order Flow: ${candidate.txns1hBuys} Buys vs ${candidate.txns1hSells} Sells (${candidate.buyRatio1h}% Buy)
+- Quantitative Momentum Score: ${candidate.snipeScore}/100 (Phase: ${candidate.snipePhase})
+- On-Chain Mint Audit Status: ${
         audit
-          ? `Mint Authority Renounced = ${audit.mintAuthorityRenounced ? 'Ya (Aman)' : 'Tidak (Masih Bisa Mint)'}, Freeze Authority Disabled = ${audit.freezeAuthorityDisabled ? 'Ya (Aman)' : 'Tidak (Risiko Freeze)'}`
-          : 'Belum diaudit on-chain'
+          ? `Mint Authority Renounced = ${audit.mintAuthorityRenounced ? 'Yes (Safe)' : 'No (Mint Still Enabled)'}, Freeze Authority Disabled = ${audit.freezeAuthorityDisabled ? 'Yes (Safe)' : 'No (Freeze Risk)'}`
+          : 'Not yet audited on-chain'
       }
 
-Berikan output JSON terstruktur dalam Bahasa Indonesia.
+Return structured JSON output in English.
 `;
 
       const parsed = await generateGeminiJson<{
-        verdict: 'Layak Snipe' | 'Tunggu Koreksi' | 'Risiko Tinggi';
+        verdict: 'Snipe Ready' | 'Wait for Pullback' | 'High Risk';
         feasibility50Pct: string;
         entryZone: string;
         target50Reason: string;
@@ -6800,34 +6814,34 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       }>({
         prompt,
         systemInstruction:
-          'Anda adalah analis eksekusi momentum DEX Solana. Evaluasi kelayakan target kenaikan minimal +50% berdasarkan ruang kapitalisasi, ketebalan likuiditas, akselerasi volume 5 menit, dan risiko keamanan mint. Jawab lugas tanpa janji profit.',
+          'You are a DEX momentum execution analyst. Evaluate feasibility of a +50% upside target based on market cap headroom, liquidity depth, 5-minute volume acceleration, and contract safety. Be direct and never guarantee profit.',
         responseSchema: {
           type: Type.OBJECT,
           properties: {
             verdict: {
               type: Type.STRING,
-              description: "Harus salah satu dari: 'Layak Snipe', 'Tunggu Koreksi', 'Risiko Tinggi'",
+              description: "Must be one of: 'Snipe Ready', 'Wait for Pullback', 'High Risk'",
             },
             feasibility50Pct: {
               type: Type.STRING,
-              description: 'Penilaian singkat apakah ruang Market Cap dan likuiditas mendukung kenaikan +50%.',
+              description: 'Brief assessment of whether Market Cap headroom and liquidity support a +50% move.',
             },
             entryZone: {
               type: Type.STRING,
-              description: 'Rekomendasi pendekatan entry berdasarkan fase breakout saat ini.',
+              description: 'Recommended entry approach based on the current breakout phase.',
             },
             target50Reason: {
               type: Type.STRING,
-              description: 'Alasan kuantitatif pendorong potensi menuju target +50% atau penghambatnya.',
+              description: 'Quantitative driver supporting the +50% target or blocking it.',
             },
             invalidationLevel: {
               type: Type.STRING,
-              description: 'Kondisi atau persentase penurunan/order flow yang membatalkan skenario breakout.',
+              description: 'Drawdown threshold or order-flow condition that invalidates the breakout setup.',
             },
             riskWarnings: {
               type: Type.ARRAY,
               items: { type: Type.STRING },
-              description: 'Daftar 2 hingga 3 risiko spesifik (slippage, konsentrasi likuiditas, otoritas mint, atau posisi overextended).',
+              description: 'List of 2 to 3 specific risks (slippage, liquidity concentration, mint authority, or overextension).',
             },
           },
           required: [
@@ -6848,7 +6862,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
         analyzedAt: new Date().toISOString(),
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Gagal menganalisa setup snipe.';
+      const message = err instanceof Error ? err.message : 'Failed to analyze snipe setup.';
       return res.status(502).json({ error: message });
     }
   });
@@ -6968,7 +6982,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       volume?: number;
     }>;
     if (!Array.isArray(rows)) {
-      throw new Error('Format OHLCV DexPaprika tidak valid.');
+      throw new Error('Invalid DexPaprika OHLCV payload format.');
     }
 
     return rows
@@ -6993,6 +7007,80 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
     '1d': { endpoint: 'day', aggregate: 1, limit: 45, sec: 86400 },
   };
 
+  type CandleBarServer = {
+    timestamp: number;
+    open: number;
+    high: number;
+    low: number;
+    close: number;
+    volume: number;
+  };
+
+  const stableOhlcvHistoryCache = new Map<
+    string,
+    { timestamp: number; candles: CandleBarServer[]; source: string }
+  >();
+
+  function applyLiveSpotToCandles(
+    baseCandles: CandleBarServer[],
+    stepSec: number,
+    spot: number
+  ): CandleBarServer[] {
+    const cloned = baseCandles.map((c) => ({ ...c }));
+    if (cloned.length === 0 || !Number.isFinite(spot) || spot <= 0) return cloned;
+    const stepMs = stepSec * 1000;
+    const currentBucketMs = Math.floor(Date.now() / stepMs) * stepMs;
+    const last = cloned[cloned.length - 1];
+    if (last.timestamp < currentBucketMs && currentBucketMs - last.timestamp <= stepMs * 4) {
+      cloned.push({
+        timestamp: currentBucketMs,
+        open: last.close,
+        high: Math.max(last.close, spot),
+        low: Math.min(last.close, spot),
+        close: spot,
+        volume: 0,
+      });
+    } else {
+      last.close = spot;
+      last.high = Math.max(last.high, spot);
+      last.low = Math.min(last.low, spot);
+    }
+    return cloned;
+  }
+
+  function mergeSettledOhlcvCandles(
+    prevCandles: CandleBarServer[] | undefined,
+    incomingCandles: CandleBarServer[],
+    stepSec: number
+  ): CandleBarServer[] {
+    if (!prevCandles || prevCandles.length === 0) return incomingCandles;
+    if (incomingCandles.length === 0) return prevCandles;
+    const stepMs = stepSec * 1000;
+    const currentBucketMs = Math.floor(Date.now() / stepMs) * stepMs;
+    const mergedByBucket = new Map<number, CandleBarServer>();
+    for (const c of prevCandles) {
+      mergedByBucket.set(c.timestamp, { ...c });
+    }
+    for (const c of incomingCandles) {
+      const prev = mergedByBucket.get(c.timestamp);
+      if (!prev || c.timestamp >= currentBucketMs - stepMs) {
+        mergedByBucket.set(c.timestamp, { ...c });
+      }
+    }
+    return Array.from(mergedByBucket.values())
+      .sort((a, b) => a.timestamp - b.timestamp)
+      .slice(-140);
+  }
+
+  function deterministicSeedHash(input: string): number {
+    let h = 2166136261;
+    for (let i = 0; i < input.length; i++) {
+      h ^= input.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return Math.abs(h >>> 0);
+  }
+
   async function fetchPairOhlcvResilient(
     pairAddress: string,
     tfRaw: string,
@@ -7000,11 +7088,11 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
     chainHint?: string
   ): Promise<{
     timeframe: string;
-    candles: Array<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number }>;
+    candles: CandleBarServer[];
     cached: boolean;
     source: string;
   }> {
-    const tf = tfRaw in OHLCV_TF_MAP ? tfRaw : '1m';
+    const tf = tfRaw in OHLCV_TF_MAP ? tfRaw : '15m';
     const cfg = OHLCV_TF_MAP[tf];
     const resolvedMeta =
       chainHint || pairChainCache.get(pairAddress.toLowerCase())
@@ -7018,8 +7106,10 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
     ).toLowerCase();
     const geckoNetwork = CHAIN_TO_GECKO_NETWORK[effectiveChain] ?? effectiveChain;
     const cacheKey = `ohlcv:${geckoNetwork}:${pairAddress}:${tf}`;
+    const stableCacheKey = `stable-ohlcv:${effectiveChain}:${pairAddress.toLowerCase()}:${tf}`;
+    const existingStable = stableOhlcvHistoryCache.get(stableCacheKey);
     const ohlcvFreshTtlMs =
-      tf === '1m' ? 3_000 : tf === '5m' ? 5_000 : tf === '15m' ? 8_000 : 14_000;
+      tf === '1m' ? 4_000 : tf === '5m' ? 7_000 : tf === '15m' ? 12_000 : 20_000;
 
     try {
       const url = `https://api.geckoterminal.com/api/v2/networks/${encodeURIComponent(
@@ -7038,7 +7128,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       ]);
 
       const rawList = json.data?.attributes?.ohlcv_list ?? [];
-      const candles = rawList
+      const incoming = rawList
         .map((row) => ({
           timestamp: (row[0] ?? 0) * 1000,
           open: Number(row[1] ?? 0),
@@ -7050,51 +7140,57 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
         .filter((c) => c.timestamp > 0 && c.close > 0)
         .sort((a, b) => a.timestamp - b.timestamp);
 
-      const spot = dexMeta?.priceUsd ?? 0;
-      if (candles.length > 0 && spot > 0) {
-        const currentBucketMs = Math.floor(Date.now() / 1000 / cfg.sec) * cfg.sec * 1000;
-        const last = candles[candles.length - 1];
-        if (last.timestamp < currentBucketMs && currentBucketMs - last.timestamp <= cfg.sec * 3 * 1000) {
-          candles.push({
-            timestamp: currentBucketMs,
-            open: last.close,
-            high: Math.max(last.close, spot),
-            low: Math.min(last.close, spot),
-            close: spot,
-            volume: 0,
-          });
-        } else {
-          last.close = spot;
-          last.high = Math.max(last.high, spot);
-          last.low = Math.min(last.low, spot);
-        }
-      }
-
-      if (candles.length > 0) {
+      if (incoming.length > 0) {
+        const merged = mergeSettledOhlcvCandles(
+          existingStable?.source === 'geckoterminal' ? existingStable.candles : undefined,
+          incoming,
+          cfg.sec
+        );
+        stableOhlcvHistoryCache.set(stableCacheKey, {
+          timestamp: Date.now(),
+          candles: merged,
+          source: 'geckoterminal',
+        });
+        const spot = dexMeta?.priceUsd ?? 0;
+        const candles = applyLiveSpotToCandles(merged, cfg.sec, spot);
         return { timeframe: tf, candles, cached, source: 'geckoterminal' };
       }
-      throw new Error('Candle GeckoTerminal kosong');
+      throw new Error('Empty GeckoTerminal candle response');
     } catch (geckoErr) {
+      // If we already have stable real OHLCV history (up to 30 min old), NEVER downgrade to synthetic/1h candles — just update live active bar!
+      if (existingStable && existingStable.candles.length >= 6 && Date.now() - existingStable.timestamp < 30 * 60_000) {
+        const spot =
+          spotPriceHint && spotPriceHint > 0
+            ? spotPriceHint
+            : (await getDexPairMeta(pairAddress, 800, effectiveChain).catch(() => null))?.priceUsd ?? 0;
+        return {
+          timeframe: tf,
+          candles: applyLiveSpotToCandles(existingStable.candles, cfg.sec, spot),
+          cached: true,
+          source: existingStable.source,
+        };
+      }
+
       const paprikaCacheKey = `paprika-ohlcv:${effectiveChain}:${pairAddress}:${tf === '4h' || tf === '1d' ? '6h' : '1h'}`;
       const existingPaprika = geckoCache.get(paprikaCacheKey);
       let candles =
-        existingPaprika && Date.now() - existingPaprika.timestamp < 30_000
-          ? (existingPaprika.data as Array<{
-              timestamp: number;
-              open: number;
-              high: number;
-              low: number;
-              close: number;
-              volume: number;
-            }>)
+        existingPaprika && Date.now() - existingPaprika.timestamp < 60_000
+          ? (existingPaprika.data as CandleBarServer[])
           : null;
 
       if (!candles) {
         try {
           candles = await fetchDexPaprikaOhlcvFallback(pairAddress, tf, effectiveChain);
-          geckoCache.set(paprikaCacheKey, { data: candles, timestamp: Date.now() });
+          if (candles.length >= 6) {
+            geckoCache.set(paprikaCacheKey, { data: candles, timestamp: Date.now() });
+            stableOhlcvHistoryCache.set(stableCacheKey, {
+              timestamp: Date.now(),
+              candles,
+              source: 'dexpaprika',
+            });
+          }
         } catch {
-          // Final resilient fallback: synthesize multi-window OHLCV directly from DexScreener pair snapshot
+          // Final resilient fallback: build deterministic snapshot candles ONCE and lock historical bars in cache
           try {
             const pairRes = await fetch(
               `https://api.dexscreener.com/latest/dex/pairs/${encodeURIComponent(effectiveChain)}/${encodeURIComponent(pairAddress)}`,
@@ -7112,7 +7208,10 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
               );
               if (searchRes.ok) {
                 const sJson = (await searchRes.json()) as { pairs?: DexPairRaw[] | null };
-                snapPair = (sJson.pairs ?? []).find((p) => p.pairAddress?.toLowerCase() === pairAddress.toLowerCase()) ?? sJson.pairs?.[0] ?? null;
+                snapPair =
+                  (sJson.pairs ?? []).find((p) => p.pairAddress?.toLowerCase() === pairAddress.toLowerCase()) ??
+                  sJson.pairs?.[0] ??
+                  null;
               }
             }
             const cur = Number(snapPair?.priceUsd ?? spotPriceHint ?? 0);
@@ -7128,7 +7227,8 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
               const stepMs = cfg.sec * 1000;
               const nowAligned = Math.floor(Date.now() / stepMs) * stepMs;
               const baseVol = Math.max(100, (Number(snapPair?.volume?.h24 ?? 24_000) || 24_000) / 48);
-              const synth: Array<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number }> = [];
+              const phaseShift = (deterministicSeedHash(stableCacheKey) % 360) * (Math.PI / 180);
+              const synth: CandleBarServer[] = [];
               let prevC = p24;
               for (let i = 0; i < 48; i++) {
                 const t = i / 47;
@@ -7140,19 +7240,25 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
                     : t < 0.94
                     ? p1 + (p5m - p1) * ((t - 0.8) / 0.14)
                     : p5m + (cur - p5m) * ((t - 0.94) / 0.06);
-                const wave = Math.sin(i * 0.72) * 0.012 + Math.cos(i * 1.15) * 0.006;
+                const wave =
+                  Math.sin(i * 0.72 + phaseShift) * 0.012 + Math.cos(i * 1.15 + phaseShift) * 0.006;
                 const c = i === 47 ? cur : Math.max(1e-12, anchor * (1 + wave));
                 const o = prevC;
                 synth.push({
                   timestamp: nowAligned - (47 - i) * stepMs,
                   open: o,
-                  high: Math.max(o, c) * (1 + Math.abs(Math.sin(i * 1.4)) * 0.009),
-                  low: Math.min(o, c) * (1 - Math.abs(Math.cos(i * 1.1)) * 0.009),
+                  high: Math.max(o, c) * (1 + Math.abs(Math.sin(i * 1.4 + phaseShift)) * 0.009),
+                  low: Math.min(o, c) * (1 - Math.abs(Math.cos(i * 1.1 + phaseShift)) * 0.009),
                   close: c,
-                  volume: baseVol * (0.65 + Math.abs(Math.sin(i * 0.9)) * 0.9),
+                  volume: baseVol * (0.65 + Math.abs(Math.sin(i * 0.9 + phaseShift)) * 0.9),
                 });
                 prevC = c;
               }
+              stableOhlcvHistoryCache.set(stableCacheKey, {
+                timestamp: Date.now(),
+                candles: synth,
+                source: 'dexscreener-snapshot',
+              });
               return {
                 timeframe: tf,
                 candles: synth,
@@ -7167,20 +7273,21 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
         }
       }
 
-      const cloned = candles.map((c) => ({ ...c }));
       const spot =
         spotPriceHint && spotPriceHint > 0
           ? spotPriceHint
           : (await getDexPairMeta(pairAddress, 800, effectiveChain).catch(() => null))?.priceUsd ?? 0;
-      if (cloned.length > 0 && spot > 0) {
-        const last = cloned[cloned.length - 1];
-        last.close = spot;
-        last.high = Math.max(last.high, spot);
-        last.low = Math.min(last.low, spot);
+      const merged = mergeSettledOhlcvCandles(existingStable?.candles, candles, cfg.sec);
+      if (merged.length > 0) {
+        stableOhlcvHistoryCache.set(stableCacheKey, {
+          timestamp: Date.now(),
+          candles: merged,
+          source: 'dexpaprika',
+        });
       }
       return {
         timeframe: tf,
-        candles: cloned,
+        candles: applyLiveSpotToCandles(merged, cfg.sec, spot),
         cached: Boolean(existingPaprika),
         source: 'dexpaprika',
       };
@@ -7194,7 +7301,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
     const chainHint = typeof req.query.chain === 'string' ? req.query.chain.trim().toLowerCase() : undefined;
 
     if (!pairAddress) {
-      return res.status(400).json({ error: 'Pair address pool wajib diisi.' });
+      return res.status(400).json({ error: 'Pool pair address is required.' });
     }
 
     try {
@@ -7207,7 +7314,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
         source: result.source,
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Gagal memuat data chart OHLCV.';
+      const message = err instanceof Error ? err.message : 'Failed to load OHLCV chart data.';
       return res.status(502).json({ error: message });
     }
   });
@@ -7425,65 +7532,65 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
 
   const KNOWN_ENTITY_ADDRESSES = new Map<string, KnownEntityInfo>([
     // Solana Exchanges
-    ['5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9', { category: 'exchange', label: 'Exchange (Binance)', reason: 'Alamat hot wallet Binance terverifikasi' }],
-    ['9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM', { category: 'exchange', label: 'Exchange (Binance)', reason: 'Alamat penyimpanan & likuiditas Binance' }],
-    ['2ojv9BAiHUrvsm9gxDe7fJSzbNZSJcxZvf8dqmWGHG8S', { category: 'exchange', label: 'Exchange (Binance)', reason: 'Hot wallet penarikan Binance Solana' }],
-    ['H8sMJSCQxfKiFTCfDR3DUMLPwcRbM61LGFJ8N4dK3WjS', { category: 'exchange', label: 'Exchange (Coinbase)', reason: 'Hot wallet Coinbase Solana' }],
-    ['GJRs4FwHtemZ5ZE9x3FNvJ8TMwitKTh21yxdRPqn7npE', { category: 'exchange', label: 'Exchange (Coinbase)', reason: 'Hot wallet transaksi Coinbase' }],
-    ['2AQdpHJ2JpcEgPiATUXjQxA8QmafFegfQwSLWSprPicm', { category: 'exchange', label: 'Exchange (Coinbase)', reason: 'Dompet custody Coinbase' }],
-    ['5VCwKtCXgCJ6kit5FybXjvriW3xELsFDhYrPSqtJNmcD', { category: 'exchange', label: 'Exchange (OKX)', reason: 'Hot wallet OKX Solana terverifikasi' }],
-    ['AC5RDfQFmDS1deWZos921JfqscXdByf8BKHs5ACWjtW2', { category: 'exchange', label: 'Exchange (Bybit)', reason: 'Hot wallet Bybit Solana terverifikasi' }],
-    ['FWznbcNXWQuHTawe9RxvQ2LdCENssh12dsznf4RiouN5', { category: 'exchange', label: 'Exchange (Kraken)', reason: 'Hot wallet Kraken Solana terverifikasi' }],
-    ['BmFdpraQhkiDQE6SnfG5omcA1VwzqfXrwtNYBwWTymy6', { category: 'exchange', label: 'Exchange (KuCoin)', reason: 'Hot wallet KuCoin Solana terverifikasi' }],
-    ['u6PJ8DtQuPFnfmwHbGFULQ4u4EgjDiyYKjVEsynXq2w', { category: 'exchange', label: 'Exchange (Gate.io)', reason: 'Hot wallet Gate.io Solana terverifikasi' }],
-    ['ASTyfSima4LLAdDgoFGkgqoKowG1LZFDr9fAQrg7iaJZ', { category: 'exchange', label: 'Exchange (MEXC)', reason: 'Hot wallet MEXC Solana terverifikasi' }],
+    ['5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9', { category: 'exchange', label: 'Exchange (Binance)', reason: 'Verified Binance hot wallet' }],
+    ['9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM', { category: 'exchange', label: 'Exchange (Binance)', reason: 'Binance custody & liquidity wallet' }],
+    ['2ojv9BAiHUrvsm9gxDe7fJSzbNZSJcxZvf8dqmWGHG8S', { category: 'exchange', label: 'Exchange (Binance)', reason: 'Binance Solana withdrawal hot wallet' }],
+    ['H8sMJSCQxfKiFTCfDR3DUMLPwcRbM61LGFJ8N4dK3WjS', { category: 'exchange', label: 'Exchange (Coinbase)', reason: 'Coinbase Solana hot wallet' }],
+    ['GJRs4FwHtemZ5ZE9x3FNvJ8TMwitKTh21yxdRPqn7npE', { category: 'exchange', label: 'Exchange (Coinbase)', reason: 'Coinbase transaction hot wallet' }],
+    ['2AQdpHJ2JpcEgPiATUXjQxA8QmafFegfQwSLWSprPicm', { category: 'exchange', label: 'Exchange (Coinbase)', reason: 'Coinbase custody wallet' }],
+    ['5VCwKtCXgCJ6kit5FybXjvriW3xELsFDhYrPSqtJNmcD', { category: 'exchange', label: 'Exchange (OKX)', reason: 'Verified OKX Solana hot wallet' }],
+    ['AC5RDfQFmDS1deWZos921JfqscXdByf8BKHs5ACWjtW2', { category: 'exchange', label: 'Exchange (Bybit)', reason: 'Verified Bybit Solana hot wallet' }],
+    ['FWznbcNXWQuHTawe9RxvQ2LdCENssh12dsznf4RiouN5', { category: 'exchange', label: 'Exchange (Kraken)', reason: 'Verified Kraken Solana hot wallet' }],
+    ['BmFdpraQhkiDQE6SnfG5omcA1VwzqfXrwtNYBwWTymy6', { category: 'exchange', label: 'Exchange (KuCoin)', reason: 'Verified KuCoin Solana hot wallet' }],
+    ['u6PJ8DtQuPFnfmwHbGFULQ4u4EgjDiyYKjVEsynXq2w', { category: 'exchange', label: 'Exchange (Gate.io)', reason: 'Verified Gate.io Solana hot wallet' }],
+    ['ASTyfSima4LLAdDgoFGkgqoKowG1LZFDr9fAQrg7iaJZ', { category: 'exchange', label: 'Exchange (MEXC)', reason: 'Verified MEXC Solana hot wallet' }],
     // Solana DEX & Bridges
-    ['JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4', { category: 'dex_contract', label: 'Kontrak DEX (Jupiter v6)', reason: 'Aggregator router Jupiter v6' }],
-    ['675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8', { category: 'dex_contract', label: 'Kontrak DEX (Raydium)', reason: 'Kontrak pool AMM Raydium' }],
-    ['CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK', { category: 'dex_contract', label: 'Kontrak DEX (Raydium CLMM)', reason: 'Kontrak likuiditas Raydium CLMM' }],
-    ['whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc', { category: 'dex_contract', label: 'Kontrak DEX (Orca)', reason: 'Kontrak Orca Whirlpool' }],
-    ['6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P', { category: 'dex_contract', label: 'Kontrak DEX (Pump.fun)', reason: 'Kontrak bonding curve Pump.fun' }],
-    ['pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA', { category: 'dex_contract', label: 'Kontrak DEX (PumpSwap AMM)', reason: 'Kontrak AMM PumpSwap' }],
-    ['LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo', { category: 'dex_contract', label: 'Kontrak DEX (Meteora DLMM)', reason: 'Kontrak pool likuiditas Meteora DLMM' }],
-    ['JUP4Fb2cqiRUcaTHdrPC8h2gNsA2ETXiPDD33WcGuJB', { category: 'dex_contract', label: 'Kontrak DEX (Jupiter v4)', reason: 'Aggregator router Jupiter v4' }],
-    ['5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1', { category: 'dex_contract', label: 'Kontrak DEX (Raydium Authority)', reason: 'Authority likuiditas AMM Raydium' }],
-    ['worm2ZoG2kUd4vFXhvjh93UUH596ayRfgQ2MgjNMTth', { category: 'bridge', label: 'Bridge (Wormhole)', reason: 'Kontrak bridge cross-chain Wormhole' }],
-    ['wormDTUJ6AWPNvk59vGQbDvGJmqbDTdgWgAqcLBCgUb', { category: 'bridge', label: 'Bridge (Wormhole Core)', reason: 'Relay lintas chain Wormhole' }],
-    ['3u8hJUVTA4jH1wYAyUur7FFZVQ8H635K3tSHHF4ssjQ5', { category: 'bridge', label: 'Bridge (Wormhole Relay)', reason: 'Relay transfer token lintas jaringan Wormhole' }],
-    ['DEbrdGj3HsRsAzx6uH4MKyREKxVAfBydijLUF3ygsFfh', { category: 'bridge', label: 'Bridge (deBridge)', reason: 'Kontrak bridge deBridge' }],
-    ['src5qyZHqTqecJV4aY6Cb6zDZLMDzrDKKezs22MPHr4', { category: 'bridge', label: 'Bridge (deBridge / Allbridge)', reason: 'Kontrak swap & bridge lintas jaringan' }],
-    ['FC4eXxkyrMPTjiYUpp4EAnkmwMbqyZ6AQAzxqaazz5d5', { category: 'bridge', label: 'Bridge (Mayan Finance)', reason: 'Kontrak cross-chain Mayan Swift Bridge' }],
+    ['JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4', { category: 'dex_contract', label: 'DEX Contract (Jupiter v6)', reason: 'Jupiter v6 aggregator router' }],
+    ['675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8', { category: 'dex_contract', label: 'DEX Contract (Raydium)', reason: 'Raydium AMM pool contract' }],
+    ['CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK', { category: 'dex_contract', label: 'DEX Contract (Raydium CLMM)', reason: 'Raydium CLMM liquidity contract' }],
+    ['whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc', { category: 'dex_contract', label: 'DEX Contract (Orca)', reason: 'Orca Whirlpool contract' }],
+    ['6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P', { category: 'dex_contract', label: 'DEX Contract (Pump.fun)', reason: 'Pump.fun bonding curve contract' }],
+    ['pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA', { category: 'dex_contract', label: 'DEX Contract (PumpSwap AMM)', reason: 'PumpSwap AMM contract' }],
+    ['LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo', { category: 'dex_contract', label: 'DEX Contract (Meteora DLMM)', reason: 'Meteora DLMM liquidity pool contract' }],
+    ['JUP4Fb2cqiRUcaTHdrPC8h2gNsA2ETXiPDD33WcGuJB', { category: 'dex_contract', label: 'DEX Contract (Jupiter v4)', reason: 'Jupiter v4 aggregator router' }],
+    ['5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1', { category: 'dex_contract', label: 'DEX Contract (Raydium Authority)', reason: 'Raydium AMM liquidity authority' }],
+    ['worm2ZoG2kUd4vFXhvjh93UUH596ayRfgQ2MgjNMTth', { category: 'bridge', label: 'Bridge (Wormhole)', reason: 'Wormhole cross-chain bridge contract' }],
+    ['wormDTUJ6AWPNvk59vGQbDvGJmqbDTdgWgAqcLBCgUb', { category: 'bridge', label: 'Bridge (Wormhole Core)', reason: 'Wormhole cross-chain relay' }],
+    ['3u8hJUVTA4jH1wYAyUur7FFZVQ8H635K3tSHHF4ssjQ5', { category: 'bridge', label: 'Bridge (Wormhole Relay)', reason: 'Wormhole cross-chain token relay' }],
+    ['DEbrdGj3HsRsAzx6uH4MKyREKxVAfBydijLUF3ygsFfh', { category: 'bridge', label: 'Bridge (deBridge)', reason: 'deBridge cross-chain contract' }],
+    ['src5qyZHqTqecJV4aY6Cb6zDZLMDzrDKKezs22MPHr4', { category: 'bridge', label: 'Bridge (deBridge / Allbridge)', reason: 'Cross-chain swap & bridge contract' }],
+    ['FC4eXxkyrMPTjiYUpp4EAnkmwMbqyZ6AQAzxqaazz5d5', { category: 'bridge', label: 'Bridge (Mayan Finance)', reason: 'Mayan Swift cross-chain bridge contract' }],
     // EVM Exchanges (lowercase)
-    ['0x28c6c06298d514db089934071355e5743bf21d60', { category: 'exchange', label: 'Exchange (Binance 14)', reason: 'Hot wallet Binance EVM terverifikasi' }],
-    ['0x21a31ee1afc51d94c2efccaa2092ad1028285549', { category: 'exchange', label: 'Exchange (Binance 15)', reason: 'Hot wallet Binance EVM terverifikasi' }],
-    ['0xdfd5293d8e347dfe59e90efd55b2956a1343963d', { category: 'exchange', label: 'Exchange (Binance 16)', reason: 'Hot wallet Binance EVM terverifikasi' }],
-    ['0xf977814e90da44bfa03b6295a0616a897441acec', { category: 'exchange', label: 'Exchange (Binance 8)', reason: 'Custody Binance EVM terverifikasi' }],
-    ['0x71660c4005ba85c37ccec55d0c4493e66fe775d3', { category: 'exchange', label: 'Exchange (Coinbase)', reason: 'Hot wallet Coinbase EVM terverifikasi' }],
-    ['0xa9d1e08c7793af67e9d92fe308d5697fb81d3e43', { category: 'exchange', label: 'Exchange (Coinbase 10)', reason: 'Hot wallet Coinbase EVM' }],
-    ['0x6cc5f688a315f3dc28a7781717a9a798a59fda7b', { category: 'exchange', label: 'Exchange (OKX)', reason: 'Hot wallet OKX EVM terverifikasi' }],
-    ['0xf89d7b9c864f589bbf53a82105107622b35eaa40', { category: 'exchange', label: 'Exchange (Bybit)', reason: 'Hot wallet Bybit EVM terverifikasi' }],
-    ['0x2910543af39aba0cd09dbb2d50200b3e800a63d2', { category: 'exchange', label: 'Exchange (Kraken)', reason: 'Hot wallet Kraken EVM terverifikasi' }],
-    ['0x0d0707963952f2fba59dd06f2b425ace40b492fe', { category: 'exchange', label: 'Exchange (Gate.io)', reason: 'Hot wallet Gate.io EVM' }],
-    ['0x75e89d5979e4f6fba9f97c104c2f0afb3f1dcb88', { category: 'exchange', label: 'Exchange (MEXC)', reason: 'Hot wallet MEXC EVM' }],
+    ['0x28c6c06298d514db089934071355e5743bf21d60', { category: 'exchange', label: 'Exchange (Binance 14)', reason: 'Verified Binance EVM hot wallet' }],
+    ['0x21a31ee1afc51d94c2efccaa2092ad1028285549', { category: 'exchange', label: 'Exchange (Binance 15)', reason: 'Verified Binance EVM hot wallet' }],
+    ['0xdfd5293d8e347dfe59e90efd55b2956a1343963d', { category: 'exchange', label: 'Exchange (Binance 16)', reason: 'Verified Binance EVM hot wallet' }],
+    ['0xf977814e90da44bfa03b6295a0616a897441acec', { category: 'exchange', label: 'Exchange (Binance 8)', reason: 'Verified Binance EVM custody wallet' }],
+    ['0x71660c4005ba85c37ccec55d0c4493e66fe775d3', { category: 'exchange', label: 'Exchange (Coinbase)', reason: 'Verified Coinbase EVM hot wallet' }],
+    ['0xa9d1e08c7793af67e9d92fe308d5697fb81d3e43', { category: 'exchange', label: 'Exchange (Coinbase 10)', reason: 'Coinbase EVM hot wallet' }],
+    ['0x6cc5f688a315f3dc28a7781717a9a798a59fda7b', { category: 'exchange', label: 'Exchange (OKX)', reason: 'Verified OKX EVM hot wallet' }],
+    ['0xf89d7b9c864f589bbf53a82105107622b35eaa40', { category: 'exchange', label: 'Exchange (Bybit)', reason: 'Verified Bybit EVM hot wallet' }],
+    ['0x2910543af39aba0cd09dbb2d50200b3e800a63d2', { category: 'exchange', label: 'Exchange (Kraken)', reason: 'Verified Kraken EVM hot wallet' }],
+    ['0x0d0707963952f2fba59dd06f2b425ace40b492fe', { category: 'exchange', label: 'Exchange (Gate.io)', reason: 'Gate.io EVM hot wallet' }],
+    ['0x75e89d5979e4f6fba9f97c104c2f0afb3f1dcb88', { category: 'exchange', label: 'Exchange (MEXC)', reason: 'MEXC EVM hot wallet' }],
     // EVM Market Makers / Funds / Routers / Bridges
-    ['0xdbf5e9c5206d0db70a90108bf936da60221dc080', { category: 'market_maker', label: 'Market Maker (Wintermute)', reason: 'Alamat market maker Wintermute terverifikasi' }],
-    ['0x00000000ae347930bd1e7b0f35588b92280f9e75', { category: 'market_maker', label: 'Market Maker (Wintermute)', reason: 'Trading desk Wintermute EVM' }],
-    ['0x4f3a120e72c76c22ae802d129f599bfdbc31cb81', { category: 'fund', label: 'Fund (Jump / Institutional)', reason: 'Dompet institusional / fund EVM' }],
-    ['0xf584f8728b874a6a5c7a8d4d387c9aae9172d621', { category: 'fund', label: 'Fund (Large Capital)', reason: 'Alamat institusi dengan akumulasi multi-aset' }],
-    ['0x7a250d5630b4cf539739df2c5dacb4c659f2488d', { category: 'dex_contract', label: 'Kontrak DEX (Uniswap V2)', reason: 'Router Uniswap V2' }],
-    ['0xe592427a0aece92de3edee1f18e0157c05861564', { category: 'dex_contract', label: 'Kontrak DEX (Uniswap V3)', reason: 'Router Uniswap V3' }],
-    ['0x68b3465833fb72a70ecdf485e0e4c7bd8665fc45', { category: 'dex_contract', label: 'Kontrak DEX (Uniswap SwapRouter)', reason: 'Universal SwapRouter Uniswap' }],
-    ['0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad', { category: 'dex_contract', label: 'Kontrak DEX (Uniswap Universal)', reason: 'Uniswap Universal Router' }],
-    ['0x1111111254fb6c44bac0bed2854e76f90643097d', { category: 'dex_contract', label: 'Kontrak DEX (1inch v4)', reason: 'Aggregator router 1inch' }],
-    ['0x111111125421ca6dc452d289314280a0f8842a65', { category: 'dex_contract', label: 'Kontrak DEX (1inch v6)', reason: 'Aggregator router 1inch v6' }],
-    ['0xdef1c0ded9bec7f1a1670819833240f027b25eff', { category: 'dex_contract', label: 'Kontrak DEX (0x Exchange)', reason: 'Router agregator 0x Protocol' }],
-    ['0x10ed43c718714eb63d5aa57b78b54704e256024e', { category: 'dex_contract', label: 'Kontrak DEX (PancakeSwap)', reason: 'Router PancakeSwap' }],
-    ['0x8731d54e9d02c286767d56ac03e8037c07e01e98', { category: 'bridge', label: 'Bridge (Stargate/LayerZero)', reason: 'Kontrak bridge cross-chain Stargate' }],
-    ['0x5c7bcd6e7de5423a257d81b442095a1a6ced35c5', { category: 'bridge', label: 'Bridge (Across)', reason: 'Kontrak bridge Across SpokePool' }],
-    ['0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae', { category: 'bridge', label: 'Bridge (LI.FI Diamond)', reason: 'Kontrak aggregator bridge lintas chain LI.FI' }],
-    ['0xc30141b657f4216252dc59af2e7cdb9d8792e1b0', { category: 'bridge', label: 'Bridge (Socket/Bungee)', reason: 'Kontrak bridge lintas chain Socket Gateway' }],
-    ['0x98f3c9e6e3face36baad05fe09d375ef1464288b', { category: 'bridge', label: 'Bridge (Wormhole EVM)', reason: 'Kontrak bridge Wormhole Core' }],
-    ['0x3ee18b2214aff97000d974cf647e7c347e8fa585', { category: 'bridge', label: 'Bridge (Wormhole Token)', reason: 'Kontrak transfer aset Wormhole' }],
+    ['0xdbf5e9c5206d0db70a90108bf936da60221dc080', { category: 'market_maker', label: 'Market Maker (Wintermute)', reason: 'Verified Wintermute market maker address' }],
+    ['0x00000000ae347930bd1e7b0f35588b92280f9e75', { category: 'market_maker', label: 'Market Maker (Wintermute)', reason: 'Wintermute EVM trading desk' }],
+    ['0x4f3a120e72c76c22ae802d129f599bfdbc31cb81', { category: 'fund', label: 'Fund (Jump / Institutional)', reason: 'Institutional / fund EVM wallet' }],
+    ['0xf584f8728b874a6a5c7a8d4d387c9aae9172d621', { category: 'fund', label: 'Fund (Large Capital)', reason: 'Institutional multi-asset accumulator wallet' }],
+    ['0x7a250d5630b4cf539739df2c5dacb4c659f2488d', { category: 'dex_contract', label: 'DEX Contract (Uniswap V2)', reason: 'Uniswap V2 Router' }],
+    ['0xe592427a0aece92de3edee1f18e0157c05861564', { category: 'dex_contract', label: 'DEX Contract (Uniswap V3)', reason: 'Uniswap V3 Router' }],
+    ['0x68b3465833fb72a70ecdf485e0e4c7bd8665fc45', { category: 'dex_contract', label: 'DEX Contract (Uniswap SwapRouter)', reason: 'Uniswap Universal SwapRouter' }],
+    ['0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad', { category: 'dex_contract', label: 'DEX Contract (Uniswap Universal)', reason: 'Uniswap Universal Router' }],
+    ['0x1111111254fb6c44bac0bed2854e76f90643097d', { category: 'dex_contract', label: 'DEX Contract (1inch v4)', reason: '1inch aggregator router' }],
+    ['0x111111125421ca6dc452d289314280a0f8842a65', { category: 'dex_contract', label: 'DEX Contract (1inch v6)', reason: '1inch v6 aggregator router' }],
+    ['0xdef1c0ded9bec7f1a1670819833240f027b25eff', { category: 'dex_contract', label: 'DEX Contract (0x Exchange)', reason: '0x Protocol aggregator router' }],
+    ['0x10ed43c718714eb63d5aa57b78b54704e256024e', { category: 'dex_contract', label: 'DEX Contract (PancakeSwap)', reason: 'PancakeSwap Router' }],
+    ['0x8731d54e9d02c286767d56ac03e8037c07e01e98', { category: 'bridge', label: 'Bridge (Stargate/LayerZero)', reason: 'Stargate cross-chain bridge contract' }],
+    ['0x5c7bcd6e7de5423a257d81b442095a1a6ced35c5', { category: 'bridge', label: 'Bridge (Across)', reason: 'Across SpokePool bridge contract' }],
+    ['0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae', { category: 'bridge', label: 'Bridge (LI.FI Diamond)', reason: 'LI.FI cross-chain bridge aggregator contract' }],
+    ['0xc30141b657f4216252dc59af2e7cdb9d8792e1b0', { category: 'bridge', label: 'Bridge (Socket/Bungee)', reason: 'Socket Gateway cross-chain bridge contract' }],
+    ['0x98f3c9e6e3face36baad05fe09d375ef1464288b', { category: 'bridge', label: 'Bridge (Wormhole EVM)', reason: 'Wormhole Core bridge contract' }],
+    ['0x3ee18b2214aff97000d974cf647e7c347e8fa585', { category: 'bridge', label: 'Bridge (Wormhole Token)', reason: 'Wormhole token transfer contract' }],
   ]);
 
   const SOLANA_SYSTEM_OR_PROGRAM_SET = new Set<string>([
@@ -7689,17 +7796,17 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
           if (known?.category === 'dex_contract') {
             txCategory = 'dex_contract';
             isNoise = true;
-            noiseReason = 'Eksekusi kontrak router / aggregator DEX';
+            noiseReason = 'DEX router / aggregator contract execution';
             dexContractCount += 1;
           } else if (known?.category === 'bridge') {
             txCategory = 'bridge_transfer';
             isNoise = true;
-            noiseReason = 'Aliran kontrak bridge cross-chain';
+            noiseReason = 'Cross-chain bridge contract flow';
             bridgeCount += 1;
           } else if (pingPongIndices.has(idx)) {
             txCategory = 'same_owner_transfer';
             isNoise = true;
-            noiseReason = 'Pola bolak-balik (<90 dtk) terindikasi bot / router internal';
+            noiseReason = 'Rapid back-and-forth pattern (<90s) indicating bot / internal router';
             internalTransferCount += 1;
           } else {
             realTradeEvents += 1;
@@ -7730,27 +7837,27 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
 
           const categoryLabel =
             txCategory === 'real_buy'
-              ? 'Beli Asli DEX'
+              ? 'Real DEX Buy'
               : txCategory === 'real_sell'
-              ? 'Jual Asli DEX'
+              ? 'Real DEX Sell'
               : txCategory === 'bridge_transfer'
-              ? 'Bridge Cross-Chain'
+              ? 'Cross-Chain Bridge'
               : txCategory === 'dex_contract'
-              ? 'Kontrak DEX'
+              ? 'DEX Contract'
               : 'Transfer / Internal';
 
           const flowDirection =
             known?.category === 'exchange'
               ? tr.kind === 'buy'
-                ? 'Dari Exchange'
-                : 'Ke Exchange'
+                ? 'From Exchange'
+                : 'To Exchange'
               : txCategory === 'bridge_transfer'
               ? 'Cross-Chain Bridge'
               : txCategory === 'same_owner_transfer'
-              ? 'Rotasi Internal'
+              ? 'Internal Rotation'
               : tr.kind === 'buy'
-              ? 'Masuk ke Wallet (Beli)'
-              : 'Keluar dari Wallet (Jual)';
+              ? 'Inflow to Wallet (Buy)'
+              : 'Outflow from Wallet (Sell)';
 
           const pctOfDailyVolume =
             vol24h > 0 ? Number(Math.min(100, (tr.usdValue / vol24h) * 100).toFixed(2)) : undefined;
@@ -7983,7 +8090,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
           const known = lookupKnownEntity(k);
           if (!known) continue;
           const cleanName = known.label
-            .replace(/^Kontrak DEX \(/, '')
+            .replace(/^DEX Contract \(/, '')
             .replace(/^Bridge \(/, '')
             .replace(/^Exchange \(/, '')
             .replace(/\)$/, '');
@@ -8175,7 +8282,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
               dexCallCount += 1;
               addContractCall(
                 cpAddr || 'dex',
-                knownCp?.label.replace(/^Kontrak DEX \(|\)$/g, '') || tx.to?.name || 'DEX Router',
+                knownCp?.label.replace(/^DEX Contract \(|\)$/g, '') || tx.to?.name || 'DEX Router',
                 'dex'
               );
             } else if (knownCp?.category === 'exchange') {
@@ -8226,16 +8333,16 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
     const basisParts: string[] = [];
     if (smartContractInteractions.length > 0) {
       basisParts.push(
-        `Histori ${scannedTxCount} tx on-chain: ${smartContractInteractions
+        `History of ${scannedTxCount} on-chain txs: ${smartContractInteractions
           .slice(0, 3)
           .map((c) => `${c.name} (${c.callCount}x)`)
           .join(', ')}`
       );
     } else if (scannedTxCount > 0) {
-      basisParts.push(`Dipindai ${scannedTxCount} tx on-chain`);
+      basisParts.push(`Scanned ${scannedTxCount} on-chain txs`);
     }
     if (fundingParentMap.size > 0) {
-      basisParts.push(`${fundingParentMap.size} sumber pendanaan`);
+      basisParts.push(`${fundingParentMap.size} funding source(s)`);
     }
 
     const profile: ServerOnChainContractProfile = {
@@ -8252,7 +8359,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       fundingParents: Array.from(fundingParentMap.values()).sort((a, b) => b.txCount - a.txCount),
       fundedChildren: Array.from(fundedChildMap.values()).sort((a, b) => b.txCount - a.txCount),
       assetSweeps: Array.from(assetSweepMap.values()).sort((a, b) => b.txCount - a.txCount),
-      onChainProfileBasis: basisParts.join(' · ') || 'Profil transaksi pool live',
+      onChainProfileBasis: basisParts.join(' · ') || 'Live pool transaction profile',
     };
     walletContractProfileCache.set(cacheKey, { profile, timestamp: Date.now() });
     return profile;
@@ -8350,8 +8457,8 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       w.buyCount === 0 && w.sellCount >= 1 && w.totalSellUsd >= 4_000 && metrics.holdingsCount <= 3;
 
     let entityCategory: ServerWhaleEntityCategory = 'whale';
-    let entityLabel = 'Whale Aktif';
-    let entityBadgeReason = 'Wallet dengan ukuran order besar di pool ini';
+    let entityLabel = 'Active Whale';
+    let entityBadgeReason = 'Wallet with large order sizes in this pool';
 
     if (known) {
       entityCategory = known.category;
@@ -8361,12 +8468,12 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       entityCategory = 'dev_wallet';
       entityLabel = 'Dev Wallet';
       entityBadgeReason = isDevAuthority
-        ? 'Terdeteksi sebagai Mint/Freeze Authority token'
-        : 'Menjual suplai besar tanpa jejak pembelian DEX sebelumnya';
+        ? 'Identified as token Mint/Freeze Authority'
+        : 'Sold large supply with no prior DEX buy history';
     } else if (w.isNoiseEntity && (w.noiseTxCount ?? 0) > 0) {
       entityCategory = 'internal_transfer';
       entityLabel = 'Router / Noise';
-      entityBadgeReason = 'Pola transaksi bolak-balik berdurasi <90 detik';
+      entityBadgeReason = 'Rapid back-and-forth pattern within <90 seconds';
     } else if (
       contractProfile &&
       contractProfile.bridgeCallCount >= 2 &&
@@ -8374,7 +8481,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
     ) {
       entityCategory = 'bridge';
       entityLabel = 'Bridge User';
-      entityBadgeReason = `Interaksi intensif kontrak bridge on-chain (${contractProfile.bridgeCallCount}x bridge)`;
+      entityBadgeReason = `Heavy on-chain bridge contract usage (${contractProfile.bridgeCallCount}x bridges)`;
     } else if (
       (w.buyCount >= 3 && w.sellCount >= 3) ||
       (w.buyCount >= 2 &&
@@ -8384,22 +8491,22 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
     ) {
       entityCategory = 'market_maker';
       entityLabel = 'Market Maker';
-      entityBadgeReason = 'Aktif dua arah (beli & jual berimbang) menjaga kedalaman likuiditas';
+      entityBadgeReason = 'Two-sided activity (balanced buys & sells) maintaining liquidity depth';
     } else if (
       perf.isSmartMoney70Plus ||
       ((perf.winRatePct ?? 0) >= 65 && (perf.pnl30dUsd ?? 0) > 0)
     ) {
       entityCategory = 'smart_money';
       entityLabel = 'Smart Money';
-      entityBadgeReason = `Win-Rate ${perf.winRatePct ?? 70}% dengan performa 30 hari positif`;
+      entityBadgeReason = `${perf.winRatePct ?? 70}% Win-Rate with positive 30-day PnL`;
     } else if (metrics.portfolioValueUsd >= 180_000 || w.avgBuyUsd >= 15_000) {
       entityCategory = 'fund';
-      entityLabel = 'Fund / Institusi';
-      entityBadgeReason = 'Ukuran modal & nilai portofolio berskala institusional';
+      entityLabel = 'Fund / Institutional';
+      entityBadgeReason = 'Institutional-scale capital & portfolio size';
     } else if (contractProfile && contractProfile.dexCallCount >= 3) {
       entityCategory = 'smart_money';
       entityLabel = 'DEX Trader';
-      entityBadgeReason = `Histori on-chain intensif DEX (${contractProfile.dexCallCount}x swap router)`;
+      entityBadgeReason = `High on-chain DEX router frequency (${contractProfile.dexCallCount}x swap routers)`;
     }
 
     const { autoBehaviorTags, isBridgeUserNoise } = buildAutoBehaviorTags({
@@ -8420,31 +8527,31 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       | 'internal_routing'
       | 'bridge_transit'
       | 'mixed' = 'mixed';
-    let flowDirection = 'Rotasi Posisi DEX';
+    let flowDirection = 'DEX Position Rotation';
 
     if (entityCategory === 'exchange') {
       if (w.netBuyUsd < 0) {
         exchangeFlowContext = 'to_exchange';
-        flowDirection = 'Arus ke Exchange (Potensi Jual)';
+        flowDirection = 'Inflow to Exchange (Sell Risk)';
       } else {
         exchangeFlowContext = 'from_exchange';
-        flowDirection = 'Keluar dari Exchange (Akumulasi)';
+        flowDirection = 'Outflow from Exchange (Accumulation)';
       }
     } else if (entityCategory === 'bridge') {
       exchangeFlowContext = 'bridge_transit';
-      flowDirection = 'Transit Bridge Lintas Chain';
+      flowDirection = 'Cross-Chain Bridge Transit';
     } else if (entityCategory === 'internal_transfer' || entityCategory === 'dex_contract') {
       exchangeFlowContext = 'internal_routing';
-      flowDirection = 'Transfer Internal / Routing Kontrak';
+      flowDirection = 'Internal Transfer / Contract Routing';
     } else if (w.netBuyUsd > 0 && w.sellCount === 0) {
       exchangeFlowContext = 'dex_accumulation';
-      flowDirection = 'Akumulasi Murni DEX (Hold)';
+      flowDirection = 'Pure DEX Accumulation (Hold)';
     } else if (w.netBuyUsd > 0) {
       exchangeFlowContext = 'dex_accumulation';
-      flowDirection = 'Net Beli DEX (Akumulasi)';
+      flowDirection = 'Net DEX Buy (Accumulation)';
     } else if (w.netBuyUsd < 0) {
       exchangeFlowContext = 'dex_distribution';
-      flowDirection = 'Net Jual DEX (Distribusi)';
+      flowDirection = 'Net DEX Sell (Distribution)';
     }
 
     const pctOfDailyVolume =
@@ -8459,9 +8566,9 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
 
     const wr = perf.winRatePct;
     const pnl30 = perf.pnl30dUsd;
-    let historicalVerdict: 'Biasanya Untung' | 'Campuran / Impas' | 'Sering Rugi' | 'Minim Histori' =
-      'Minim Histori';
-    let historicalSummary = 'Riwayat wallet masih terbatas di jendela 30 hari.';
+    let historicalVerdict: 'Usually Profitable' | 'Mixed / Breakeven' | 'Often Unprofitable' | 'Limited History' =
+      'Limited History';
+    let historicalSummary = 'Wallet history is still limited in the 30-day window.';
 
     if (typeof wr === 'number' && typeof pnl30 === 'number') {
       const absPnl = Math.round(Math.abs(pnl30)).toLocaleString('en-US');
@@ -8470,14 +8577,14 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
           ? ` (${perf.pnl30dPct >= 0 ? '+' : ''}${perf.pnl30dPct}%)`
           : '';
       if (pnl30 > 120 && wr >= 58) {
-        historicalVerdict = 'Biasanya Untung';
-        historicalSummary = `Win-Rate ${wr}% · Profit 30H +$${absPnl}${pctText}`;
+        historicalVerdict = 'Usually Profitable';
+        historicalSummary = `Win-Rate ${wr}% · 30D Profit +$${absPnl}${pctText}`;
       } else if (pnl30 < -120 || wr < 45) {
-        historicalVerdict = 'Sering Rugi';
-        historicalSummary = `Win-Rate ${wr}% · PnL 30H -$${absPnl}${pctText}`;
+        historicalVerdict = 'Often Unprofitable';
+        historicalSummary = `Win-Rate ${wr}% · 30D PnL -$${absPnl}${pctText}`;
       } else {
-        historicalVerdict = 'Campuran / Impas';
-        historicalSummary = `Win-Rate ${wr}% · PnL 30H ${pnl30 >= 0 ? '+' : '-'}$${absPnl}${pctText}`;
+        historicalVerdict = 'Mixed / Breakeven';
+        historicalSummary = `Win-Rate ${wr}% · 30D PnL ${pnl30 >= 0 ? '+' : '-'}$${absPnl}${pctText}`;
       }
     }
 
@@ -8510,12 +8617,12 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
 
   function scoreToNetFlowStatus(
     score: number
-  ): 'Akumulasi Kuat' | 'Akumulasi' | 'Netral' | 'Distribusi' | 'Distribusi Kuat' {
-    if (score >= 66) return 'Akumulasi Kuat';
-    if (score >= 55) return 'Akumulasi';
-    if (score <= 34) return 'Distribusi Kuat';
-    if (score <= 45) return 'Distribusi';
-    return 'Netral';
+  ): 'Strong Accumulation' | 'Accumulation' | 'Neutral' | 'Distribution' | 'Strong Distribution' {
+    if (score >= 66) return 'Strong Accumulation';
+    if (score >= 55) return 'Accumulation';
+    if (score <= 34) return 'Strong Distribution';
+    if (score <= 45) return 'Distribution';
+    return 'Neutral';
   }
 
   function computeTokenNetFlowTimeframes(
@@ -8607,7 +8714,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
     return {
       h1: {
         window: '1h' as const,
-        label: '1 Jam',
+        label: '1 Hour',
         buyUsd: h1BuyUsd,
         sellUsd: h1SellUsd,
         netFlowUsd: h1BuyUsd - h1SellUsd,
@@ -8616,22 +8723,22 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
         buySharePct: Number(((h1BuyUsd / h1Total) * 100).toFixed(1)),
         noiseExcludedUsd: Math.round(whaleActivity.h1RealTrades.noiseExcludedUsd),
         noiseExcludedCount: whaleActivity.h1RealTrades.noiseExcludedCount,
-        sourceBasis: h1UsePoolOnly ? 'Transaksi Pool Bersih 1J' : 'Pool Live + Orderbook 1J',
+        sourceBasis: h1UsePoolOnly ? 'Clean 1H Pool Trades' : 'Live Pool + 1H Orderbook',
       },
       h24: {
         window: '24h' as const,
-        label: '24 Jam',
+        label: '24 Hours',
         buyUsd: h24BuyUsd,
         sellUsd: h24SellUsd,
         netFlowUsd: h24BuyUsd - h24SellUsd,
         netFlowScore: h24Score,
         status: scoreToNetFlowStatus(h24Score),
         buySharePct: Number(((h24BuyUsd / h24Total) * 100).toFixed(1)),
-        sourceBasis: c24Buy + c24Sell > 0 ? 'OHLCV 24J + Orderbook DEX' : 'Orderbook & Volume 24J',
+        sourceBasis: c24Buy + c24Sell > 0 ? '24H OHLCV + DEX Orderbook' : '24H Orderbook & Volume',
       },
       d7: {
         window: '7d' as const,
-        label: '7 Hari',
+        label: '7 Days',
         buyUsd: d7BuyUsd,
         sellUsd: d7SellUsd,
         netFlowUsd: d7BuyUsd - d7SellUsd,
@@ -8640,8 +8747,8 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
         buySharePct: Number(((d7BuyUsd / d7Total) * 100).toFixed(1)),
         sourceBasis:
           candles7d.length > 0
-            ? `OHLCV On-Chain (${candles7d.length} candle 4J)`
-            : 'Estimasi Aliran Multi-Hari',
+            ? `On-Chain OHLCV (${candles7d.length} 4H candles)`
+            : 'Multi-Day Flow Estimate',
       },
     };
   }
@@ -8920,12 +9027,12 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
               knownSrc?.category === 'exchange' ? 'exchange_counterparty' : 'funding_parent',
               solVal,
               usdVal,
-              `Mengirim ${solVal.toFixed(2)} SOL sebagai modal/gas masuk`,
+              `Sent ${solVal.toFixed(2)} SOL as inbound capital/gas`,
               sig.signature,
               knownSrc?.category === 'exchange' ? 40 : 65
             );
             txCounterparty = info.source;
-            txCounterpartyLabel = knownSrc?.label ?? 'Sumber Gas / Dana';
+            txCounterpartyLabel = knownSrc?.label ?? 'Gas / Funding Source';
           } else if (info.source === address && info.destination && info.destination !== address) {
             const knownDst = lookupKnownEntity(info.destination);
             addCpEvidence(
@@ -8933,12 +9040,12 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
               knownDst?.category === 'exchange' ? 'exchange_counterparty' : 'funded_child',
               solVal,
               usdVal,
-              `Menerima transfer ${solVal.toFixed(2)} SOL keluar`,
+              `Received ${solVal.toFixed(2)} SOL outbound transfer`,
               sig.signature,
               knownDst?.category === 'exchange' ? 45 : 60
             );
             txCounterparty = info.destination;
-            txCounterpartyLabel = knownDst?.label ?? 'Penerima Transfer SOL';
+            txCounterpartyLabel = knownDst?.label ?? 'SOL Transfer Recipient';
           }
         }
       }
@@ -8962,12 +9069,12 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
                 : 'asset_sweep_destination',
               0,
               prim.usdVal,
-              `Menerima ${Math.abs(prim.delta).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${prim.symbol} hasil transfer keluar`,
+              `Received ${Math.abs(prim.delta).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${prim.symbol} from outbound sweep`,
               sig.signature,
               knownCp?.category === 'exchange' ? 50 : 85
             );
             txCounterparty = otherOwner;
-            txCounterpartyLabel = knownCp?.label ?? 'Vault Penerima Aset';
+            txCounterpartyLabel = knownCp?.label ?? 'Asset Recipient Vault';
             outboundSweepCount += 1;
           } else if (prim.delta > 0 && otherDelta < 0 && Math.abs(Math.abs(otherDelta) - prim.delta) <= prim.delta * 0.1) {
             const knownCp = lookupKnownEntity(otherOwner);
@@ -8980,12 +9087,12 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
                 : 'asset_source',
               0,
               prim.usdVal,
-              `Mengirim ${prim.delta.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${prim.symbol} ke wallet ini`,
+              `Sent ${prim.delta.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${prim.symbol} to this wallet`,
               sig.signature,
               knownCp?.category === 'exchange' ? 45 : 75
             );
             txCounterparty = otherOwner;
-            txCounterpartyLabel = knownCp?.label ?? 'Pengirim Aset Awal';
+            txCounterpartyLabel = knownCp?.label ?? 'Initial Asset Sender';
             inboundTransferCount += 1;
           }
         }
@@ -9006,13 +9113,13 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
                 'asset_sweep_destination',
                 Math.abs(mySolDelta),
                 usdVal,
-                `Swap + langsung kirim token ${meta?.symbol ?? m.slice(0, 4)} dalam 1 transaksi`,
+                `Swapped + immediately routed ${meta?.symbol ?? m.slice(0, 4)} in 1 transaction`,
                 sig.signature,
                 92
               );
               swapOrBridgePassThroughCount += 1;
               txCounterparty = otherOwner;
-              txCounterpartyLabel = 'Penerima Langsung Hasil Swap';
+              txCounterpartyLabel = 'Direct Swap Output Recipient';
             }
           }
         }
@@ -9025,32 +9132,32 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
 
       let txCategory: ServerWhaleTxCategory = 'dex_contract';
       let side: 'buy' | 'sell' | 'transfer_in' | 'transfer_out' | 'bridge' | 'contract' = 'contract';
-      let actionSummary = 'Interaksi Program / Kontrak';
+      let actionSummary = 'Program / Contract Interaction';
 
       if (isBridgeTx) {
         txCategory = 'bridge_transfer';
         side = 'bridge';
         swapOrBridgePassThroughCount += 1;
-        actionSummary = `Routing Bridge Cross-Chain (${tokSym})`;
+        actionSummary = `Cross-Chain Bridge Routing (${tokSym})`;
       } else if (isDexSwap) {
         const isBuy = primDiff ? primDiff.delta > 0 : mySolDelta > 0;
         txCategory = isBuy ? 'real_buy' : 'real_sell';
         side = isBuy ? 'buy' : 'sell';
         realBuySellTxCount += 1;
-        actionSummary = `${isBuy ? 'Beli Asli DEX' : 'Jual Asli DEX'} ${tokSym}`;
+        actionSummary = `${isBuy ? 'Real DEX Buy' : 'Real DEX Sell'} ${tokSym}`;
       } else if (primDiff) {
         txCategory = 'same_owner_transfer';
         side = primDiff.delta > 0 ? 'transfer_in' : 'transfer_out';
         internalTransferCount += 1;
         actionSummary =
           primDiff.delta > 0
-            ? `Terima Transfer ${tokSym}`
-            : `Kirim Transfer ${tokSym}${txCounterpartyLabel ? ` -> ${txCounterpartyLabel}` : ''}`;
+            ? `Received ${tokSym} Transfer`
+            : `Sent ${tokSym} Transfer${txCounterpartyLabel ? ` -> ${txCounterpartyLabel}` : ''}`;
       } else if (Math.abs(mySolDelta) >= 0.005) {
         txCategory = 'same_owner_transfer';
         side = mySolDelta > 0 ? 'transfer_in' : 'transfer_out';
         internalTransferCount += 1;
-        actionSummary = mySolDelta > 0 ? 'Terima Transfer SOL (Gas/Modal)' : 'Kirim SOL Keluar';
+        actionSummary = mySolDelta > 0 ? 'Received SOL Transfer (Gas/Capital)' : 'Sent Outbound SOL';
       }
 
       recentTransactions.push({
@@ -9059,14 +9166,14 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
         txCategory,
         categoryLabel:
           txCategory === 'real_buy'
-            ? 'Beli Asli'
+            ? 'Real Buy'
             : txCategory === 'real_sell'
-            ? 'Jual Asli'
+            ? 'Real Sell'
             : txCategory === 'bridge_transfer'
             ? 'Bridge'
             : txCategory === 'same_owner_transfer'
-            ? 'Transfer Internal'
-            : 'Kontrak DEX',
+            ? 'Internal Transfer'
+            : 'DEX Contract',
         isNoise: txCategory !== 'real_buy' && txCategory !== 'real_sell',
         actionSummary,
         side,
@@ -9174,7 +9281,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
                     usdMoved: sibSol * solPriceUsd,
                     sampleTxHash: item.sig,
                     evidences: new Set([
-                      `Didanai oleh sumber induk yang sama (${cp.address.slice(0, 5)}..${cp.address.slice(-4)}) sebesar ${sibSol.toFixed(2)} SOL`,
+                      `Funded by the same parent source (${cp.address.slice(0, 5)}..${cp.address.slice(-4)}) for ${sibSol.toFixed(2)} SOL`,
                     ]),
                     score: 58,
                   });
@@ -9195,35 +9302,35 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
           | 'bridge_relay';
 
         const relationshipLabelMap: Record<typeof primaryRel, string> = {
-          funding_parent: 'Sumber Gas / Wallet Induk',
-          funded_child: 'Sub-Wallet Penerima Dana',
-          asset_sweep_destination: 'Vault Tujuan / Penerima Token',
-          asset_source: 'Pengirim Token Awal',
-          shared_funder_sibling: 'Wallet Saudara (Satu Sumber Dana)',
-          exchange_counterparty: 'Akun Exchange (Deposit/Withdraw)',
-          bridge_relay: 'Bridge / Relay Cross-Chain',
+          funding_parent: 'Gas Source / Parent Wallet',
+          funded_child: 'Funded Sub-Wallet',
+          asset_sweep_destination: 'Destination Vault / Token Recipient',
+          asset_source: 'Initial Token Sender',
+          shared_funder_sibling: 'Sibling Wallet (Shared Funder)',
+          exchange_counterparty: 'Exchange Account (Deposit/Withdraw)',
+          bridge_relay: 'Cross-Chain Bridge / Relay',
         };
 
         let inferredRole: ServerClusterWalletRole = 'main_trader';
-        let inferredRoleLabel = 'Wallet Trader Aktif';
+        let inferredRoleLabel = 'Active Trader Wallet';
         if (knownCp?.category === 'exchange') {
           inferredRole = 'exchange_deposit';
-          inferredRoleLabel = 'Hot Wallet Exchange';
+          inferredRoleLabel = 'Exchange Hot Wallet';
         } else if (knownCp?.category === 'bridge' || primaryRel === 'bridge_relay') {
           inferredRole = 'bridge_relay';
           inferredRoleLabel = 'Bridge Relay';
         } else if (primaryRel === 'asset_sweep_destination' && cpHoldsTarget && cpRealTrades === 0) {
           inferredRole = 'vault_holder';
-          inferredRoleLabel = 'Vault Penyimpanan Utama';
+          inferredRoleLabel = 'Primary Storage Vault';
         } else if (primaryRel === 'asset_sweep_destination' || cpRealTrades > 0) {
           inferredRole = 'main_trader';
-          inferredRoleLabel = 'Eksekutor Jual/Beli Utama';
+          inferredRoleLabel = 'Primary Trade Executor';
         } else if (primaryRel === 'funding_parent') {
           inferredRole = 'funding_hub';
-          inferredRoleLabel = 'Funding Hub / Induk Modal';
+          inferredRoleLabel = 'Funding Hub / Capital Parent';
         } else if (primaryRel === 'funded_child') {
           inferredRole = 'swap_proxy';
-          inferredRoleLabel = 'Sub-Wallet Eksekusi';
+          inferredRoleLabel = 'Execution Sub-Wallet';
         }
 
         const confidencePct = Math.min(
@@ -9238,14 +9345,14 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
             )
           )
         );
-        const suspectedOwnerMatch: 'Sangat Kuat (Owner Sama)' | 'Kuat (Terhubung Langsung)' | 'Indikasi Terkait' =
+        const suspectedOwnerMatch: 'Very Strong (Same Owner)' | 'Strong (Direct Link)' | 'Likely Related' =
           knownCp?.category === 'exchange'
-            ? 'Indikasi Terkait'
+            ? 'Likely Related'
             : confidencePct >= 82
-            ? 'Sangat Kuat (Owner Sama)'
+            ? 'Very Strong (Same Owner)'
             : confidencePct >= 66
-            ? 'Kuat (Terhubung Langsung)'
-            : 'Indikasi Terkait';
+            ? 'Strong (Direct Link)'
+            : 'Likely Related';
 
         return {
           address: cp.address,
@@ -9255,7 +9362,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
           suspectedOwnerMatch,
           confidencePct,
           entityCategory: knownCp?.category ?? (cpRealTrades > 0 ? 'smart_money' : 'whale'),
-          entityLabel: knownCp?.label ?? (cpHoldsTarget ? 'Linked Holder / Whale' : 'Wallet Terhubung'),
+          entityLabel: knownCp?.label ?? (cpHoldsTarget ? 'Linked Holder / Whale' : 'Linked Wallet'),
           inferredRole,
           inferredRoleLabel,
           evidenceSummary: Array.from(cp.evidences).slice(0, 2).join(' · '),
@@ -9284,13 +9391,13 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
         address: sib.address,
         chainId: 'solana',
         relationship: 'shared_funder_sibling',
-        relationshipLabel: 'Wallet Saudara (Satu Sumber Dana)',
-        suspectedOwnerMatch: 'Kuat (Terhubung Langsung)',
+        relationshipLabel: 'Sibling Wallet (Shared Funder)',
+        suspectedOwnerMatch: 'Strong (Direct Link)',
         confidencePct: 76,
         entityCategory: 'whale',
-        entityLabel: 'Sibling Wallet (Owner Sama)',
+        entityLabel: 'Sibling Wallet (Same Owner)',
         inferredRole: 'main_trader',
-        inferredRoleLabel: 'Wallet Eksekutor Paralel',
+        inferredRoleLabel: 'Parallel Execution Wallet',
         evidenceSummary: Array.from(sib.evidences).join(' · '),
         transferCount: sib.transferCount,
         totalSolOrNativeMoved: Number(sib.solMoved.toFixed(3)),
@@ -9310,7 +9417,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
     // Determine role of THIS inspected wallet
     const knownSelf = lookupKnownEntity(address);
     let walletRole: ServerClusterWalletRole = 'main_trader';
-    let walletRoleLabel = 'Wallet Eksekutor Utama (Trading Asli)';
+    let walletRoleLabel = 'Primary Execution Wallet (Real Trading)';
     let isProxyOrTransitWallet = false;
 
     if (knownSelf?.category === 'exchange') {
@@ -9323,17 +9430,17 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       isProxyOrTransitWallet = true;
     } else if (swapOrBridgePassThroughCount >= 2 || (outboundSweepCount >= 2 && realBuySellTxCount <= 3)) {
       walletRole = 'swap_proxy';
-      walletRoleLabel = 'Wallet Swap / Transit Proxy';
+      walletRoleLabel = 'Swap / Transit Proxy Wallet';
       isProxyOrTransitWallet = true;
     } else if (
       recentTransactions.filter((t) => t.txCategory === 'bridge_transfer').length >= 2
     ) {
       walletRole = 'bridge_relay';
-      walletRoleLabel = 'Wallet Bridge / Cross-Chain Relay';
+      walletRoleLabel = 'Bridge / Cross-Chain Relay Wallet';
       isProxyOrTransitWallet = true;
     } else if (internalTransferCount >= 3 && realBuySellTxCount === 0) {
       walletRole = 'vault_holder';
-      walletRoleLabel = 'Wallet Penyimpanan / Vault';
+      walletRoleLabel = 'Storage / Vault Wallet';
     }
 
     const bestRealOwnerCandidate =
@@ -9387,16 +9494,16 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
 
     const forensicVerdict = isProxyOrTransitWallet
       ? bestRealOwnerCandidate
-        ? `Wallet ini terindikasi berfungsi sebagai ${walletRoleLabel} (${swapOrBridgePassThroughCount} swap/bridge transit & ${outboundSweepCount} pengiriman keluar). Aset atau kendali utama terhubung ke ${bestRealOwnerCandidate.address.slice(0, 6)}...${bestRealOwnerCandidate.address.slice(-4)} (${bestRealOwnerCandidate.relationshipLabel}).`
-        : `Wallet ini aktif melakukan routing/bridge (${swapOrBridgePassThroughCount} pass-through), pantau wallet penerima token sebelum menyimpulkan aksi beli/jual asli.`
+        ? `This wallet operates as a ${walletRoleLabel} (${swapOrBridgePassThroughCount} swap/bridge pass-throughs & ${outboundSweepCount} outbound sweeps). Primary assets or control trace back to ${bestRealOwnerCandidate.address.slice(0, 6)}...${bestRealOwnerCandidate.address.slice(-4)} (${bestRealOwnerCandidate.relationshipLabel}).`
+        : `This wallet actively performs routing/bridging (${swapOrBridgePassThroughCount} pass-throughs); inspect recipient wallets before assuming genuine buy/sell intent.`
       : linkedWallets.length > 0
-      ? `Wallet ini mengeksekusi transaksi beli/jual langsung di DEX (${realBuySellTxCount} swap asli) dengan ${linkedWallets.length} wallet terhubung dalam klaster yang sama.`
-      : `Wallet ini bertindak mandiri sebagai ${walletRoleLabel} tanpa pola pemindahan aset berantai yang signifikan pada ${recentTransactions.length} transaksi terakhir.`;
+      ? `This wallet executes direct DEX buy/sell trades (${realBuySellTxCount} real swaps) alongside ${linkedWallets.length} linked wallets in the same cluster.`
+      : `This wallet operates independently as a ${walletRoleLabel} with no significant chained asset-sweep patterns in its last ${recentTransactions.length} transactions.`;
 
     const ownerClusterSummary =
       linkedWallets.length > 0
-        ? `Terdeteksi ${linkedWallets.length} wallet terkait (sumber gas, vault penerima token, atau saudara satu induk) dari ${validSigs.length} transaksi on-chain.`
-        : `Belum ditemukan transfer berantai ke wallet sekunder pada ${validSigs.length} transaksi terakhir.`;
+        ? `Detected ${linkedWallets.length} related wallets (gas sources, token recipient vaults, or shared-funder siblings) across ${validSigs.length} on-chain transactions.`
+        : `No chained transfers to secondary wallets detected across the last ${validSigs.length} transactions.`;
 
     return {
       address,
@@ -9532,25 +9639,25 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
 
           let txCategory: ServerWhaleTxCategory = 'dex_contract';
           let side: 'buy' | 'sell' | 'transfer_in' | 'transfer_out' | 'bridge' | 'contract' = 'contract';
-          let actionSummary = tx.method ? `Kontrak: ${tx.method}` : `Transfer ${cfg.nativeSymbol}`;
+          let actionSummary = tx.method ? `Contract: ${tx.method}` : `Transfer ${cfg.nativeSymbol}`;
 
           if (isBridge) {
             txCategory = 'bridge_transfer';
             side = 'bridge';
             swapOrBridgePassThroughCount += 1;
-            actionSummary = `Bridge Cross-Chain (${knownCp?.label || tx.to?.name || 'Bridge'})`;
+            actionSummary = `Cross-Chain Bridge (${knownCp?.label || tx.to?.name || 'Bridge'})`;
           } else if (isDex) {
             txCategory = isIncoming ? 'real_sell' : 'real_buy';
             side = isIncoming ? 'sell' : 'buy';
             realBuySellTxCount += 1;
-            actionSummary = `Swap DEX (${tx.method || 'Router'})`;
+            actionSummary = `DEX Swap (${tx.method || 'Router'})`;
           } else if (cpAddr && !tx.to?.is_contract && !tx.from?.is_contract) {
             txCategory = 'same_owner_transfer';
             side = isIncoming ? 'transfer_in' : 'transfer_out';
             internalTransferCount += 1;
             actionSummary = isIncoming
-              ? `Terima ${cfg.nativeSymbol} dari ${cpAddr.slice(0, 6)}..`
-              : `Kirim ${cfg.nativeSymbol} ke ${cpAddr.slice(0, 6)}..`;
+              ? `Received ${cfg.nativeSymbol} from ${cpAddr.slice(0, 6)}..`
+              : `Sent ${cfg.nativeSymbol} to ${cpAddr.slice(0, 6)}..`;
 
             const key = cpAddr.toLowerCase();
             const existing = linkedMap.get(key) ?? {
@@ -9569,7 +9676,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
             existing.count += 1;
             existing.nativeMoved += nativeAmt;
             existing.evidences.add(
-              `${isIncoming ? 'Mengirim' : 'Menerima'} ${nativeAmt.toFixed(4)} ${cfg.nativeSymbol}`
+              `${isIncoming ? 'Sent' : 'Received'} ${nativeAmt.toFixed(4)} ${cfg.nativeSymbol}`
             );
             linkedMap.set(key, existing);
           }
@@ -9580,14 +9687,14 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
             txCategory,
             categoryLabel:
               txCategory === 'real_buy'
-                ? 'Swap / Beli'
+                ? 'Swap / Buy'
                 : txCategory === 'real_sell'
-                ? 'Swap / Jual'
+                ? 'Swap / Sell'
                 : txCategory === 'bridge_transfer'
                 ? 'Bridge'
                 : txCategory === 'same_owner_transfer'
-                ? 'Transfer Internal'
-                : 'Kontrak',
+                ? 'Internal Transfer'
+                : 'Contract',
             isNoise: txCategory !== 'real_buy' && txCategory !== 'real_sell',
             actionSummary,
             side,
@@ -9647,7 +9754,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
           existing.rel = rel;
           existing.count += 1;
           existing.evidences.add(
-            `${isOut ? 'Penerima' : 'Pengirim'} ${tokAmt.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${sym}`
+            `${isOut ? 'Recipient' : 'Sender'} ${tokAmt.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${sym}`
           );
           linkedMap.set(key, existing);
         }
@@ -9677,12 +9784,12 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       .map((item) => {
         const knownCp = lookupKnownEntity(item.address);
         const relLabelMap: Record<typeof item.rel, string> = {
-          funding_parent: 'Sumber Gas / Wallet Induk',
-          funded_child: 'Sub-Wallet Penerima Dana',
-          asset_sweep_destination: 'Vault Tujuan / Penerima Token',
-          asset_source: 'Pengirim Token Awal',
-          exchange_counterparty: 'Akun Exchange (Deposit/Withdraw)',
-          bridge_relay: 'Bridge Cross-Chain',
+          funding_parent: 'Gas Source / Parent Wallet',
+          funded_child: 'Funded Sub-Wallet',
+          asset_sweep_destination: 'Destination Vault / Token Recipient',
+          asset_source: 'Initial Token Sender',
+          exchange_counterparty: 'Exchange Account (Deposit/Withdraw)',
+          bridge_relay: 'Cross-Chain Bridge',
         };
         const confidencePct = Math.min(94, Math.max(58, 56 + item.count * 10));
         return {
@@ -9691,13 +9798,13 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
           relationship: item.rel,
           relationshipLabel: relLabelMap[item.rel],
           suspectedOwnerMatch: (confidencePct >= 80
-            ? 'Sangat Kuat (Owner Sama)'
+            ? 'Very Strong (Same Owner)'
             : confidencePct >= 66
-            ? 'Kuat (Terhubung Langsung)'
-            : 'Indikasi Terkait') as 'Sangat Kuat (Owner Sama)' | 'Kuat (Terhubung Langsung)' | 'Indikasi Terkait',
+            ? 'Strong (Direct Link)'
+            : 'Likely Related') as 'Very Strong (Same Owner)' | 'Strong (Direct Link)' | 'Likely Related',
           confidencePct,
           entityCategory: knownCp?.category ?? 'whale',
-          entityLabel: knownCp?.label ?? 'Wallet Terhubung EVM',
+          entityLabel: knownCp?.label ?? 'Linked EVM Wallet',
           inferredRole: (item.rel === 'exchange_counterparty'
             ? 'exchange_deposit'
             : item.rel === 'bridge_relay'
@@ -9707,10 +9814,10 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
             : 'main_trader') as ServerClusterWalletRole,
           inferredRoleLabel:
             item.rel === 'asset_sweep_destination'
-              ? 'Vault / Penjual Akhir'
+              ? 'Vault / Final Seller'
               : item.rel === 'funding_parent'
-              ? 'Sumber Modal / Induk'
-              : 'Wallet Terhubung',
+              ? 'Capital Source / Parent'
+              : 'Linked Wallet',
           evidenceSummary: Array.from(item.evidences).slice(0, 2).join(' · '),
           transferCount: item.count,
           totalSolOrNativeMoved: Number(item.nativeMoved.toFixed(4)),
@@ -9748,27 +9855,27 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       chainId: ch,
       explorerUrl: buildServerAccountExplorerUrl(address, ch),
       entityCategory: evmCategory,
-      entityLabel: knownSelf?.label ?? (autoBehaviorTags.includes('DEX Trader') ? 'DEX Trader EVM' : 'Whale EVM'),
+      entityLabel: knownSelf?.label ?? (autoBehaviorTags.includes('DEX Trader') ? 'EVM DEX Trader' : 'EVM Whale'),
       autoBehaviorTags,
       smartContractInteractions: contractProfile?.smartContractInteractions ?? [],
-      onChainProfileBasis: contractProfile?.onChainProfileBasis ?? `Dipindai ${recentTransactions.length} tx ${ch.toUpperCase()}`,
+      onChainProfileBasis: contractProfile?.onChainProfileBasis ?? `Scanned ${recentTransactions.length} ${ch.toUpperCase()} txs`,
       walletRole: (isProxy ? 'swap_proxy' : 'main_trader') as ServerClusterWalletRole,
-      walletRoleLabel: isProxy ? 'Wallet Swap / Transit Proxy' : 'Wallet Eksekutor EVM',
+      walletRoleLabel: isProxy ? 'Swap / Transit Proxy Wallet' : 'EVM Execution Wallet',
       isProxyOrTransitWallet: isProxy,
       confidencePct: linkedWallets[0]?.confidencePct ?? 68,
       forensicVerdict:
         linkedWallets.length > 0
-          ? `Terdeteksi ${linkedWallets.length} wallet terhubung pada jaringan ${ch.toUpperCase()} (${internalTransferCount} transfer langsung, ${realBuySellTxCount} swap kontrak).`
-          : `Aktivitas jaringan ${ch.toUpperCase()} dipantau (${recentTransactions.length} transaksi terakhir). Klik explorer untuk inspeksi grafik transfer penuh.`,
+          ? `Detected ${linkedWallets.length} linked wallets on ${ch.toUpperCase()} (${internalTransferCount} direct transfers, ${realBuySellTxCount} contract swaps).`
+          : `Monitoring ${ch.toUpperCase()} network activity (${recentTransactions.length} recent transactions). Open explorer for the full transfer graph.`,
       ownerClusterSummary:
         linkedWallets.length > 0
-          ? `Ditemukan ${linkedWallets.length} alamat lawan transaksi non-kontrak yang berpotensi milik entitas yang sama.`
-          : 'Belum ada koneksi transfer EOA langsung yang terdeteksi.',
+          ? `Found ${linkedWallets.length} non-contract counterparty addresses potentially controlled by the same entity.`
+          : 'No direct EOA transfer connections detected yet.',
       nativeBalance: Number(nativeBalance.toFixed(4)),
       nativeSymbol: cfg.nativeSymbol,
       portfolioValueUsd: 0,
-      historicalVerdict: 'Minim Histori' as const,
-      historicalSummary: `Saldo ${nativeBalance.toFixed(3)} ${cfg.nativeSymbol} pada jaringan ${ch.toUpperCase()}.`,
+      historicalVerdict: 'Limited History' as const,
+      historicalSummary: `Balance ${nativeBalance.toFixed(3)} ${cfg.nativeSymbol} on ${ch.toUpperCase()}.`,
       scannedTxCount: recentTransactions.length,
       realBuySellTxCount,
       swapOrBridgePassThroughCount,
@@ -9796,7 +9903,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
     const forceRefresh = req.query.refresh === '1';
 
     if (!address || !isValidSupportedTokenAddress(address)) {
-      return res.status(400).json({ error: 'Alamat wallet Solana/EVM tidak valid.' });
+      return res.status(400).json({ error: 'Invalid Solana/EVM wallet address.' });
     }
 
     const cacheKey = `${address}:${chainHint}:${targetMint ?? ''}`;
@@ -9812,7 +9919,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       whaleClusterTraceCache.set(cacheKey, { payload, timestamp: Date.now() });
       return res.json(payload);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal menelusuri jaringan wallet whale.';
+      const msg = err instanceof Error ? err.message : 'Failed to trace whale wallet network.';
       return res.status(502).json({ error: msg });
     }
   });
@@ -9841,7 +9948,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       : [];
     const uniqueAddresses = Array.from(new Set(rawAddresses)).slice(0, 12);
     if (uniqueAddresses.length === 0) {
-      return res.status(400).json({ error: 'Minimal kirimkan 1 alamat wallet valid untuk pemetaan graf cluster.' });
+      return res.status(400).json({ error: 'Send at least 1 valid wallet address for cluster graph mapping.' });
     }
 
     const chainHint = typeof body.chainId === 'string' && body.chainId.trim() ? body.chainId.trim().toLowerCase() : 'solana';
@@ -9874,7 +9981,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
             fundingParents: [],
             fundedChildren: [],
             assetSweeps: [],
-            onChainProfileBasis: 'Data dasar pool',
+            onChainProfileBasis: 'Base pool data',
           }))
         )
       );
@@ -9929,7 +10036,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
         const sym = profiles[0]?.nativeSymbol || 'SOL';
         const finalFunderAddr = firstLink.funderAddress;
         const knownF = lookupKnownEntity(finalFunderAddr);
-        const funderLabel = knownF?.label ?? (isCex ? 'Exchange Hot Wallet' : 'Sumber Dana Bersama (Satu Entitas)');
+        const funderLabel = knownF?.label ?? (isCex ? 'Exchange Hot Wallet' : 'Shared Funding Source (Same Entity)');
 
         clusters.push({
           clusterId,
@@ -9941,8 +10048,8 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
           totalFundingNative: totalNative,
           nativeSymbol: sym,
           evidenceSummary: isCex
-            ? `${distinctMembers.length} wallet menarik dana dari ${funderLabel} (total ${totalNative} ${sym})`
-            : `${distinctMembers.length} wallet mendapat pendanaan langsung dari sumber pribadi yang sama (${totalNative} ${sym}) — indikasi kuat 1 pengendali`,
+            ? `${distinctMembers.length} wallets withdrew from ${funderLabel} (${totalNative} ${sym} total)`
+            : `${distinctMembers.length} wallets received direct funding from the same private source (${totalNative} ${sym}) — strong single-controller signal`,
         });
 
         for (const m of distinctMembers) {
@@ -9967,7 +10074,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
           clusters.push({
             clusterId,
             funderAddress: p.address,
-            funderLabel: 'Transfer Langsung Antar-Whale',
+            funderLabel: 'Direct Inter-Whale Transfer',
             clusterKind: 'direct_transfer_ring',
             confidencePct: 91,
             memberAddresses: members,
@@ -9978,7 +10085,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
                 .toFixed(3)
             ),
             nativeSymbol: p.nativeSymbol,
-            evidenceSummary: `Terdeteksi transfer langsung antar wallet trader aktif (${members.length} wallet terhubung).`,
+            evidenceSummary: `Detected direct transfers among active trader wallets (${members.length} linked wallets).`,
           });
           for (const m of members) {
             walletClusterAssignment.set(m, { clusterId, color, isPrivate: true });
@@ -10038,7 +10145,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
           id: p.address,
           address: p.address,
           shortAddress: `${p.address.slice(0, 5)}..${p.address.slice(-4)}`,
-          label: meta?.entityLabel || known?.label || (mergedTags[0] ?? 'Whale Pool'),
+          label: meta?.entityLabel || known?.label || (mergedTags[0] ?? 'Pool Whale'),
           role: assign?.isPrivate ? 'shared_cluster_member' : 'pool_whale',
           entityCategory: meta?.entityCategory ?? known?.category ?? 'whale',
           autoBehaviorTags: mergedTags,
@@ -10071,7 +10178,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
               shortAddress: `${fp.address.slice(0, 5)}..${fp.address.slice(-4)}`,
               label:
                 knownF?.label ??
-                (isShared ? 'Sumber Dana Bersama' : 'Sumber Dana / Induk'),
+                (isShared ? 'Shared Funding Source' : 'Funding Source / Parent'),
               role: fp.isExchange ? 'exchange' : 'funding_source',
               entityCategory: fp.isExchange ? 'exchange' : 'fund',
               autoBehaviorTags: fp.isExchange ? ['CEX Connected'] : ['Internal Cluster'],
@@ -10091,10 +10198,10 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
               ? 'shared_funding_link'
               : 'funding_transfer',
             label: fp.isExchange
-              ? 'Withdraw Exchange'
+              ? 'Exchange Withdraw'
               : isShared
-              ? 'Sumber Dana Sama'
-              : 'Kirim Modal/Gas',
+              ? 'Shared Funder'
+              : 'Capital/Gas Transfer',
             amountLabel: `${fp.totalNative.toFixed(2)} ${p.nativeSymbol}`,
             txCount: fp.txCount,
             confidencePct: fp.isExchange ? 58 : isShared ? 92 : 76,
@@ -10113,7 +10220,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
               id: sw.address,
               address: sw.address,
               shortAddress: `${sw.address.slice(0, 5)}..${sw.address.slice(-4)}`,
-              label: knownSw?.label ?? 'Vault Tujuan / Sweep',
+              label: knownSw?.label ?? 'Sweep Vault / Destination',
               role: knownSw?.category === 'exchange' ? 'exchange' : 'vault_or_child',
               entityCategory: knownSw?.category ?? 'fund',
               autoBehaviorTags: ['Internal Cluster'],
@@ -10128,7 +10235,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
             source: p.address,
             target: sw.address,
             kind: knownSw?.category === 'exchange' ? 'exchange_flow' : 'asset_sweep',
-            label: knownSw?.category === 'exchange' ? 'Deposit Exchange' : 'Sweep Token',
+            label: knownSw?.category === 'exchange' ? 'Exchange Deposit' : 'Token Sweep',
             amountLabel: `${sw.txCount}x transfer`,
             txCount: sw.txCount,
             confidencePct: knownSw?.category === 'exchange' ? 62 : 88,
@@ -10146,7 +10253,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
               id: chld.address,
               address: chld.address,
               shortAddress: `${chld.address.slice(0, 5)}..${chld.address.slice(-4)}`,
-              label: knownCh?.label ?? 'Sub-Wallet Penerima',
+              label: knownCh?.label ?? 'Recipient Sub-Wallet',
               role: chld.isExchange ? 'exchange' : 'vault_or_child',
               entityCategory: chld.isExchange ? 'exchange' : 'whale',
               autoBehaviorTags: chld.isExchange ? ['CEX Connected'] : ['Internal Cluster'],
@@ -10161,7 +10268,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
             source: p.address,
             target: chld.address,
             kind: chld.isExchange ? 'exchange_flow' : 'funding_transfer',
-            label: chld.isExchange ? 'Deposit CEX' : 'Transfer Keluar',
+            label: chld.isExchange ? 'CEX Deposit' : 'Outbound Transfer',
             amountLabel: `${chld.totalNative.toFixed(2)} ${p.nativeSymbol}`,
             txCount: chld.txCount,
             confidencePct: chld.isExchange ? 60 : 80,
@@ -10176,12 +10283,12 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       const privateClusters = clusters.filter((c) => c.clusterKind !== 'same_cex_funder');
       const summary =
         privateClusters.length > 0
-          ? `Terdeteksi ${privateClusters.length} klaster entitas yang menerima pendanaan dari sumber pribadi yang sama (${privateClusters
-              .map((c) => `${c.memberAddresses.length} wallet`)
-              .join(', ')}), kuat mengindikasikan kendali 1 pihak.`
+          ? `Detected ${privateClusters.length} entity clusters funded from the same private source (${privateClusters
+              .map((c) => `${c.memberAddresses.length} wallets`)
+              .join(', ')}), strongly indicating single-entity control.`
           : clusters.length > 0
-          ? `Ditemukan ${clusters.length} kelompok wallet yang menarik dana awal dari hot wallet exchange yang sama (${nodesMap.size} node & ${edges.length} jalur dipetakan).`
-          : `Dipetakan ${nodesMap.size} node & ${edges.length} koneksi pendanaan on-chain dari ${profiles.length} whale. Tidak ditemukan sumber pendanaan pribadi bersama di antara sampel terbaru.`;
+          ? `Found ${clusters.length} wallet groups that withdrew initial funds from the same exchange hot wallet (${nodesMap.size} nodes & ${edges.length} links mapped).`
+          : `Mapped ${nodesMap.size} nodes & ${edges.length} on-chain funding links across ${profiles.length} whales. No shared private funding sources found in the recent sample.`;
 
       const payload = {
         chainId: chainHint,
@@ -10197,7 +10304,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       fundingClusterGraphCache.set(sortedKey, { payload, timestamp: Date.now() });
       return res.json(payload);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal memetakan graf cluster pendanaan whale.';
+      const msg = err instanceof Error ? err.message : 'Failed to map whale funding cluster graph.';
       return res.status(502).json({ error: msg });
     }
   });
@@ -10401,10 +10508,10 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
           else if (token.buyRatio1h >= 50) score += 10;
           else score += 4;
 
-          let belumBaggerLabel = 'Fase Akumulasi Awal';
-          if (token.priceChange24h < 0) belumBaggerLabel = 'Diskon / Base Konsolidasi';
-          else if (token.priceChange24h <= 25) belumBaggerLabel = 'Belum Bagger (Siap Breakout)';
-          else belumBaggerLabel = 'Mulai Ekspansi Awal';
+          let belumBaggerLabel = 'Early Accumulation Phase';
+          if (token.priceChange24h < 0) belumBaggerLabel = 'Discount / Consolidation Base';
+          else if (token.priceChange24h <= 25) belumBaggerLabel = 'Pre-Bagger (Breakout Ready)';
+          else belumBaggerLabel = 'Early Expansion';
 
           const netFlowTimeframes = computeTokenNetFlowTimeframes(
             token,
@@ -10457,7 +10564,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
         cached: false,
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Gagal memindai aktivitas whale multi-chain.';
+      const message = err instanceof Error ? err.message : 'Failed to scan multi-chain whale activity.';
       return res.status(502).json({ error: message });
     }
   });
@@ -10589,7 +10696,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
         liquidityUsd: number;
         volume24h: number;
         clusterHeatScore: number;
-        frequencyTier: 'Ekstrem' | 'Tinggi' | 'Aktif' | 'Moderat';
+        frequencyTier: 'Extreme' | 'High' | 'Active' | 'Moderate';
         dominantBias: 'buy' | 'sell' | 'balanced';
         whaleBuyCount: number;
         whaleSellCount: number;
@@ -10699,14 +10806,14 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
         const volPts = Math.min(30, Math.log10(Math.max(100, totalVolumeUsd)) * 6);
         const clusterHeatScore = Math.min(100, Math.max(18, Math.round(freqPts + walletPts + volPts)));
 
-        const frequencyTier: 'Ekstrem' | 'Tinggi' | 'Aktif' | 'Moderat' =
+        const frequencyTier: 'Extreme' | 'High' | 'Active' | 'Moderate' =
           clusterHeatScore >= 82
-            ? 'Ekstrem'
+            ? 'Extreme'
             : clusterHeatScore >= 64
-            ? 'Tinggi'
+            ? 'High'
             : clusterHeatScore >= 44
-            ? 'Aktif'
-            : 'Moderat';
+            ? 'Active'
+            : 'Moderate';
 
         const sortedEvents = allRecentTrades
           .sort((a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0))
@@ -10863,7 +10970,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
       return res.json(payload);
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : 'Gagal memuat heatmap aktivitas whale lintas chain.';
+        err instanceof Error ? err.message : 'Failed to load cross-chain whale activity heatmap.';
       return res.status(502).json({ error: message });
     }
   });
@@ -10873,7 +10980,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
     const pairAddress = req.params.pairAddress?.trim();
     const chainHint = typeof req.query.chain === 'string' ? req.query.chain.trim().toLowerCase() : undefined;
     if (!pairAddress) {
-      return res.status(400).json({ error: 'Pair address wajib diisi.' });
+      return res.status(400).json({ error: 'Pair address is required.' });
     }
     try {
       const activity = await fetchPoolWhaleActivity(pairAddress, 200, chainHint);
@@ -10885,7 +10992,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
         fetchedAt: new Date().toISOString(),
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Gagal memuat jejak transaksi whale.';
+      const message = err instanceof Error ? err.message : 'Failed to load whale trade history.';
       return res.status(502).json({ error: message });
     }
   });
@@ -11313,7 +11420,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
     const pairAddress = typeof req.query.pairAddress === 'string' ? req.query.pairAddress.trim() : undefined;
     const priceHint = Number(req.query.priceUsd ?? 0) || 0;
     if (!mint || !isValidSupportedTokenAddress(mint)) {
-      return res.status(400).json({ error: 'Alamat kontrak / mint token tidak valid.' });
+      return res.status(400).json({ error: 'Invalid token contract / mint address.' });
     }
 
     try {
@@ -11330,7 +11437,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
         cached: result.cached,
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal memuat top whale token.';
+      const msg = err instanceof Error ? err.message : 'Failed to load top token whales.';
       return res.status(502).json({ error: msg });
     }
   });
@@ -11424,7 +11531,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
     };
 
     if (!candidate || !candidate.mint || !candidate.symbol) {
-      return res.status(400).json({ error: 'Data kandidat whale wajib dikirim.' });
+      return res.status(400).json({ error: 'Whale candidate data is required.' });
     }
 
     const chainLabel = (candidate.chainId || (isValidEvmAddress(candidate.mint) ? 'EVM' : 'Solana')).toUpperCase();
@@ -11434,7 +11541,7 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
         .slice(0, 5)
         .map(
           (w, idx) =>
-            `  ${idx + 1}. ${w.walletAddress.slice(0, 6)}...${w.walletAddress.slice(-4)}: ${w.buyCount}x Beli, ${w.sellCount}x Jual, Net Buy $${Math.round(w.netBuyUsd).toLocaleString('en-US')} (${w.isRoutineAccumulator ? 'Akumulasi Rutin' : 'Transaksi Besar'})`
+            `  ${idx + 1}. ${w.walletAddress.slice(0, 6)}...${w.walletAddress.slice(-4)}: ${w.buyCount}x Buy, ${w.sellCount}x Sell, Net Buy $${Math.round(w.netBuyUsd).toLocaleString('en-US')} (${w.isRoutineAccumulator ? 'Routine Accumulator' : 'Large Transaction'})`
         )
         .join('\n');
 
@@ -11446,29 +11553,29 @@ Berikan output JSON terstruktur dalam Bahasa Indonesia.
               const maxHigh = Math.max(...highs);
               const minLow = Math.min(...lows);
               const latest = recentCandles[recentCandles.length - 1];
-              return `High ${recentCandles.length} candle terakhir: $${maxHigh}, Low: $${minLow}, Close terbaru: $${latest.close}, Volume candle terakhir: $${Math.round(latest.volume).toLocaleString('en-US')}`;
+              return `Last ${recentCandles.length} candles High: $${maxHigh}, Low: $${minLow}, Latest Close: $${latest.close}, Last candle volume: $${Math.round(latest.volume).toLocaleString('en-US')}`;
             })()
-          : 'Data candle tidak disertakan.';
+          : 'Candle data not included.';
 
       const prompt = `
-Analisa kelayakan peluang naik 2x (+100%) berdasarkan jejak akumulasi rutin wallet whale on-chain dan struktur chart untuk altcoin jaringan ${chainLabel} berikut:
+Analyze the 2x (+100%) upside potential based on on-chain whale routine accumulation footprints and chart structure for the following ${chainLabel} network altcoin:
 
-Token: ${candidate.symbol} (${candidate.name}) · Jaringan: ${chainLabel} · DEX: ${candidate.dexId}
-- Harga Saat Ini: $${candidate.priceUsd} -> Target 2x: $${candidate.target2xPriceUsd}
-- Market Cap: $${Math.round(candidate.marketCap).toLocaleString('en-US')} | Likuiditas: $${Math.round(candidate.liquidityUsd).toLocaleString('en-US')}
-- Perubahan Harga: 1j = ${candidate.priceChange1h}%, 6j = ${candidate.priceChange6h}%, 24j = ${candidate.priceChange24h}%
-- Volume 24j: $${Math.round(candidate.volume24h).toLocaleString('en-US')} | Dominasi Beli 1j: ${candidate.buyRatio1h}%
-- Ringkasan Aktivitas Whale Pool: ${candidate.routineWhaleCount} wallet akumulasi rutin, ${candidate.whaleBuyCount} transaksi beli besar vs ${candidate.whaleSellCount} jual besar, Net Flow Whale = $${Math.round(candidate.totalWhaleNetBuyUsd).toLocaleString('en-US')}
-- Daftar Wallet Whale Teratas:
-${topWhalesText || '  Belum ada transaksi whale signifikan di jendela terbaru.'}
-- Struktur Chart OHLCV: ${candleSummary}
+Token: ${candidate.symbol} (${candidate.name}) · Network: ${chainLabel} · DEX: ${candidate.dexId}
+- Current Price: $${candidate.priceUsd} -> 2x Target: $${candidate.target2xPriceUsd}
+- Market Cap: $${Math.round(candidate.marketCap).toLocaleString('en-US')} | Liquidity: $${Math.round(candidate.liquidityUsd).toLocaleString('en-US')}
+- Price Change: 1h = ${candidate.priceChange1h}%, 6h = ${candidate.priceChange6h}%, 24h = ${candidate.priceChange24h}%
+- 24h Volume: $${Math.round(candidate.volume24h).toLocaleString('en-US')} | 1h Buy Dominance: ${candidate.buyRatio1h}%
+- Pool Whale Activity Summary: ${candidate.routineWhaleCount} routine accumulator wallets, ${candidate.whaleBuyCount} large buys vs ${candidate.whaleSellCount} large sells, Whale Net Flow = $${Math.round(candidate.totalWhaleNetBuyUsd).toLocaleString('en-US')}
+- Top Whale Wallets:
+${topWhalesText || '  No significant whale transactions in the latest window yet.'}
+- OHLCV Chart Structure: ${candleSummary}
 
-Berikan penilaian objektif dalam Bahasa Indonesia dalam format JSON terstruktur.
+Provide an objective assessment in English in structured JSON format.
 `;
 
       try {
         const parsed = await generateGeminiJson<{
-          verdict: 'Akumulasi Kuat 2x' | 'Pantau Konfirmasi' | 'Waspada Distribusi';
+          verdict: 'Strong 2x Accumulation' | 'Watch Confirmation' | 'Distribution Warning';
           thesis2x: string;
           whaleBehaviorRead: string;
           chartStructureRead: string;
@@ -11477,39 +11584,39 @@ Berikan penilaian objektif dalam Bahasa Indonesia dalam format JSON terstruktur.
         }>({
           prompt,
           systemInstruction:
-            'Anda adalah analis on-chain smart money dan teknikal DEX multi-chain (Solana, Elysium, Base, Ethereum, BSC, Arc, Ink). Evaluasi apakah pola akumulasi rutin whale pada koin yang belum bagger mendukung peluang kenaikan 2x (+100%) berdasarkan likuiditas, struktur harga OHLCV, dan net flow whale. Jangan berhalusinasi angka di luar data.',
+            'You are a multi-chain DEX on-chain smart money and technical analyst (Solana, Elysium, Base, Ethereum, BSC, Arc, Ink). Evaluate whether routine whale accumulation patterns on pre-bagger tokens support a 2x (+100%) upside move based on liquidity, OHLCV price structure, and whale net flow. Do not hallucinate numbers outside the provided data.',
           responseSchema: {
             type: Type.OBJECT,
             properties: {
               verdict: {
                 type: Type.STRING,
                 description:
-                  "Salah satu dari: 'Akumulasi Kuat 2x', 'Pantau Konfirmasi', 'Waspada Distribusi'",
+                  "Must be one of: 'Strong 2x Accumulation', 'Watch Confirmation', 'Distribution Warning'",
               },
               thesis2x: {
                 type: Type.STRING,
                 description:
-                  'Ringkasan tesis peluang naik 2x berdasarkan market cap, likuiditas, dan tahap harga saat ini.',
+                  'Summary of the 2x upside thesis based on market cap, liquidity, and current price stage.',
               },
               whaleBehaviorRead: {
                 type: Type.STRING,
                 description:
-                  'Analisa perilaku wallet whale (apakah rutin akumulasi bertahap atau cenderung jual).',
+                  'Analysis of whale wallet behavior (whether accumulating steadily or tending to sell).',
               },
               chartStructureRead: {
                 type: Type.STRING,
                 description:
-                  'Pembacaan struktur harga dari range high/low OHLCV dan posisi harga terhadap resistance/support.',
+                  'Reading of price structure from OHLCV high/low range and price position relative to support/resistance.',
               },
               invalidationLevel: {
                 type: Type.STRING,
                 description:
-                  'Kondisi harga atau arus balik jual whale yang membatalkan skenario 2x.',
+                  'Price condition or whale sell-flow reversal that invalidates the 2x scenario.',
               },
               riskFactors: {
                 type: Type.ARRAY,
                 items: { type: Type.STRING },
-                description: '2-3 risiko utama yang harus dicek sebelum ikut masuk.',
+                description: '2-3 primary risks to check before entering.',
               },
             },
             required: [
@@ -11523,10 +11630,10 @@ Berikan penilaian objektif dalam Bahasa Indonesia dalam format JSON terstruktur.
           },
         });
 
-        const safeVerdict: 'Akumulasi Kuat 2x' | 'Pantau Konfirmasi' | 'Waspada Distribusi' =
-          parsed.verdict === 'Akumulasi Kuat 2x' || parsed.verdict === 'Waspada Distribusi'
+        const safeVerdict: 'Strong 2x Accumulation' | 'Watch Confirmation' | 'Distribution Warning' =
+          parsed.verdict === 'Strong 2x Accumulation' || parsed.verdict === 'Distribution Warning'
             ? parsed.verdict
-            : 'Pantau Konfirmasi';
+            : 'Watch Confirmation';
 
         return res.json({
           mint: candidate.mint,
@@ -11534,18 +11641,18 @@ Berikan penilaian objektif dalam Bahasa Indonesia dalam format JSON terstruktur.
           verdict: safeVerdict,
           thesis2x:
             parsed.thesis2x?.trim() ||
-            `Arus akumulasi ${candidate.symbol} pada jaringan ${chainLabel} tercatat $${Math.round(candidate.totalWhaleNetBuyUsd).toLocaleString('en-US')}.`,
+            `Accumulation flow for ${candidate.symbol} on ${chainLabel} recorded $${Math.round(candidate.totalWhaleNetBuyUsd).toLocaleString('en-US')}.`,
           whaleBehaviorRead:
             parsed.whaleBehaviorRead?.trim() ||
-            `${candidate.whaleBuyCount} order beli whale vs ${candidate.whaleSellCount} jual.`,
+            `${candidate.whaleBuyCount} whale buy orders vs ${candidate.whaleSellCount} sells.`,
           chartStructureRead: parsed.chartStructureRead?.trim() || candleSummary,
           invalidationLevel:
             parsed.invalidationLevel?.trim() ||
-            `Penurunan di bawah $${(candidate.priceUsd * 0.85).toPrecision(5)} (-15%).`,
+            `Drop below $${(candidate.priceUsd * 0.85).toPrecision(5)} (-15%).`,
           riskFactors:
             Array.isArray(parsed.riskFactors) && parsed.riskFactors.length > 0
               ? parsed.riskFactors.map((r) => String(r)).filter(Boolean)
-              : ['Pantau jika rasio jual whale melebihi 40% dari total akumulasi.'],
+              : ['Monitor if the whale sell ratio exceeds 40% of total accumulation.'],
           analyzedAt: new Date().toISOString(),
         });
       } catch {
@@ -11553,32 +11660,32 @@ Berikan penilaian objektif dalam Bahasa Indonesia dalam format JSON terstruktur.
         const buyCount = Number(candidate.whaleBuyCount) || 0;
         const sellCount = Number(candidate.whaleSellCount) || 0;
         const buyDom = buyCount + sellCount > 0 ? Math.round((buyCount / (buyCount + sellCount)) * 100) : candidate.buyRatio1h;
-        const verdict: 'Akumulasi Kuat 2x' | 'Pantau Konfirmasi' | 'Waspada Distribusi' =
+        const verdict: 'Strong 2x Accumulation' | 'Watch Confirmation' | 'Distribution Warning' =
           netBuy > 0 && buyDom >= 58 && candidate.routineWhaleCount >= 1
-            ? 'Akumulasi Kuat 2x'
+            ? 'Strong 2x Accumulation'
             : netBuy < 0 || buyDom < 42
-            ? 'Waspada Distribusi'
-            : 'Pantau Konfirmasi';
+            ? 'Distribution Warning'
+            : 'Watch Confirmation';
 
         return res.json({
           mint: candidate.mint,
           symbol: candidate.symbol,
           verdict,
-          thesis2x: `${candidate.symbol} (${chainLabel}) memiliki market cap $${Math.round(candidate.marketCap).toLocaleString('en-US')} dengan likuiditas $${Math.round(candidate.liquidityUsd).toLocaleString('en-US')}. Net flow whale sebesar $${Math.round(netBuy).toLocaleString('en-US')} memberi peluang uji target 2x di $${candidate.target2xPriceUsd.toPrecision(5)} jika likuiditas bertahan.`,
-          whaleBehaviorRead: `Terdeteksi ${candidate.routineWhaleCount} wallet akumulasi rutin dengan ${buyCount} transaksi beli besar vs ${sellCount} transaksi jual (dominasi beli ${Math.round(buyDom)}%).`,
+          thesis2x: `${candidate.symbol} (${chainLabel}) has a market cap of $${Math.round(candidate.marketCap).toLocaleString('en-US')} with $${Math.round(candidate.liquidityUsd).toLocaleString('en-US')} liquidity. Whale net flow of $${Math.round(netBuy).toLocaleString('en-US')} supports a 2x test toward $${candidate.target2xPriceUsd.toPrecision(5)} if liquidity holds.`,
+          whaleBehaviorRead: `Detected ${candidate.routineWhaleCount} routine accumulator wallets with ${buyCount} large buy transactions vs ${sellCount} sell transactions (${Math.round(buyDom)}% buy dominance).`,
           chartStructureRead: candleSummary,
-          invalidationLevel: `Skenario 2x batal jika harga menembus support $${(candidate.priceUsd * 0.85).toPrecision(5)} (-15%) disertai arus jual whale dominan.`,
+          invalidationLevel: `The 2x setup invalidates if price breaks below support at $${(candidate.priceUsd * 0.85).toPrecision(5)} (-15%) accompanied by dominant whale selling.`,
           riskFactors: [
             candidate.liquidityUsd < 50_000
-              ? `Likuiditas pool relatif tipis ($${Math.round(candidate.liquidityUsd).toLocaleString('en-US')}), rawan slippage tinggi.`
-              : `Jaga ukuran posisi agar terhindar dari fluktuasi volatilitas jangka pendek.`,
-            `Pantau perpindahan arus whale jika rasio jual meningkat di atas 45%.`,
+              ? `Pool liquidity is relatively thin ($${Math.round(candidate.liquidityUsd).toLocaleString('en-US')}), prone to high slippage.`
+              : `Manage position sizing to avoid short-term volatility spikes.`,
+            `Watch for whale flow shifts if sell ratio rises above 45%.`,
           ],
           analyzedAt: new Date().toISOString(),
         });
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Gagal menganalisa data whale 2x.';
+      const message = err instanceof Error ? err.message : 'Failed to analyze 2x whale data.';
       return res.status(502).json({ error: message });
     }
   });
@@ -11588,7 +11695,7 @@ Berikan penilaian objektif dalam Bahasa Indonesia dalam format JSON terstruktur.
     const pairAddress = req.params.pairAddress?.trim();
     const chainHint = typeof req.query.chain === 'string' ? req.query.chain.trim().toLowerCase() : undefined;
     if (!pairAddress) {
-      return res.status(400).json({ error: 'Pair address pool wajib diisi.' });
+      return res.status(400).json({ error: 'Pool pair address is required.' });
     }
 
     try {
@@ -11662,7 +11769,7 @@ Berikan penilaian objektif dalam Bahasa Indonesia dalam format JSON terstruktur.
         updatedAt: new Date().toISOString(),
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Gagal mengambil transaksi real-time pool.';
+      const message = err instanceof Error ? err.message : 'Failed to fetch real-time pool transactions.';
       return res.status(502).json({ error: message });
     }
   });
@@ -11683,7 +11790,7 @@ Berikan penilaian objektif dalam Bahasa Indonesia dalam format JSON terstruktur.
     const tf = rawTf in OHLCV_TF_MAP ? rawTf : '1m';
 
     if (!pairAddress) {
-      return res.status(400).json({ error: 'Pair address pool wajib diisi.' });
+      return res.status(400).json({ error: 'Pool pair address is required.' });
     }
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -11899,7 +12006,7 @@ Berikan penilaian objektif dalam Bahasa Indonesia dalam format JSON terstruktur.
     };
 
     if (!symbol || !mint) {
-      return res.status(400).json({ error: 'Data koin wajib dikirim.' });
+      return res.status(400).json({ error: 'Token data is required.' });
     }
 
     const safeCandles = Array.isArray(candles)
@@ -11958,12 +12065,12 @@ Berikan penilaian objektif dalam Bahasa Indonesia dalam format JSON terstruktur.
           ? Math.round((totalWhaleBuys / (totalWhaleBuys + totalWhaleSells)) * 100)
           : 50;
 
-      const signal: 'Follow Whale (Peluang Naik)' | 'Tunggu Konfirmasi' | 'Hindari / Distribusi' =
+      const signal: 'Follow Whale (Upside Setup)' | 'Wait Confirmation' | 'Avoid / Distribution' =
         (totalWhaleNet > 0 && buyRatioPct >= 56) || (routineWhales >= 1 && buyRatioPct >= 52)
-          ? 'Follow Whale (Peluang Naik)'
+          ? 'Follow Whale (Upside Setup)'
           : totalWhaleNet < 0 || buyRatioPct <= 42
-          ? 'Hindari / Distribusi'
-          : 'Tunggu Konfirmasi';
+          ? 'Avoid / Distribution'
+          : 'Wait Confirmation';
 
       const fmt = (v: number) =>
         v > 0 ? `$${v < 0.01 ? v.toFixed(6) : v < 1 ? v.toFixed(4) : v.toFixed(3)}` : '-';
@@ -11977,28 +12084,28 @@ Berikan penilaian objektif dalam Bahasa Indonesia dalam format JSON terstruktur.
         signal,
         targetUpsideRange:
           spotPrice > 0
-            ? `${fmt(targetLow)} – ${fmt(targetHigh)} (+12% s.d. +28% menuju uji resistance ${fmt(highMax)})`
-            : 'Menunggu harga spot live untuk estimasi rentang target.',
+            ? `${fmt(targetLow)} – ${fmt(targetHigh)} (+12% to +28% toward resistance test at ${fmt(highMax)})`
+            : 'Waiting for live spot price to estimate target range.',
         chartRead:
           safeCandles.length > 0
-            ? `Timeframe ${timeframe || '1h'} (${safeCandles.length} candle): Perubahan ${pctMove.toFixed(2)}% dengan support range di ${fmt(lowMin)} dan resistance di ${fmt(highMax)}.`
-            : `Harga spot saat ini ${fmt(spotPrice)}; menunggu riwayat candle OHLCV pool ${symbol} untuk konfirmasi level teknikal.`,
+            ? `Timeframe ${timeframe || '1h'} (${safeCandles.length} candles): Change ${pctMove.toFixed(2)}% with support range at ${fmt(lowMin)} and resistance at ${fmt(highMax)}.`
+            : `Current spot price ${fmt(spotPrice)}; awaiting ${symbol} pool OHLCV candle history to confirm technical levels.`,
         whaleFlowRead:
           whaleBuyers.length > 0
-            ? `Terpantau ${whaleBuyers.length} whale pembeli (${routineWhales} akumulasi rutin) dengan total net buy $${Math.round(totalWhaleNet).toLocaleString('en-US')}. Order flow terbaru: ${buyRatioPct}% beli ($${Math.round(recentBuyUsd).toLocaleString('en-US')} vs $${Math.round(recentSellUsd).toLocaleString('en-US')} jual).`
-            : `Order flow pool terbaru mencatat ${recentBuys.length} beli ($${Math.round(recentBuyUsd).toLocaleString('en-US')}) vs ${recentSells.length} jual ($${Math.round(recentSellUsd).toLocaleString('en-US')}); belum ada dompet whale dominan terakumulasi.`,
+            ? `Tracked ${whaleBuyers.length} buying whales (${routineWhales} routine accumulators) with $${Math.round(totalWhaleNet).toLocaleString('en-US')} total net buy. Latest order flow: ${buyRatioPct}% buy ($${Math.round(recentBuyUsd).toLocaleString('en-US')} vs $${Math.round(recentSellUsd).toLocaleString('en-US')} sell).`
+            : `Latest pool order flow recorded ${recentBuys.length} buys ($${Math.round(recentBuyUsd).toLocaleString('en-US')}) vs ${recentSells.length} sells ($${Math.round(recentSellUsd).toLocaleString('en-US')}); no dominant accumulating whale wallets detected yet.`,
         followStrategy:
-          signal === 'Follow Whale (Peluang Naik)'
-            ? `Pertimbangkan entry bertahap di dekat area support ${fmt(lowMin > 0 ? lowMin : spotPrice * 0.96)} selama arus beli whale tetap positif, dengan batas invalidasi ketat di bawah ${fmt(stopPrice)}.`
-            : signal === 'Hindari / Distribusi'
-            ? `Tahan entry baru terlebih dahulu karena tekanan jual (${100 - buyRatioPct}%) mendominasi. Tunggu reclaim di atas ${fmt(spotPrice * 1.03)} disertai arus masuk whale baru.`
-            : `Pantau konfirmasi candle penutupan di atas ${fmt(spotPrice * 1.02)} dan peningkatan rasio beli whale sebelum eksekusi entry bertahap dengan stop-loss di ${fmt(stopPrice)}.`,
+          signal === 'Follow Whale (Upside Setup)'
+            ? `Consider scaling in gradually near support at ${fmt(lowMin > 0 ? lowMin : spotPrice * 0.96)} while whale buy flow stays positive, with a strict invalidation below ${fmt(stopPrice)}.`
+            : signal === 'Avoid / Distribution'
+            ? `Hold off on new entries as sell pressure (${100 - buyRatioPct}%) dominates. Wait for a reclaim above ${fmt(spotPrice * 1.03)} backed by fresh whale inflows.`
+            : `Wait for a candle close confirmation above ${fmt(spotPrice * 1.02)} and rising whale buy ratio before scaling in with a stop-loss at ${fmt(stopPrice)}.`,
         riskNotes: [
-          `Tetapkan batas invalidasi/stop-loss di sekitar ${fmt(stopPrice)} jika struktur support jebol.`,
+          `Set an invalidation / stop-loss level around ${fmt(stopPrice)} if the support structure breaks.`,
           whaleBuyers.length === 0
-            ? `Belum terdeteksi dompet whale akumulasi rutin pada pool ${chainLabel} ini; ukuran posisi harus dibatasi.`
-            : `Waspadai aksi take-profit mendadak dari top whale pembeli jika harga mendekati resistance ${fmt(highMax)}.`,
-          `Verifikasi slippage dan likuiditas pool sebelum mengirim transaksi swap di DEX ${chainLabel}.`,
+            ? `No routine accumulator whale wallets detected on this ${chainLabel} pool yet; keep position size conservative.`
+            : `Watch for sudden profit-taking by top buying whales as price approaches resistance at ${fmt(highMax)}.`,
+          `Verify slippage and pool liquidity before submitting swap transactions on ${chainLabel} DEX.`,
         ],
         analyzedAt: new Date().toISOString(),
       };
@@ -12018,9 +12125,9 @@ Berikan penilaian objektif dalam Bahasa Indonesia dalam format JSON terstruktur.
                 Number(first.open) > 0
                   ? ((Number(last.close) - Number(first.open)) / Number(first.open)) * 100
                   : 0;
-              return `Timeframe ${timeframe || '1h'} (${safeCandles.length} candle): Perubahan ${pctMove.toFixed(2)}%, High $${highMax}, Low $${lowMin}, Close terbaru $${last.close}, Rata-rata Vol/candle $${Math.round(avgVol).toLocaleString('en-US')}, Vol candle terakhir $${Math.round(Number(last.volume) || 0).toLocaleString('en-US')}`;
+              return `Timeframe ${timeframe || '1h'} (${safeCandles.length} candles): Change ${pctMove.toFixed(2)}%, High $${highMax}, Low $${lowMin}, Latest Close $${last.close}, Avg Vol/candle $${Math.round(avgVol).toLocaleString('en-US')}, Last candle Vol $${Math.round(Number(last.volume) || 0).toLocaleString('en-US')}`;
             })()
-          : 'Data candle tidak tersedia.';
+          : 'Candle data unavailable.';
 
       const buyersOnly = safeWhales.filter((w) => Number(w.totalBuyUsd) > 0).slice(0, 6);
       const whaleText =
@@ -12028,10 +12135,10 @@ Berikan penilaian objektif dalam Bahasa Indonesia dalam format JSON terstruktur.
           ? buyersOnly
               .map(
                 (w, idx) =>
-                  `  ${idx + 1}. ${(w.walletAddress || '').slice(0, 6)}...${(w.walletAddress || '').slice(-4)}: ${w.buyCount}x Beli ($${Math.round(Number(w.totalBuyUsd) || 0).toLocaleString('en-US')}), ${w.sellCount}x Jual, Net $${Math.round(Number(w.netBuyUsd) || 0).toLocaleString('en-US')}${w.isRoutineAccumulator ? ' [Akumulasi Rutin]' : ''}`
+                  `  ${idx + 1}. ${(w.walletAddress || '').slice(0, 6)}...${(w.walletAddress || '').slice(-4)}: ${w.buyCount}x Buy ($${Math.round(Number(w.totalBuyUsd) || 0).toLocaleString('en-US')}), ${w.sellCount}x Sell, Net $${Math.round(Number(w.netBuyUsd) || 0).toLocaleString('en-US')}${w.isRoutineAccumulator ? ' [Routine Accumulator]' : ''}`
               )
               .join('\n')
-          : '  Belum ada whale buyer signifikan di pool.';
+          : '  No significant whale buyers in the pool yet.';
 
       const recentBuys = safeTrades.filter((t) => t.kind === 'buy').length;
       const recentSells = safeTrades.filter((t) => t.kind === 'sell').length;
@@ -12043,26 +12150,26 @@ Berikan penilaian objektif dalam Bahasa Indonesia dalam format JSON terstruktur.
         .reduce((s, t) => s + (Number(t.usdValue) || 0), 0);
 
       const prompt = `
-Lakukan analisa peluang harga untuk strategi "Follow Whale" pada koin ${chainLabel} berikut dengan menggabungkan struktur Chart OHLCV dan arus pembelian dari wallet whale:
+Perform a "Follow Whale" price opportunity analysis for the following ${chainLabel} token by combining OHLCV Chart structure and whale wallet buy flows:
 
-Koin: ${symbol} (${name || symbol}) · Jaringan: ${chainLabel}
-Harga Saat Ini: $${spotPrice}
-Ringkasan Chart: ${candleText}
-Ringkasan Transaksi Terakhir: ${recentBuys} Beli ($${Math.round(recentBuyVol).toLocaleString('en-US')}) vs ${recentSells} Jual ($${Math.round(recentSellVol).toLocaleString('en-US')})
-Daftar Wallet Whale Pembeli di Pool:
+Token: ${symbol} (${name || symbol}) · Network: ${chainLabel}
+Current Price: $${spotPrice}
+Chart Summary: ${candleText}
+Recent Trades Summary: ${recentBuys} Buys ($${Math.round(recentBuyVol).toLocaleString('en-US')}) vs ${recentSells} Sells ($${Math.round(recentSellVol).toLocaleString('en-US')})
+Pool Buying Whale Wallets:
 ${whaleText}
 
-Tugas Anda:
-1. Tentukan sinyal utama ('Follow Whale (Peluang Naik)', 'Tunggu Konfirmasi', atau 'Hindari / Distribusi').
-2. Perkirakan rentang target kenaikan realistis (targetUpsideRange) berdasarkan struktur High/Low chart dan kekuatan net flow whale.
-3. Jelaskan pembacaan struktur chart (chartRead) dan arus wallet whale (whaleFlowRead).
-4. Berikan strategi follow whale praktis (followStrategy) mencakup area entry dan invalidasi harga.
-5. Cantumkan 2-3 catatan risiko penting (riskNotes).
+Your Tasks:
+1. Determine the primary signal ('Follow Whale (Upside Setup)', 'Wait Confirmation', or 'Avoid / Distribution').
+2. Estimate a realistic upside target range (targetUpsideRange) based on Chart High/Low structure and whale net flow strength.
+3. Explain the chart structure reading (chartRead) and whale wallet flow (whaleFlowRead).
+4. Provide a practical follow-whale strategy (followStrategy) covering entry zones and price invalidation.
+5. List 2-3 key risk notes (riskNotes).
 `;
 
       try {
         const parsed = await generateGeminiJson<{
-          signal: 'Follow Whale (Peluang Naik)' | 'Tunggu Konfirmasi' | 'Hindari / Distribusi';
+          signal: 'Follow Whale (Upside Setup)' | 'Wait Confirmation' | 'Avoid / Distribution';
           targetUpsideRange: string;
           chartRead: string;
           whaleFlowRead: string;
@@ -12071,36 +12178,36 @@ Tugas Anda:
         }>({
           prompt,
           systemInstruction:
-            'Anda adalah analis teknikal & on-chain smart money tracker untuk DEX multi-chain. Berikan analisa follow whale berbasis data candle OHLCV dan arus wallet pembeli dalam Bahasa Indonesia yang ringkas, jelas, dan objektif.',
+            'You are a technical and on-chain smart money tracker analyst for multi-chain DEXs. Provide follow-whale analysis based on OHLCV candle data and buyer wallet flows in concise, clear, objective English.',
           responseSchema: {
             type: Type.OBJECT,
             properties: {
               signal: {
                 type: Type.STRING,
                 description:
-                  "Harus salah satu dari: 'Follow Whale (Peluang Naik)', 'Tunggu Konfirmasi', 'Hindari / Distribusi'",
+                  "Must be one of: 'Follow Whale (Upside Setup)', 'Wait Confirmation', 'Avoid / Distribution'",
               },
               targetUpsideRange: {
                 type: Type.STRING,
                 description:
-                  'Estimasi rentang target kenaikan dari harga sekarang beserta level harga kuncinya.',
+                  'Estimated upside target range from current price along with key price levels.',
               },
               chartRead: {
                 type: Type.STRING,
-                description: 'Analisa struktur candlestick OHLCV, support/resistance, dan konfirmasi volume.',
+                description: 'Analysis of OHLCV candlestick structure, support/resistance, and volume confirmation.',
               },
               whaleFlowRead: {
                 type: Type.STRING,
-                description: 'Analisa kekuatan akumulasi atau distribusi dari wallet-wallet whale pembeli.',
+                description: 'Analysis of accumulation or distribution strength from buying whale wallets.',
               },
               followStrategy: {
                 type: Type.STRING,
-                description: 'Taktik entry bertahap dan batas invalidasi/stop-loss jika skenario follow whale gagal.',
+                description: 'Scaled entry tactics and invalidation/stop-loss bounds if the follow-whale setup fails.',
               },
               riskNotes: {
                 type: Type.ARRAY,
                 items: { type: Type.STRING },
-                description: '2-3 poin risiko spesifik.',
+                description: '2-3 specific risk points.',
               },
             },
             required: [
@@ -12116,13 +12223,13 @@ Tugas Anda:
 
         const fallback = buildQuantitativeFollowWhale();
         const safeSignal:
-          | 'Follow Whale (Peluang Naik)'
-          | 'Tunggu Konfirmasi'
-          | 'Hindari / Distribusi' =
-          parsed.signal === 'Follow Whale (Peluang Naik)' ||
-          parsed.signal === 'Hindari / Distribusi'
+          | 'Follow Whale (Upside Setup)'
+          | 'Wait Confirmation'
+          | 'Avoid / Distribution' =
+          parsed.signal === 'Follow Whale (Upside Setup)' ||
+          parsed.signal === 'Avoid / Distribution'
             ? parsed.signal
-            : 'Tunggu Konfirmasi';
+            : 'Wait Confirmation';
 
         return res.json({
           mint,
@@ -12174,7 +12281,7 @@ Tugas Anda:
     const candles = Array.isArray(body.candles) ? body.candles.slice(-36) : [];
 
     if (!symbol || (!mint && currentPrice <= 0)) {
-      return res.status(400).json({ error: 'Data token dan candle chart diperlukan untuk analisa AI.' });
+      return res.status(400).json({ error: 'Token data and chart candles are required for AI analysis.' });
     }
 
     const price =
@@ -12185,7 +12292,7 @@ Tugas Anda:
         : 0;
 
     if (price <= 0) {
-      return res.status(400).json({ error: 'Harga token tidak valid.' });
+      return res.status(400).json({ error: 'Invalid token price.' });
     }
 
     // Compute quantitative ATR(14) & Demand Order-Block baseline first (also used as resilient fallback)
@@ -12268,13 +12375,13 @@ Tugas Anda:
       const buyPct = Number(body.buyPressurePct ?? 52);
 
       let entryAction:
-        | 'ENTRY SEKARANG (DEKAT DEMAND)'
-        | 'TUNGGU RETEST DEMAND'
-        | 'HINDARI / TUNGGU KONFIRMASI' = 'TUNGGU RETEST DEMAND';
+        | 'ENTER NOW (NEAR DEMAND)'
+        | 'WAIT FOR DEMAND RETEST'
+        | 'AVOID / WAIT CONFIRMATION' = 'WAIT FOR DEMAND RETEST';
       if (distToDemandPct <= 2.2 && buyPct >= 48) {
-        entryAction = 'ENTRY SEKARANG (DEKAT DEMAND)';
+        entryAction = 'ENTER NOW (NEAR DEMAND)';
       } else if (buyPct < 40 && distToDemandPct > 5) {
-        entryAction = 'HINDARI / TUNGGU KONFIRMASI';
+        entryAction = 'AVOID / WAIT CONFIRMATION';
       }
 
       const recentHighs = valid
@@ -12314,31 +12421,31 @@ Tugas Anda:
 
     try {
       const prompt = `
-Analisa struktur candlestick token Solana ${symbol} (${body.name || symbol}) untuk menemukan TITIK DEMAND, SUPPORT & RESISTANCE HISTORIS paling akurat sebagai zona entry berisiko rendah, serta kalibrasi Stop-Loss berbasis volatilitas ATR dan Take-Profit di rentang 25% hingga 50%.
+Analyze the candlestick structure of Solana token ${symbol} (${body.name || symbol}) to pinpoint the most accurate HISTORICAL DEMAND ZONE, SUPPORT & RESISTANCE levels as a low-risk entry area, and calibrate ATR volatility-based Stop-Loss and Take-Profit in the 25% to 50% range.
 
-Data Pasar & Volatilitas Saat Ini:
-- Harga Live: $${price}
-- Timeframe Chart: ${body.timeframe || '1h'}
-- Volatilitas ATR(14): $${computedAtr.toPrecision(5)} (${atrPct.toFixed(2)}% per candle)
-- Tekanan Beli Pool Terbaru: ${Number(body.buyPressurePct ?? 50).toFixed(1)}%
-- Pivot Harian (jika ada): PP=$${body.pivotLevels?.p ?? '-'}, S1=$${body.pivotLevels?.s1 ?? '-'}, S2=$${body.pivotLevels?.s2 ?? '-'}, R1=$${body.pivotLevels?.r1 ?? '-'}, R2=$${body.pivotLevels?.r2 ?? '-'}
-- Kandidat Awal Order-Block Kuantitatif: Demand $${quantDemand.zoneLow.toPrecision(5)} - $${quantDemand.zoneHigh.toPrecision(5)}, Support $${quantDemand.keySupport.toPrecision(5)}, Resistance $${quantDemand.keyResistance.toPrecision(5)}
+Current Market & Volatility Data:
+- Live Price: $${price}
+- Chart Timeframe: ${body.timeframe || '1h'}
+- ATR(14) Volatility: $${computedAtr.toPrecision(5)} (${atrPct.toFixed(2)}% per candle)
+- Latest Pool Buy Pressure: ${Number(body.buyPressurePct ?? 50).toFixed(1)}%
+- Daily Pivots (if available): PP=$${body.pivotLevels?.p ?? '-'}, S1=$${body.pivotLevels?.s1 ?? '-'}, S2=$${body.pivotLevels?.s2 ?? '-'}, R1=$${body.pivotLevels?.r1 ?? '-'}, R2=$${body.pivotLevels?.r2 ?? '-'}
+- Quantitative Order-Block Initial Candidate: Demand $${quantDemand.zoneLow.toPrecision(5)} - $${quantDemand.zoneHigh.toPrecision(5)}, Support $${quantDemand.keySupport.toPrecision(5)}, Resistance $${quantDemand.keyResistance.toPrecision(5)}
 
-Riwayat 24 Candle Terakhir:
-${candleSummaryLines || 'Candle terbatas'}
+Last 24 Candles History:
+${candleSummaryLines || 'Limited candle history'}
 
-Tugas Anda:
-1. Tentukan batas bawah & atas Zona Demand optimal (demandZoneLow, demandZoneHigh) pada chart tempat buyer/akumulasi kuat muncul. Pastikan angka berada di kisaran realistis (antara 80% s/d 102% dari harga live).
-2. Tentukan titik Support struktural utama (keySupportPrice) dan titik Resistance historis utama (keyResistancePrice) di atas harga saat ini.
-3. Pilih status aksi entry (entryAction): 'ENTRY SEKARANG (DEKAT DEMAND)', 'TUNGGU RETEST DEMAND', atau 'HINDARI / TUNGGU KONFIRMASI'.
-4. Berikan pembacaan demand (demandRead), pemicu entry presisi (entryTriggerNote), alasan penempatan Stop-Loss berbasis ATR di bawah demand (atrStopRationale), dan strategi Take-Profit bertahap di 25% sampai 50% (tpRangeRationale) dalam Bahasa Indonesia.
+Your Tasks:
+1. Determine the optimal Demand Zone lower & upper bounds (demandZoneLow, demandZoneHigh) on the chart where strong buyers/accumulation emerged. Ensure figures stay within realistic bounds (between 80% and 102% of live price).
+2. Identify primary structural Support (keySupportPrice) and primary historical Resistance (keyResistancePrice) above the current price.
+3. Choose the entry action status (entryAction): 'ENTER NOW (NEAR DEMAND)', 'WAIT FOR DEMAND RETEST', or 'AVOID / WAIT CONFIRMATION'.
+4. Provide demand reading (demandRead), precise entry trigger (entryTriggerNote), ATR-based Stop-Loss placement rationale below demand (atrStopRationale), and staged Take-Profit strategy between 25% and 50% (tpRangeRationale) in English.
 `;
 
       const aiParsed = await generateGeminiJson<{
         entryAction:
-          | 'ENTRY SEKARANG (DEKAT DEMAND)'
-          | 'TUNGGU RETEST DEMAND'
-          | 'HINDARI / TUNGGU KONFIRMASI';
+          | 'ENTER NOW (NEAR DEMAND)'
+          | 'WAIT FOR DEMAND RETEST'
+          | 'AVOID / WAIT CONFIRMATION';
         demandZoneLow: number;
         demandZoneHigh: number;
         keySupportPrice: number;
@@ -12351,7 +12458,7 @@ Tugas Anda:
       }>({
         prompt,
         systemInstruction:
-          'Anda adalah Smart Entry Assistant AI spesialis price action, order block demand/support/resistance historis, dan manajemen risiko berbasis volatilitas ATR pada DEX Solana. Berikan output JSON presisi berbahasa Indonesia.',
+          'You are a Smart Entry Assistant AI specializing in price action, historical demand/support/resistance order blocks, and ATR volatility-based risk management on Solana DEXs. Output precise JSON in English.',
         responseSchema: {
           type: Type.OBJECT,
           properties: {
@@ -12407,10 +12514,10 @@ Tugas Anda:
           : quantDemand.keyResistance;
 
       const normalizedAction =
-        aiParsed.entryAction === 'ENTRY SEKARANG (DEKAT DEMAND)' ||
-        aiParsed.entryAction === 'HINDARI / TUNGGU KONFIRMASI'
+        aiParsed.entryAction === 'ENTER NOW (NEAR DEMAND)' ||
+        aiParsed.entryAction === 'AVOID / WAIT CONFIRMATION'
           ? aiParsed.entryAction
-          : 'TUNGGU RETEST DEMAND';
+          : 'WAIT FOR DEMAND RETEST';
 
       return res.json({
         mint,
@@ -12440,14 +12547,14 @@ Tugas Anda:
         keySupportPrice: quantDemand.keySupport,
         keyResistancePrice: quantDemand.keyResistance,
         demandConfidencePct: quantDemand.confidence,
-        demandRead: `Zona demand terdeteksi dari kluster ekor penolakan bawah & volume akumulasi di $${quantDemand.zoneLow.toPrecision(5)} – $${quantDemand.zoneHigh.toPrecision(5)} dengan support kunci $${quantDemand.keySupport.toPrecision(5)} & resistance historis $${quantDemand.keyResistance.toPrecision(5)}.`,
+        demandRead: `Demand zone detected from lower rejection wick clusters & accumulation volume at $${quantDemand.zoneLow.toPrecision(5)} – $${quantDemand.zoneHigh.toPrecision(5)} with key support at $${quantDemand.keySupport.toPrecision(5)} & historical resistance at $${quantDemand.keyResistance.toPrecision(5)}.`,
         entryTriggerNote:
-          quantDemand.entryAction === 'ENTRY SEKARANG (DEKAT DEMAND)'
-            ? 'Harga saat ini sudah berada dekat zona demand. Entry bertahap valid saat candle hijau memantul dengan volume meningkat.'
-            : 'Pasang antrean / tunggu harga retest ke zona demand lalu konfirmasi pantulan sebelum entry agar Stop-Loss tetap tipis.',
-        atrStopRationale: `Volatilitas ATR(14) sebesar ${atrPct.toFixed(2)}% per bar. Stop-Loss ditempatkan di bawah support & buffer ATR agar tidak mudah tersapu noise wick.`,
+          quantDemand.entryAction === 'ENTER NOW (NEAR DEMAND)'
+            ? 'Price is currently near the demand zone. Scaled entry is valid when a green candle bounces with rising volume.'
+            : 'Place limit orders / wait for price to retest the demand zone and confirm a bounce before entering to keep Stop-Loss tight.',
+        atrStopRationale: `ATR(14) volatility is ${atrPct.toFixed(2)}% per bar. Stop-Loss is placed below support & ATR buffer to avoid getting swept by noise wicks.`,
         tpRangeRationale:
-          'Ambil profit bertahap di rentang +25% (TP1 amankan modal & geser SL ke BEP) hingga +45%–50% (TP2 target utama berbasis ekspansi ATR).',
+          'Take profits in stages between +25% (TP1 secure principal & move SL to BEP) and +45%–50% (TP2 primary ATR expansion target).',
         analyzedAt: new Date().toISOString(),
       });
     }
@@ -12828,13 +12935,13 @@ Tugas Anda:
         w.totalSellUsd / totalRecentFlow >= 0.35
       ) {
         devDumpDetected = true;
-        dumpWarningReason = `Wallet ${w.walletAddress.slice(0, 4)}...${w.walletAddress.slice(-4)} menjual masif $${Math.round(w.totalSellUsd).toLocaleString('en-US')}`;
+        dumpWarningReason = `Wallet ${w.walletAddress.slice(0, 4)}...${w.walletAddress.slice(-4)} sold massively $${Math.round(w.totalSellUsd).toLocaleString('en-US')}`;
         break;
       }
     }
     if (!devDumpDetected && sellPressurePct >= 70 && token.priceChange5m <= -8) {
       devDumpDetected = true;
-      dumpWarningReason = `Tekanan jual ekstrem (${sellPressurePct.toFixed(0)}%) menekan harga ${token.priceChange5m.toFixed(1)}% (5m)`;
+      dumpWarningReason = `Extreme sell pressure (${sellPressurePct.toFixed(0)}%) dragging price ${token.priceChange5m.toFixed(1)}% (5m)`;
     }
 
     // Identify repeat-buying whales (buyCount >= 2 && netBuyUsd > 0) and inspect top 2 on-chain portfolios
@@ -12876,12 +12983,12 @@ Tugas Anda:
         if (metrics.holdingsCount >= 3) trackScore += 10;
 
         const clampedTrack = Math.min(100, Math.round(trackScore));
-        const trackRecordLabel: 'Smart Money Terverifikasi' | 'Whale Aktif' | 'Trader Besar' =
+        const trackRecordLabel: 'Verified Smart Money' | 'Active Whale' | 'Large Trader' =
           clampedTrack >= 70 && w.buyCount >= 2
-            ? 'Smart Money Terverifikasi'
+            ? 'Verified Smart Money'
             : w.buyCount >= 2 || metrics.portfolioValueUsd >= 3000
-            ? 'Whale Aktif'
-            : 'Trader Besar';
+            ? 'Active Whale'
+            : 'Large Trader';
 
         const winRatePct = Math.min(
           94,
@@ -12924,66 +13031,66 @@ Tugas Anda:
 
     if (security.mintAuthorityRenounced) {
       safetyScore += 28;
-      safetyChecks.push('Mint Authority Nonaktif (Anti Cetak Token)');
+      safetyChecks.push('Mint Authority Revoked (Anti-Token Minting)');
     } else {
-      safetyChecks.push('PERINGATAN: Mint Authority Masih Aktif');
+      safetyChecks.push('WARNING: Mint Authority Still Active');
     }
 
     if (security.freezeAuthorityDisabled) {
       safetyScore += 22;
-      safetyChecks.push('Freeze Authority Nonaktif (Anti Beku Wallet)');
+      safetyChecks.push('Freeze Authority Disabled (Anti-Wallet Freeze)');
     } else {
-      safetyChecks.push('PERINGATAN: Freeze Authority Masih Aktif');
+      safetyChecks.push('WARNING: Freeze Authority Still Active');
     }
 
     if (token.liquidityUsd >= 50_000) {
       safetyScore += 20;
-      safetyChecks.push(`Likuiditas Pool Solid ($${Math.round(token.liquidityUsd / 1000)}K)`);
+      safetyChecks.push(`Solid Pool Liquidity ($${Math.round(token.liquidityUsd / 1000)}K)`);
     } else if (token.liquidityUsd >= 20_000) {
       safetyScore += 14;
-      safetyChecks.push(`Likuiditas Memadai ($${Math.round(token.liquidityUsd / 1000)}K)`);
+      safetyChecks.push(`Adequate Liquidity ($${Math.round(token.liquidityUsd / 1000)}K)`);
     } else {
       safetyScore += 4;
     }
 
     if (!devDumpDetected) {
       safetyScore += 16;
-      safetyChecks.push('Bebas Deteksi Dump Masif Dev/Whale');
+      safetyChecks.push('Clean of Massive Dev/Whale Dump Detection');
     } else {
-      safetyChecks.push(`BAHAYA: ${dumpWarningReason}`);
+      safetyChecks.push(`DANGER: ${dumpWarningReason}`);
     }
 
     if (buyPressurePct >= 54 && (uniqueBuyers.size >= 4 || token.txns1hBuys >= 20)) {
       safetyScore += 14;
-      safetyChecks.push(`Holder Aktif & Tekanan Beli ${buyPressurePct.toFixed(0)}%`);
+      safetyChecks.push(`Active Holders & ${buyPressurePct.toFixed(0)}% Buy Pressure`);
     } else if (uniqueTraders.size >= 4 || token.txns1hBuys >= 10) {
       safetyScore += 7;
     }
 
     if (security.top10HoldersPct !== null && security.top10HoldersPct > 65) {
       safetyScore = Math.max(0, safetyScore - 15);
-      safetyChecks.push(`Konsentrasi Top 10 Holder Tinggi (${security.top10HoldersPct}%)`);
+      safetyChecks.push(`High Top 10 Holder Concentration (${security.top10HoldersPct}%)`);
     }
 
     const clampedSafety = Math.min(100, Math.max(0, Math.round(safetyScore)));
-    const rugRiskLevel: 'Aman / Rendah' | 'Waspada' | 'Risiko Tinggi / Dump' =
+    const rugRiskLevel: 'Safe / Low' | 'Caution' | 'High Risk / Dump' =
       devDumpDetected ||
       !security.mintAuthorityRenounced ||
       !security.freezeAuthorityDisabled ||
       clampedSafety < 55
-        ? 'Risiko Tinggi / Dump'
+        ? 'High Risk / Dump'
         : clampedSafety < 75
-        ? 'Waspada'
-        : 'Aman / Rendah';
+        ? 'Caution'
+        : 'Safe / Low';
 
     tokenSafetyHintCache.set(token.mint, {
       score: clampedSafety,
       riskLevel:
-        rugRiskLevel === 'Risiko Tinggi / Dump'
-          ? 'Tinggi'
-          : rugRiskLevel === 'Waspada'
-          ? 'Sedang'
-          : 'Rendah',
+        rugRiskLevel === 'High Risk / Dump'
+          ? 'High'
+          : rugRiskLevel === 'Caution'
+          ? 'Medium'
+          : 'Low',
       reasons: safetyChecks.slice(0, 3),
       timestamp: Date.now(),
     });
@@ -13107,7 +13214,7 @@ Tugas Anda:
       });
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : 'Gagal menjalankan pemindaian anti-rugpull Solana.';
+        err instanceof Error ? err.message : 'Failed to run Solana anti-rugpull scan.';
       return res.status(502).json({ error: message });
     }
   });
@@ -13116,7 +13223,7 @@ Tugas Anda:
   app.get('/api/solana/antirug-inspect/:mint', async (req, res) => {
     const mint = req.params.mint?.trim();
     if (!mint || !isValidSolanaPublicKey(mint)) {
-      return res.status(400).json({ error: 'Alamat mint token Solana tidak valid.' });
+      return res.status(400).json({ error: 'Invalid Solana token mint address.' });
     }
 
     try {
@@ -13124,14 +13231,14 @@ Tugas Anda:
       const bestPairs = selectBestPairPerMint(pairs);
       const pair = bestPairs.get(mint);
       if (!pair) {
-        return res.status(404).json({ error: 'Pool DEX aktif untuk token ini belum ditemukan.' });
+        return res.status(404).json({ error: 'Active DEX pool not found for this token.' });
       }
       const normalized = normalizePair(pair);
       const audited = await evaluateAntiRugCandidate(normalized);
       return res.json({ candidate: audited, updatedAt: new Date().toISOString() });
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : 'Gagal memeriksa keamanan rugpull token.';
+        err instanceof Error ? err.message : 'Failed to inspect token rugpull safety.';
       return res.status(502).json({ error: message });
     }
   });
@@ -13143,7 +13250,7 @@ Tugas Anda:
         mint: string;
         symbol: string;
         executiveSummary: string;
-        verdictBadge: 'LAYAK ENTRY (EV POSITIF)' | 'PANTAU KETAT' | 'HINDARI / RISIKO TINGGI';
+        verdictBadge: 'ENTRY READY (POSITIVE EV)' | 'WATCH CLOSELY' | 'AVOID / HIGH RISK';
         authorityVerdict: string;
         liquidityAndDevRisk: string;
         whaleAndFlowVerdict: string;
@@ -13191,7 +13298,7 @@ Tugas Anda:
 
     const cand = body?.candidate;
     if (!cand?.mint || !cand?.symbol) {
-      return res.status(400).json({ error: 'Data kandidat token untuk ringkasan AI wajib disertakan.' });
+      return res.status(400).json({ error: 'Token candidate data is required for AI summary.' });
     }
 
     const cacheKey = `${cand.mint}:${cand.rugSafetyScore ?? 0}:${cand.devDumpDetected ? 1 : 0}:${Math.round(cand.liquidityUsd ?? 0)}`;
@@ -13201,30 +13308,30 @@ Tugas Anda:
     }
 
     const ev = cand.expectancy;
-    const prompt = `Buatlah Ringkasan Eksekutif Keamanan Token Solana untuk dasbor Anti-RugShield berdasarkan data audit on-chain nyata berikut:
+    const prompt = `Create a Solana Token Security Executive Summary for the Anti-RugShield dashboard based on the following real on-chain audit data:
 - Token: ${cand.symbol} (${cand.name || cand.symbol}) · Mint: ${cand.mint}
-- Harga Saat Ini: $${cand.priceUsd ?? 0} | Market Cap: $${Math.round(cand.marketCap ?? 0).toLocaleString('en-US')} | Likuiditas Pool: $${Math.round(cand.liquidityUsd ?? 0).toLocaleString('en-US')}
-- Skor Keamanan Anti-Rug: ${cand.rugSafetyScore ?? 0}/100 (${cand.rugRiskLevel ?? 'Tidak diketahui'})
-- Mint Authority (Hak Cetak Token Baru): ${cand.mintAuthorityRenounced ? 'SUDAH DICABUT / NONAKTIF (Aman)' : 'MASIH AKTIF (Berisiko cetak suplai baru)'}
-- Freeze Authority (Hak Beku Wallet): ${cand.freezeAuthorityDisabled ? 'NONAKTIF (Aman)' : 'MASIH AKTIF (Berisiko beku transfer)'}
-- Konsentrasi Top 10 Holder / Dompet Pengembang: ${cand.top10HoldersPct !== null && cand.top10HoldersPct !== undefined ? `${cand.top10HoldersPct}% dari total suplai` : 'Tersebar / tidak terdeteksi konsentrasi ekstrem'}
-- Deteksi Dev/Whale Dump: ${cand.devDumpDetected ? `TERDETEKSI DUMP (${cand.dumpWarningReason || 'penjualan masif'})` : 'Bersih / tidak ada dump masif'}
-- Order Flow: Beli ${(cand.buyPressurePct ?? 50).toFixed(1)}% vs Jual ${(cand.sellPressurePct ?? 50).toFixed(1)}% · Net Flow: $${Math.round(cand.netFlowRecentUsd ?? 0).toLocaleString('en-US')}
-- Whale Beli Berulang Track Record Bagus: ${cand.repeatProfitWhaleCount ?? 0} wallet
-- Checklist On-Chain: ${(cand.safetyChecks ?? []).join('; ')}
-- Kalkulasi Expectancy (E = (Pw × W) - (Pl × L) - C) untuk target +25% s/d +50%:
-  Pw=${((ev?.pw ?? 0.5) * 100).toFixed(1)}%, W=+${ev?.wPct ?? 35}%, Pl=${((ev?.pl ?? 0.5) * 100).toFixed(1)}%, L=-${ev?.lPct ?? 9}%, C=${ev?.cPct ?? 1.5}%, E=${(ev?.expectedPct ?? 0) >= 0 ? '+' : ''}${ev?.expectedPct ?? 0}% per transaksi.
+- Current Price: $${cand.priceUsd ?? 0} | Market Cap: $${Math.round(cand.marketCap ?? 0).toLocaleString('en-US')} | Pool Liquidity: $${Math.round(cand.liquidityUsd ?? 0).toLocaleString('en-US')}
+- Anti-Rug Safety Score: ${cand.rugSafetyScore ?? 0}/100 (${cand.rugRiskLevel ?? 'Unknown'})
+- Mint Authority (New Token Minting): ${cand.mintAuthorityRenounced ? 'REVOKED / DISABLED (Safe)' : 'STILL ACTIVE (New supply mint risk)'}
+- Freeze Authority (Wallet Freeze): ${cand.freezeAuthorityDisabled ? 'DISABLED (Safe)' : 'STILL ACTIVE (Transfer freeze risk)'}
+- Top 10 Holder / Dev Wallet Concentration: ${cand.top10HoldersPct !== null && cand.top10HoldersPct !== undefined ? `${cand.top10HoldersPct}% of total supply` : 'Distributed / no extreme concentration detected'}
+- Dev/Whale Dump Detection: ${cand.devDumpDetected ? `DUMP DETECTED (${cand.dumpWarningReason || 'massive sell-off'})` : 'Clean / no massive dump'}
+- Order Flow: Buy ${(cand.buyPressurePct ?? 50).toFixed(1)}% vs Sell ${(cand.sellPressurePct ?? 50).toFixed(1)}% · Net Flow: $${Math.round(cand.netFlowRecentUsd ?? 0).toLocaleString('en-US')}
+- Repeat-Buying Whales with Strong Track Record: ${cand.repeatProfitWhaleCount ?? 0} wallets
+- On-Chain Checklist: ${(cand.safetyChecks ?? []).join('; ')}
+- Expectancy Calculation (E = (Pw × W) - (Pl × L) - C) for +25% to +50% targets:
+  Pw=${((ev?.pw ?? 0.5) * 100).toFixed(1)}%, W=+${ev?.wPct ?? 35}%, Pl=${((ev?.pl ?? 0.5) * 100).toFixed(1)}%, L=-${ev?.lPct ?? 9}%, C=${ev?.cPct ?? 1.5}%, E=${(ev?.expectedPct ?? 0) >= 0 ? '+' : ''}${ev?.expectedPct ?? 0}% per trade.
 
-Instruksi wajib:
-1. Berikan "executiveSummary" 1-2 kalimat padat dan sangat jelas seperti contoh gaya: "Token ini memiliki kepemilikan yang sudah dicabut dan likuiditas memadai, namun waspadai konsentrasi dompet besar Top-10 holder sebesar X%..." (sesuaikan sepenuhnya dengan angka nyata di atas, jangan mengarang).
-2. Jika likuiditas pool Solana tidak menyediakan status lock eksplisit dari kontrak, jelaskan secara akurat kondisi kedalaman likuiditas ($) dan status Mint/Freeze Authority.
-3. Hubungkan kesimpulan akhir dengan ekspektasi transaksi E = (Pw × W) − (Pl × L) − C serta disiplin target profit 25%–50% dan batas risiko Stop-Loss.
-4. Gunakan Bahasa Indonesia profesional untuk trader.`;
+Required instructions:
+1. Provide a crisp 1-2 sentence "executiveSummary" such as: "This token has revoked ownership and adequate liquidity, though watch Top-10 holder concentration at X%..." (match the real numbers above strictly, do not fabricate).
+2. If Solana pool liquidity does not expose explicit contract lock status, accurately describe liquidity depth ($) and Mint/Freeze Authority state.
+3. Connect the final conclusion to trade expectancy E = (Pw × W) − (Pl × L) − C along with 25%–50% profit targets and Stop-Loss risk discipline.
+4. Use professional English for traders.`;
 
     try {
       const aiResult = await generateGeminiJson<{
         executiveSummary: string;
-        verdictBadge: 'LAYAK ENTRY (EV POSITIF)' | 'PANTAU KETAT' | 'HINDARI / RISIKO TINGGI';
+        verdictBadge: 'ENTRY READY (POSITIVE EV)' | 'WATCH CLOSELY' | 'AVOID / HIGH RISK';
         authorityVerdict: string;
         liquidityAndDevRisk: string;
         whaleAndFlowVerdict: string;
@@ -13232,35 +13339,35 @@ Instruksi wajib:
       }>({
         prompt,
         systemInstruction:
-          'Anda adalah Kepala Analis Keamanan Smart Contract & Kuantitatif DEX Solana pada platform Anti-RugShield. Berikan ringkasan eksekutif keamanan token yang objektif, tegas menyebut risiko dompet pengembang/top holder jika tinggi, dan selaras dengan manajemen ekspektasi positif (EV).',
+          'You are the Head of Smart Contract Security & Quantitative DEX Analysis on Solana for the Anti-RugShield platform. Provide an objective token security executive summary, clearly highlight high dev/top-holder concentration risks, and align with positive expectancy (EV) risk management.',
         responseSchema: {
           type: Type.OBJECT,
           properties: {
             executiveSummary: {
               type: Type.STRING,
               description:
-                'Kesimpulan eksekutif singkat 1-2 kalimat mengenai kepemilikan/otoritas mint, kondisi likuiditas, dan kewaspadaan terhadap konsentrasi dompet pengembang/holder besar.',
+                'Concise 1-2 sentence executive conclusion regarding ownership/mint authority, liquidity depth, and dev/large-holder concentration risks.',
             },
             verdictBadge: {
               type: Type.STRING,
-              enum: ['LAYAK ENTRY (EV POSITIF)', 'PANTAU KETAT', 'HINDARI / RISIKO TINGGI'],
-              description: 'Status kelayakan akhir token.',
+              enum: ['ENTRY READY (POSITIVE EV)', 'WATCH CLOSELY', 'AVOID / HIGH RISK'],
+              description: 'Final token suitability status.',
             },
             authorityVerdict: {
               type: Type.STRING,
-              description: 'Ringkasan status Mint Authority dan Freeze Authority (1 kalimat).',
+              description: 'Summary of Mint Authority and Freeze Authority status (1 sentence).',
             },
             liquidityAndDevRisk: {
               type: Type.STRING,
-              description: 'Penilaian kedalaman likuiditas dan risiko konsentrasi Top-10/dompet pengembang (1 kalimat).',
+              description: 'Assessment of liquidity depth and Top-10/dev wallet concentration risk (1 sentence).',
             },
             whaleAndFlowVerdict: {
               type: Type.STRING,
-              description: 'Kesimpulan tekanan beli/jual dan keberadaan whale track record bagus (1 kalimat).',
+              description: 'Conclusion on buy/sell pressure and presence of high-track-record whales (1 sentence).',
             },
             actionableAdvice: {
               type: Type.STRING,
-              description: 'Saran eksekusi konkret dengan target profit 25%-50%, Stop-Loss ketat, dan nilai EV (E).',
+              description: 'Concrete execution advice with 25%-50% profit targets, strict Stop-Loss, and EV value (E).',
             },
           },
           required: [
@@ -13293,7 +13400,7 @@ Instruksi wajib:
       const message =
         err instanceof Error
           ? err.message
-          : 'Gagal menghasilkan ringkasan eksekutif AI untuk Anti-RugShield.';
+          : 'Failed to generate AI executive summary for Anti-RugShield.';
       return res.status(502).json({ error: message });
     }
   });
@@ -13311,7 +13418,7 @@ Instruksi wajib:
     };
 
     if (!mint || !pairAddress || !symbol) {
-      return res.status(400).json({ error: 'Data pair token wajib disertakan.' });
+      return res.status(400).json({ error: 'Token pair data is required.' });
     }
 
     try {
@@ -13335,49 +13442,49 @@ Instruksi wajib:
       const latestCandles = (candles ?? []).slice(-12);
       const candleSummary =
         latestCandles.length > 0
-          ? `Close awal: $${latestCandles[0].open}, Close terakhir: $${latestCandles[latestCandles.length - 1].close}, High: $${Math.max(...latestCandles.map((c) => c.high))}, Low: $${Math.min(...latestCandles.map((c) => c.low))}`
-          : 'Candle sedang dimuat.';
+          ? `Initial Open: $${latestCandles[0].open}, Latest Close: $${latestCandles[latestCandles.length - 1].close}, High: $${Math.max(...latestCandles.map((c) => c.high))}, Low: $${Math.min(...latestCandles.map((c) => c.low))}`
+          : 'Candles are loading.';
 
       const prompt = `
-Evaluasi tingkat keyakinan trade jangka pendek (Short-Term Confidence Gauge 0-100) untuk pair Solana berikut:
+Evaluate the short-term trade confidence level (Short-Term Confidence Gauge 0-100) for the following Solana pair:
 Token: ${symbol} (${name || symbol})
-Harga Saat Ini: $${market?.priceUsd || currentPrice || 0}
-Perubahan Harga: 5m = ${market?.priceChange5m ?? 0}%, 1j = ${market?.priceChange1h ?? 0}%, 24j = ${market?.priceChange24h ?? 0}%
-Tekanan Beli Order Flow Terbaru: ${buyPressurePct}% (Beli $${Math.round(buyVol)} vs Jual $${Math.round(sellVol)})
-Volume 1j: $${Math.round(market?.volume1h ?? 0).toLocaleString('en-US')} | Likuiditas: $${Math.round(market?.liquidityUsd ?? 0).toLocaleString('en-US')}
-Ringkasan 12 Candle Terakhir: ${candleSummary}
+Current Price: $${market?.priceUsd || currentPrice || 0}
+Price Change: 5m = ${market?.priceChange5m ?? 0}%, 1h = ${market?.priceChange1h ?? 0}%, 24h = ${market?.priceChange24h ?? 0}%
+Latest Order Flow Buy Pressure: ${buyPressurePct}% (Buy $${Math.round(buyVol)} vs Sell $${Math.round(sellVol)})
+1h Volume: $${Math.round(market?.volume1h ?? 0).toLocaleString('en-US')} | Liquidity: $${Math.round(market?.liquidityUsd ?? 0).toLocaleString('en-US')}
+Last 12 Candles Summary: ${candleSummary}
 
-Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (maks 2 kalimat), dan actionHint praktis (misalnya untuk target profit aman +12% atau tunggu konfirmasi).
+Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 2 sentences), and a practical actionHint (e.g. for a safe +12% profit target or waiting for confirmation).
 `;
 
       const parsed = await generateGeminiJson<{
         confidenceScore: number;
-        bias: 'Bullish Kuat' | 'Cenderung Bullish' | 'Netral' | 'Cenderung Bearish' | 'Bearish / Waspada';
+        bias: 'Strong Bullish' | 'Lean Bullish' | 'Neutral' | 'Lean Bearish' | 'Bearish / Caution';
         shortTermOutlook: string;
         actionHint: string;
       }>({
         prompt,
         systemInstruction:
-          'Anda adalah analis momentum jangka pendek DEX Solana. Berikan evaluasi sentimen pair secara ringkas dan objektif dalam Bahasa Indonesia tanpa kata berlebihan.',
+          'You are a Solana DEX short-term momentum analyst. Provide concise and objective pair sentiment evaluation in English without fluff.',
         responseSchema: {
           type: Type.OBJECT,
           properties: {
             confidenceScore: {
               type: Type.INTEGER,
-              description: 'Skor keyakinan jangka pendek dari 0 sampai 100.',
+              description: 'Short-term confidence score from 0 to 100.',
             },
             bias: {
               type: Type.STRING,
               description:
-                "Salah satu dari: 'Bullish Kuat', 'Cenderung Bullish', 'Netral', 'Cenderung Bearish', 'Bearish / Waspada'",
+                "Must be one of: 'Strong Bullish', 'Lean Bullish', 'Neutral', 'Lean Bearish', 'Bearish / Caution'",
             },
             shortTermOutlook: {
               type: Type.STRING,
-              description: 'Penjelasan singkat 1-2 kalimat soal tekanan beli/jual dan momentum saat ini.',
+              description: 'Brief 1-2 sentence explanation of current buy/sell pressure and momentum.',
             },
             actionHint: {
               type: Type.STRING,
-              description: 'Saran taktis singkat 1 kalimat untuk trader jangka pendek (misal target +12%).',
+              description: 'Short 1-sentence tactical hint for short-term traders (e.g. +12% target).',
             },
           },
           required: ['confidenceScore', 'bias', 'shortTermOutlook', 'actionHint'],
@@ -13397,7 +13504,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       });
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : 'Gagal mengambil mini-sentimen AI untuk pair ini.';
+        err instanceof Error ? err.message : 'Failed to fetch AI mini-sentiment for this pair.';
       return res.status(502).json({ error: message });
     }
   });
@@ -13414,7 +13521,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
   function formatWeekLabelId(monday: Date): string {
     const sunday = new Date(monday);
     sunday.setUTCDate(monday.getUTCDate() + 6);
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const d1 = monday.getUTCDate();
     const m1 = months[monday.getUTCMonth()];
     const d2 = sunday.getUTCDate();
@@ -13425,7 +13532,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
   app.get('/api/solana/wallet/:address/transactions', async (req, res) => {
     const address = req.params.address?.trim();
     if (!address || !isValidSolanaPublicKey(address)) {
-      return res.status(400).json({ error: 'Alamat wallet Solana tidak valid.' });
+      return res.status(400).json({ error: 'Invalid Solana wallet address.' });
     }
 
     try {
@@ -13628,7 +13735,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       });
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : 'Gagal memuat riwayat transaksi wallet Solana.';
+        err instanceof Error ? err.message : 'Failed to load Solana wallet transaction history.';
       return res.status(502).json({ error: message });
     }
   });
@@ -13640,10 +13747,10 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     const address = req.params.address?.trim();
     const targetMint = req.params.mint?.trim();
     if (!address || !isValidSolanaPublicKey(address)) {
-      return res.status(400).json({ error: 'Alamat wallet Solana tidak valid.' });
+      return res.status(400).json({ error: 'Invalid Solana wallet address.' });
     }
     if (!targetMint || !isValidSolanaPublicKey(targetMint)) {
-      return res.status(400).json({ error: 'Alamat mint token tidak valid.' });
+      return res.status(400).json({ error: 'Invalid token mint address.' });
     }
 
     const forceRefresh = req.query.refresh === '1';
@@ -14000,7 +14107,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       return res.json(payload);
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'Gagal menganalisa riwayat PnL token wallet.';
+        err instanceof Error ? err.message : 'Failed to analyze wallet token PnL history.';
       return res.status(502).json({ error: msg });
     }
   });
@@ -14011,7 +14118,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
   app.get('/api/solana/whale/:address/live-positions', async (req, res) => {
     const address = req.params.address?.trim();
     if (!address || !isValidSupportedTokenAddress(address)) {
-      return res.status(400).json({ error: 'Alamat wallet whale Solana/EVM tidak valid.' });
+      return res.status(400).json({ error: 'Invalid Solana/EVM whale wallet address.' });
     }
 
     if (isValidEvmAddress(address)) {
@@ -14099,7 +14206,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       ]);
 
       if (!balanceRes && !splRes && !sigsRes) {
-        throw new Error('Seluruh endpoint Solana RPC sedang sibuk atau membatasi permintaan.');
+        throw new Error('All Solana RPC endpoints are currently busy or rate-limited.');
       }
 
       const solBalance = (balanceRes?.result?.value ?? 0) / 1_000_000_000;
@@ -14419,14 +14526,14 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
               : unrealizedPnlPct;
 
           const primaryPct = unrealizedPnlPct ?? totalPnlPct;
-          const status: 'untung' | 'rugi' | 'impas' =
+          const status: 'profit' | 'loss' | 'breakeven' =
             primaryPct === null
-              ? 'impas'
+              ? 'breakeven'
               : primaryPct > 0.25
-              ? 'untung'
+              ? 'profit'
               : primaryPct < -0.25
-              ? 'rugi'
-              : 'impas';
+              ? 'loss'
+              : 'breakeven';
 
           const holdingStatus: 'holding' | 'partial_tp' | 'exited' =
             currentHoldingTokens <= 1e-6 && totalSoldTokens > 0
@@ -14475,8 +14582,8 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
       const solUsdValue = solBalance * solPriceUsd;
       const tokensUsdTotal = positions.reduce((acc, p) => acc + p.currentHoldingValueUsd, 0);
-      const winningCount = positions.filter((p) => p.status === 'untung').length;
-      const losingCount = positions.filter((p) => p.status === 'rugi').length;
+      const winningCount = positions.filter((p) => p.status === 'profit').length;
+      const losingCount = positions.filter((p) => p.status === 'loss').length;
       const totalUnrealizedPnlUsd = Number(
         positions.reduce((acc, p) => acc + p.unrealizedPnlUsd, 0).toFixed(2)
       );
@@ -14498,7 +14605,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       return res.json(payload);
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'Gagal membaca posisi & profit/loss whale dari Solana RPC.';
+        err instanceof Error ? err.message : 'Failed to read whale positions & profit/loss from Solana RPC.';
       return res.status(502).json({ error: msg });
     }
   });
@@ -15420,7 +15527,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
   }): Promise<{ ok: boolean; error?: string }> {
     const token = getTelegramBotToken();
     if (!token) {
-      const errMsg = 'TELEGRAM_BOT_TOKEN belum dikonfigurasi pada Settings > Secrets server.';
+      const errMsg = 'TELEGRAM_BOT_TOKEN is not configured in server Secrets settings.';
       recordTelegramDelivery({
         id: `tg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         kind: options.kind,
@@ -15435,7 +15542,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
     const targetChat = options.chatId.trim();
     if (!targetChat) {
-      return { ok: false, error: 'Telegram Chat ID belum diisi.' };
+      return { ok: false, error: 'Telegram Chat ID is not provided.' };
     }
 
     try {
@@ -15474,7 +15581,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       });
       return { ok: true };
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : 'Gagal menghubungi Telegram Bot API.';
+      const errMsg = err instanceof Error ? err.message : 'Failed to contact Telegram Bot API.';
       recordTelegramDelivery({
         id: `tg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         kind: options.kind,
@@ -15664,12 +15771,12 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
           if (tokensArr.some((t) => t.rugSafe)) score += 12;
 
           const trackRecordScore = Math.min(100, Math.max(25, Math.round(score)));
-          const trackRecordLabel: 'Smart Money Terverifikasi' | 'Whale Aktif' | 'Trader Besar' =
+          const trackRecordLabel: 'Verified Smart Money' | 'Active Whale' | 'Large Trader' =
             trackRecordScore >= 72 && w.totalBuysCount >= 2
-              ? 'Smart Money Terverifikasi'
+              ? 'Verified Smart Money'
               : w.totalBuysCount >= 2 || metrics.portfolioValueUsd >= 3000
-              ? 'Whale Aktif'
-              : 'Trader Besar';
+              ? 'Active Whale'
+              : 'Large Trader';
 
           const positiveRatio =
             tokensArr.length > 0
@@ -15695,8 +15802,8 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
             stopLossPct: isConservative ? 6 : 10,
             maxSlippageBps: 150,
             styleLabel: isConservative
-              ? 'Akumulasi Konservatif (+25% TP / -6% SL)'
-              : 'Momentum Agresif (+38% TP / -10% SL)',
+              ? 'Conservative Accumulation (+25% TP / -6% SL)'
+              : 'Aggressive Momentum (+38% TP / -10% SL)',
           };
           const leadTok = tokensArr[0];
           const whaleExpectancy = evaluateServerExpectancy({
@@ -15750,7 +15857,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         cached: false,
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal memuat profil whale copy-trading.';
+      const msg = err instanceof Error ? err.message : 'Failed to load copy-trading whale profiles.';
       return res.status(502).json({ error: msg });
     }
   });
@@ -16033,12 +16140,12 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
           if (assets.some((a) => a.rugSafe)) score += 10;
 
           const trackRecordScore = Math.min(100, Math.max(30, Math.round(score)));
-          const trackRecordLabel: 'Smart Money Terverifikasi' | 'Whale Aktif' | 'Trader Besar' =
+          const trackRecordLabel: 'Verified Smart Money' | 'Active Whale' | 'Large Trader' =
             trackRecordScore >= 72 && w.buyTradesCount >= 2
-              ? 'Smart Money Terverifikasi'
+              ? 'Verified Smart Money'
               : w.buyTradesCount >= 2 || metrics.portfolioValueUsd >= 3500
-              ? 'Whale Aktif'
-              : 'Trader Besar';
+              ? 'Active Whale'
+              : 'Large Trader';
 
           const perf = await computeWallet30dPnlMetrics(w.walletAddress, metrics, {
             buyTradesCount: w.buyTradesCount,
@@ -16218,12 +16325,12 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
             100,
             Math.max(35, Math.round(perf.winRatePct * 0.72 + (metrics.portfolioValueUsd >= 5000 ? 22 : 12)))
           );
-          const trackRecordLabel: 'Smart Money Terverifikasi' | 'Whale Aktif' | 'Trader Besar' =
+          const trackRecordLabel: 'Verified Smart Money' | 'Active Whale' | 'Large Trader' =
             trackRecordScore >= 72
-              ? 'Smart Money Terverifikasi'
+              ? 'Verified Smart Money'
               : metrics.portfolioValueUsd >= 3500
-              ? 'Whale Aktif'
-              : 'Trader Besar';
+              ? 'Active Whale'
+              : 'Large Trader';
 
           const fwPrimaryChain =
             assets[0]?.chainId || fw.chainId || (isValidEvmAddress(fw.walletAddress) ? 'base' : 'solana');
@@ -16289,7 +16396,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         cached: false,
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal menyusun WhaleLeaderboard.';
+      const msg = err instanceof Error ? err.message : 'Failed to build Whale Leaderboard.';
       return res.status(502).json({ error: msg });
     }
   });
@@ -16342,7 +16449,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     const walletKey = resolveRequestWalletKey(req);
     const body = req.body as Partial<StoredCopyTradeStrategy>;
     if (!body.walletAddress || !isValidSolanaPublicKey(body.walletAddress)) {
-      return res.status(400).json({ error: 'Alamat wallet whale tidak valid.' });
+      return res.status(400).json({ error: 'Invalid whale wallet address.' });
     }
 
     const profile = getMutableWalletProfile(walletKey);
@@ -16360,7 +16467,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     const strategy: StoredCopyTradeStrategy = {
       id: existingIdx >= 0 ? profile.copyTradeStrategies[existingIdx].id : `ct-${Date.now()}`,
       walletAddress: body.walletAddress.trim(),
-      whaleLabel: body.whaleLabel || 'Whale Aktif',
+      whaleLabel: body.whaleLabel || 'Active Whale',
       trackRecordScore: Number(body.trackRecordScore ?? 70),
       winRatePct: Number(body.winRatePct ?? 65),
       allocationSol: Math.max(0.01, Number(body.allocationSol ?? 0.5)),
@@ -16398,7 +16505,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     const { id } = req.params;
     const idx = profile.copyTradeStrategies.findIndex((s) => s.id === id);
     if (idx === -1) {
-      return res.status(404).json({ error: 'Strategi copy-trading tidak ditemukan.' });
+      return res.status(404).json({ error: 'Copy-trading strategy not found.' });
     }
     const patch = req.body as Partial<StoredCopyTradeStrategy>;
     const current = profile.copyTradeStrategies[idx];
@@ -16767,14 +16874,14 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     const maxSlippagePct = Number((effectiveMaxSlippageBps / 100).toFixed(2));
 
     const executionBlocked = aggressiveGuard && estimatedSlippageBps > effectiveMaxSlippageBps;
-    const slippageStatus: 'AMAN' | 'WASPADA' | 'DIBATALKAN_SLIPPAGE_TINGGI' = executionBlocked
-      ? 'DIBATALKAN_SLIPPAGE_TINGGI'
+    const slippageStatus: 'SAFE' | 'CAUTION' | 'ABORTED_HIGH_SLIPPAGE' = executionBlocked
+      ? 'ABORTED_HIGH_SLIPPAGE'
       : estimatedSlippageBps >= effectiveMaxSlippageBps * 0.75
-      ? 'WASPADA'
-      : 'AMAN';
+      ? 'CAUTION'
+      : 'SAFE';
 
     const abortReason = executionBlocked
-      ? `Eksekusi dibatalkan otomatis oleh Slippage Protection: estimasi slippage ${estimatedSlippagePct.toFixed(2)}% melampaui batas maksimal ${maxSlippagePct.toFixed(2)}% (${effectiveMaxSlippageBps} bps).`
+      ? `Execution automatically aborted by Slippage Protection: estimated slippage ${estimatedSlippagePct.toFixed(2)}% exceeds maximum limit ${maxSlippagePct.toFixed(2)}% (${effectiveMaxSlippageBps} bps).`
       : null;
 
     return {
@@ -16786,8 +16893,8 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       splitThresholdSol,
       isSplitTriggered,
       strategyLabel: isSplitTriggered
-        ? `Multi-Pool Split (${legs.length} Rute DEX · ${legs.map((l) => `${l.dexLabel.split(' ')[0]} ${l.sharePct}%`).join(' + ')})`
-        : `Rute Tunggal Optimal (${legs[0]?.dexLabel ?? 'Jupiter'}) — Di bawah ambang split ${splitThresholdSol} SOL`,
+        ? `Multi-Pool Split (${legs.length} DEX Routes · ${legs.map((l) => `${l.dexLabel.split(' ')[0]} ${l.sharePct}%`).join(' + ')})`
+        : `Optimal Single Route (${legs[0]?.dexLabel ?? 'Jupiter'}) — Below ${splitThresholdSol} SOL split threshold`,
       singleDexWorstSlippageBps,
       routedAvgSlippageBps,
       slippageSavedBps,
@@ -16820,7 +16927,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     };
     const mint = body.mint?.trim() || 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
     if (!isValidSolanaPublicKey(mint)) {
-      return res.status(400).json({ error: 'Alamat mint token Solana tidak valid.' });
+      return res.status(400).json({ error: 'Invalid Solana token mint address.' });
     }
     try {
       const plan = await computeSmartOrderRoutePlan({
@@ -16835,7 +16942,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       });
       return res.json(plan);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal menghitung Smart Order Routing.';
+      const msg = err instanceof Error ? err.message : 'Failed to calculate Smart Order Routing.';
       return res.status(502).json({ error: msg });
     }
   });
@@ -16843,7 +16950,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
   app.get('/api/copytrade/smart-route', async (req, res) => {
     const mint = String(req.query.mint ?? 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN').trim();
     if (!isValidSolanaPublicKey(mint)) {
-      return res.status(400).json({ error: 'Alamat mint token Solana tidak valid.' });
+      return res.status(400).json({ error: 'Invalid Solana token mint address.' });
     }
     try {
       const plan = await computeSmartOrderRoutePlan({
@@ -16858,7 +16965,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       });
       return res.json(plan);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal menghitung Smart Order Routing.';
+      const msg = err instanceof Error ? err.message : 'Failed to calculate Smart Order Routing.';
       return res.status(502).json({ error: msg });
     }
   });
@@ -16875,7 +16982,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     };
     const mint = body.mint?.trim() || '';
     if (!isValidSolanaPublicKey(mint)) {
-      return res.status(400).json({ error: 'Alamat mint token Solana tidak valid.' });
+      return res.status(400).json({ error: 'Invalid Solana token mint address.' });
     }
 
     const aggressiveGuard = body.aggressiveSlippageGuard !== false;
@@ -16939,7 +17046,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       });
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'Gagal menjalankan verifikasi Slippage Protection.';
+        err instanceof Error ? err.message : 'Failed to run Slippage Protection verification.';
       return res.status(502).json({ error: msg });
     }
   });
@@ -16955,7 +17062,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     const amountSol = Number.isFinite(rawAmount) && rawAmount > 0 ? rawAmount : 0;
 
     if (!isValidSupportedTokenAddress(mint)) {
-      return res.status(400).json({ error: 'Alamat kontrak / mint token tidak valid.' });
+      return res.status(400).json({ error: 'Invalid token contract / mint address.' });
     }
 
     const isSolMint = Boolean(isValidSolanaPublicKey(mint)) && (!chainHint || chainHint === 'solana');
@@ -17135,7 +17242,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       directRouteCache.set(cacheKey, { data: payload, timestamp: Date.now() });
       return res.json(payload);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal memverifikasi pool likuiditas DEX.';
+      const msg = err instanceof Error ? err.message : 'Failed to verify DEX liquidity pools.';
       return res.status(502).json({ error: msg });
     }
   });
@@ -17198,7 +17305,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     signature: string,
     blockTime?: number | null
   ) {
-    let actionLabel = 'Transaksi On-Chain';
+    let actionLabel = 'On-Chain Transaction';
     let tradeSide: 'buy' | 'sell' | 'transfer' = 'transfer';
     let coinSymbol = 'SOL';
     let coinMint = SOL_MINT;
@@ -17292,7 +17399,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         const solPriceUsd = metaMap.get(SOL_MINT)?.priceUsd ?? 0;
 
         if (diffs.length > 0) {
-          // Prioritize non-stablecoin token so USDC -> BONK displays as "BELI KOIN BONK"
+          // Prioritize non-stablecoin token so USDC -> BONK displays as "BUY BONK"
           const scoredDiffs = diffs.map((d) => {
             const meta = metaMap.get(d.mint);
             const isStable = STABLE_MINTS_SET.has(d.mint);
@@ -17325,8 +17432,8 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
             tradeSide = isDexSwap || solDelta < -0.001 || diffs.some((x) => x.delta < 0) ? 'buy' : 'transfer';
             actionLabel =
               tradeSide === 'buy'
-                ? `BELI KOIN ${coinSymbol}`
-                : `TERIMA KOIN ${coinSymbol}`;
+                ? `BUY ${coinSymbol}`
+                : `RECEIVE ${coinSymbol}`;
           } else {
             tradeSide = isDexSwap || solDelta > 0.001 || diffs.some((x) => x.delta > 0) ? 'sell' : 'transfer';
             if (preBal > 0) {
@@ -17339,8 +17446,8 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
               tradeSide === 'sell'
                 ? isSignificantDump
                   ? `SELL ALERT ${coinSymbol} (-${soldPortionPct?.toFixed(0)}%)`
-                  : `JUAL KOIN ${coinSymbol}`
-                : `KIRIM KOIN ${coinSymbol}`;
+                  : `SELL ${coinSymbol}`
+                : `SEND ${coinSymbol}`;
           }
 
           const usdSuffix =
@@ -17364,17 +17471,17 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
           estimatedUsd = Number((Math.abs(solDelta) * solPriceUsd).toFixed(2));
           actionLabel =
             solDelta >= 0
-              ? 'BELI / SWAP SOL'
+              ? 'BUY / SWAP SOL'
               : isSignificantDump
               ? `SELL ALERT SOL (-${soldPortionPct?.toFixed(0)}%)`
-              : 'JUAL / SWAP SOL';
+              : 'SELL / SWAP SOL';
         } else if (logs.includes('transfer')) {
           tradeSide = 'transfer';
           coinSymbol = 'SOL';
           coinMint = SOL_MINT;
           tokenAmount = Math.abs(solDelta);
           estimatedUsd = Number((Math.abs(solDelta) * solPriceUsd).toFixed(2));
-          actionLabel = solDelta >= 0 ? 'Terima SOL' : 'Transfer SOL Keluar';
+          actionLabel = solDelta >= 0 ? 'Receive SOL' : 'Transfer SOL Out';
         }
       }
     } catch {
@@ -17404,7 +17511,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
   app.get('/api/solana/whale-lookup/:address', async (req, res) => {
     const address = req.params.address?.trim();
     if (!address || !isValidSolanaPublicKey(address)) {
-      return res.status(400).json({ error: 'Alamat wallet Solana tidak valid.' });
+      return res.status(400).json({ error: 'Invalid Solana wallet address.' });
     }
 
     try {
@@ -17501,7 +17608,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         checkedAt: new Date().toISOString(),
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal memeriksa wallet whale on-chain.';
+      const msg = err instanceof Error ? err.message : 'Failed to inspect whale wallet on-chain.';
       return res.status(502).json({ error: msg });
     }
   });
@@ -17606,7 +17713,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     };
     const items = Array.isArray(body?.whales) ? body.whales : [];
     if (items.length === 0) {
-      return res.status(400).json({ error: 'Tidak ada alamat wallet whale yang dikirim untuk diimpor.' });
+      return res.status(400).json({ error: 'No whale wallet addresses provided to import.' });
     }
 
     const profile = getMutableWalletProfile(walletKey);
@@ -17672,7 +17779,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     }
 
     if (toMerge.length === 0) {
-      return res.status(400).json({ error: 'Tidak ada alamat wallet Solana atau EVM yang valid untuk dipulihkan ke akun ini.' });
+      return res.status(400).json({ error: 'No valid Solana or EVM wallet addresses to restore to this account.' });
     }
 
     const merged = mergeFollowedWhaleLists(toMerge, profile.followedWhales, walletKey);
@@ -17786,7 +17893,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     };
     const walletAddress = body.walletAddress?.trim();
     if (!walletAddress || !isValidSupportedTokenAddress(walletAddress)) {
-      return res.status(400).json({ error: 'Alamat wallet whale Solana atau EVM (0x...) tidak valid.' });
+      return res.status(400).json({ error: 'Invalid Solana or EVM (0x...) whale wallet address.' });
     }
 
     const isSolWallet = Boolean(isValidSolanaPublicKey(walletAddress));
@@ -17846,7 +17953,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         // Optional initial baseline
       }
     } else {
-      lastActivitySummary = `Terpantau pada DEX multi-chain (${resolvedChainId.toUpperCase()})`;
+      lastActivitySummary = `Tracked on multi-chain DEX (${resolvedChainId.toUpperCase()})`;
     }
 
     const now = new Date().toISOString();
@@ -17904,29 +18011,29 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       const latestAct = recentActivities[0];
       const sideBadge =
         latestAct?.tradeSide === 'buy'
-          ? '🟢 BELI'
+          ? '🟢 BUY'
           : latestAct?.tradeSide === 'sell'
-          ? '🔴 JUAL'
+          ? '🔴 SELL'
           : '🔄 TRANSFER';
       const coinInfo = latestAct
         ? `${sideBadge} <b>${escapeTelegramHtml(latestAct.coinSymbol)}</b> (${escapeTelegramHtml(latestAct.actionLabel)}${latestAct.estimatedUsd >= 1 ? ` · ≈ $${Math.round(latestAct.estimatedUsd).toLocaleString('en-US')}` : ''})`
-        : `Memantau transaksi whale pada jaringan ${resolvedChainId.toUpperCase()}.`;
+        : `Monitoring whale transactions on ${resolvedChainId.toUpperCase()} network.`;
       const walletExplorerUrl = buildServerChainExplorerUrl(entry.walletAddress, resolvedChainId, 'account');
 
       const html = [
-        `🐋 <b>[WHALE ACTIVITY · FOLLOW AKTIF] · ${escapeTelegramHtml(entry.label)}</b>`,
-        `🌐 Jaringan: <b>${escapeTelegramHtml(resolvedChainId.toUpperCase())}</b>`,
+        `🐋 <b>[WHALE ACTIVITY · FOLLOW ACTIVE] · ${escapeTelegramHtml(entry.label)}</b>`,
+        `🌐 Network: <b>${escapeTelegramHtml(resolvedChainId.toUpperCase())}</b>`,
         `👛 Wallet: <code>${escapeTelegramHtml(entry.walletAddress)}</code>`,
         entry.tags && entry.tags.length > 0
-          ? `🏷️ Tag: ${escapeTelegramHtml(entry.tags.join(', '))}`
+          ? `🏷️ Tags: ${escapeTelegramHtml(entry.tags.join(', '))}`
           : '',
-        entry.notes ? `📝 Catatan: ${escapeTelegramHtml(entry.notes)}` : '',
-        `🪙 Aktivitas Terakhir: ${coinInfo}`,
+        entry.notes ? `📝 Notes: ${escapeTelegramHtml(entry.notes)}` : '',
+        `🪙 Latest Activity: ${coinInfo}`,
         latestAct?.coinMint && latestAct.coinMint !== SOL_MINT
           ? `🔗 Contract/Mint: <code>${escapeTelegramHtml(latestAct.coinMint)}</code>`
           : '',
-        `📡 Status 24/7: Setiap pembelian atau penjualan koin baru dari whale ini akan dikirim otomatis ke bot ini.`,
-        `<a href="${escapeTelegramHtml(walletExplorerUrl)}">Lihat Wallet di Explorer</a>${latestAct ? ` · <a href="${escapeTelegramHtml(latestAct.explorerUrl)}">Tx Terakhir</a>` : ''}`,
+        `📡 24/7 Status: Every new token buy or sell from this whale will be sent automatically to this bot.`,
+        `<a href="${escapeTelegramHtml(walletExplorerUrl)}">View Wallet in Explorer</a>${latestAct ? ` · <a href="${escapeTelegramHtml(latestAct.explorerUrl)}">Latest Tx</a>` : ''}`,
       ]
         .filter(Boolean)
         .join('\n');
@@ -17935,7 +18042,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         chatId: telegramSubscription.chatId.trim(),
         kind: 'followed_whale_activity',
         symbol: entry.label,
-        preview: `[Whale Activity] Follow ${entry.label}: ${lastActivitySummary ?? 'Monitoring 24/7 aktif'}`,
+        preview: `[Whale Activity] Follow ${entry.label}: ${lastActivitySummary ?? '24/7 monitoring active'}`,
         html,
       });
     }
@@ -17959,7 +18066,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       (w) => w.id === id || normalizeWhaleAddressKey(w.walletAddress) === idNorm
     );
     if (idx < 0) {
-      return res.status(404).json({ error: 'Wallet whale tidak ditemukan pada akun wallet Anda.' });
+      return res.status(404).json({ error: 'Whale wallet not found in your account.' });
     }
     const patch = req.body as Partial<StoredFollowedWhale>;
     const current = profile.followedWhales[idx];
@@ -18154,7 +18261,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
               mintAttributionMap.set(heldMint, {
                 walletAddress: fw.walletAddress,
                 walletLabel: fw.label,
-                actionLabel: 'AKUMULASI / HOLD POSISI',
+                actionLabel: 'ACCUMULATE / HOLD POSITION',
                 accumulatedUsd: 0,
                 totalAccumulatedUsd: 0,
                 winRatePct: fwWinRatePct,
@@ -18188,7 +18295,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         pairAgeHours: number | null;
         pairAgeLabel: string;
         url: string;
-        riskLevel: 'Rendah' | 'Sedang' | 'Tinggi';
+        riskLevel: 'Low' | 'Medium' | 'High';
         rugSafetyScore: number;
         mintAuthorityRenounced: boolean;
         freezeAuthorityDisabled: boolean;
@@ -18262,7 +18369,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
             ? 'A-Tier (Trust 75–84)'
             : score >= 65
             ? 'B-Tier (Trust 65–74)'
-            : 'Rendah (<65)';
+            : 'Low (<65)';
         return {
           score,
           tier,
@@ -18344,48 +18451,48 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
         if (sec.mintAuthorityRenounced) {
           safetyScore += 32;
-          safetyNotes.push(isSolChain ? 'Mint Nonaktif ✓' : 'Kontrak Multi-Chain Terverifikasi ✓');
+          safetyNotes.push(isSolChain ? 'Mint Disabled ✓' : 'Multi-Chain Contract Verified ✓');
         } else {
-          safetyNotes.push('Mint Aktif');
+          safetyNotes.push('Mint Active');
         }
 
         if (sec.freezeAuthorityDisabled) {
           safetyScore += 26;
-          safetyNotes.push('Freeze Nonaktif ✓');
+          safetyNotes.push('Freeze Disabled ✓');
         } else {
-          safetyNotes.push('Freeze Aktif');
+          safetyNotes.push('Freeze Active');
         }
 
         if (sec.top10HoldersPct !== null) {
           if (sec.top10HoldersPct <= 38) safetyScore += 20;
           else if (sec.top10HoldersPct <= 55) safetyScore += 14;
           else if (sec.top10HoldersPct <= 70) safetyScore += 6;
-          safetyNotes.push(`Top-10 Holder ${sec.top10HoldersPct}%`);
+          safetyNotes.push(`Top-10 Holders ${sec.top10HoldersPct}%`);
         } else {
           safetyScore += 10;
         }
 
         if (!devDumpDetected) {
           safetyScore += 14;
-          safetyNotes.push('Bebas Dev Dump ✓');
+          safetyNotes.push('No Dev Dump ✓');
         } else {
-          safetyNotes.push('Indikasi Tekanan Jual Besar');
+          safetyNotes.push('Heavy Sell Pressure Detected');
         }
 
         if (norm.liquidityUsd >= 10_000) safetyScore += 8;
         else if (norm.liquidityUsd >= 4_000) safetyScore += 4;
 
         const clampedScore = Math.min(100, Math.max(0, Math.round(safetyScore)));
-        const riskLevel: 'Rendah' | 'Sedang' | 'Tinggi' =
+        const riskLevel: 'Low' | 'Medium' | 'High' =
           sec.mintAuthorityRenounced &&
           sec.freezeAuthorityDisabled &&
           !devDumpDetected &&
           clampedScore >= 65 &&
           (sec.top10HoldersPct === null || sec.top10HoldersPct <= 58)
-            ? 'Rendah'
+            ? 'Low'
             : clampedScore >= 45 && !devDumpDetected
-            ? 'Sedang'
-            : 'Tinggi';
+            ? 'Medium'
+            : 'High';
 
         const { hours: pairAgeHours, label: pairAgeLabel } = formatPairAgeLabel(
           norm.pairCreatedAt
@@ -18442,32 +18549,32 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         const strictFailures: string[] = [];
         if (computedWhaleWinRatePct < MIN_EARLY_WHALE_WIN_RATE_PCT) {
           strictFailures.push(
-            `Win-rate whale ${computedWhaleWinRatePct}% < ${MIN_EARLY_WHALE_WIN_RATE_PCT}%`
+            `Whale win-rate ${computedWhaleWinRatePct}% < ${MIN_EARLY_WHALE_WIN_RATE_PCT}%`
           );
         }
         if (totalAccumulatedUsd < MIN_EARLY_WHALE_ACCUMULATION_USD) {
           strictFailures.push(
-            `Akumulasi whale $${totalAccumulatedUsd.toLocaleString('en-US')} < $${MIN_EARLY_WHALE_ACCUMULATION_USD.toLocaleString('en-US')}`
+            `Whale accumulation $${totalAccumulatedUsd.toLocaleString('en-US')} < $${MIN_EARLY_WHALE_ACCUMULATION_USD.toLocaleString('en-US')}`
           );
         }
-        if (!sec.mintAuthorityRenounced) strictFailures.push('Mint masih aktif');
-        if (!sec.freezeAuthorityDisabled) strictFailures.push('Freeze masih aktif');
-        if (devDumpDetected) strictFailures.push('Terindikasi tekanan dump');
-        if (clampedScore < 72) strictFailures.push(`Skor keamanan ${clampedScore} < 72`);
+        if (!sec.mintAuthorityRenounced) strictFailures.push('Mint authority still active');
+        if (!sec.freezeAuthorityDisabled) strictFailures.push('Freeze authority still active');
+        if (devDumpDetected) strictFailures.push('Heavy dump pressure detected');
+        if (clampedScore < 72) strictFailures.push(`Safety score ${clampedScore} < 72`);
         if (sec.top10HoldersPct !== null && sec.top10HoldersPct > 45) {
-          strictFailures.push(`Top-10 holder ${sec.top10HoldersPct}% > 45%`);
+          strictFailures.push(`Top-10 holders ${sec.top10HoldersPct}% > 45%`);
         }
         if (norm.liquidityUsd < 5_000) {
-          strictFailures.push(`Likuiditas < $5K (slippage tinggi C=${expectancy.cPct}%)`);
+          strictFailures.push(`Liquidity < $5K (high slippage C=${expectancy.cPct}%)`);
         }
         if (combinedBuyPressurePct < 54) {
-          strictFailures.push(`Tekanan beli ${combinedBuyPressurePct}% < 54%`);
+          strictFailures.push(`Buy pressure ${combinedBuyPressurePct}% < 54%`);
         }
         if (norm.volume1h < 2_500 && norm.txns1hBuys < 10) {
-          strictFailures.push('Aktivitas beli 1j belum cukup aktif');
+          strictFailures.push('1h buying activity not active enough');
         }
         if (norm.priceChange24h > 180 || norm.priceChange1h > 95) {
-          strictFailures.push('Harga sudah ekstensi terlalu tinggi');
+          strictFailures.push('Price is already overextended');
         }
         if (expectancy.expectedPct < 10.0) {
           strictFailures.push(`Expectancy E=${expectancy.expectedPct}% < +10%`);
@@ -18476,7 +18583,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
           strictFailures.push(`Profit Factor ${expectancy.profitFactor.toFixed(2)}x < 1.50x`);
         }
         if (expectancy.pw < 0.54) {
-          strictFailures.push(`Probabilitas menang Pw=${(expectancy.pw * 100).toFixed(0)}% < 54%`);
+          strictFailures.push(`Win probability Pw=${(expectancy.pw * 100).toFixed(0)}% < 54%`);
         }
 
         const trustResult = computeServerWhaleTrustScore({
@@ -18494,8 +18601,8 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         const strictFilterReasons = strictFilterPassed
           ? [
               `Whale Trust Score ${trustResult.score}/100 · WR ${computedWhaleWinRatePct}% (≥70%) · PF ${expectancy.profitFactor.toFixed(2)}x`,
-              `Akumulasi $${totalAccumulatedUsd.toLocaleString('en-US')} (≥$1K) · EV=${expectancy.expectedPct >= 0 ? '+' : ''}${expectancy.expectedPct}%`,
-              `Target TP +25% s/d +${expectancy.tpOptimalPct}% (Max +50%) · Biaya C ${expectancy.cPct}%`,
+              `Accumulation $${totalAccumulatedUsd.toLocaleString('en-US')} (≥$1K) · EV=${expectancy.expectedPct >= 0 ? '+' : ''}${expectancy.expectedPct}%`,
+              `Target TP +25% to +${expectancy.tpOptimalPct}% (Max +50%) · Cost C ${expectancy.cPct}%`,
             ]
           : strictFailures;
 
@@ -18694,8 +18801,8 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
               walletAddress: qualified.w.walletAddress,
               walletLabel: `Whale ${qualified.w.walletAddress.slice(0, 4)}...${qualified.w.walletAddress.slice(-4)}`,
               actionLabel: isNewRelease
-                ? `BARU RILIS · BELI ${qualified.w.buyCount}x (${tok.symbol})`
-                : `BELI ${qualified.w.buyCount}x (${tok.symbol})`,
+                ? `NEW LAUNCH · BUY ${qualified.w.buyCount}x (${tok.symbol})`
+                : `BUY ${qualified.w.buyCount}x (${tok.symbol})`,
               accumulatedUsd: Math.round(qualified.w.totalBuyUsd),
               totalAccumulatedUsd: totalAccumUsd,
               winRatePct: qualified.wr,
@@ -18710,7 +18817,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
             entrySource
           ).catch(() => null);
 
-          if (!audited || audited.riskLevel !== 'Rendah' || !audited.strictFilterPassed) {
+          if (!audited || audited.riskLevel !== 'Low' || !audited.strictFilterPassed) {
             return null;
           }
           // Enforce explicit upside band potential (+25% to +50%)
@@ -18746,7 +18853,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       sortStrictEntries(suggestedEntries);
       sortStrictEntries(newlyReleasedEntries);
 
-      const lowRiskCount = followedEntries.filter((e) => e.riskLevel === 'Rendah').length;
+      const lowRiskCount = followedEntries.filter((e) => e.riskLevel === 'Low').length;
       const strictQualifiedCount = followedEntries.filter((e) => e.strictFilterPassed).length;
       const newlyReleasedStrictCount = newlyReleasedEntries.filter((e) => e.strictFilterPassed).length;
       const payload = {
@@ -18769,7 +18876,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       const message =
         err instanceof Error
           ? err.message
-          : 'Gagal memindai koin awal likuiditas < $50k milik whale follow.';
+          : 'Failed to scan <$50k liquidity early coins entered by followed whales.';
       return res.status(502).json({ error: message });
     }
   });
@@ -18821,7 +18928,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         const result = await pending;
         return res.json(result);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Gagal mengambil aktivitas coin favorit & portofolio.';
+        const msg = err instanceof Error ? err.message : 'Failed to fetch watchlist & portfolio coin activity.';
         return res.status(502).json({ error: msg });
       }
     }
@@ -18853,22 +18960,22 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
           const latest = trades[0];
           const attr = latest?.attributes;
-          const latestKind = attr?.kind === 'sell' ? 'JUAL' : attr?.kind === 'buy' ? 'BELI' : 'CAMPURAN';
+          const latestKind = attr?.kind === 'sell' ? 'SELL' : attr?.kind === 'buy' ? 'BUY' : 'MIXED';
           const latestUsd = Number(attr?.volume_in_usd ?? 0) || 0;
           const trader = attr?.tx_from_address ?? '';
           const tradeAt = attr?.block_timestamp ?? new Date().toISOString();
 
           const directionHint =
             tok.priceChange5m >= 1.5
-              ? `Menguat ${tok.priceChange5m.toFixed(2)}% (5m)`
+              ? `Gaining +${tok.priceChange5m.toFixed(2)}% (5m)`
               : tok.priceChange5m <= -1.5
-              ? `Koreksi ${tok.priceChange5m.toFixed(2)}% (5m)`
-              : `Konsolidasi ${tok.priceChange5m >= 0 ? '+' : ''}${tok.priceChange5m.toFixed(2)}% (5m)`;
+              ? `Pullback ${tok.priceChange5m.toFixed(2)}% (5m)`
+              : `Consolidating ${tok.priceChange5m >= 0 ? '+' : ''}${tok.priceChange5m.toFixed(2)}% (5m)`;
 
           const summary =
             latestUsd > 0
-              ? `Transaksi pool terbaru: ${latestKind} $${Math.round(latestUsd).toLocaleString('en-US')} · ${directionHint} · Beli 1j ${tok.buyRatio1h.toFixed(0)}%`
-              : `${directionHint} · Vol 5m $${Math.round(tok.volume5m).toLocaleString('en-US')} · Beli 1j ${tok.buyRatio1h.toFixed(0)}%`;
+              ? `Latest pool tx: ${latestKind} $${Math.round(latestUsd).toLocaleString('en-US')} · ${directionHint} · 1h Buy ${tok.buyRatio1h.toFixed(0)}%`
+              : `${directionHint} · 5m Vol $${Math.round(tok.volume5m).toLocaleString('en-US')} · 1h Buy ${tok.buyRatio1h.toFixed(0)}%`;
 
           return {
             chainId: tok.chainId,
@@ -18902,7 +19009,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       const payload = await runner;
       return res.json(payload);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal mengambil aktivitas coin favorit & portofolio.';
+      const msg = err instanceof Error ? err.message : 'Failed to fetch watchlist & portfolio coin activity.';
       return res.status(502).json({ error: msg });
     } finally {
       recentCoinActivityInFlight.delete(cacheKey);
@@ -18923,22 +19030,22 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
   function formatPairAgeLabel(pairCreatedAt?: number): { hours: number | null; label: string } {
     if (!pairCreatedAt || !Number.isFinite(pairCreatedAt) || pairCreatedAt <= 0) {
-      return { hours: null, label: 'Baru Terpantau' };
+      return { hours: null, label: 'Newly Observed' };
     }
     const diffMs = Math.max(0, Date.now() - pairCreatedAt);
     const hours = Number((diffMs / 3_600_000).toFixed(1));
     if (hours < 1) {
       const mins = Math.max(1, Math.round(diffMs / 60_000));
-      return { hours, label: `${mins} menit lalu` };
+      return { hours, label: `${mins}m ago` };
     }
     if (hours < 24) {
-      return { hours, label: `${Math.round(hours)} jam lalu` };
+      return { hours, label: `${Math.round(hours)}h ago` };
     }
     const days = Math.floor(hours / 24);
     const remHours = Math.round(hours % 24);
     return {
       hours,
-      label: remHours > 0 ? `${days}h ${remHours}j lalu` : `${days} hari lalu`,
+      label: remHours > 0 ? `${days}d ${remHours}h ago` : `${days}d ago`,
     };
   }
 
@@ -19112,10 +19219,10 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       if (earlyExpectancy.expectedPct <= 0) continue;
 
       const safeReasons: string[] = [
-        `Pool ${pairAgeLabel} · Anti-Rug ${audited.rugSafetyScore}/100 · WR Whale ${bestWhaleWinRate}%`,
-        `${audited.mintAuthorityRenounced ? 'Mint Nonaktif' : 'Mint Aktif'} & ${audited.freezeAuthorityDisabled ? 'Freeze Nonaktif' : 'Freeze Aktif'}${audited.top10HoldersPct !== null ? ` · Top-10 Holder ${audited.top10HoldersPct}%` : ''}`,
-        `${audited.qualifiedWhales.length} Whale Akumulasi +$${Math.round(totalWhaleNetBuyUsd).toLocaleString('en-US')} (${whaleBuyOrdersCount}x beli)`,
-        `Expectancy E=${earlyExpectancy.expectedPct >= 0 ? '+' : ''}${earlyExpectancy.expectedPct}% · Bebas Dev Dump`,
+        `Pool ${pairAgeLabel} · Anti-Rug ${audited.rugSafetyScore}/100 · Whale WR ${bestWhaleWinRate}%`,
+        `${audited.mintAuthorityRenounced ? 'Mint Disabled' : 'Mint Active'} & ${audited.freezeAuthorityDisabled ? 'Freeze Disabled' : 'Freeze Active'}${audited.top10HoldersPct !== null ? ` · Top-10 Holders ${audited.top10HoldersPct}%` : ''}`,
+        `${audited.qualifiedWhales.length} Whales Accumulated +$${Math.round(totalWhaleNetBuyUsd).toLocaleString('en-US')} (${whaleBuyOrdersCount}x buys)`,
+        `Expectancy E=${earlyExpectancy.expectedPct >= 0 ? '+' : ''}${earlyExpectancy.expectedPct}% · No Dev Dump`,
       ];
 
       safeMatches.push({
@@ -19290,7 +19397,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       const msg =
         err instanceof Error
           ? err.message
-          : 'Gagal memindai koin baru anti-dump yang dimasuki whale.';
+          : 'Failed to scan anti-dump newly launched coins entered by whales.';
       return res.status(502).json({ error: msg });
     }
   });
@@ -19363,8 +19470,8 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         if (watched.length === 0) {
           const count = telegramSubscription.watchlistMints.length;
           return count > 0
-            ? `⭐ Watchlist Coins (${count} koin): data sedang disinkronkan`
-            : '⭐ Watchlist Coins: Belum ada coin di watchlist';
+            ? `⭐ Watchlist Coins (${count} coins): syncing data`
+            : '⭐ Watchlist Coins: No coins in watchlist yet';
         }
         const items = watched
           .map(
@@ -19438,13 +19545,13 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
             if (canSendTelegram) {
               const appLink = process.env.APP_URL?.trim();
               const html = [
-                `📊 <b>[MARKET ALERT · SNIPER EV+ TERVALIDASI] · ${escapeTelegramHtml(tok.symbol)}</b>${inWatchlist ? ' ⭐ <i>[WATCHLIST]</i>' : ''}`,
-                `📌 Kategori: <b>Market Alert (Scanner DEX)</b> · Token: ${escapeTelegramHtml(tok.name)} (${escapeTelegramHtml(tok.dexId)})`,
-                `📈 Rasio Lonjakan: <b>${tok.volumeSpikeRatio.toFixed(1)}x</b> (Vol 5m: ${formatCompactTelegram(tok.volume5m)} vs rata-rata ${formatCompactTelegram(avg5m)})`,
-                `💵 Harga: <b>${formatUsdTelegram(tok.priceUsd)}</b> (${tok.priceChange5m >= 0 ? '+' : ''}${tok.priceChange5m.toFixed(2)}% 5m) · Dominasi Beli 1j: ${tok.buyRatio1h.toFixed(0)}%`,
-                `📐 <b>Validasi Expectancy:</b> ${escapeTelegramHtml(evNote)}`,
+                `📊 <b>[MARKET ALERT · VERIFIED SNIPER EV+] · ${escapeTelegramHtml(tok.symbol)}</b>${inWatchlist ? ' ⭐ <i>[WATCHLIST]</i>' : ''}`,
+                `📌 Category: <b>Market Alert (DEX Scanner)</b> · Token: ${escapeTelegramHtml(tok.name)} (${escapeTelegramHtml(tok.dexId)})`,
+                `📈 Spike Ratio: <b>${tok.volumeSpikeRatio.toFixed(1)}x</b> (5m Vol: ${formatCompactTelegram(tok.volume5m)} vs avg ${formatCompactTelegram(avg5m)})`,
+                `💵 Price: <b>${formatUsdTelegram(tok.priceUsd)}</b> (${tok.priceChange5m >= 0 ? '+' : ''}${tok.priceChange5m.toFixed(2)}% 5m) · 1h Buy Dominance: ${tok.buyRatio1h.toFixed(0)}%`,
+                `📐 <b>Expectancy Validation:</b> ${escapeTelegramHtml(evNote)}`,
                 buildWatchlistSummaryLine(inWatchlist ? undefined : tok.mint),
-                `<a href="${escapeTelegramHtml(tok.url)}">DexScreener</a> · <a href="https://solscan.io/token/${tok.mint}">Solscan</a>${appLink ? ` · <a href="${escapeTelegramHtml(appLink)}">Buka Quenvora</a>` : ''}`,
+                `<a href="${escapeTelegramHtml(tok.url)}">DexScreener</a> · <a href="https://solscan.io/token/${tok.mint}">Solscan</a>${appLink ? ` · <a href="${escapeTelegramHtml(appLink)}">Open Quenvora</a>` : ''}`,
               ].join('\n');
 
               await sendTelegramHtmlPush({
@@ -19480,16 +19587,16 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
                   timestamp: new Date().toISOString(),
                   read: false,
                   alertKind: 'price_target',
-                  note: `Target Harga Naik >= ${formatUsdTelegram(target.abovePrice)} tercapai`,
+                  note: `Upper Price Target >= ${formatUsdTelegram(target.abovePrice)} reached`,
                 });
 
                 if (canSendTelegram) {
                   const inWatchlist = watchlistSet.has(tok.mint);
                   const html = [
-                    `🎯 <b>[MARKET ALERT · TARGET HARGA NAIK] · ${escapeTelegramHtml(tok.symbol)}</b>${inWatchlist ? ' ⭐ <i>[WATCHLIST]</i>' : ''}`,
-                    `📌 Kategori: <b>Market Alert (Target Harga Atas)</b>`,
-                    `💵 Harga Sekarang: <b>${formatUsdTelegram(tok.priceUsd)}</b> · Target Atas: &ge; ${formatUsdTelegram(target.abovePrice)}`,
-                    `📈 Perubahan 1j: ${tok.priceChange1h >= 0 ? '+' : ''}${tok.priceChange1h.toFixed(2)}% · Vol 5m: ${formatCompactTelegram(tok.volume5m)}`,
+                    `🎯 <b>[MARKET ALERT · UPPER PRICE TARGET] · ${escapeTelegramHtml(tok.symbol)}</b>${inWatchlist ? ' ⭐ <i>[WATCHLIST]</i>' : ''}`,
+                    `📌 Category: <b>Market Alert (Upper Price Target)</b>`,
+                    `💵 Current Price: <b>${formatUsdTelegram(tok.priceUsd)}</b> · Target Above: &ge; ${formatUsdTelegram(target.abovePrice)}`,
+                    `📈 1h Change: ${tok.priceChange1h >= 0 ? '+' : ''}${tok.priceChange1h.toFixed(2)}% · 5m Vol: ${formatCompactTelegram(tok.volume5m)}`,
                     buildWatchlistSummaryLine(),
                     `<a href="${escapeTelegramHtml(tok.url)}">DexScreener</a> · <a href="https://solscan.io/token/${tok.mint}">Solscan</a>`,
                   ].join('\n');
@@ -19498,7 +19605,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
                     chatId,
                     kind: 'price_target',
                     symbol: tok.symbol,
-                    preview: `[Market Alert] Tembus >= ${formatUsdTelegram(target.abovePrice)} (${formatUsdTelegram(tok.priceUsd)})`,
+                    preview: `[Market Alert] Crossed >= ${formatUsdTelegram(target.abovePrice)} (${formatUsdTelegram(tok.priceUsd)})`,
                     html,
                   });
                 }
@@ -19544,17 +19651,17 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
                   timestamp: new Date().toISOString(),
                   read: false,
                   alertKind: 'price_target',
-                  note: `Re-test Support Teknis terpicu: harga pullback ke ${formatUsdTelegram(tok.priceUsd)} (zona support ${formatUsdTelegram(retestZone)})`,
+                  note: `Technical Support Re-test triggered: price pulled back to ${formatUsdTelegram(tok.priceUsd)} (support zone ${formatUsdTelegram(retestZone)})`,
                 });
 
                 if (canSendTelegram) {
                   const inWatchlist = watchlistSet.has(tok.mint);
                   const html = [
-                    `📉🔔 <b>[RE-TEST SUPPORT TEKNIS] · ${escapeTelegramHtml(tok.symbol)}</b>${inWatchlist ? ' ⭐ <i>[WATCHLIST]</i>' : ''}`,
-                    `📌 Status: <b>Pullback ke Zona Support Re-test Alert</b>`,
-                    `🛡️ Support Teknis Tersimpan: <b>${formatUsdTelegram(retestZone)}</b>`,
-                    `💵 Harga Pullback Sekarang: <b>${formatUsdTelegram(tok.priceUsd)}</b> (${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(2)}% vs support)`,
-                    `📊 Perubahan 5m: ${tok.priceChange5m >= 0 ? '+' : ''}${tok.priceChange5m.toFixed(2)}% · Rasio Beli 1j: ${tok.buyRatio1h.toFixed(0)}%`,
+                    `📉🔔 <b>[TECHNICAL SUPPORT RE-TEST] · ${escapeTelegramHtml(tok.symbol)}</b>${inWatchlist ? ' ⭐ <i>[WATCHLIST]</i>' : ''}`,
+                    `📌 Status: <b>Pullback into Support Re-test Alert Zone</b>`,
+                    `🛡️ Saved Technical Support: <b>${formatUsdTelegram(retestZone)}</b>`,
+                    `💵 Current Pullback Price: <b>${formatUsdTelegram(tok.priceUsd)}</b> (${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(2)}% vs support)`,
+                    `📊 5m Change: ${tok.priceChange5m >= 0 ? '+' : ''}${tok.priceChange5m.toFixed(2)}% · 1h Buy Ratio: ${tok.buyRatio1h.toFixed(0)}%`,
                     buildWatchlistSummaryLine(),
                     `<a href="${escapeTelegramHtml(tok.url)}">DexScreener</a> · <a href="https://solscan.io/token/${tok.mint}">Solscan</a>`,
                   ].join('\n');
@@ -19563,7 +19670,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
                     chatId,
                     kind: 'price_target',
                     symbol: tok.symbol,
-                    preview: `[Re-test Support] ${tok.symbol} pullback ke ${formatUsdTelegram(tok.priceUsd)} (Support ${formatUsdTelegram(retestZone)})`,
+                    preview: `[Support Re-test] ${tok.symbol} pulled back to ${formatUsdTelegram(tok.priceUsd)} (Support ${formatUsdTelegram(retestZone)})`,
                     html,
                   });
                 }
@@ -19586,16 +19693,16 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
                   timestamp: new Date().toISOString(),
                   read: false,
                   alertKind: 'price_target',
-                  note: `Batas Harga Bawah <= ${formatUsdTelegram(target.belowPrice)} terpicu`,
+                  note: `Lower Price Alert <= ${formatUsdTelegram(target.belowPrice)} triggered`,
                 });
 
                 if (canSendTelegram) {
                   const inWatchlist = watchlistSet.has(tok.mint);
                   const html = [
-                    `🎯 <b>[MARKET ALERT · BATAS HARGA BAWAH] · ${escapeTelegramHtml(tok.symbol)}</b>${inWatchlist ? ' ⭐ <i>[WATCHLIST]</i>' : ''}`,
-                    `📌 Kategori: <b>Market Alert (Batas Harga Bawah)</b>`,
-                    `💵 Harga Sekarang: <b>${formatUsdTelegram(tok.priceUsd)}</b> · Batas Bawah: &le; ${formatUsdTelegram(target.belowPrice)}`,
-                    `📉 Perubahan 1j: ${tok.priceChange1h >= 0 ? '+' : ''}${tok.priceChange1h.toFixed(2)}% · Vol 5m: ${formatCompactTelegram(tok.volume5m)}`,
+                    `🎯 <b>[MARKET ALERT · LOWER PRICE BOUND] · ${escapeTelegramHtml(tok.symbol)}</b>${inWatchlist ? ' ⭐ <i>[WATCHLIST]</i>' : ''}`,
+                    `📌 Category: <b>Market Alert (Lower Price Target)</b>`,
+                    `💵 Current Price: <b>${formatUsdTelegram(tok.priceUsd)}</b> · Lower Target: &le; ${formatUsdTelegram(target.belowPrice)}`,
+                    `📉 1h Change: ${tok.priceChange1h >= 0 ? '+' : ''}${tok.priceChange1h.toFixed(2)}% · 5m Vol: ${formatCompactTelegram(tok.volume5m)}`,
                     buildWatchlistSummaryLine(),
                     `<a href="${escapeTelegramHtml(tok.url)}">DexScreener</a> · <a href="https://solscan.io/token/${tok.mint}">Solscan</a>`,
                   ].join('\n');
@@ -19604,7 +19711,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
                     chatId,
                     kind: 'price_target',
                     symbol: tok.symbol,
-                    preview: `[Market Alert] Sentuh <= ${formatUsdTelegram(target.belowPrice)} (${formatUsdTelegram(tok.priceUsd)})`,
+                    preview: `[Market Alert] Hit <= ${formatUsdTelegram(target.belowPrice)} (${formatUsdTelegram(tok.priceUsd)})`,
                     html,
                   });
                 }
@@ -19636,7 +19743,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
           for (const audited of auditedList) {
             if (
               !audited ||
-              audited.rugRiskLevel !== 'Aman / Rendah' ||
+              audited.rugRiskLevel !== 'Safe / Low' ||
               audited.devDumpDetected ||
               !audited.mintAuthorityRenounced ||
               audited.repeatProfitWhaleCount < 1
@@ -19671,8 +19778,8 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
             }
 
             const note = topW
-              ? `Whale ${topW.walletAddress.slice(0, 4)}...${topW.walletAddress.slice(-4)} (${topW.trackRecordLabel} · WR ${topW.winRatePct ?? 70}%, ${topW.buyCount}x beli) · Tekanan Beli ${audited.buyPressurePct.toFixed(0)}% · Target +25%..+50%`
-              : `${audited.repeatProfitWhaleCount} whale beli berulang · Tekanan Beli ${audited.buyPressurePct.toFixed(0)}% · Target +25%..+50%`;
+              ? `Whale ${topW.walletAddress.slice(0, 4)}...${topW.walletAddress.slice(-4)} (${topW.trackRecordLabel} · WR ${topW.winRatePct ?? 70}%, ${topW.buyCount}x buys) · Buy Pressure ${audited.buyPressurePct.toFixed(0)}% · Target +25%..+50%`
+              : `${audited.repeatProfitWhaleCount} repeat whale buys · Buy Pressure ${audited.buyPressurePct.toFixed(0)}% · Target +25%..+50%`;
 
             recordServerAlert({
               id: `srv-whale-${audited.mint}-${Date.now()}`,
@@ -19696,9 +19803,9 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
             if (canSendTelegram) {
               const inWatchlist = watchlistSet.has(audited.mint);
               const html = [
-                `🐋🛡️ <b>[WHALE ACTIVITY · AKUMULASI ANTI-RUG] · ${escapeTelegramHtml(audited.symbol)}</b>${inWatchlist ? ' ⭐ <i>[WATCHLIST]</i>' : ''}`,
-                `👛 Kategori: <b>Whale Activity (Smart Money Beli Berulang)</b>`,
-                `🪙 Token: ${escapeTelegramHtml(audited.name)} · Harga: <b>${formatUsdTelegram(audited.priceUsd)}</b>`,
+                `🐋🛡️ <b>[WHALE ACTIVITY · ANTI-RUG ACCUMULATION] · ${escapeTelegramHtml(audited.symbol)}</b>${inWatchlist ? ' ⭐ <i>[WATCHLIST]</i>' : ''}`,
+                `👛 Category: <b>Whale Activity (Repeat Smart Money Buys)</b>`,
+                `🪙 Token: ${escapeTelegramHtml(audited.name)} · Price: <b>${formatUsdTelegram(audited.priceUsd)}</b>`,
                 `⚡ ${escapeTelegramHtml(note)}`,
                 buildWatchlistSummaryLine(audited.mint),
                 `<a href="${escapeTelegramHtml(audited.url)}">DexScreener</a> · <a href="https://solscan.io/token/${audited.mint}">Solscan</a> · <a href="https://jup.ag/swap/SOL-${audited.mint}">Jupiter</a> · <a href="https://pump.fun/coin/${audited.mint}">Pump.fun</a>`,
@@ -19783,9 +19890,9 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
                     });
                     if (routeCheck.executionBlocked) {
                       abortedBySlippage = true;
-                      slippageNote = ` · [SLIPPAGE PROTECTION: DIBATALKAN OTOMATIS (${routeCheck.estimatedSlippagePct.toFixed(2)}% > ${(maxBps / 100).toFixed(2)}%)]`;
+                      slippageNote = ` · [SLIPPAGE PROTECTION: AUTO-ABORTED (${routeCheck.estimatedSlippagePct.toFixed(2)}% > ${(maxBps / 100).toFixed(2)}%)]`;
                     } else {
-                      slippageNote = ` · Est. Slippage ${routeCheck.estimatedSlippagePct.toFixed(2)}% (Aman <= ${(maxBps / 100).toFixed(2)}%)`;
+                      slippageNote = ` · Est. Slippage ${routeCheck.estimatedSlippagePct.toFixed(2)}% (Safe <= ${(maxBps / 100).toFixed(2)}%)`;
                     }
                   } catch {
                     // Non-blocking slippage estimation fallback
@@ -19793,7 +19900,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
                 }
 
                 const evSummary = `E=+${copyEvValidation.expectedPct.toFixed(2)}% (Pw ${(copyEvValidation.pw * 100).toFixed(0)}% · W +${copyEvValidation.wPct}% · SL -${copyEvValidation.lPct}% · C ${copyEvValidation.cPct}%)`;
-                const note = `Whale ${strat.walletAddress.slice(0, 4)}...${strat.walletAddress.slice(-4)} (${strat.whaleLabel}) eksekusi transaksi baru · Modal salin ${strat.allocationSol} SOL · ${evSummary}${slippageNote}`;
+                const note = `Whale ${strat.walletAddress.slice(0, 4)}...${strat.walletAddress.slice(-4)} (${strat.whaleLabel}) executed new tx · Copy allocation ${strat.allocationSol} SOL · ${evSummary}${slippageNote}`;
 
                 recordServerAlert({
                   id: `srv-copy-${strat.walletAddress}-${Date.now()}`,
@@ -19816,12 +19923,12 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
                 if (canSendTelegram) {
                   const html = [
-                    `🐋📋 <b>[WHALE ACTIVITY · ${abortedBySlippage ? 'COPY-TRADE DIBATALKAN SLIPPAGE >2%' : 'COPY-TRADE SIGNAL EV+'}] · ${escapeTelegramHtml(sym)}</b>`,
-                    `👛 Wallet Whale: <code>${escapeTelegramHtml(strat.walletAddress)}</code> (${escapeTelegramHtml(strat.whaleLabel)})`,
-                    `📐 <b>Validasi Expectancy:</b> ${escapeTelegramHtml(evSummary)}`,
+                    `🐋📋 <b>[WHALE ACTIVITY · ${abortedBySlippage ? 'COPY-TRADE ABORTED SLIPPAGE >2%' : 'COPY-TRADE SIGNAL EV+'}] · ${escapeTelegramHtml(sym)}</b>`,
+                    `👛 Whale Wallet: <code>${escapeTelegramHtml(strat.walletAddress)}</code> (${escapeTelegramHtml(strat.whaleLabel)})`,
+                    `📐 <b>Expectancy Validation:</b> ${escapeTelegramHtml(evSummary)}`,
                     `⚡ ${escapeTelegramHtml(note)}`,
                     buildWatchlistSummaryLine(),
-                    `<a href="https://solscan.io/tx/${latestSig.signature}">Lihat Tx Solscan</a>${topTok && !abortedBySlippage ? ` · <a href="https://jup.ag/swap?sell=${SOL_MINT}&buy=${topTok.mint}&inputMint=${SOL_MINT}&outputMint=${topTok.mint}&inAmount=${Math.round(strat.allocationSol * 1e9)}&amount=${strat.allocationSol}">Jupiter (${strat.allocationSol} SOL)</a> · <a href="https://pump.fun/coin/${topTok.mint}">Pump.fun</a>` : ''}`,
+                    `<a href="https://solscan.io/tx/${latestSig.signature}">View Tx Solscan</a>${topTok && !abortedBySlippage ? ` · <a href="https://jup.ag/swap?sell=${SOL_MINT}&buy=${topTok.mint}&inputMint=${SOL_MINT}&outputMint=${topTok.mint}&inAmount=${Math.round(strat.allocationSol * 1e9)}&amount=${strat.allocationSol}">Jupiter (${strat.allocationSol} SOL)</a> · <a href="https://pump.fun/coin/${topTok.mint}">Pump.fun</a>` : ''}`,
                   ].join('\n');
 
                   await sendTelegramHtmlPush({
@@ -19973,7 +20080,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
                       totalEarlyAccumUsd >= 1_000 &&
                       earlyEv.expectedPct > 0
                     ) {
-                      const earlyNote = `Whale ${fw.label} (WR ${fwWinRatePct}% >=70% · Akumulasi $${totalEarlyAccumUsd.toLocaleString('en-US')}) masuk token likuiditas $${Math.round(earlyLowLiqPair.liquidityUsd).toLocaleString('en-US')} (<$50K) · E=+${earlyEv.expectedPct.toFixed(2)}% · ${summaryLine}`;
+                      const earlyNote = `Whale ${fw.label} (WR ${fwWinRatePct}% >=70% · Accumulated $${totalEarlyAccumUsd.toLocaleString('en-US')}) entered token with $${Math.round(earlyLowLiqPair.liquidityUsd).toLocaleString('en-US')} liquidity (<$50K) · E=+${earlyEv.expectedPct.toFixed(2)}% · ${summaryLine}`;
                       recordServerAlert({
                         id: `srv-earlyfw-${fw.walletAddress}-${Date.now()}`,
                         mint: earlyLowLiqPair.mint,
@@ -19999,20 +20106,20 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
                       if (canSendTelegram && telegramSubscription.notifyFollowedWhales && fw.autoTelegramNotify) {
                         const earlyHtml = [
-                          `🚨🐋 <b>[EARLY WHALE ENTRY TERVALIDASI · WR ${fwWinRatePct}% · EV+] · ${escapeTelegramHtml(earlyLowLiqPair.symbol)}</b>`,
-                          `👛 Whale Diikuti: <b>${escapeTelegramHtml(fw.label)}</b> (<code>${escapeTelegramHtml(fw.walletAddress)}</code>)`,
-                          `📊 Riwayat WR: <b>${fwWinRatePct}%</b> (&ge;70%) · Total Akumulasi: <b>$${totalEarlyAccumUsd.toLocaleString('en-US')}</b> (&ge;$1,000)`,
-                          `📐 Expectancy: <b>E = +${earlyEv.expectedPct.toFixed(2)}%</b> (Target TP +25% s/d +50% · SL -${earlyEv.lPct}%)`,
-                          `💧 Likuiditas Pool: <b>$${Math.round(earlyLowLiqPair.liquidityUsd).toLocaleString('en-US')}</b> (&lt;$50K USD)`,
+                          `🚨🐋 <b>[VERIFIED EARLY WHALE ENTRY · WR ${fwWinRatePct}% · EV+] · ${escapeTelegramHtml(earlyLowLiqPair.symbol)}</b>`,
+                          `👛 Followed Whale: <b>${escapeTelegramHtml(fw.label)}</b> (<code>${escapeTelegramHtml(fw.walletAddress)}</code>)`,
+                          `📊 Historical WR: <b>${fwWinRatePct}%</b> (&ge;70%) · Total Accumulated: <b>$${totalEarlyAccumUsd.toLocaleString('en-US')}</b> (&ge;$1,000)`,
+                          `📐 Expectancy: <b>E = +${earlyEv.expectedPct.toFixed(2)}%</b> (Target TP +25% to +50% · SL -${earlyEv.lPct}%)`,
+                          `💧 Pool Liquidity: <b>$${Math.round(earlyLowLiqPair.liquidityUsd).toLocaleString('en-US')}</b> (&lt;$50K USD)`,
                           `⚡ ${escapeTelegramHtml(summaryLine)}`,
-                          `<a href="https://solscan.io/tx/${latestSig.signature}">Cek Tx Solscan</a> · <a href="${escapeTelegramHtml(earlyLowLiqPair.url)}">DexScreener</a>`,
+                          `<a href="https://solscan.io/tx/${latestSig.signature}">Check Tx Solscan</a> · <a href="${escapeTelegramHtml(earlyLowLiqPair.url)}">DexScreener</a>`,
                         ].join('\n');
 
                         await sendTelegramHtmlPush({
                           chatId,
                           kind: 'early_whale_entry',
                           symbol: earlyLowLiqPair.symbol,
-                          preview: `[Early Whale Entry EV+ · WR ${fwWinRatePct}%] ${fw.label} beli ${earlyLowLiqPair.symbol} ($${totalEarlyAccumUsd.toLocaleString('en-US')})`,
+                          preview: `[Early Whale Entry EV+ · WR ${fwWinRatePct}%] ${fw.label} bought ${earlyLowLiqPair.symbol} ($${totalEarlyAccumUsd.toLocaleString('en-US')})`,
                           html: earlyHtml,
                         });
                       }
@@ -20032,14 +20139,14 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
                       : '';
                   const dumpPctText =
                     typeof txDetail.soldPortionPct === 'number'
-                      ? `${txDetail.soldPortionPct.toFixed(1)}% kepemilikan`
-                      : 'porsi signifikan';
+                      ? `${txDetail.soldPortionPct.toFixed(1)}% of holdings`
+                      : 'significant portion';
                   const safetySuffix = isSignificantDump
-                    ? ` · SELL ALERT: Whale dump ${dumpPctText} dalam 1 transaksi — segera cek chart & amankan posisi!`
+                    ? ` · SELL ALERT: Whale dumped ${dumpPctText} in 1 transaction — check chart & protect position immediately!`
                     : isSell
-                    ? ` · PERINGATAN JUAL: Pertimbangkan tahan beli atau amankan posisi Anda!`
+                    ? ` · SELL WARNING: Consider holding off entries or protecting your position!`
                     : isBuy
-                    ? ` · Whale masuk beli${estUsdText} — cek posisi & chart untuk ikuti momentum`
+                    ? ` · Whale entered buy${estUsdText} — check position & chart to follow momentum`
                     : '';
 
                   recordServerAlert({
@@ -20071,27 +20178,27 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
                   if (canSendTelegram && telegramSubscription.notifyFollowedWhales && fw.autoTelegramNotify) {
                     const sideIcon = isBuy
-                      ? '🟢 BELI KOIN'
+                      ? '🟢 BUY TOKEN'
                       : isSignificantDump
                       ? `🔴🚨 SELL ALERT (DUMP ${dumpPctText.toUpperCase()})`
                       : isSell
-                      ? '🔴🚨 PERINGATAN WHALE JUAL KOIN'
+                      ? '🔴🚨 WHALE SELL WARNING'
                       : '🔄 TRANSFER';
                     const html = [
                       isSignificantDump
-                        ? `🚨🔥 <b>[SELL ALERT · WHALE DUMP &gt;25% POSISI] · ${escapeTelegramHtml(fw.label)}</b>`
+                        ? `🚨🔥 <b>[SELL ALERT · WHALE DUMP &gt;25% POSITION] · ${escapeTelegramHtml(fw.label)}</b>`
                         : isSell
-                        ? `🚨🔴 <b>[PERINGATAN JUAL WHALE · AMANKAN POSISI] · ${escapeTelegramHtml(fw.label)}</b>`
-                        : `🐋 <b>[WHALE ACTIVITY · WALLET FOLLOW] · ${escapeTelegramHtml(fw.label)}</b>`,
-                      `👛 Alamat Wallet: <code>${escapeTelegramHtml(fw.walletAddress)}</code>`,
+                        ? `🚨🔴 <b>[WHALE SELL WARNING · PROTECT POSITION] · ${escapeTelegramHtml(fw.label)}</b>`
+                        : `🐋 <b>[WHALE ACTIVITY · FOLLOWED WALLET] · ${escapeTelegramHtml(fw.label)}</b>`,
+                      `👛 Wallet Address: <code>${escapeTelegramHtml(fw.walletAddress)}</code>`,
                       `${sideIcon}: <b>${escapeTelegramHtml(txDetail.coinSymbol)}</b> — ${escapeTelegramHtml(txDetail.actionLabel)}${txDetail.tokenChangesText ? ` (${escapeTelegramHtml(txDetail.tokenChangesText)})` : ''}`,
                       isSignificantDump
-                        ? `⚠️ <b>Saran Urgent:</b> Whale melepas <b>${dumpPctText}</b> dalam 1 transaksi. Hindari entry &amp; evaluasi amankan posisi sekarang.`
+                        ? `⚠️ <b>Urgent Advice:</b> Whale unloaded <b>${dumpPctText}</b> in a single tx. Avoid entry &amp; consider protecting your position now.`
                         : isSell
-                        ? `⚠️ <b>Saran Keamanan:</b> Whale sedang melepas ${escapeTelegramHtml(txDetail.coinSymbol)}. Tunda entry baru atau evaluasi take-profit/cut-loss.`
-                        : `💎 Perubahan SOL: <b>${txDetail.solDelta >= 0 ? '+' : ''}${txDetail.solDelta.toFixed(4)} SOL</b>`,
+                        ? `⚠️ <b>Safety Advice:</b> Whale is selling ${escapeTelegramHtml(txDetail.coinSymbol)}. Delay new entries or evaluate take-profit/stop-loss.`
+                        : `💎 SOL Delta: <b>${txDetail.solDelta >= 0 ? '+' : ''}${txDetail.solDelta.toFixed(4)} SOL</b>`,
                       buildWatchlistSummaryLine(),
-                      `<a href="https://solscan.io/tx/${latestSig.signature}">Cek Tx Solscan</a> · <a href="https://solscan.io/account/${fw.walletAddress}">Lihat Wallet</a>${txDetail.coinMint && txDetail.coinMint !== SOL_MINT ? ` · <a href="https://dexscreener.com/solana/${txDetail.coinMint}">Chart ${escapeTelegramHtml(txDetail.coinSymbol)}</a>` : ''}`,
+                      `<a href="https://solscan.io/tx/${latestSig.signature}">Check Tx Solscan</a> · <a href="https://solscan.io/account/${fw.walletAddress}">View Wallet</a>${txDetail.coinMint && txDetail.coinMint !== SOL_MINT ? ` · <a href="https://dexscreener.com/solana/${txDetail.coinMint}">${escapeTelegramHtml(txDetail.coinSymbol)} Chart</a>` : ''}`,
                     ].join('\n');
 
                     await sendTelegramHtmlPush({
@@ -20099,9 +20206,9 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
                       kind: 'followed_whale_activity',
                       symbol: `${fw.label} · ${txDetail.coinSymbol}`,
                       preview: isSignificantDump
-                        ? `[SELL ALERT] ${fw.label} dump ${dumpPctText} ${txDetail.coinSymbol}: ${summaryLine}`
+                        ? `[SELL ALERT] ${fw.label} dumped ${dumpPctText} ${txDetail.coinSymbol}: ${summaryLine}`
                         : isSell
-                        ? `[PERINGATAN JUAL] ${fw.label} jual ${txDetail.coinSymbol}: ${summaryLine}`
+                        ? `[SELL WARNING] ${fw.label} sold ${txDetail.coinSymbol}: ${summaryLine}`
                         : `[Whale Activity] ${sideIcon} ${txDetail.coinSymbol}: ${summaryLine}`,
                       html,
                     });
@@ -20135,7 +20242,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
               }));
               const latest = trades[0];
               const latestUsd = Number(latest?.attributes?.volume_in_usd ?? 0) || 0;
-              const latestKind = latest?.attributes?.kind === 'sell' ? 'JUAL' : 'BELI';
+              const latestKind = latest?.attributes?.kind === 'sell' ? 'SELL' : 'BUY';
               const significantMove = Math.abs(tok.priceChange5m) >= 2.0 || latestUsd >= 250;
               if (!significantMove) continue;
 
@@ -20147,15 +20254,15 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
               const conditionTag =
                 tok.priceChange5m >= 1.5
-                  ? `Naik +${tok.priceChange5m.toFixed(2)}% (5m)`
+                  ? `Up +${tok.priceChange5m.toFixed(2)}% (5m)`
                   : tok.priceChange5m <= -1.5
-                  ? `Turun/Koreksi ${tok.priceChange5m.toFixed(2)}% (5m)`
-                  : `Konsolidasi ${tok.priceChange5m >= 0 ? '+' : ''}${tok.priceChange5m.toFixed(2)}% (5m)`;
+                  ? `Down/Pullback ${tok.priceChange5m.toFixed(2)}% (5m)`
+                  : `Consolidating ${tok.priceChange5m >= 0 ? '+' : ''}${tok.priceChange5m.toFixed(2)}% (5m)`;
 
               const note =
                 latestUsd > 0
-                  ? `Aktivitas terbaru: ${latestKind} $${Math.round(latestUsd).toLocaleString('en-US')} · ${conditionTag} · Beli 1j ${tok.buyRatio1h.toFixed(0)}%`
-                  : `${conditionTag} · Vol 5m ${formatCompactTelegram(tok.volume5m)} · Beli 1j ${tok.buyRatio1h.toFixed(0)}%`;
+                  ? `Latest activity: ${latestKind} $${Math.round(latestUsd).toLocaleString('en-US')} · ${conditionTag} · 1h Buy ${tok.buyRatio1h.toFixed(0)}%`
+                  : `${conditionTag} · 5m Vol ${formatCompactTelegram(tok.volume5m)} · 1h Buy ${tok.buyRatio1h.toFixed(0)}%`;
 
               recordServerAlert({
                 id: `srv-uc-${mint}-${Date.now()}`,
@@ -20186,8 +20293,8 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
                 const html = [
                   headerBadge,
-                  `📌 Jenis Pergerakan: <b>${escapeTelegramHtml(conditionTag)}</b> (Update koin pilihan Anda · bukan sinyal pump umum)`,
-                  `💵 Harga Watchlist/Porto: <b>${formatUsdTelegram(tok.priceUsd)}</b> · Vol 5m: ${formatCompactTelegram(tok.volume5m)} · 1j: ${tok.priceChange1h >= 0 ? '+' : ''}${tok.priceChange1h.toFixed(2)}%`,
+                  `📌 Movement Type: <b>${escapeTelegramHtml(conditionTag)}</b> (Your tracked coin update · not a general pump alert)`,
+                  `💵 Watchlist/Portfolio Price: <b>${formatUsdTelegram(tok.priceUsd)}</b> · 5m Vol: ${formatCompactTelegram(tok.volume5m)} · 1h: ${tok.priceChange1h >= 0 ? '+' : ''}${tok.priceChange1h.toFixed(2)}%`,
                   `🔄 ${escapeTelegramHtml(note)}`,
                   buildWatchlistSummaryLine(tok.mint),
                   `<a href="${escapeTelegramHtml(tok.url)}">DexScreener</a> · <a href="https://solscan.io/token/${tok.mint}">Solscan</a>`,
@@ -20280,7 +20387,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
               const evTag = item.expectancy
                 ? ` · E=+${item.expectancy.expectedPct.toFixed(2)}% (TP +25%..+50%)`
                 : '';
-              const note = `Pool ${item.pairAgeLabel} · Anti-Dump ${item.rugSafetyScore}/100 · WR Whale ${bestWr}% · Akumulasi +$${item.totalWhaleNetBuyUsd.toLocaleString('en-US')} (${item.whaleBuyOrdersCount}x beli)${evTag}`;
+              const note = `Pool ${item.pairAgeLabel} · Anti-Dump ${item.rugSafetyScore}/100 · Whale WR ${bestWr}% · Accumulated +$${item.totalWhaleNetBuyUsd.toLocaleString('en-US')} (${item.whaleBuyOrdersCount}x buys)${evTag}`;
 
               recordServerAlert({
                 id: `srv-early-${item.mint}-${Date.now()}`,
@@ -20305,14 +20412,14 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
                 const top10Text =
                   item.top10HoldersPct !== null ? `${item.top10HoldersPct}%` : 'N/A';
                 const whaleLine = leadWhale
-                  ? `👛 Whale Awal: <code>${escapeTelegramHtml(leadWhale.walletAddress)}</code> (${escapeTelegramHtml(leadWhale.trackRecordLabel)} · Net +$${Math.round(leadWhale.netBuyUsd).toLocaleString('en-US')})`
-                  : `👛 Whale Akumulasi: +$${item.totalWhaleNetBuyUsd.toLocaleString('en-US')}`;
+                  ? `👛 Early Whale: <code>${escapeTelegramHtml(leadWhale.walletAddress)}</code> (${escapeTelegramHtml(leadWhale.trackRecordLabel)} · Net +$${Math.round(leadWhale.netBuyUsd).toLocaleString('en-US')})`
+                  : `👛 Whale Accumulation: +$${item.totalWhaleNetBuyUsd.toLocaleString('en-US')}`;
                 const html = [
-                  `🐋💎 <b>[WHALE EARLY ENTRY · AMAN DARI DUMP] · ${escapeTelegramHtml(item.symbol)}</b>`,
-                  `🆕 Usia Pool: <b>${escapeTelegramHtml(item.pairAgeLabel)}</b> · MCap ${formatCompactTelegram(item.marketCap)} · Liq ${formatCompactTelegram(item.liquidityUsd)}`,
-                  `🛡️ Audit Anti-Dump: <b>Skor ${item.rugSafetyScore}/100</b> (Mint &amp; Freeze Nonaktif · Top-10 Holder ${top10Text} · Bebas Dev Dump)`,
+                  `🐋💎 <b>[WHALE EARLY ENTRY · SAFE FROM DUMP] · ${escapeTelegramHtml(item.symbol)}</b>`,
+                  `🆕 Pool Age: <b>${escapeTelegramHtml(item.pairAgeLabel)}</b> · MCap ${formatCompactTelegram(item.marketCap)} · Liq ${formatCompactTelegram(item.liquidityUsd)}`,
+                  `🛡️ Anti-Dump Audit: <b>Score ${item.rugSafetyScore}/100</b> (Mint &amp; Freeze Disabled · Top-10 Holders ${top10Text} · No Dev Dump)`,
                   whaleLine,
-                  `🎯 Harga: <b>${formatUsdTelegram(item.priceUsd)}</b> &rarr; Target ${item.targetUpsideMultiplier}x: <b>${formatUsdTelegram(item.targetUpsidePriceUsd)}</b> (Potensi ${item.potentialUpsideScore}/100)`,
+                  `🎯 Price: <b>${formatUsdTelegram(item.priceUsd)}</b> &rarr; Target ${item.targetUpsideMultiplier}x: <b>${formatUsdTelegram(item.targetUpsidePriceUsd)}</b> (Potential ${item.potentialUpsideScore}/100)`,
                   buildWatchlistSummaryLine(item.mint),
                   `<a href="${escapeTelegramHtml(item.url)}">DexScreener</a> · <a href="https://solscan.io/token/${item.mint}">Solscan</a> · <a href="https://jup.ag/swap/SOL-${item.mint}">Jupiter</a> · <a href="https://pump.fun/coin/${item.mint}">Pump.fun</a>`,
                 ].join('\n');
@@ -20355,8 +20462,8 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
                     found ?? {
                       symbol: sym,
                       name: sym,
-                      category: 'Pantauan Swing',
-                      verifiedPlatforms: ['Pantauan Swing'],
+                      category: 'Swing Watch',
+                      verifiedPlatforms: ['Swing Watch'],
                     }
                   );
                 })
@@ -20385,7 +20492,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
               continue;
             }
 
-            const note = `Zona Fib 0.618–0.786 ($${c.fib.fib786.toFixed(
+            const note = `Fib Zone 0.618–0.786 ($${c.fib.fib786.toFixed(
               c.fib.fib786 < 1 ? 4 : 2
             )}–$${c.fib.fib618.toFixed(
               c.fib.fib618 < 1 ? 4 : 2
@@ -20415,10 +20522,10 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
             if (canSendTelegram) {
               const html = [
                 `📐🔔 <b>[SWING TRADE · FIB 0.618–0.786 + OVERSOLD] · ${escapeTelegramHtml(c.symbol)} (${swingTf.toUpperCase()})</b>`,
-                `🏦 Exchange: ${escapeTelegramHtml(c.sourceExchange)} · Harga Spot: <b>${formatUsdTelegram(c.priceUsd)}</b>`,
-                `🎯 Zona Fib 0.618–0.786: <b>${formatUsdTelegram(c.fib.fib786)} – ${formatUsdTelegram(c.fib.fib618)}</b> (${escapeTelegramHtml(c.fib.currentFibZone)})`,
-                `📉 Oscillator Oversold: <b>RSI(14) ${c.rsi14.toFixed(1)}</b> · <b>Stoch %K ${c.stochasticK.toFixed(1)} / %D ${c.stochasticD.toFixed(1)}</b>`,
-                `✅ Rencana Swing: Entry <b>${formatUsdTelegram(c.safeEntryZoneLow)}–${formatUsdTelegram(c.safeEntryZoneHigh)}</b> · SL <b>${formatUsdTelegram(c.stopLossPrice)}</b> · TP1 <b>${formatUsdTelegram(c.target1Price)}</b> (R:R ${c.riskRewardRatio}x)`,
+                `🏦 Exchange: ${escapeTelegramHtml(c.sourceExchange)} · Spot Price: <b>${formatUsdTelegram(c.priceUsd)}</b>`,
+                `🎯 Fib Zone 0.618–0.786: <b>${formatUsdTelegram(c.fib.fib786)} – ${formatUsdTelegram(c.fib.fib618)}</b> (${escapeTelegramHtml(c.fib.currentFibZone)})`,
+                `📉 Oversold Oscillators: <b>RSI(14) ${c.rsi14.toFixed(1)}</b> · <b>Stoch %K ${c.stochasticK.toFixed(1)} / %D ${c.stochasticD.toFixed(1)}</b>`,
+                `✅ Swing Plan: Entry <b>${formatUsdTelegram(c.safeEntryZoneLow)}–${formatUsdTelegram(c.safeEntryZoneHigh)}</b> · SL <b>${formatUsdTelegram(c.stopLossPrice)}</b> · TP1 <b>${formatUsdTelegram(c.target1Price)}</b> (R:R ${c.riskRewardRatio}x)`,
               ].join('\n');
 
               await sendTelegramHtmlPush({
@@ -20567,7 +20674,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     const token = getTelegramBotToken();
     if (!token) {
       return res.status(400).json({
-        error: 'TELEGRAM_BOT_TOKEN belum dikonfigurasi pada Settings > Secrets server.',
+        error: 'TELEGRAM_BOT_TOKEN is not configured in server Secrets settings.',
       });
     }
 
@@ -20602,7 +20709,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
       if (!response.ok || !json.ok) {
         return res.status(502).json({
-          error: json.description || 'Gagal membaca update dari Telegram Bot API.',
+          error: json.description || 'Failed to read updates from Telegram Bot API.',
         });
       }
 
@@ -20632,13 +20739,13 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       if (chats.length === 0) {
         return res.status(404).json({
           error:
-            'Belum ada pesan masuk ke bot. Buka bot Telegram Anda lalu kirim pesan /start terlebih dahulu, kemudian klik Deteksi ulang.',
+            'No incoming messages to the bot yet. Open your Telegram bot, send /start first, then click Re-detect.',
         });
       }
 
       return res.json({ chats });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal mendeteksi Chat ID Telegram.';
+      const msg = err instanceof Error ? err.message : 'Failed to detect Telegram Chat ID.';
       return res.status(502).json({ error: msg });
     }
   });
@@ -20648,33 +20755,33 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     const targetChat = (chatId ?? telegramSubscription.chatId).trim();
 
     if (!targetChat) {
-      return res.status(400).json({ error: 'Masukkan Telegram Chat ID terlebih dahulu.' });
+      return res.status(400).json({ error: 'Please enter your Telegram Chat ID first.' });
     }
 
     const botUsername = await fetchTelegramBotUsername();
     const watchlistCount = telegramSubscription.watchlistMints.length;
     const watchlistPreview =
       watchlistCount > 0
-        ? `⭐ Watchlist Coins aktif (${watchlistCount}): ${telegramSubscription.watchlistMints.slice(0, 4).map((m) => `${m.slice(0, 4)}...${m.slice(-4)}`).join(', ')}`
-        : '⭐ Watchlist Coins: Belum ada coin di watchlist';
+        ? `⭐ Active Watchlist Coins (${watchlistCount}): ${telegramSubscription.watchlistMints.slice(0, 4).map((m) => `${m.slice(0, 4)}...${m.slice(-4)}`).join(', ')}`
+        : '⭐ Watchlist Coins: No coins in watchlist yet';
 
     const result = await sendTelegramHtmlPush({
       chatId: targetChat,
       kind: 'test',
-      symbol: 'SOLSCOPE',
-      preview: 'Tes koneksi push Telegram Bot 24/7 berhasil',
+      symbol: 'QUENVORA',
+      preview: 'Telegram Bot 24/7 push connection test succeeded',
       html: [
-        '✅ <b>[SOLSCOPE · TES KONEKSI 24/7]</b>',
-        `Monitor server 24/7 aktif${botUsername ? ` via @${escapeTelegramHtml(botUsername)}` : ''}.`,
-        `📊 Format <b>[MARKET ALERT]</b>: untuk lonjakan volume &amp; target harga.`,
-        `🐋 Format <b>[WHALE ACTIVITY]</b>: untuk transaksi wallet whale yang di-follow, akumulasi anti-rug, &amp; copy-trade.`,
-        `⭐ Format <b>[WATCHLIST / PORTFOLIO COIN]</b>: untuk update koin favorit &amp; portofolio.`,
+        '✅ <b>[QUENVORA · 24/7 CONNECTION TEST]</b>',
+        `24/7 server monitor is active${botUsername ? ` via @${escapeTelegramHtml(botUsername)}` : ''}.`,
+        `📊 <b>[MARKET ALERT]</b> format: for volume spikes &amp; price targets.`,
+        `🐋 <b>[WHALE ACTIVITY]</b> format: for followed whale wallet txs, anti-rug accumulation, &amp; copy-trade.`,
+        `⭐ <b>[WATCHLIST / PORTFOLIO COIN]</b> format: for favorite &amp; portfolio coin updates.`,
         watchlistPreview,
       ].join('\n'),
     });
 
     if (!result.ok) {
-      return res.status(502).json({ error: result.error || 'Gagal mengirim pesan tes Telegram.' });
+      return res.status(502).json({ error: result.error || 'Failed to send Telegram test message.' });
     }
 
     return res.json({ ok: true, subscription: telegramSubscription });
@@ -20697,13 +20804,13 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     };
 
     if (!telegramSubscription.enabled || !telegramSubscription.chatId.trim()) {
-      return res.json({ skipped: true, reason: 'Telegram push nonaktif atau Chat ID kosong.' });
+      return res.json({ skipped: true, reason: 'Telegram push disabled or Chat ID is empty.' });
     }
     if (!getTelegramBotToken()) {
-      return res.json({ skipped: true, reason: 'TELEGRAM_BOT_TOKEN belum diset di server.' });
+      return res.json({ skipped: true, reason: 'TELEGRAM_BOT_TOKEN is not set on server.' });
     }
     if (!kind || !mint || !symbol) {
-      return res.status(400).json({ error: 'Payload notifikasi tidak lengkap.' });
+      return res.status(400).json({ error: 'Incomplete notification payload.' });
     }
 
     if (kind === 'whale_repeat_buy' && !telegramSubscription.notifyWhaleRepeat) {
@@ -20714,30 +20821,30 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     }
 
     if (!canPushWithCooldown(`${kind}:${mint}`, 5 * 60_000)) {
-      return res.json({ skipped: true, reason: 'Dalam masa cooldown 5 menit.' });
+      return res.json({ skipped: true, reason: 'Within 5-minute cooldown window.' });
     }
 
     const inWatchlist = telegramSubscription.watchlistMints.includes(mint);
     const header =
       kind === 'early_whale_entry'
-        ? `🚨🐋 <b>[EARLY WHALE ENTRY · LIKUIDITAS &lt;$50K] · ${escapeTelegramHtml(symbol)}</b>${inWatchlist ? ' ⭐ <i>[WATCHLIST]</i>' : ''}`
+        ? `🚨🐋 <b>[EARLY WHALE ENTRY · LIQUIDITY &lt;$50K] · ${escapeTelegramHtml(symbol)}</b>${inWatchlist ? ' ⭐ <i>[WATCHLIST]</i>' : ''}`
         : kind === 'whale_repeat_buy'
-        ? `🐋🛡️ <b>[WHALE ACTIVITY · AKUMULASI ANTI-RUG] · ${escapeTelegramHtml(symbol)}</b>${inWatchlist ? ' ⭐ <i>[WATCHLIST]</i>' : ''}`
+        ? `🐋🛡️ <b>[WHALE ACTIVITY · ANTI-RUG ACCUMULATION] · ${escapeTelegramHtml(symbol)}</b>${inWatchlist ? ' ⭐ <i>[WATCHLIST]</i>' : ''}`
         : kind === 'copy_trade_signal'
         ? `🐋📋 <b>[WHALE ACTIVITY · COPY-TRADE SIGNAL] · ${escapeTelegramHtml(symbol)}</b>`
         : kind === 'price_target'
-        ? `🎯 <b>[MARKET ALERT · TARGET HARGA] · ${escapeTelegramHtml(symbol)}</b>${inWatchlist ? ' ⭐ <i>[WATCHLIST]</i>' : ''}`
-        : `📊 <b>[MARKET ALERT · LONJAKAN VOLUME] · ${escapeTelegramHtml(symbol)}</b>${inWatchlist ? ' ⭐ <i>[WATCHLIST]</i>' : ''}`;
+        ? `🎯 <b>[MARKET ALERT · PRICE TARGET] · ${escapeTelegramHtml(symbol)}</b>${inWatchlist ? ' ⭐ <i>[WATCHLIST]</i>' : ''}`
+        : `📊 <b>[MARKET ALERT · VOLUME SPIKE] · ${escapeTelegramHtml(symbol)}</b>${inWatchlist ? ' ⭐ <i>[WATCHLIST]</i>' : ''}`;
 
     const watchlistFooter =
       telegramSubscription.watchlistMints.length > 0
-        ? `⭐ Watchlist Coins Terpantau (${telegramSubscription.watchlistMints.length} koin): ${inWatchlist ? `${escapeTelegramHtml(symbol)} termasuk watchlist Anda` : `${telegramSubscription.watchlistMints.slice(0, 3).map((m) => `${m.slice(0, 4)}...${m.slice(-4)}`).join(', ')}`}`
-        : '⭐ Watchlist Coins: Belum ada coin di watchlist';
+        ? `⭐ Tracked Watchlist Coins (${telegramSubscription.watchlistMints.length} coins): ${inWatchlist ? `${escapeTelegramHtml(symbol)} is in your watchlist` : `${telegramSubscription.watchlistMints.slice(0, 3).map((m) => `${m.slice(0, 4)}...${m.slice(-4)}`).join(', ')}`}`
+        : '⭐ Watchlist Coins: No coins in watchlist yet';
 
     const html = [
       header,
       name ? `🪙 Token: ${escapeTelegramHtml(name)}` : '',
-      priceUsd ? `💵 Harga: <b>${formatUsdTelegram(priceUsd)}</b>` : '',
+      priceUsd ? `💵 Price: <b>${formatUsdTelegram(priceUsd)}</b>` : '',
       note ? `⚡ ${escapeTelegramHtml(note)}` : '',
       watchlistFooter,
       `${url ? `<a href="${escapeTelegramHtml(url)}">DexScreener</a> · ` : ''}<a href="https://solscan.io/token/${mint}">Solscan</a>`,
@@ -20761,7 +20868,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     string,
     {
       timestamp: number;
-      dominantSentiment: 'Bullish' | 'Bearish' | 'Netral';
+      dominantSentiment: 'Bullish' | 'Bearish' | 'Neutral';
       heatScore: number;
       marketHeatHeadline: string;
       aiNarrative: string;
@@ -20792,12 +20899,12 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
       if (validTokens.length === 0) {
         return res.json({
-          dominantSentiment: 'Netral',
+          dominantSentiment: 'Neutral',
           heatScore: 50,
-          marketHeatHeadline: 'Menunggu arus volume 1 jam terbaru',
+          marketHeatHeadline: 'Waiting for latest 1-hour volume flow',
           aiNarrative:
-            'Belum ada cukup transaksi 1 jam terakhir pada filter rantai ini. Pilih "Semua Chain" atau muat ulang feed pasar.',
-          keySignal: 'Volume 1 jam belum mencukupi',
+            'Not enough 1h transactions in this chain filter yet. Select "All Chains" or refresh the market feed.',
+          keySignal: '1h volume not yet sufficient',
           totalVolume1hUsd: 0,
           buyVolume1hEstUsd: 0,
           sellVolume1hEstUsd: 0,
@@ -20866,12 +20973,12 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         Math.max(-22, Math.min(22, weightedChange1hPct * 1.4)) +
         breadthPct * 0.16;
       const quantHeatScore = Math.round(Math.min(98, Math.max(4, rawHeatScore)));
-      const quantSentiment: 'Bullish' | 'Bearish' | 'Netral' =
+      const quantSentiment: 'Bullish' | 'Bearish' | 'Neutral' =
         quantHeatScore >= 56 || (buyPressure1hPct >= 53.5 && weightedChange1hPct >= 0)
           ? 'Bullish'
           : quantHeatScore <= 44 || (buyPressure1hPct <= 46.5 && weightedChange1hPct < 0)
           ? 'Bearish'
-          : 'Netral';
+          : 'Neutral';
 
       const seenHeatKeys = new Set<string>();
       const topHeatDrivers = [...validTokens]
@@ -20927,28 +21034,28 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       let finalHeatScore = quantHeatScore;
       let marketHeatHeadline =
         quantSentiment === 'Bullish'
-          ? `Arus Beli 1 Jam Dominan (${buyPressure1hPct.toFixed(1)}% Beli)`
+          ? `1H Buy Flow Dominant (${buyPressure1hPct.toFixed(1)}% Buy)`
           : quantSentiment === 'Bearish'
-          ? `Tekanan Jual 1 Jam Menguat (${(100 - buyPressure1hPct).toFixed(1)}% Jual)`
-          : `Konsolidasi Volume 1 Jam (${buyPressure1hPct.toFixed(1)}% Beli)`;
+          ? `1H Sell Pressure Rising (${(100 - buyPressure1hPct).toFixed(1)}% Sell)`
+          : `1H Volume Consolidating (${buyPressure1hPct.toFixed(1)}% Buy)`;
       let aiNarrative =
         quantSentiment === 'Bullish'
-          ? `Dalam 1 jam terakhir, volume pasar mencapai $${Math.round(totalVolume1hUsd).toLocaleString(
+          ? `Over the past 1h, market volume reached $${Math.round(totalVolume1hUsd).toLocaleString(
               'en-US'
-            )} dengan tekanan beli ${buyPressure1hPct.toFixed(1)}% (${txns1hBuys.toLocaleString(
+            )} with ${buyPressure1hPct.toFixed(1)}% buy pressure (${txns1hBuys.toLocaleString(
               'en-US'
-            )} beli vs ${txns1hSells.toLocaleString('en-US')} jual) dan rata-rata tertimbang ${
+            )} buys vs ${txns1hSells.toLocaleString('en-US')} sells) and weighted change ${
               weightedChange1hPct >= 0 ? '+' : ''
             }${weightedChange1hPct.toFixed(2)}%.`
           : quantSentiment === 'Bearish'
-          ? `Arus distribusi mendominasi 1 jam terakhir dengan porsi jual ${(100 - buyPressure1hPct).toFixed(
+          ? `Distribution flow dominated the past 1h with ${(100 - buyPressure1hPct).toFixed(
               1
-            )}% dari total volume $${Math.round(totalVolume1hUsd).toLocaleString(
+            )}% sell share across $${Math.round(totalVolume1hUsd).toLocaleString(
               'en-US'
-            )} dan pergeseran harga tertimbang ${weightedChange1hPct.toFixed(2)}%.`
-          : `Pasar bergerak seimbang dalam 1 jam terakhir ($${Math.round(totalVolume1hUsd).toLocaleString(
+            )} total volume and ${weightedChange1hPct.toFixed(2)}% weighted price change.`
+          : `Market moved sideways over the past 1h ($${Math.round(totalVolume1hUsd).toLocaleString(
               'en-US'
-            )}), rasio beli ${buyPressure1hPct.toFixed(1)}% dengan ${bullishTokensCount} token menguat vs ${bearishTokensCount} melemah.`;
+            )}), ${buyPressure1hPct.toFixed(1)}% buy ratio with ${bullishTokensCount} gaining vs ${bearishTokensCount} declining tokens.`;
       let keySignal = `${bullishTokensCount} Bullish · ${bearishTokensCount} Bearish · Driver ${
         topHeatDrivers[0]?.symbol ?? '-'
       }`;
@@ -20959,51 +21066,51 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
           const driversLine = topHeatDrivers
             .map(
               (d) =>
-                `${d.symbol} (${d.dexId}/${d.chainId || 'solana'}): Vol1j $${Math.round(
+                `${d.symbol} (${d.dexId}/${d.chainId || 'solana'}): 1h Vol $${Math.round(
                   d.volume1hUsd
-                ).toLocaleString('en-US')}, 1j ${d.priceChange1h.toFixed(1)}%, Beli ${d.buyRatio1h.toFixed(0)}%`
+                ).toLocaleString('en-US')}, 1h ${d.priceChange1h.toFixed(1)}%, Buy ${d.buyRatio1h.toFixed(0)}%`
             )
             .join('; ');
 
           const aiResult = await generateGeminiJson<{
-            dominantSentiment: 'Bullish' | 'Bearish' | 'Netral';
+            dominantSentiment: 'Bullish' | 'Bearish' | 'Neutral';
             heatScore: number;
             marketHeatHeadline: string;
             aiNarrative: string;
             keySignal: string;
           }>({
-            prompt: `Analisa indikator Market Heat berbasis data volume DEX 1 jam terakhir (rantai: ${chainKey}):
-- Total Token Aktif: ${validTokens.length} (${bullishTokensCount} naik, ${bearishTokensCount} turun, ${neutralTokensCount} netral)
-- Total Volume 1 Jam: $${Math.round(totalVolume1hUsd).toLocaleString('en-US')}
-- Estimasi Volume Beli 1j: $${Math.round(buyVolume1hEstUsd).toLocaleString('en-US')} (${buyPressure1hPct.toFixed(1)}%)
-- Estimasi Volume Jual 1j: $${Math.round(sellVolume1hEstUsd).toLocaleString('en-US')}
-- Order Flow 1j: ${txns1hBuys} beli vs ${txns1hSells} jual
-- Perubahan Harga Tertimbang 1j: ${weightedChange1hPct.toFixed(2)}%
-- Top Driver Volume 1j: ${driversLine}`,
+            prompt: `Analyze the Market Heat indicator based on the last 1h DEX volume data (chain: ${chainKey}):
+- Active Tokens: ${validTokens.length} (${bullishTokensCount} up, ${bearishTokensCount} down, ${neutralTokensCount} neutral)
+- Total 1h Volume: $${Math.round(totalVolume1hUsd).toLocaleString('en-US')}
+- Estimated 1h Buy Volume: $${Math.round(buyVolume1hEstUsd).toLocaleString('en-US')} (${buyPressure1hPct.toFixed(1)}%)
+- Estimated 1h Sell Volume: $${Math.round(sellVolume1hEstUsd).toLocaleString('en-US')}
+- 1h Order Flow: ${txns1hBuys} buys vs ${txns1hSells} sells
+- 1h Weighted Price Change: ${weightedChange1hPct.toFixed(2)}%
+- Top 1h Volume Drivers: ${driversLine}`,
             systemInstruction:
-              'Anda adalah analis kuantitatif pasar kripto DEX real-time. Simpulkan sentimen Market Heat 1 jam terakhir dalam Bahasa Indonesia yang padat, tajam, dan berbasis angka aktual di atas.',
+              'You are a real-time DEX crypto quantitative analyst. Summarize the 1-hour Market Heat sentiment in concise, sharp English grounded strictly in the actual figures above.',
             responseSchema: {
               type: Type.OBJECT,
               properties: {
                 dominantSentiment: {
                   type: Type.STRING,
-                  description: "Harus salah satu dari: 'Bullish', 'Bearish', atau 'Netral'",
+                  description: "Must be one of: 'Bullish', 'Bearish', or 'Neutral'",
                 },
                 heatScore: {
                   type: Type.NUMBER,
-                  description: 'Skor integer 0-100 (0=Extreme Bearish, 50=Netral, 100=Extreme Bullish)',
+                  description: 'Integer score 0-100 (0=Extreme Bearish, 50=Neutral, 100=Extreme Bullish)',
                 },
                 marketHeatHeadline: {
                   type: Type.STRING,
-                  description: 'Judul ringkas 4-8 kata',
+                  description: 'Concise 4-8 word headline in English',
                 },
                 aiNarrative: {
                   type: Type.STRING,
-                  description: 'Ringkasan 1-2 kalimat berdasarkan data volume 1 jam terakhir',
+                  description: '1-2 sentence summary in English based on the last 1h volume data',
                 },
                 keySignal: {
                   type: Type.STRING,
-                  description: 'Tag sinyal kunci singkat (<= 60 karakter)',
+                  description: 'Short key signal tag in English (<= 60 characters)',
                 },
               },
               required: ['dominantSentiment', 'heatScore', 'marketHeatHeadline', 'aiNarrative', 'keySignal'],
@@ -21014,7 +21121,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
             finalSentiment =
               aiResult.dominantSentiment === 'Bullish' ||
               aiResult.dominantSentiment === 'Bearish' ||
-              aiResult.dominantSentiment === 'Netral'
+              aiResult.dominantSentiment === 'Neutral'
                 ? aiResult.dominantSentiment
                 : quantSentiment;
             finalHeatScore = Math.round(Math.min(99, Math.max(1, Number(aiResult.heatScore) || quantHeatScore)));
@@ -21061,7 +21168,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       });
     } catch (err) {
       return res.status(500).json({
-        error: err instanceof Error ? err.message : 'Gagal menghitung AI Market Heat 1 jam.',
+        error: err instanceof Error ? err.message : 'Failed to compute 1-hour AI Market Heat.',
       });
     }
   });
@@ -22108,12 +22215,12 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     const retracementPct = ((swingHigh - priceUsd) / range) * 100;
     const pullbackFromHighPct = ((priceUsd - swingHigh) / swingHigh) * 100;
 
-    let currentFibZone = 'Di Atas 0.236';
+    let currentFibZone = 'Above 0.236';
     if (priceUsd < swingLow) currentFibZone = 'Break Swing Low (<1.0)';
     else if (priceUsd <= fib786) currentFibZone = 'Deep Discount (0.786–1.0)';
     else if (priceUsd <= fib618) currentFibZone = 'Golden Deep (0.618–0.786)';
     else if (priceUsd <= fib500) currentFibZone = 'Golden Pocket (0.500–0.618)';
-    else if (priceUsd <= fib382) currentFibZone = 'Pullback Sehat (0.382–0.500)';
+    else if (priceUsd <= fib382) currentFibZone = 'Healthy Pullback (0.382–0.500)';
     else if (priceUsd <= fib236) currentFibZone = 'Shallow Pullback (0.236–0.382)';
 
     const fibSafe = priceUsd >= fib786 * 0.985 && priceUsd <= fib236 * 1.03;
@@ -22130,12 +22237,12 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     const notBrokenFib786 = priceUsd >= fib786 * 0.985;
 
     const trendIntact = notBrokenFib786 && (aboveMacroEma || higherLowIntact);
-    const trendStatus: 'Uptrend Utuh (Pullback Sehat)' | 'Konsolidasi Support' | 'Trend Patah / Waspada' =
+    const trendStatus: 'Intact Uptrend (Healthy Pullback)' | 'Support Consolidation' | 'Broken Trend / Caution' =
       priceUsd >= ema200 * 0.99 && notBrokenFib786 && ema50 >= ema200 * 0.98
-        ? 'Uptrend Utuh (Pullback Sehat)'
+        ? 'Intact Uptrend (Healthy Pullback)'
         : trendIntact
-        ? 'Konsolidasi Support'
-        : 'Trend Patah / Waspada';
+        ? 'Support Consolidation'
+        : 'Broken Trend / Caution';
 
     // RSI (14) & Stochastic (adaptive for 18-24 bar DEX feeds, standard 14,3,3 otherwise)
     const rsi14 = computeRsi14(closes, Math.min(14, Math.max(8, closes.length - 3)));
@@ -22153,13 +22260,13 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     const isOversoldAny = isStochOversold || isRsiOversold;
     const qualifiesSafeFibOversoldEntry = inFib618To786 && isOversoldAny;
 
-    const stochasticStatus: 'Bullish Cross Oversold' | 'Oversold' | 'Netral' | 'Overbought' = crossedUpInOversold
+    const stochasticStatus: 'Bullish Cross Oversold' | 'Oversold' | 'Neutral' | 'Overbought' = crossedUpInOversold
       ? 'Bullish Cross Oversold'
       : stochasticK <= 25 || stochasticD <= 25
       ? 'Oversold'
       : stochasticK >= 78
       ? 'Overbought'
-      : 'Netral';
+      : 'Neutral';
 
     // Explicit Safe Swing Entry Plan anchored strictly to Golden Pocket Fib 0.618 - 0.786
     const safeEntryZoneLow = fib786;
@@ -22167,34 +22274,34 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     const goldenMidEntry = fib786 + (fib618 - fib786) * 0.35; // ~0.67-0.68 ideal accumulation midpoint
     let recommendedEntryPrice = fib618;
     let entryActionStatus:
-      | 'ENTRY_SEKARANG'
-      | 'PASANG_LIMIT_BUY'
-      | 'TUNGGU_PULLBACK'
-      | 'WASPADA_INVALIDASI' = 'TUNGGU_PULLBACK';
-    let entryActionLabel = 'Tunggu Pullback ke Fib 0.618';
+      | 'ENTRY_NOW'
+      | 'SET_LIMIT_BUY'
+      | 'WAIT_PULLBACK'
+      | 'INVALIDATION_WARNING' = 'WAIT_PULLBACK';
+    let entryActionLabel = 'Wait for Pullback to Fib 0.618';
 
     if (inFib618To786) {
       recommendedEntryPrice = priceUsd;
-      entryActionStatus = 'ENTRY_SEKARANG';
+      entryActionStatus = 'ENTRY_NOW';
       entryActionLabel = isOversoldAny
-        ? 'ENTRY SEKARANG (Zona 0.618–0.786 + Oversold)'
-        : 'ENTRY BERTAHAP DI ZONA 0.618–0.786';
+        ? 'ENTER NOW (0.618–0.786 Zone + Oversold)'
+        : 'SCALE IN AT 0.618–0.786 ZONE';
     } else if (priceUsd > fib618 && priceUsd <= fib500 * 1.015) {
       recommendedEntryPrice = fib618;
-      entryActionStatus = 'PASANG_LIMIT_BUY';
-      entryActionLabel = 'Pasang Limit Buy di Fib 0.618 (Golden Pocket)';
+      entryActionStatus = 'SET_LIMIT_BUY';
+      entryActionLabel = 'Set Limit Buy at Fib 0.618 (Golden Pocket)';
     } else if (priceUsd > fib500 * 1.015) {
       recommendedEntryPrice = fib618;
-      entryActionStatus = 'TUNGGU_PULLBACK';
-      entryActionLabel = 'Jangan FOMO · Antre Buy di Fib 0.618';
+      entryActionStatus = 'WAIT_PULLBACK';
+      entryActionLabel = 'Avoid FOMO · Bid at Fib 0.618';
     } else if (priceUsd >= swingLow * 0.99) {
       recommendedEntryPrice = Math.max(fib786, goldenMidEntry * 0.995);
-      entryActionStatus = 'WASPADA_INVALIDASI';
-      entryActionLabel = 'Tunggu Reclaim di Atas Fib 0.786';
+      entryActionStatus = 'INVALIDATION_WARNING';
+      entryActionLabel = 'Wait for Reclaim Above Fib 0.786';
     } else {
       recommendedEntryPrice = fib618;
-      entryActionStatus = 'WASPADA_INVALIDASI';
-      entryActionLabel = 'Struktur Patah (< Fib 1.0) · Hindari Dulu';
+      entryActionStatus = 'INVALIDATION_WARNING';
+      entryActionLabel = 'Structure Broken (< Fib 1.0) · Avoid for Now';
     }
 
     const stopLossPrice = Math.min(
@@ -22258,18 +22365,18 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         gpStatus === 'GOLDEN_POCKET_REVERSAL'
           ? `Golden Pocket Reversal · Fib 0.618 + Vol ${volumeSurgeRatio.toFixed(1)}x`
           : gpStatus === 'FAKEOUT_OR_BREAKDOWN_WATCH'
-          ? `Uji Fib 0.618 (${volumeSurgeRatio.toFixed(1)}x Vol · Sell ${sellVolumePct}%) — Cek AI`
-          : 'Tidak ada lonjakan Golden Pocket saat ini',
+          ? `Testing Fib 0.618 (${volumeSurgeRatio.toFixed(1)}x Vol · Sell ${sellVolumePct}%) — Check AI`
+          : 'No Golden Pocket surge detected right now',
       reason:
         gpStatus === 'GOLDEN_POCKET_REVERSAL'
-          ? `Harga memantul tepat di Fib 0.618 (${fib618.toFixed(
+          ? `Price bounced right off Fib 0.618 (${fib618.toFixed(
               fib618 < 1 ? 4 : 2
-            )}) disertai lonjakan volume ${volumeSurgeRatio.toFixed(1)}x rata-rata.`
+            )}) accompanied by a ${volumeSurgeRatio.toFixed(1)}x average volume surge.`
           : gpStatus === 'FAKEOUT_OR_BREAKDOWN_WATCH'
-          ? `Harga menyentuh Fib 0.618 dengan lonjakan volume ${volumeSurgeRatio.toFixed(
+          ? `Price tapped Fib 0.618 with a ${volumeSurgeRatio.toFixed(
               1
-            )}x (tekanan jual ${sellVolumePct}%). Perlu analisa AI 1D → 1m untuk membedakan Fakeout vs Patah Trend.`
-          : 'Harga belum menyentuh area 0.618 dengan lonjakan volume.',
+            )}x volume surge (${sellVolumePct}% sell pressure). Run 1D → 1m AI analysis to distinguish a Fakeout from a Trend Breakdown.`
+          : 'Price has not tapped the 0.618 area with a volume surge.',
     };
 
     const isPullingBack = pullbackFromHighPct <= -2.0;
@@ -22287,27 +22394,27 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     if (stochasticK >= 75) score -= 12;
     const swingScore = Math.round(Math.min(99, Math.max(5, score)));
 
-    const entryReadiness: 'Siap Entry (Pullback + Fib + Stoch OS)' | 'Zona Pantau' | 'Belum Aman' =
+    const entryReadiness: 'Ready to Enter (Pullback + Fib + Stoch OS)' | 'Watch Zone' | 'Not Safe Yet' =
       trendIntact && fibSafe && isStochOversold && isPullingBack
-        ? 'Siap Entry (Pullback + Fib + Stoch OS)'
+        ? 'Ready to Enter (Pullback + Fib + Stoch OS)'
         : (trendIntact && fibSafe) || (trendIntact && isStochOversold)
-        ? 'Zona Pantau'
-        : 'Belum Aman';
+        ? 'Watch Zone'
+        : 'Not Safe Yet';
 
     const reasons: string[] = [];
     reasons.push(
       isPullingBack
-        ? `Sedang pullback ${pullbackFromHighPct.toFixed(1)}% dari Swing High (${swingHigh.toFixed(
+        ? `Pulling back ${pullbackFromHighPct.toFixed(1)}% from Swing High (${swingHigh.toFixed(
             swingHigh < 1 ? 4 : 2
           )}).`
-        : `Harga dekat Swing High (${pullbackFromHighPct.toFixed(1)}%), tunggu retracement lebih dalam.`
+        : `Price is near Swing High (${pullbackFromHighPct.toFixed(1)}%), wait for a deeper retracement.`
     );
     reasons.push(
       trendIntact
-        ? `${trendStatus}: harga bertahan di atas batas aman Fib 0.786 (${fib786.toFixed(
+        ? `${trendStatus}: price holds above the Fib 0.786 safety threshold (${fib786.toFixed(
             fib786 < 1 ? 4 : 2
           )}).`
-        : `Waspada: harga mendekati/menembus batas invalidasi Fib 0.786 & EMA200.`
+        : `Caution: price is approaching or breaking below Fib 0.786 invalidation & EMA200.`
     );
     reasons.push(
       isStochOversold || isRsiOversold
@@ -22409,12 +22516,12 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     const ext1272 = swingHigh + range * 0.272;
     const ext1618 = swingHigh + range * 0.618;
     const retracementPct = Number((((swingHigh - currentPrice) / range) * 100).toFixed(1));
-    let currentFibZone = 'Di Atas 0.236';
+    let currentFibZone = 'Above 0.236';
     if (currentPrice < swingLow) currentFibZone = 'Break Swing Low (<1.0)';
     else if (currentPrice <= fib786) currentFibZone = 'Deep Discount (0.786–1.0)';
     else if (currentPrice <= fib618) currentFibZone = 'Golden Deep (0.618–0.786)';
     else if (currentPrice <= fib500) currentFibZone = 'Golden Pocket (0.500–0.618)';
-    else if (currentPrice <= fib382) currentFibZone = 'Pullback Sehat (0.382–0.500)';
+    else if (currentPrice <= fib382) currentFibZone = 'Healthy Pullback (0.382–0.500)';
     else if (currentPrice <= fib236) currentFibZone = 'Shallow Pullback (0.236–0.382)';
 
     return {
@@ -22467,7 +22574,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         0;
       const priceUsd = hlMeta && hlMeta.markPx > 0 ? hlMeta.markPx : latestClose;
       if (priceUsd <= 0) {
-        return res.status(404).json({ error: `Data candle multi-timeframe untuk ${symbol} tidak tersedia.` });
+        return res.status(404).json({ error: `Multi-timeframe candle data for ${symbol} is unavailable.` });
       }
 
       const fib4h = computeFibLevelsFromCandles(res4h.candles, priceUsd, 96);
@@ -22493,7 +22600,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         priceLevel: number;
         labels: string[];
         spreadPct: number;
-        strength: 'Kuat (3 TF)' | 'Sedang (2 TF)';
+        strength: 'Strong (3 TF)' | 'Moderate (2 TF)';
       }> = [];
       const visited = new Set<number>();
       for (let i = 0; i < levelPoints.length; i++) {
@@ -22521,7 +22628,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
             priceLevel: avgP,
             labels: cluster.map((c) => `${c.tf} Fib ${c.ratio}`),
             spreadPct,
-            strength: seenTfs.size >= 3 ? 'Kuat (3 TF)' : 'Sedang (2 TF)',
+            strength: seenTfs.size >= 3 ? 'Strong (3 TF)' : 'Moderate (2 TF)',
           });
         }
       }
@@ -22548,7 +22655,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       return res.json(payload);
     } catch (err) {
       return res.status(500).json({
-        error: err instanceof Error ? err.message : 'Gagal menghitung overlay Fibonacci 4H/1D/1W.',
+        error: err instanceof Error ? err.message : 'Failed to calculate 4H/1D/1W Fibonacci overlays.',
       });
     }
   });
@@ -22619,8 +22726,8 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
           : 0;
         const candlePattern = latest
           ? latest.close >= latest.open
-            ? `Bullish (+${(((latest.close - latest.open) / Math.max(1e-12, latest.open)) * 100).toFixed(2)}%, wick bawah ${lowerWickPct}%)`
-            : `Bearish (${(((latest.close - latest.open) / Math.max(1e-12, latest.open)) * 100).toFixed(2)}%, wick bawah ${lowerWickPct}%)`
+            ? `Bullish (+${(((latest.close - latest.open) / Math.max(1e-12, latest.open)) * 100).toFixed(2)}%, lower wick ${lowerWickPct}%)`
+            : `Bearish (${(((latest.close - latest.open) / Math.max(1e-12, latest.open)) * 100).toFixed(2)}%, lower wick ${lowerWickPct}%)`
           : 'N/A';
 
         return {
@@ -22644,17 +22751,17 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
       const currentPriceUsd = tfSummaries.find((t) => t.price > 0)?.price ?? 0;
       if (currentPriceUsd <= 0) {
-        return res.status(404).json({ error: `Data OHLCV multi-timeframe untuk ${symbol} tidak tersedia.` });
+        return res.status(404).json({ error: `Multi-timeframe OHLCV data for ${symbol} is unavailable.` });
       }
 
       const dataPromptBlock = tfSummaries
         .map(
           (t) =>
-            `[${t.tf.toUpperCase()}] Harga: $${t.price} | EMA20: $${t.ema20.toFixed(
+            `[${t.tf.toUpperCase()}] Price: $${t.price} | EMA20: $${t.ema20.toFixed(
               4
             )} vs EMA50: $${t.ema50.toFixed(4)} | RSI14: ${t.rsi14} | Stoch %K/%D: ${t.stochK}/${t.stochD} | Fib0.618: $${t.fib618.toFixed(
               4
-            )}, Fib0.786: $${t.fib786.toFixed(4)} (${t.fibZone}) | Vol Surge: ${t.volSurge}x | Sell Volume Ratio (3 bar): ${t.sellVolPct}% | Candle terakhir: ${t.candlePattern} | 5 Close terakhir: ${t.last5Closes.join(', ')}`
+            )}, Fib0.786: $${t.fib786.toFixed(4)} (${t.fibZone}) | Vol Surge: ${t.volSurge}x | Sell Volume Ratio (3 bar): ${t.sellVolPct}% | Last candle: ${t.candlePattern} | Last 5 closes: ${t.last5Closes.join(', ')}`
         )
         .join('\n');
 
@@ -22665,7 +22772,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         sellVolumeDiagnosis: string;
         timeframeSequence: Array<{
           timeframe: '1d' | '4h' | '30m' | '15m' | '5m' | '1m';
-          trendBias: 'Bullish' | 'Bearish' | 'Netral / Konsolidasi';
+          trendBias: 'Bullish' | 'Bearish' | 'Neutral / Consolidation';
           volumeSignal: string;
           fib0618Relation: string;
           priceActionNote: string;
@@ -22675,8 +22782,8 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         reclaimTriggerPrice: number;
       }>({
         systemInstruction:
-          'Anda adalah analis teknikal kripto profesional top-down multi-timeframe. Anda WAJIB menganalisa chart secara berurutan dari timeframe tertinggi ke terendah: 1D -> 4H -> 30m -> 15m -> 5m -> 1m. Fokus utama adalah membedakan apakah penurunan ke sekitar Fibonacci 0.618 dengan lonjakan volume merupakan Golden Pocket Reversal valid, Fakeout (liquidity sweep / bear trap), atau Patah Trend (Breakdown akibat sell volume masif). Jawab dalam Bahasa Indonesia yang tajam, objektif, dan berbasis angka OHLCV.',
-        prompt: `Analisa chart ${symbol} secara top-down berurutan mulai dari 1D -> 4H -> 30m -> 15m -> 5m -> 1m berdasarkan data OHLCV real-time berikut:\n\n${dataPromptBlock}\n\nEvaluasi apakah tekanan jual (sell volume) di area Golden Pocket 0.618 mengindikasikan trend patah, fakeout sebelum pantulan, atau konfirmasi reversal buyer absorption. Kembalikan JSON sesuai skema dengan urutan timeframeSequence persis: 1d, 4h, 30m, 15m, 5m, 1m.`,
+          'You are a professional top-down multi-timeframe crypto technical analyst. You MUST analyze the chart sequentially from the highest to the lowest timeframe: 1D -> 4H -> 30m -> 15m -> 5m -> 1m. Your primary focus is distinguishing whether a drop toward Fibonacci 0.618 with a volume spike is a valid Golden Pocket Reversal, a Fakeout (liquidity sweep / bear trap), or a Trend Breakdown caused by massive sell volume. Respond in crisp, objective English grounded in OHLCV metrics.',
+        prompt: `Analyze the ${symbol} chart top-down sequentially from 1D -> 4H -> 30m -> 15m -> 5m -> 1m based on the following real-time OHLCV data:\n\n${dataPromptBlock}\n\nEvaluate whether sell volume pressure near the 0.618 Golden Pocket indicates a trend breakdown, a fakeout before bouncing, or confirmed buyer absorption reversal. Return JSON matching the schema with timeframeSequence strictly ordered: 1d, 4h, 30m, 15m, 5m, 1m.`,
         responseSchema: {
           type: Type.OBJECT,
           properties: {
@@ -22702,7 +22809,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
                   },
                   trendBias: {
                     type: Type.STRING,
-                    enum: ['Bullish', 'Bearish', 'Netral / Konsolidasi'],
+                    enum: ['Bullish', 'Bearish', 'Neutral / Consolidation'],
                   },
                   volumeSignal: { type: Type.STRING },
                   fib0618Relation: { type: Type.STRING },
@@ -22786,7 +22893,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
       const cleanedUpper = symbolRaw.toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (!symbolRaw || !cleanedUpper) {
-        return res.status(400).json({ error: 'Simbol koin wajib diisi.' });
+        return res.status(400).json({ error: 'Coin symbol is required.' });
       }
 
       const cacheKey = `${cleanedUpper}::${timeframe}`;
@@ -22814,7 +22921,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         spec = {
           symbol: cleanedUpper,
           name: cleanedUpper,
-          category: 'Pencarian Simbol',
+          category: 'Symbol Lookup',
           verifiedPlatforms: ['Exchange Lookup'],
         };
       }
@@ -22830,7 +22937,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
       if (!candidate) {
         return res.status(404).json({
-          error: `Data OHLCV real-time untuk ${spec.symbol} (${timeframe.toUpperCase()}) belum tersedia di exchange saat ini.`,
+          error: `Real-time OHLCV data for ${spec.symbol} (${timeframe.toUpperCase()}) is currently unavailable on exchanges.`,
         });
       }
 
@@ -22838,7 +22945,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       return res.json(candidate);
     } catch (err) {
       return res.status(500).json({
-        error: err instanceof Error ? err.message : 'Gagal memuat chart real-time koin.',
+        error: err instanceof Error ? err.message : 'Failed to load real-time coin chart.',
       });
     }
   });
@@ -22871,7 +22978,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
           targetSpecs.unshift({
             symbol: customSymbol,
             name: customSymbol,
-            category: 'Pencarian Simbol',
+            category: 'Symbol Lookup',
             verifiedPlatforms: ['Exchange Lookup'],
           });
         }
@@ -22910,7 +23017,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         timeframe,
         candidates,
         verifiedUniverseCount: targetSpecs.length,
-        readyCount: candidates.filter((c) => c.entryReadiness === 'Siap Entry (Pullback + Fib + Stoch OS)').length,
+        readyCount: candidates.filter((c) => c.entryReadiness === 'Ready to Enter (Pullback + Fib + Stoch OS)').length,
         fib618To786OversoldCount: candidates.filter((c) => c.qualifiesSafeFibOversoldEntry).length,
         goldenPocketDetectedCount: candidates.filter((c) => Boolean(c.goldenPocketSignal?.detected)).length,
         pullbackIntactCount: candidates.filter((c) => c.trendIntact && c.pullbackFromHighPct <= -2).length,
@@ -22922,7 +23029,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       return res.json(payload);
     } catch (err) {
       return res.status(500).json({
-        error: err instanceof Error ? err.message : 'Gagal memindai data Swing Trade.',
+        error: err instanceof Error ? err.message : 'Failed to scan Swing Trade data.',
       });
     }
   });
@@ -22982,38 +23089,38 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
   function inferPriceImpactNote(
     text: string,
-    sentiment: 'Bullish' | 'Bearish' | 'Netral',
+    sentiment: 'Bullish' | 'Bearish' | 'Neutral',
     coinLabel: string
   ): string {
     const lower = text.toLowerCase();
     if (sentiment === 'Bullish') {
       if (/(etf|institutional|treasury|blackrock|fidelity|approval)/i.test(lower)) {
-        return `Katalis Institusional Bullish: Berpotensi mendorong arus modal masuk dan sentimen akumulasi pada ${coinLabel}.`;
+        return `Bullish Institutional Catalyst: Likely to drive capital inflows and accumulation sentiment for ${coinLabel}.`;
       }
       if (/(listing|binance|coinbase|upbit|okx|partnership|integration|launch|upgrade|mainnet)/i.test(lower)) {
-        return `Katalis Adopsi & Ekspansi: Kabar kemitraan/ekspansi ini kerap memicu lonjakan volume beli dan minat spekulatif jangka pendek pada ${coinLabel}.`;
+        return `Adoption & Expansion Catalyst: Partnership or expansion news often triggers buy volume spikes and short-term speculative interest in ${coinLabel}.`;
       }
       if (/(whale|inflow|accumulation|surge|rally|breakout|record)/i.test(lower)) {
-        return `Momentum Beli Positif: Sinyal akumulasi dan arus masuk likuiditas mendukung kelanjutan tren naik ${coinLabel}.`;
+        return `Positive Buying Momentum: Accumulation signals and liquidity inflows support uptrend continuation for ${coinLabel}.`;
       }
-      return `Sentimen Positif: Narasi berita mendukung minat beli pasar terhadap ${coinLabel}, tetap konfirmasi dengan volume DEX.`;
+      return `Positive Sentiment: News narrative supports market demand for ${coinLabel}; confirm with DEX volume.`;
     }
     if (sentiment === 'Bearish') {
       if (/(hack|exploit|breach|rug|scam|drain)/i.test(lower)) {
-        return `Peringatan Risiko Keamanan: Berita insiden keamanan berisiko memicu panic sell dan penarikan likuiditas pada ${coinLabel}.`;
+        return `Security Risk Warning: Security incident reports risk triggering panic selling and liquidity outflows on ${coinLabel}.`;
       }
       if (/(sec |lawsuit|ban|regulation|fine|investigation)/i.test(lower)) {
-        return `Tekanan Regulasi: Ketidakpastian hukum dapat menahan minat beli institusional/ritel dalam jangka pendek.`;
+        return `Regulatory Pressure: Legal uncertainty may dampen institutional and retail buying demand in the near term.`;
       }
-      return `Tekanan Jual Jangka Pendek: Sentimen negatif berpotensi memicu aksi ambil untung atau volatilitas koreksi pada ${coinLabel}.`;
+      return `Short-Term Selling Pressure: Negative sentiment may trigger profit-taking or corrective volatility on ${coinLabel}.`;
     }
-    return `Katalis Netral / Observasi: Perkembangan ini memberi konteks pasar tambahan bagi ${coinLabel}; pantau reaksi volume berikutnya.`;
+    return `Neutral Catalyst / Watch: This development adds broader market context for ${coinLabel}; monitor subsequent volume reaction.`;
   }
 
   type XCryptoAccountCategory =
     | 'X News Wire'
     | 'X On-Chain & Whale'
-    | 'X Komunitas & Ekosistem';
+    | 'X Community & Ecosystem';
 
   interface XCryptoAccountConfig {
     handle: string;
@@ -23029,80 +23136,80 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       handle: '@WatcherGuru',
       label: 'Watcher.Guru',
       category: 'X News Wire',
-      description: 'Breaking news makro, regulasi, ETF & pasar kripto real-time.',
+      description: 'Real-time macro breaking news, regulation, ETF & crypto market updates.',
       tgChannel: 'WatcherGuru',
     },
     {
       handle: '@Lookonchain',
       label: 'Lookonchain',
       category: 'X On-Chain & Whale',
-      description: 'Pelacakan transaksi smart money, swap whale & arus masuk DEX.',
+      description: 'Smart money transaction tracking, whale swaps & DEX inflow monitoring.',
     },
     {
       handle: '@WuBlockchain',
       label: 'Wu Blockchain',
       category: 'X News Wire',
-      description: 'Liputan industri kripto global, exchange & riset pasar Asia.',
+      description: 'Global crypto industry coverage, exchanges & Asian market research.',
     },
     {
       handle: '@SolanaFloor',
       label: 'SolanaFloor',
-      category: 'X Komunitas & Ekosistem',
-      description: 'Berita ekosistem Solana, peluncuran token, DeFi & komunitas.',
+      category: 'X Community & Ecosystem',
+      description: 'Solana ecosystem news, token launches, DeFi & community highlights.',
       defaultCoins: ['SOL'],
     },
     {
       handle: '@whale_alert',
       label: 'Whale Alert',
       category: 'X On-Chain & Whale',
-      description: 'Pemantauan transfer whale besar lintas chain & aliran bursa.',
+      description: 'Cross-chain large whale transfer monitoring & exchange flow alerts.',
       tgChannel: 'whale_alert_io',
     },
     {
       handle: '@DegenerateNews',
       label: 'Degenerate News',
       category: 'X News Wire',
-      description: 'Breaking crypto alpha, listing, kebijakan & tren komunitas X.',
+      description: 'Breaking crypto alpha, listings, policy shifts & X community trends.',
       tgChannel: 'DegenerateNews',
     },
     {
       handle: '@arkham',
       label: 'Arkham Intel',
       category: 'X On-Chain & Whale',
-      description: 'Intelijen dompet institusi, fund, treasury & entity tracking.',
+      description: 'Institutional wallet intelligence, fund flows, treasuries & entity tracking.',
     },
     {
       handle: '@Cointelegraph',
       label: 'Cointelegraph X',
       category: 'X News Wire',
-      description: 'Breaking berita protokol, L1/L2 & adopsi institusional di X.',
+      description: 'Breaking protocol news, L1/L2 updates & institutional adoption on X.',
       tgChannel: 'cointelegraph',
     },
     {
       handle: '@CoinDesk',
       label: 'CoinDesk X',
       category: 'X News Wire',
-      description: 'Liputan pasar, ETF, institusi & regulasi kripto global di X.',
+      description: 'Global crypto market, ETF, institutional & regulatory coverage on X.',
       tgChannel: 'CoinDeskGlobal',
     },
     {
       handle: '@DecryptMedia',
       label: 'Decrypt X',
-      category: 'X Komunitas & Ekosistem',
-      description: 'Berita Web3, AI crypto, altcoin & ekosistem komunitas di X.',
+      category: 'X Community & Ecosystem',
+      description: 'Web3, AI crypto, altcoin & ecosystem community news on X.',
     },
     {
       handle: '@TreeNewsFeed',
       label: 'Tree News X',
       category: 'X News Wire',
-      description: 'Feed alert kripto kilat untuk pemicu volatilitas harga.',
+      description: 'Ultra-fast crypto alert feed for price volatility catalysts.',
       tgChannel: 'TreeNewsFeed',
     },
     {
       handle: '@XCommunities',
-      label: 'Komunitas Kripto X',
-      category: 'X Komunitas & Ekosistem',
-      description: 'Diskusi komunitas terbuka di X untuk berbagai coin & altcoin.',
+      label: 'X Crypto Community',
+      category: 'X Community & Ecosystem',
+      description: 'Open X community discussions covering major coins & emerging altcoins.',
     },
   ];
 
@@ -23274,34 +23381,34 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     return truncateAtSentenceBoundary(cleaned, 118);
   }
 
-  function inferIndonesianContextTakeaway(
+  function inferContextTakeaway(
     combinedText: string,
     sourceHandle: string | undefined,
     matchedCoins: string[],
-    sentiment: 'Bullish' | 'Bearish' | 'Netral',
+    sentiment: 'Bullish' | 'Bearish' | 'Neutral',
     coinLabel: string
   ): string {
     const lower = combinedText.toLowerCase();
     const coinsText = matchedCoins.length > 0 ? matchedCoins.slice(0, 4).join(', ') : coinLabel;
-    const actor = sourceHandle ? `Akun ${sourceHandle}` : 'Sumber berita kripto';
+    const actor = sourceHandle ? `Account ${sourceHandle}` : 'Crypto news source';
 
     if (/(transferred from|to unknown wallet|to coinbase|to binance|from binance|from coinbase|whale|deposited .*usdc|bought .*\$)/i.test(lower)) {
-      return `${actor} mendeteksi pergerakan dana besar/smart money terkait ${coinsText} yang dapat memengaruhi likuiditas dan arah order pasar jangka pendek.`;
+      return `${actor} detected large capital/smart money movement involving ${coinsText} that may impact short-term liquidity and order flow.`;
     }
     if (/(hack|exploit|compromised|drained|breach|vulnerability|scam)/i.test(lower)) {
-      return `${actor} melaporkan isu keamanan/eksploitasi yang berdampak ke sentimen ${coinsText}; trader diimbau memantau konfirmasi resmi dan aliran dana.`;
+      return `${actor} reported a security/exploit incident impacting sentiment around ${coinsText}; traders should monitor official confirmations and fund flows.`;
     }
     if (/(etf|blackrock|fidelity|institutional|treasury|reserve|sec |approval|bill|lawmaker|stripe|visa|mastercard)/i.test(lower)) {
-      return `${actor} menyorot perkembangan institusional/regulasi penting bagi ${coinsText} yang berpotensi mengubah arus modal dan ekspektasi pasar.`;
+      return `${actor} highlighted key institutional or regulatory developments for ${coinsText} that could shift capital flows and market expectations.`;
     }
     if (/(mainnet|testnet|upgrade|simd-|quantum|revenue|tvl|volume|partnership|launch|listing|airdrop)/i.test(lower)) {
-      return `${actor} membagikan katalis fundamental/ekosistem untuk ${coinsText} (upgrade jaringan, pendapatan protokol, atau ekspansi produk).`;
+      return `${actor} shared a fundamental/ecosystem catalyst for ${coinsText} (network upgrade, protocol revenue, or product expansion).`;
     }
     return sentiment === 'Bullish'
-      ? `${actor} mencatat sentimen positif yang mendukung momentum minat beli pada ${coinsText}.`
+      ? `${actor} noted positive sentiment supporting buying momentum on ${coinsText}.`
       : sentiment === 'Bearish'
-      ? `${actor} mencatat tekanan sentimen yang berpotensi memicu kehati-hatian dan volatilitas pada ${coinsText}.`
-      : `${actor} membagikan pembaruan pasar terbaru terkait ${coinsText} yang layak dipantau trader.`;
+      ? `${actor} noted sentiment pressure that may trigger caution and volatility on ${coinsText}.`
+      : `${actor} shared a recent market update on ${coinsText} worth monitoring.`;
   }
 
   function buildNewsSummaryFields(
@@ -23309,7 +23416,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     rawContentEncoded: string,
     rawDesc: string,
     sourceName: string,
-    sentiment: 'Bullish' | 'Bearish' | 'Netral',
+    sentiment: 'Bullish' | 'Bearish' | 'Neutral',
     coinLabel: string,
     opts?: {
       platform?: 'X (Twitter)' | 'Crypto News' | 'Google News';
@@ -23344,7 +23451,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         bodyNorm.length <= titleBaseNorm.length + sourceNorm.length + 28);
 
     const matchedCoins = opts?.matchedCoins ?? [];
-    const indonesianTakeaway = inferIndonesianContextTakeaway(
+    const contextTakeaway = inferContextTakeaway(
       `${fullTitleClean} ${primaryRaw}`,
       opts?.sourceHandle,
       matchedCoins,
@@ -23357,14 +23464,14 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     let hasRichBody = !isBodyEcho;
     if (!isBodyEcho && primaryRaw.length >= 65) {
       effectiveBody = primaryRaw.includes(fullTitleClean.slice(0, 32))
-        ? `${primaryRaw} — ${indonesianTakeaway}`
-        : `${primaryRaw} (${indonesianTakeaway})`;
+        ? `${primaryRaw} — ${contextTakeaway}`
+        : `${primaryRaw} (${contextTakeaway})`;
       hasRichBody = true;
     } else if (fullTitleClean.length >= 55) {
-      effectiveBody = `${fullTitleClean}. ${indonesianTakeaway}`;
+      effectiveBody = `${fullTitleClean}. ${contextTakeaway}`;
       hasRichBody = fullTitleClean.length >= 90 || isX;
     } else {
-      effectiveBody = `${sourceName || 'Media kripto'} melaporkan: "${fullTitleClean}". ${indonesianTakeaway}`;
+      effectiveBody = `${sourceName || 'Crypto Media'} reported: "${fullTitleClean}". ${contextTakeaway}`;
       hasRichBody = false;
     }
 
@@ -23380,7 +23487,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       .slice(0, 3)
       .map((s) => truncateAtSentenceBoundary(s, 220));
     if (keyPoints.length === 0) {
-      keyPoints.push(indonesianTakeaway);
+      keyPoints.push(contextTakeaway);
     }
 
     return {
@@ -23393,7 +23500,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     };
   }
 
-  function inferHeadlineSentiment(text: string): 'Bullish' | 'Bearish' | 'Netral' {
+  function inferHeadlineSentiment(text: string): 'Bullish' | 'Bearish' | 'Neutral' {
     const lower = text.toLowerCase();
     const bullWords = [
       'surge',
@@ -23450,7 +23557,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     for (const w of bearWords) if (lower.includes(w)) score -= 1;
     if (score > 0) return 'Bullish';
     if (score < 0) return 'Bearish';
-    return 'Netral';
+    return 'Neutral';
   }
 
   type InternalXWireItem = {
@@ -23463,7 +23570,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     sourceCategory:
       | 'X News Wire'
       | 'X On-Chain & Whale'
-      | 'X Komunitas & Ekosistem'
+      | 'X Community & Ecosystem'
       | 'Crypto Media'
       | 'Google News';
     xProfileUrl?: string;
@@ -23473,7 +23580,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     keyPoints?: string[];
     priceImpactNote?: string;
     hasRichBody?: boolean;
-    sentiment: 'Bullish' | 'Bearish' | 'Netral';
+    sentiment: 'Bullish' | 'Bearish' | 'Neutral';
     publishedAt: string;
     url: string;
   };
@@ -23604,7 +23711,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
     sourceCategory:
       | 'X News Wire'
       | 'X On-Chain & Whale'
-      | 'X Komunitas & Ekosistem'
+      | 'X Community & Ecosystem'
       | 'Crypto Media'
       | 'Google News';
     account?: XCryptoAccountConfig;
@@ -23735,7 +23842,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         )}&hl=en-US&gl=US&ceid=US:en`,
         platform: 'X (Twitter)',
         defaultAuthor: 'X Multi-Coin Alpha',
-        sourceCategory: 'X Komunitas & Ekosistem',
+        sourceCategory: 'X Community & Ecosystem',
         maxItems: 24,
         maxAgeDays: 21,
       }),
@@ -23745,7 +23852,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         )}&hl=en-US&gl=US&ceid=US:en`,
         platform: 'X (Twitter)',
         defaultAuthor: 'X Altcoin & DeFi Feed',
-        sourceCategory: 'X Komunitas & Ekosistem',
+        sourceCategory: 'X Community & Ecosystem',
         maxItems: 24,
         maxAgeDays: 21,
       }),
@@ -23754,8 +23861,8 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
           'site:x.com/i/communities (crypto OR bitcoin OR solana OR ethereum OR altcoin OR memecoin)'
         )}&hl=en-US&gl=US&ceid=US:en`,
         platform: 'X (Twitter)',
-        defaultAuthor: 'Komunitas Kripto X (@XCommunities)',
-        sourceCategory: 'X Komunitas & Ekosistem',
+        defaultAuthor: 'X Crypto Community (@XCommunities)',
+        sourceCategory: 'X Community & Ecosystem',
         account: X_CRYPTO_NEWS_ACCOUNTS.find((a) => a.handle === '@XCommunities'),
         maxItems: 15,
         maxAgeDays: 365,
@@ -23878,7 +23985,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       sourceCategory?:
         | 'X News Wire'
         | 'X On-Chain & Whale'
-        | 'X Komunitas & Ekosistem'
+        | 'X Community & Ecosystem'
         | 'Crypto Media'
         | 'Google News';
       xProfileUrl?: string;
@@ -23889,7 +23996,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       keyPoints?: string[];
       priceImpactNote?: string;
       hasRichBody?: boolean;
-      sentiment: 'Bullish' | 'Bearish' | 'Netral';
+      sentiment: 'Bullish' | 'Bearish' | 'Neutral';
       publishedAt: string;
       url: string;
     }>
@@ -23916,7 +24023,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       {
         platform: 'X (Twitter)' as const,
         defaultAuthor: 'X Crypto Community Wire',
-        sourceCategory: 'X Komunitas & Ekosistem' as const,
+        sourceCategory: 'X Community & Ecosystem' as const,
         url: `https://news.google.com/rss/search?q=${encodeURIComponent(
           `site:x.com ("$${cleanSym}" OR ${cleanSym} OR "${cleanName}") (crypto OR token OR coin OR whale OR price)`
         )}&hl=en-US&gl=US&ceid=US:en`,
@@ -23938,7 +24045,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       {
         platform: 'X (Twitter)' as const,
         defaultAuthor: 'X / Social Wire',
-        sourceCategory: 'X Komunitas & Ekosistem' as const,
+        sourceCategory: 'X Community & Ecosystem' as const,
         url: `https://www.bing.com/news/search?q=${encodeURIComponent(
           `${cleanSym} crypto twitter x.com`
         )}&format=rss`,
@@ -24067,7 +24174,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
       const symbol = (body.symbol ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
       const name = (body.name ?? symbol).trim();
       if (!symbol) {
-        return res.status(400).json({ error: 'Simbol koin wajib diisi.' });
+        return res.status(400).json({ error: 'Coin symbol is required.' });
       }
 
       const cacheKey = `${symbol}:${name}`;
@@ -24078,18 +24185,18 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
 
       const rssItems = await fetchLiveGoogleNewsRssItems(symbol, name);
 
-      let overallSentiment: 'Bullish' | 'Bearish' | 'Netral' = 'Netral';
+      let overallSentiment: 'Bullish' | 'Bearish' | 'Neutral' = 'Neutral';
       let sentimentScore = 50;
-      let xSentimentSummary = `Sentimen publik untuk ${symbol} (${name}) terpantau seimbang berdasarkan berita pasar terkini.`;
-      let catalystSummary = rssItems[0]?.title || `Pantau perkembangan ekosistem dan aliran likuiditas ${symbol}.`;
-      let riskNote = 'Perhatikan volatilitas makro BTC dan batas invalidasi Fibonacci 0.786 sebelum entry swing.';
+      let xSentimentSummary = `Public sentiment for ${symbol} (${name}) appears balanced based on recent market news.`;
+      let catalystSummary = rssItems[0]?.title || `Monitor ecosystem developments and liquidity flows for ${symbol}.`;
+      let riskNote = 'Watch BTC macro volatility and the Fibonacci 0.786 invalidation level before entering a swing trade.';
       let aiItems: Array<{
         id: string;
         platform: 'X (Twitter)' | 'Crypto News' | 'Web Research';
         author: string;
         title: string;
         summary: string;
-        sentiment: 'Bullish' | 'Bearish' | 'Netral';
+        sentiment: 'Bullish' | 'Bearish' | 'Neutral';
         publishedAt: string;
         url: string;
       }> = [];
@@ -24103,7 +24210,7 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
         const bearN = rssItems.filter((i) => i.sentiment === 'Bearish').length;
         const rawScore = 50 + (bullN - bearN) * 11;
         sentimentScore = Math.round(Math.min(92, Math.max(12, rawScore)));
-        overallSentiment = sentimentScore >= 56 ? 'Bullish' : sentimentScore <= 44 ? 'Bearish' : 'Netral';
+        overallSentiment = sentimentScore >= 56 ? 'Bullish' : sentimentScore <= 44 ? 'Bearish' : 'Neutral';
       }
 
       if (process.env.GEMINI_API_KEY?.trim()) {
@@ -24114,23 +24221,23 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
             .map((r) => `- [${r.author}] ${r.title}`)
             .join('\n');
 
-          const prompt = `Cari berita terbaru, diskusi komunitas X (Twitter / x.com), dan sentimen pasar terkini untuk koin kripto ${name} (${symbol}).
-Konteks teknikal saat ini: Harga $${body.priceUsd ?? '-'}, pullback ${body.pullbackFromHighPct?.toFixed(1) ?? '-'}%, zona Fibonacci ${body.fibZone ?? '-'}, Stochastic %K ${body.stochasticK?.toFixed(1) ?? '-'}.
-${headlinesText ? `Headline RSS terkini:\n${headlinesText}\n` : ''}
-Berikan jawaban DALAM FORMAT JSON VALID SAJA (bungkus dalam \`\`\`json ... \`\`\`) tanpa teks tambahan di luar JSON dengan struktur:
+          const prompt = `Search for the latest news, X (Twitter / x.com) community discussions, and current market sentiment for crypto coin ${name} (${symbol}).
+Current technical context: Price $${body.priceUsd ?? '-'}, pullback ${body.pullbackFromHighPct?.toFixed(1) ?? '-'}%, Fibonacci zone ${body.fibZone ?? '-'}, Stochastic %K ${body.stochasticK?.toFixed(1) ?? '-'}.
+${headlinesText ? `Recent RSS headlines:\n${headlinesText}\n` : ''}
+Respond IN VALID JSON FORMAT ONLY (wrapped in \`\`\`json ... \`\`\`) with no extra text outside the JSON using this structure:
 {
-  "overallSentiment": "Bullish" | "Bearish" | "Netral",
+  "overallSentiment": "Bullish" | "Bearish" | "Neutral",
   "sentimentScore": 0-100,
-  "xSentimentSummary": "Ringkasan sentimen & narasi trader di X (Twitter) dan media kripto dalam Bahasa Indonesia (2 kalimat)",
-  "catalystSummary": "Katalis fundamental/berita utama yang sedang mendorong atau menahan harga (Bahasa Indonesia)",
-  "riskNote": "Risiko utama dari berita/sentimen X saat ini (Bahasa Indonesia)",
+  "xSentimentSummary": "2-sentence English summary of sentiment & trader narrative on X (Twitter) and crypto media",
+  "catalystSummary": "Primary fundamental/news catalyst currently driving or capping price (English)",
+  "riskNote": "Primary risk from current news/X sentiment (English)",
   "highlights": [
     {
       "platform": "X (Twitter)" | "Crypto News" | "Web Research",
-      "author": "Nama media atau akun/sumber X",
-      "title": "Judul berita atau topik diskusi X",
-      "summary": "Ringkasan 1 kalimat dalam Bahasa Indonesia",
-      "sentiment": "Bullish" | "Bearish" | "Netral"
+      "author": "Media outlet or X account name",
+      "title": "News headline or X discussion topic",
+      "summary": "1-sentence summary in English",
+      "sentiment": "Bullish" | "Bearish" | "Neutral"
     }
   ]
 }`;
@@ -24174,7 +24281,7 @@ Berikan jawaban DALAM FORMAT JSON VALID SAJA (bungkus dalam \`\`\`json ... \`\`\
             if (
               parsed.overallSentiment === 'Bullish' ||
               parsed.overallSentiment === 'Bearish' ||
-              parsed.overallSentiment === 'Netral'
+              parsed.overallSentiment === 'Neutral'
             ) {
               overallSentiment = parsed.overallSentiment;
             }
@@ -24193,13 +24300,13 @@ Berikan jawaban DALAM FORMAT JSON VALID SAJA (bungkus dalam \`\`\`json ... \`\`\
                     : h.platform === 'Crypto News'
                     ? 'Crypto News'
                     : 'Web Research';
-                const sent: 'Bullish' | 'Bearish' | 'Netral' =
-                  h.sentiment === 'Bullish' || h.sentiment === 'Bearish' ? h.sentiment : 'Netral';
+                const sent: 'Bullish' | 'Bearish' | 'Neutral' =
+                  h.sentiment === 'Bullish' || h.sentiment === 'Bearish' ? h.sentiment : 'Neutral';
                 return {
                   id: `ai-gnd-${idx}`,
                   platform: plat,
-                  author: h.author?.trim() || (plat === 'X (Twitter)' ? 'Diskusi X (Twitter)' : 'Web Search'),
-                  title: h.title?.trim() || `Update ${symbol}`,
+                  author: h.author?.trim() || (plat === 'X (Twitter)' ? 'X (Twitter) Discussion' : 'Web Search'),
+                  title: h.title?.trim() || `${symbol} Update`,
                   summary: h.summary?.trim() || h.title?.trim() || '',
                   sentiment: sent,
                   publishedAt: new Date().toISOString(),
@@ -24210,12 +24317,12 @@ Berikan jawaban DALAM FORMAT JSON VALID SAJA (bungkus dalam \`\`\`json ... \`\`\
             engine = 'gemini-search-grounding';
           }
         } catch (err) {
-          warning = `Pencarian AI Google/X sementara terkendala (${formatGeminiErrorMessage(
+          warning = `Google/X AI search temporarily unavailable (${formatGeminiErrorMessage(
             err
-          )}); menampilkan feed berita RSS langsung.`;
+          )}); displaying live RSS news feed.`;
         }
       } else {
-        warning = 'GEMINI_API_KEY belum terpasang; menampilkan berita pasar langsung dari RSS Wire & tautan pencarian X.';
+        warning = 'GEMINI_API_KEY is not configured; displaying live RSS Wire market news & X search links.';
       }
 
       const mergedItems = [...aiItems, ...rssItems].slice(0, 10);
@@ -24238,7 +24345,7 @@ Berikan jawaban DALAM FORMAT JSON VALID SAJA (bungkus dalam \`\`\`json ... \`\`\
       return res.json(payload);
     } catch (err) {
       return res.status(500).json({
-        error: err instanceof Error ? err.message : 'Gagal mengambil berita & sentimen X untuk koin ini.',
+        error: err instanceof Error ? err.message : 'Failed to fetch news & X sentiment for this coin.',
       });
     }
   });
@@ -24296,9 +24403,9 @@ Berikan jawaban DALAM FORMAT JSON VALID SAJA (bungkus dalam \`\`\`json ... \`\`\
       if (uniqueTokens.length === 0) {
         return res.json({
           empty: true,
-          overallBias: 'Netral',
+          overallBias: 'Neutral',
           overallScore: 50,
-          marketSummary: 'Tambahkan minimal 1 koin ke Watchlist untuk melihat ringkasan sentimen AI dari X & media kripto.',
+          marketSummary: 'Add at least 1 coin to your Watchlist to view AI sentiment summaries from X & crypto media.',
           coinsAnalyzed: 0,
           items: [],
           groundingSources: [],
@@ -24334,8 +24441,8 @@ Berikan jawaban DALAM FORMAT JSON VALID SAJA (bungkus dalam \`\`\`json ... \`\`\
         const buyBoost = typeof tok.buyRatio1h === 'number' ? (tok.buyRatio1h - 50) * 0.45 : 0;
         const chgBoost = typeof tok.priceChange1h === 'number' ? Math.max(-12, Math.min(12, tok.priceChange1h * 0.6)) : 0;
         const score = Math.round(Math.min(92, Math.max(12, 50 + (bullN - bearN) * 10 + buyBoost + chgBoost)));
-        const sentiment: 'Bullish' | 'Bearish' | 'Netral' =
-          score >= 56 ? 'Bullish' : score <= 44 ? 'Bearish' : 'Netral';
+        const sentiment: 'Bullish' | 'Bearish' | 'Neutral' =
+          score >= 56 ? 'Bullish' : score <= 44 ? 'Bearish' : 'Neutral';
         return {
           mint: tok.mint,
           symbol: tok.symbol,
@@ -24347,10 +24454,10 @@ Berikan jawaban DALAM FORMAT JSON VALID SAJA (bungkus dalam \`\`\`json ... \`\`\
           sentimentScore: score,
           aiSummary:
             feed.length > 0
-              ? `Sentimen ${sentiment} (${score}/100) berdasarkan ${feed.length} berita X & media kripto terkini serta arus beli ${Math.round(tok.buyRatio1h ?? 50)}%.`
-              : `Arus beli 1j ${Math.round(tok.buyRatio1h ?? 50)}% dan perubahan 24j ${(tok.priceChange24h ?? 0).toFixed(1)}% membentuk bias ${sentiment}.`,
-          xBuzzHighlight: xPost?.title || `Pantau sentimen komunitas X untuk $${tok.symbol}.`,
-          mediaHeadline: mediaPost?.title || `Belum ada headline media besar dalam 24 jam terakhir untuk ${tok.symbol}.`,
+              ? `${sentiment} sentiment (${score}/100) based on ${feed.length} recent X & crypto media items and ${Math.round(tok.buyRatio1h ?? 50)}% buy pressure.`
+              : `1h buy flow at ${Math.round(tok.buyRatio1h ?? 50)}% and 24h change of ${(tok.priceChange24h ?? 0).toFixed(1)}% form a ${sentiment} bias.`,
+          xBuzzHighlight: xPost?.title || `Monitor X community sentiment for $${tok.symbol}.`,
+          mediaHeadline: mediaPost?.title || `No major media headlines in the past 24 hours for ${tok.symbol}.`,
           sourceUrl:
             mediaPost?.url ||
             xPost?.url ||
@@ -24360,9 +24467,9 @@ Berikan jawaban DALAM FORMAT JSON VALID SAJA (bungkus dalam \`\`\`json ... \`\`\
       });
 
       let overallScore = Math.round(items.reduce((acc, i) => acc + i.sentimentScore, 0) / Math.max(1, items.length));
-      let overallBias: 'Bullish' | 'Bearish' | 'Netral' =
-        overallScore >= 56 ? 'Bullish' : overallScore <= 44 ? 'Bearish' : 'Netral';
-      let marketSummary = `Ringkasan sentimen ${items.length} koin watchlist menunjukkan kecenderungan ${overallBias} (${overallScore}/100) berdasarkan berita X & media kripto terkini.`;
+      let overallBias: 'Bullish' | 'Bearish' | 'Neutral' =
+        overallScore >= 56 ? 'Bullish' : overallScore <= 44 ? 'Bearish' : 'Neutral';
+      let marketSummary = `Sentiment summary across ${items.length} watchlist coins shows a ${overallBias} leaning (${overallScore}/100) based on recent X & crypto media coverage.`;
 
       if (process.env.GEMINI_API_KEY?.trim()) {
         try {
@@ -24373,11 +24480,11 @@ Berikan jawaban DALAM FORMAT JSON VALID SAJA (bungkus dalam \`\`\`json ... \`\`\
                 .slice(0, 3)
                 .map((h) => `  - [${h.platform}/${h.author}] ${h.title}`)
                 .join('\n');
-              return `- ${tok.symbol} (${tok.name}, chain: ${tok.chainId ?? 'solana'}, harga: $${tok.priceUsd ?? '-'}, 1h: ${tok.priceChange1h?.toFixed(1) ?? '-'}%, 24h: ${tok.priceChange24h?.toFixed(1) ?? '-'}%, buyRatio1h: ${tok.buyRatio1h?.toFixed(0) ?? '-'}%)\n${headlines || '  - (Gunakan Google Search untuk mencari berita/X terbaru)'}`;
+              return `- ${tok.symbol} (${tok.name}, chain: ${tok.chainId ?? 'solana'}, price: $${tok.priceUsd ?? '-'}, 1h: ${tok.priceChange1h?.toFixed(1) ?? '-'}%, 24h: ${tok.priceChange24h?.toFixed(1) ?? '-'}%, buyRatio1h: ${tok.buyRatio1h?.toFixed(0) ?? '-'}%)\n${headlines || '  - (Use Google Search to find latest news/X updates)'}`;
             })
             .join('\n');
 
-          const prompt = `Analisis sentimen pasar real-time dari platform X (Twitter / x.com) dan media berita kripto terpercaya untuk koin-koin di WATCHLIST pengguna berikut:\n\n${coinContextLines}\n\nKembalikan HANYA JSON VALID (dalam \`\`\`json ... \`\`\`) dengan format persis berikut:\n{\n  "overallBias": "Bullish" | "Bearish" | "Netral",\n  "overallScore": 0-100,\n  "marketSummary": "Ringkasan sentimen keseluruhan watchlist pengguna dalam 2 kalimat Bahasa Indonesia yang objektif dan informatif.",\n  "insights": [\n    {\n      "symbol": "SIMBOL_KOIN",\n      "sentiment": "Bullish" | "Bearish" | "Netral",\n      "sentimentScore": 0-100,\n      "aiSummary": "Ringkasan sentimen pasar AI 1-2 kalimat Bahasa Indonesia dari X dan berita.",\n      "xBuzzHighlight": "Sorotan diskusi atau narasi komunitas X (Twitter) terkait koin ini (1 kalimat Bahasa Indonesia).",\n      "mediaHeadline": "Ringkasan headline berita media kripto terbaru atau katalis utama (1 kalimat Bahasa Indonesia)."\n    }\n  ]\n}`;
+          const prompt = `Analyze real-time market sentiment from X (Twitter / x.com) and reputable crypto news media for the following WATCHLIST coins:\n\n${coinContextLines}\n\nReturn ONLY VALID JSON (inside \`\`\`json ... \`\`\`) with this exact format:\n{\n  "overallBias": "Bullish" | "Bearish" | "Neutral",\n  "overallScore": 0-100,\n  "marketSummary": "Objective, informative 2-sentence English summary of overall watchlist sentiment.",\n  "insights": [\n    {\n      "symbol": "COIN_SYMBOL",\n      "sentiment": "Bullish" | "Bearish" | "Neutral",\n      "sentimentScore": 0-100,\n      "aiSummary": "1-2 sentence AI market sentiment summary in English from X and news.",\n      "xBuzzHighlight": "Highlight of X (Twitter) community discussion or narrative for this coin (1 English sentence).",\n      "mediaHeadline": "Summary of the latest crypto media headline or key catalyst (1 English sentence)."\n    }\n  ]\n}`;
 
           const response = await ai.models.generateContent({
             model: 'gemini-4-hydrogen',
@@ -24414,7 +24521,7 @@ Berikan jawaban DALAM FORMAT JSON VALID SAJA (bungkus dalam \`\`\`json ... \`\`\
                 mediaHeadline?: string;
               }>;
             };
-            if (parsed.overallBias === 'Bullish' || parsed.overallBias === 'Bearish' || parsed.overallBias === 'Netral') {
+            if (parsed.overallBias === 'Bullish' || parsed.overallBias === 'Bearish' || parsed.overallBias === 'Neutral') {
               overallBias = parsed.overallBias;
             }
             if (typeof parsed.overallScore === 'number' && Number.isFinite(parsed.overallScore)) {
@@ -24429,8 +24536,8 @@ Berikan jawaban DALAM FORMAT JSON VALID SAJA (bungkus dalam \`\`\`json ... \`\`\
                 parsedInsights.find((x) => (x.symbol ?? '').trim().toUpperCase() === baseItem.symbol) ??
                 parsedInsights[idx];
               if (!aiHit) return baseItem;
-              const sent: 'Bullish' | 'Bearish' | 'Netral' =
-                aiHit.sentiment === 'Bullish' || aiHit.sentiment === 'Bearish' ? aiHit.sentiment : 'Netral';
+              const sent: 'Bullish' | 'Bearish' | 'Neutral' =
+                aiHit.sentiment === 'Bullish' || aiHit.sentiment === 'Bearish' ? aiHit.sentiment : 'Neutral';
               return {
                 ...baseItem,
                 sentiment: sent,
@@ -24447,10 +24554,10 @@ Berikan jawaban DALAM FORMAT JSON VALID SAJA (bungkus dalam \`\`\`json ... \`\`\
             engine = 'gemini-search-grounding';
           }
         } catch (err) {
-          warning = `Pencarian AI Google/X sementara terkendala (${formatGeminiErrorMessage(err)}); menampilkan ringkasan feed RSS langsung.`;
+          warning = `Google/X AI search temporarily unavailable (${formatGeminiErrorMessage(err)}); displaying live RSS feed summary.`;
         }
       } else {
-        warning = 'GEMINI_API_KEY belum dikonfigurasi; menampilkan agregasi sentimen RSS X & media kripto langsung.';
+        warning = 'GEMINI_API_KEY is not configured; displaying live X & crypto media RSS sentiment aggregation.';
       }
 
       const payload = {
@@ -24470,7 +24577,7 @@ Berikan jawaban DALAM FORMAT JSON VALID SAJA (bungkus dalam \`\`\`json ... \`\`\
       return res.json(payload);
     } catch (err) {
       return res.status(500).json({
-        error: err instanceof Error ? err.message : 'Gagal memuat AI Sentiment Insights Watchlist.',
+        error: err instanceof Error ? err.message : 'Failed to load Watchlist AI Sentiment Insights.',
       });
     }
   });
@@ -24512,7 +24619,7 @@ Berikan jawaban DALAM FORMAT JSON VALID SAJA (bungkus dalam \`\`\`json ... \`\`\
           return {
             symbol: sym,
             name,
-            supportReason: reasons.join(' · ') || 'Area Support Swing',
+            supportReason: reasons.join(' · ') || 'Swing Support Zone',
           };
         });
 
@@ -24565,7 +24672,7 @@ Berikan jawaban DALAM FORMAT JSON VALID SAJA (bungkus dalam \`\`\`json ... \`\`\
         sourceName: string;
         title: string;
         summary: string;
-        sentiment: 'Bullish' | 'Bearish' | 'Netral';
+        sentiment: 'Bullish' | 'Bearish' | 'Neutral';
         publishedAt: string;
         url: string;
       }> = [];
@@ -24584,19 +24691,19 @@ Berikan jawaban DALAM FORMAT JSON VALID SAJA (bungkus dalam \`\`\`json ... \`\`\
             .map((h) => `- [${h.symbol} · ${h.sourceName}] ${h.title}`)
             .join('\n');
 
-          const prompt = `Gunakan Google Search untuk mencari headline berita real-time terbaru dari X (Twitter / x.com) dan platform berita kripto (CoinDesk, CoinTelegraph, The Block, Decrypt, dll) untuk koin-koin yang sedang berada di area support Fibonacci atau kondisi oversold berikut:
+          const prompt = `Use Google Search to find the latest real-time news headlines from X (Twitter / x.com) and crypto news outlets (CoinDesk, CoinTelegraph, The Block, Decrypt, etc.) for the following coins currently in Fibonacci support or oversold conditions:
 ${coinListStr}
-${rssContext ? `\nReferensi headline RSS terkini:\n${rssContext}\n` : ''}
-Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array maksimal 8 headline terpenting:
+${rssContext ? `\nRecent RSS headline references:\n${rssContext}\n` : ''}
+Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 top headlines:
 {
   "headlines": [
     {
       "symbol": "HYPE",
       "platform": "X (Twitter)" | "Crypto News" | "Google Search",
-      "sourceName": "Nama media atau akun X",
-      "title": "Headline berita atau topik X singkat (Bahasa Indonesia/Inggris)",
-      "summary": "Ringkasan 1 kalimat relevan untuk swing trader dalam Bahasa Indonesia",
-      "sentiment": "Bullish" | "Bearish" | "Netral"
+      "sourceName": "Media outlet or X account name",
+      "title": "Concise news headline or X topic (English)",
+      "summary": "1-sentence summary relevant for swing traders in English",
+      "sentiment": "Bullish" | "Bearish" | "Neutral"
     }
   ]
 }`;
@@ -24645,8 +24752,8 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
                     : h.platform === 'Crypto News'
                     ? 'Crypto News'
                     : 'Google Search';
-                const sent: 'Bullish' | 'Bearish' | 'Netral' =
-                  h.sentiment === 'Bullish' || h.sentiment === 'Bearish' ? h.sentiment : 'Netral';
+                const sent: 'Bullish' | 'Bearish' | 'Neutral' =
+                  h.sentiment === 'Bullish' || h.sentiment === 'Bearish' ? h.sentiment : 'Neutral';
                 if (!h.title?.trim()) continue;
                 aiHeadlines.push({
                   id: `gs-${matchedCoin.symbol}-${idx}`,
@@ -24668,13 +24775,13 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
             }
           }
         } catch (err) {
-          warning = `Google Search AI sementara sibuk (${formatGeminiErrorMessage(
+          warning = `Google Search AI temporarily busy (${formatGeminiErrorMessage(
             err
-          )}); menampilkan headline real-time dari X & RSS Berita Kripto.`;
+          )}); displaying real-time headlines from X & Crypto News RSS.`;
         }
       } else {
         warning =
-          'GEMINI_API_KEY belum terpasang; menampilkan headline real-time dari feed X & portal berita kripto.';
+          'GEMINI_API_KEY is not configured; displaying real-time headlines from X feeds & crypto news portals.';
       }
 
       const headlines = [...aiHeadlines, ...rssHeadlines].slice(0, 16);
@@ -24691,7 +24798,7 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
       return res.json(payload);
     } catch (err) {
       return res.status(500).json({
-        error: err instanceof Error ? err.message : 'Gagal memuat integrasi berita koin support/oversold.',
+        error: err instanceof Error ? err.message : 'Failed to load support/oversold coin news integration.',
       });
     }
   });
@@ -24707,7 +24814,7 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
     };
     const targetChat = (body.chatId ?? telegramSubscription.chatId).trim();
     if (!targetChat) {
-      return res.status(400).json({ error: 'Masukkan Telegram Chat ID terlebih dahulu.' });
+      return res.status(400).json({ error: 'Please enter a Telegram Chat ID first.' });
     }
     const sym = (body.symbol ?? 'HYPE').trim().toUpperCase().replace(/[^A-Z0-9]/g, '') || 'HYPE';
     const tf = body.timeframe === '1h' || body.timeframe === '1d' ? body.timeframe : '4h';
@@ -24724,17 +24831,17 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
       chatId: targetChat,
       kind: 'swing_fib_oversold',
       symbol: sym,
-      preview: `[TES SWING FIB 0.618-0.786 + OVERSOLD] ${sym} (${tf.toUpperCase()})`,
+      preview: `[TEST SWING FIB 0.618-0.786 + OVERSOLD] ${sym} (${tf.toUpperCase()})`,
       html: [
-        `📐🔔 <b>[TES ALERT SWING TRADE · FIB 0.618–0.786 + OVERSOLD] · ${escapeTelegramHtml(sym)} (${tf.toUpperCase()})</b>`,
-        `✅ Bot monitor 24/7 aktif memindai koin terverifikasi tanpa perlu membuka aplikasi.`,
-        `🎯 Syarat Terpenuhi: Harga masuk zona retracement <b>Fib 0.618 – 0.786</b> + <b>Stochastic %K &le; ${stochMax}</b> atau <b>RSI(14) &le; ${rsiMax}</b>.`,
-        `📊 Contoh Sinyal: Anda akan menerima harga Entry Zone, Stop Loss di bawah Fib 0.786, Target TP1/TP2, serta Risk:Reward otomatis.`,
+        `📐🔔 <b>[TEST SWING TRADE ALERT · FIB 0.618–0.786 + OVERSOLD] · ${escapeTelegramHtml(sym)} (${tf.toUpperCase()})</b>`,
+        `✅ 24/7 monitor bot is actively scanning verified coins even when the app is closed.`,
+        `🎯 Conditions Met: Price entered retracement zone <b>Fib 0.618 – 0.786</b> + <b>Stochastic %K &le; ${stochMax}</b> or <b>RSI(14) &le; ${rsiMax}</b>.`,
+        `📊 Signal Sample: You will receive automated Entry Zone, Stop Loss below Fib 0.786, TP1/TP2 targets, and Risk:Reward ratio.`,
       ].join('\n'),
     });
 
     if (!result.ok) {
-      return res.status(502).json({ error: result.error || 'Gagal mengirim pesan tes Swing Telegram.' });
+      return res.status(502).json({ error: result.error || 'Failed to send Swing Telegram test message.' });
     }
     return res.json({ ok: true, subscription: telegramSubscription });
   });
@@ -24929,7 +25036,7 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
 
       const symbol = (body.symbol ?? 'HYPE').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (!symbol || symbol.length < 2 || symbol.length > 12) {
-        return res.status(400).json({ error: 'Simbol koin tidak valid untuk backtest.' });
+        return res.status(400).json({ error: 'Invalid coin symbol for backtest.' });
       }
       const timeframe: '1h' | '4h' = body.timeframe === '1h' ? '1h' : '4h';
       const fibEntryLow =
@@ -24971,7 +25078,7 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
       const { sourceExchange, candles } = await fetchSwingHistoricalCandles30d(symbol, timeframe);
       if (candles.length < 60) {
         return res.status(404).json({
-          error: `Data historis 30 hari untuk ${symbol} (${timeframe.toUpperCase()}) tidak mencukupi.`,
+          error: `Insufficient 30-day historical data for ${symbol} (${timeframe.toUpperCase()}).`,
         });
       }
 
@@ -25178,7 +25285,7 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
           timestamp: testSlice[0]?.timestamp ?? candles[effectiveStart].timestamp,
           dateLabel: new Date(
             testSlice[0]?.timestamp ?? candles[effectiveStart].timestamp
-          ).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }),
+          ).toLocaleDateString('en-US', { day: '2-digit', month: 'short' }),
           equityPct: 0,
           drawdownPct: 0,
           tradeIndex: 0,
@@ -25192,7 +25299,7 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
         if (dd < maxDrawdownPct) maxDrawdownPct = dd;
         equityCurve.push({
           timestamp: tr.exitTimestamp,
-          dateLabel: new Date(tr.exitTimestamp).toLocaleDateString('id-ID', {
+          dateLabel: new Date(tr.exitTimestamp).toLocaleDateString('en-US', {
             day: '2-digit',
             month: 'short',
           }),
@@ -25258,7 +25365,7 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
       });
     } catch (err) {
       return res.status(500).json({
-        error: err instanceof Error ? err.message : 'Gagal menjalankan Backtest Simulator 30 hari.',
+        error: err instanceof Error ? err.message : 'Failed to run 30-day Backtest Simulator.',
       });
     }
   });
@@ -25289,7 +25396,7 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
     sourceCategory?:
       | 'X News Wire'
       | 'X On-Chain & Whale'
-      | 'X Komunitas & Ekosistem'
+      | 'X Community & Ecosystem'
       | 'Crypto Media'
       | 'Google News';
     xProfileUrl?: string;
@@ -25299,7 +25406,7 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
     fullSummary?: string;
     keyPoints?: string[];
     priceImpactNote?: string;
-    sentiment: 'Bullish' | 'Bearish' | 'Netral';
+    sentiment: 'Bullish' | 'Bearish' | 'Neutral';
     publishedAt: string;
     url: string;
   };
@@ -25314,8 +25421,8 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
         priceChange24h: number;
         volume24hUsd: number;
         interestScore: number;
-        interestLabel: 'Sangat Tinggi' | 'Tinggi' | 'Moderat' | 'Tenang';
-        sentiment: 'Bullish' | 'Bearish' | 'Netral';
+        interestLabel: 'Very High' | 'High' | 'Moderate' | 'Quiet';
+        sentiment: 'Bullish' | 'Bearish' | 'Neutral';
         newsMentionsCount: number;
         isTrendingCoinGecko: boolean;
         topHeadline?: string;
@@ -25506,36 +25613,36 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
       const interestScore = Math.round(
         Math.min(98, Math.max(22, 20 + volScore + moveScore + newsScore + trendBoost))
       );
-      const interestLabel: 'Sangat Tinggi' | 'Tinggi' | 'Moderat' | 'Tenang' =
+      const interestLabel: 'Very High' | 'High' | 'Moderate' | 'Quiet' =
         interestScore >= 75
-          ? 'Sangat Tinggi'
+          ? 'Very High'
           : interestScore >= 58
-          ? 'Tinggi'
+          ? 'High'
           : interestScore >= 40
-          ? 'Moderat'
-          : 'Tenang';
-      const sentiment: 'Bullish' | 'Bearish' | 'Netral' =
+          ? 'Moderate'
+          : 'Quiet';
+      const sentiment: 'Bullish' | 'Bearish' | 'Neutral' =
         bullCount > bearCount || (bullCount === bearCount && priceChange24h >= 1.5)
           ? 'Bullish'
           : bearCount > bullCount || (bullCount === bearCount && priceChange24h <= -2.0)
           ? 'Bearish'
-          : 'Netral';
+          : 'Neutral';
 
       const topArt = relatedItems[0];
       const moveVerb =
         priceChange24h >= 2.5
-          ? `menguat ${priceChange24h.toFixed(1)}%`
+          ? `gained ${priceChange24h.toFixed(1)}%`
           : priceChange24h <= -2.5
-          ? `terkoreksi ${Math.abs(priceChange24h).toFixed(1)}%`
-          : `bergerak ${priceChange24h >= 0 ? '+' : ''}${priceChange24h.toFixed(1)}%`;
+          ? `pulled back ${Math.abs(priceChange24h).toFixed(1)}%`
+          : `moved ${priceChange24h >= 0 ? '+' : ''}${priceChange24h.toFixed(1)}%`;
       const whyMovingNote = topArt
-        ? `${coin.symbol} ${moveVerb} (24j) seiring berita ${topArt.sourceName}: ${truncateAtSentenceBoundary(
+        ? `${coin.symbol} ${moveVerb} (24h) alongside coverage from ${topArt.sourceName}: ${truncateAtSentenceBoundary(
             topArt.summary || topArt.title,
             170
           )}`
-        : `${coin.symbol} ${moveVerb} dalam 24 jam${
-            isTrending ? ' dan sedang masuk radar trending CoinGecko' : ''
-          } dengan aktivitas volume harian $${Math.round(volume24hUsd / 1_000_000).toLocaleString()}M.`;
+        : `${coin.symbol} ${moveVerb} over 24 hours${
+            isTrending ? ' while trending on CoinGecko' : ''
+          } with $${Math.round(volume24hUsd / 1_000_000).toLocaleString()}M in daily trading volume.`;
 
       return {
         symbol: coin.symbol,
@@ -25838,10 +25945,10 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
           if (!mergedCoinItemsMap.has(key)) {
             mergedCoinItemsMap.set(key, {
               ...item,
-              coinSymbol: `${ecoSym} (Ekosistem)`,
+              coinSymbol: `${ecoSym} (Ecosystem)`,
               priceImpactNote:
                 item.priceImpactNote ||
-                `Katalis Ekosistem ${ecoSym}: Pergerakan aset utama ${ecoSym} sering memicu rotasi likuiditas ke token ${symbol}.`,
+                `${ecoSym} Ecosystem Catalyst: Moves in major asset ${ecoSym} often trigger liquidity rotation into ${symbol}.`,
             });
           }
         }
@@ -25897,12 +26004,12 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
           )
         )
       );
-      let coinSentiment: 'Bullish' | 'Bearish' | 'Netral' =
+      let coinSentiment: 'Bullish' | 'Bearish' | 'Neutral' =
         bullN > bearN || (bullN === bearN && (marketContext.priceChange24h ?? 0) >= 3)
           ? 'Bullish'
           : bearN > bullN || (bullN === bearN && (marketContext.priceChange24h ?? 0) <= -4)
           ? 'Bearish'
-          : 'Netral';
+          : 'Neutral';
 
       // Build deterministic comprehensive catalyst & why-moving narrative
       const catalysts: string[] = [];
@@ -25910,7 +26017,7 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
       const topDirect = directArticles[0] ?? coinItems[0];
       if (topDirect) {
         catalysts.push(
-          `Berita utama (${topDirect.sourceName}): ${topDirect.title} — ${truncateAtSentenceBoundary(
+          `Lead headline (${topDirect.sourceName}): ${topDirect.title} — ${truncateAtSentenceBoundary(
             topDirect.summary,
             180
           )}`
@@ -25920,24 +26027,24 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
         const ch24 = marketContext.priceChange24h;
         const ch1 = marketContext.priceChange1h;
         catalysts.push(
-          `Momentum Harga: ${symbol} bergerak ${ch24 >= 0 ? '+' : ''}${ch24.toFixed(
+          `Price Momentum: ${symbol} moved ${ch24 >= 0 ? '+' : ''}${ch24.toFixed(
             2
-          )}% (24 jam)${
-            typeof ch1 === 'number' ? ` dan ${ch1 >= 0 ? '+' : ''}${ch1.toFixed(2)}% (1 jam)` : ''
+          )}% (24h)${
+            typeof ch1 === 'number' ? ` and ${ch1 >= 0 ? '+' : ''}${ch1.toFixed(2)}% (1h)` : ''
           }${
             marketContext.volume24h
-              ? ` dengan volume 24 jam $${Math.round(marketContext.volume24h).toLocaleString('en-US')}`
+              ? ` with 24h volume of $${Math.round(marketContext.volume24h).toLocaleString('en-US')}`
               : ''
           }.`
         );
       }
       if (typeof marketContext.buyRatio1h === 'number' && typeof marketContext.txCount1h === 'number') {
         catalysts.push(
-          `Tekanan Order On-Chain (1J): ${marketContext.buyRatio1h}% transaksi beli dari total ${marketContext.txCount1h.toLocaleString(
+          `On-Chain Order Pressure (1H): ${marketContext.buyRatio1h}% buy transactions out of ${marketContext.txCount1h.toLocaleString(
             'en-US'
-          )} swap DEX${
+          )} DEX swaps${
             marketContext.liquidityUsd
-              ? ` · Likuiditas $${Math.round(marketContext.liquidityUsd).toLocaleString('en-US')}`
+              ? ` · Liquidity $${Math.round(marketContext.liquidityUsd).toLocaleString('en-US')}`
               : ''
           }.`
         );
@@ -25946,72 +26053,72 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
         const ecoStats = layer1Data.coins.find((c) => c.symbol === ecoSym);
         if (ecoStats) {
           catalysts.push(
-            `Konteks Ekosistem ${ecoSym}: ${ecoSym} tercatat ${
+            `${ecoSym} Ecosystem Context: ${ecoSym} posted ${
               ecoStats.priceChange24h >= 0 ? '+' : ''
-            }${ecoStats.priceChange24h.toFixed(2)}% (24j)${
-              ecoStats.topHeadline ? ` dengan isu "${ecoStats.topHeadline}"` : ''
+            }${ecoStats.priceChange24h.toFixed(2)}% (24h)${
+              ecoStats.topHeadline ? ` with headline "${ecoStats.topHeadline}"` : ''
             }.`
           );
         }
       }
       if (isTrending || (cgCoinRank && cgCoinRank <= 150)) {
         catalysts.push(
-          `Visibilitas Pasar: ${
-            isTrending ? 'Masuk daftar Trending CoinGecko' : `Peringkat Market Cap #${cgCoinRank} di CoinGecko`
-          }, menarik aliran perhatian trader ritel & X.`
+          `Market Visibility: ${
+            isTrending ? 'Featured on CoinGecko Trending' : `Market Cap Rank #${cgCoinRank} on CoinGecko`
+          }, attracting retail & X trader attention.`
         );
       }
 
       if (cgCoinDesc && catalysts.length < 5) {
         catalysts.push(
-          `Profil Proyek ${symbol}: ${truncateAtSentenceBoundary(cgCoinDesc, 190)}`
+          `${symbol} Project Profile: ${truncateAtSentenceBoundary(cgCoinDesc, 190)}`
         );
       }
 
       const directionText =
         typeof marketContext.priceChange24h === 'number'
           ? marketContext.priceChange24h >= 5
-            ? `menguat signifikan (+${marketContext.priceChange24h.toFixed(1)}% dalam 24 jam)`
+            ? `surged significantly (+${marketContext.priceChange24h.toFixed(1)}% in 24h)`
             : marketContext.priceChange24h >= 0.5
-            ? `bergerak naik (+${marketContext.priceChange24h.toFixed(1)}% dalam 24 jam)`
+            ? `trended upward (+${marketContext.priceChange24h.toFixed(1)}% in 24h)`
             : marketContext.priceChange24h <= -5
-            ? `mengalami tekanan turun (${marketContext.priceChange24h.toFixed(1)}% dalam 24 jam)`
-            : `bergerak konsolidasi (${marketContext.priceChange24h.toFixed(1)}% dalam 24 jam)`
-          : 'terpantau aktif di radar pasar';
+            ? `faced downward pressure (${marketContext.priceChange24h.toFixed(1)}% in 24h)`
+            : `consolidated (${marketContext.priceChange24h.toFixed(1)}% in 24h)`
+          : 'is actively monitored on the market radar';
 
       let whyMovingSummary = directArticles.length > 0
-        ? `${symbol} (${name}) saat ini ${directionText}. Katalis berita utama datang dari ${topDirect.sourceName} mengenai "${topDirect.title}" — ${truncateAtSentenceBoundary(
+        ? `${symbol} (${name}) ${directionText}. The primary news catalyst comes from ${topDirect.sourceName} regarding "${topDirect.title}" — ${truncateAtSentenceBoundary(
             topDirect.summary,
             240
           )}${
             typeof marketContext.buyRatio1h === 'number'
-              ? ` Di sisi aliran order DEX, rasio beli 1 jam berada di level ${marketContext.buyRatio1h}% dari ${marketContext.txCount1h ?? 0} transaksi.`
+              ? ` On the DEX order-flow side, the 1-hour buy ratio stands at ${marketContext.buyRatio1h}% across ${marketContext.txCount1h ?? 0} transactions.`
               : ''
           }`
-        : `${symbol} (${name}) saat ini ${directionText}${
-            marketContext.chainLabel ? ` di jaringan ${marketContext.chainLabel}` : ''
-          }. Belum ada rilis berita media arus utama khusus ${symbol} dalam 1 jam terakhir, sehingga pergerakan harga saat ini lebih banyak digerakkan oleh dinamika likuiditas DEX${
+        : `${symbol} (${name}) ${directionText}${
+            marketContext.chainLabel ? ` on ${marketContext.chainLabel}` : ''
+          }. No major coin-specific mainstream media release for ${symbol} surfaced in the past hour, so current price action is driven largely by DEX liquidity dynamics${
             typeof marketContext.buyRatio1h === 'number'
-              ? ` (dominasi beli 1 jam ${marketContext.buyRatio1h}%)`
+              ? ` (1h buy dominance ${marketContext.buyRatio1h}%)`
               : ''
-          }, diskusi komunitas X, serta sentimen ekosistem ${ecoSym || 'kripto global'}.`;
+          }, X community chatter, and ${ecoSym || 'broader crypto'} ecosystem sentiment.`;
 
       let xBuzzSummary =
         coinItems.some((i) => i.platform === 'X (Twitter)')
-          ? `Diskusi X (Twitter) untuk $${symbol} menyorot "${
-              coinItems.find((i) => i.platform === 'X (Twitter)')?.title ?? `pergerakan ${symbol}`
+          ? `X (Twitter) discussion around $${symbol} highlights "${
+              coinItems.find((i) => i.platform === 'X (Twitter)')?.title ?? `${symbol} price action`
             }" — ${truncateAtSentenceBoundary(
               coinItems.find((i) => i.platform === 'X (Twitter)')?.summary ?? '',
               180
             )}`
-          : `Pantauan arus minat komunitas X (Twitter) terhadap $${symbol} (${name}) siap dicek langsung melalui tombol Live X Search; belum terdeteksi lonjakan topik X berskala media besar.`;
+          : `X (Twitter) community interest for $${symbol} (${name}) can be inspected directly via Live X Search; no media-scale X topic spike detected yet.`;
       let googleNewsSummary =
         coinItems.length > 0
-          ? `Tercatat ${coinItems.length} artikel & rangkuman liputan relevan untuk ${symbol} (${name}) dari Google/Bing News dan media kripto utama (${coinItems
+          ? `Tracked ${coinItems.length} relevant articles & coverage summaries for ${symbol} (${name}) from Google/Bing News and major crypto outlets (${coinItems
               .slice(0, 2)
               .map((i) => i.sourceName)
               .join(', ')}).`
-          : `Belum ada lonjakan headline media besar untuk ${symbol} dalam 1 jam terakhir; pantau katalis Layer-1 dan aliran order DEX.`;
+          : `No major media headline spike for ${symbol} in the past hour; watch Layer-1 catalysts and DEX order flow.`;
 
       const groundingSources: Array<{ title: string; url: string }> = [];
       let engine: 'gemini-search-grounding' | 'live-google-x-rss' = 'live-google-x-rss';
@@ -26024,14 +26131,14 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
             .slice(0, 8)
             .map(
               (i, idx) =>
-                `[${idx}] (${i.platform} / ${i.sourceName}) Judul: ${i.title} | Cuplikan: ${i.summary.slice(
+                `[${idx}] (${i.platform} / ${i.sourceName}) Title: ${i.title} | Snippet: ${i.summary.slice(
                   0,
                   220
                 )}`
             )
             .join('\n');
           const mktLine = [
-            marketContext.priceUsd ? `Harga $${marketContext.priceUsd}` : '',
+            marketContext.priceUsd ? `Price $${marketContext.priceUsd}` : '',
             typeof marketContext.priceChange1h === 'number'
               ? `1H ${marketContext.priceChange1h >= 0 ? '+' : ''}${marketContext.priceChange1h.toFixed(2)}%`
               : '',
@@ -26045,41 +26152,41 @@ Kembalikan HANYA JSON VALID di dalam blok \`\`\`json ... \`\`\` berisi array mak
             .filter(Boolean)
             .join(' | ');
 
-          const prompt = `Gunakan Google Search untuk mencari berita terbaru, pemicu kenaikan/penurunan harga, dan sentimen komunitas X (Twitter) serta Google News untuk koin ${name} (${symbol})${
-            chainId ? ` di jaringan ${chainId}` : ''
+          const prompt = `Use Google Search to find the latest news, price movement drivers, and X (Twitter) as well as Google News sentiment for ${name} (${symbol})${
+            chainId ? ` on ${chainId}` : ''
           }.
-${mktLine ? `Data Pasar Live: ${mktLine}\n` : ''}${
-            rssCtx ? `Headline & cuplikan feed terdeteksi:\n${rssCtx}\n` : ''
+${mktLine ? `Live Market Data: ${mktLine}\n` : ''}${
+            rssCtx ? `Detected feed headlines & snippets:\n${rssCtx}\n` : ''
           }
-Tugasmu:
-1. Jelaskan secara lengkap dan faktual KENAPA koin ${symbol} sedang naik/turun/bergerak saat ini (whyMovingSummary & catalysts). Jika ini altcoin/meme coin yang minim media besar, jelaskan berdasarkan tren narasi X, aktivitas volume on-chain, dan katalis ekosistem chain-nya.
-2. Untuk setiap berita di "highlights" dan "rssSummaries", WAJIB tulis rangkuman ISI beritanya secara lengkap (3-4 kalimat informatif dalam Bahasa Indonesia, BUKAN sekadar mengulang judul!), beserta poin-poin penting (keyPoints) dan dampak harganya (priceImpactNote).
+Your tasks:
+1. Clearly and factually explain WHY ${symbol} is rising, falling, or consolidating right now (whyMovingSummary & catalysts). If it is an altcoin/meme token with limited mainstream coverage, explain via X narrative trends, on-chain volume activity, and chain ecosystem catalysts.
+2. For each item in "highlights" and "rssSummaries", write a complete informative article BODY summary (3-4 crisp English sentences — DO NOT merely repeat the headline!), along with key points (keyPoints) and price impact (priceImpactNote).
 
-Kembalikan HANYA JSON VALID di dalam \`\`\`json ... \`\`\`:
+Return ONLY VALID JSON inside \`\`\`json ... \`\`\`:
 {
   "interestScore": 0-100,
-  "sentiment": "Bullish" | "Bearish" | "Netral",
-  "whyMovingSummary": "Penjelasan 3-4 kalimat Bahasa Indonesia tentang pemicu utama pergerakan harga ${symbol} saat ini.",
-  "catalysts": ["Pemicu 1", "Pemicu 2", "Pemicu 3"],
-  "xBuzzSummary": "Ringkasan 2-3 kalimat minat & diskusi X (Twitter) untuk ${symbol}.",
-  "googleNewsSummary": "Ringkasan 2-3 kalimat liputan media kripto & Google News untuk ${symbol}.",
+  "sentiment": "Bullish" | "Bearish" | "Neutral",
+  "whyMovingSummary": "3-4 sentence English explanation of the main drivers behind ${symbol}'s current price move.",
+  "catalysts": ["Catalyst 1", "Catalyst 2", "Catalyst 3"],
+  "xBuzzSummary": "2-3 sentence summary of X (Twitter) interest & discussion for ${symbol}.",
+  "googleNewsSummary": "2-3 sentence summary of crypto media & Google News coverage for ${symbol}.",
   "highlights": [
     {
       "platform": "X (Twitter)" | "Google News" | "Crypto Media",
-      "sourceName": "Nama media / akun X",
-      "title": "Judul berita atau topik X yang jelas",
-      "summary": "Rangkuman isi lengkap 3-4 kalimat Bahasa Indonesia (bukan cuma judul)",
-      "keyPoints": ["Poin penting 1", "Poin penting 2"],
-      "priceImpactNote": "1 kalimat dampak berita ini ke harga koin",
-      "sentiment": "Bullish" | "Bearish" | "Netral"
+      "sourceName": "Media outlet / X account name",
+      "title": "Clear news headline or X topic",
+      "summary": "Full 3-4 sentence English content summary (not just the title)",
+      "keyPoints": ["Key point 1", "Key point 2"],
+      "priceImpactNote": "1 sentence on this news item's price impact",
+      "sentiment": "Bullish" | "Bearish" | "Neutral"
     }
   ],
   "rssSummaries": [
     {
       "index": 0,
-      "summary": "Rangkuman isi 2-4 kalimat Bahasa Indonesia dari artikel index tersebut",
-      "keyPoints": ["Poin inti 1", "Poin inti 2"],
-      "priceImpactNote": "Dampak singkat ke harga koin"
+      "summary": "2-4 sentence English summary of the indexed article content",
+      "keyPoints": ["Key takeaway 1", "Key takeaway 2"],
+      "priceImpactNote": "Brief impact on coin price"
     }
   ]
 }`;
@@ -26135,7 +26242,7 @@ Kembalikan HANYA JSON VALID di dalam \`\`\`json ... \`\`\`:
             if (
               parsed.sentiment === 'Bullish' ||
               parsed.sentiment === 'Bearish' ||
-              parsed.sentiment === 'Netral'
+              parsed.sentiment === 'Neutral'
             ) {
               coinSentiment = parsed.sentiment;
             }
@@ -26156,7 +26263,7 @@ Kembalikan HANYA JSON VALID di dalam \`\`\`json ... \`\`\`:
               googleNewsSummary = parsed.googleNewsSummary.trim();
             }
 
-            // Enrich existing verified RSS items with Indonesian AI summaries
+            // Enrich existing verified RSS items with English AI summaries
             if (Array.isArray(parsed.rssSummaries)) {
               for (const rs of parsed.rssSummaries) {
                 if (typeof rs.index !== 'number' || rs.index < 0 || rs.index >= coinItems.length) {
@@ -26188,10 +26295,10 @@ Kembalikan HANYA JSON VALID di dalam \`\`\`json ... \`\`\`:
                     : h.platform === 'Crypto Media'
                     ? 'Crypto Media'
                     : 'Google News';
-                const sent: 'Bullish' | 'Bearish' | 'Netral' =
+                const sent: 'Bullish' | 'Bearish' | 'Neutral' =
                   h.sentiment === 'Bullish' || h.sentiment === 'Bearish'
                     ? h.sentiment
-                    : 'Netral';
+                    : 'Neutral';
                 const sumText = h.summary?.trim() || h.title?.trim() || '';
                 const kp = Array.isArray(h.keyPoints)
                   ? h.keyPoints.map((k) => String(k).trim()).filter(Boolean).slice(0, 3)
@@ -26201,7 +26308,7 @@ Kembalikan HANYA JSON VALID di dalam \`\`\`json ... \`\`\`:
                   coinSymbol: symbol,
                   platform: plat,
                   sourceName: h.sourceName?.trim() || 'Google Search',
-                  title: h.title?.trim() || `Update ${symbol}`,
+                  title: h.title?.trim() || `${symbol} Update`,
                   summary: sumText,
                   fullSummary: sumText,
                   keyPoints: kp,
@@ -26224,21 +26331,21 @@ Kembalikan HANYA JSON VALID di dalam \`\`\`json ... \`\`\`:
           }
         } catch (err) {
           if (coinItems.length === 0) {
-            warning = `Pencarian AI Google/X sementara terkendala (${formatGeminiErrorMessage(
+            warning = `Google/X AI search temporarily unavailable (${formatGeminiErrorMessage(
               err
-            )}); menampilkan rangkuman berita Google, Bing, & Media Kripto langsung.`;
+            )}); displaying live Google, Bing, & Crypto Media news summaries.`;
           }
         }
       }
 
-      const interestLabel: 'Sangat Tinggi' | 'Tinggi' | 'Moderat' | 'Tenang' =
+      const interestLabel: 'Very High' | 'High' | 'Moderate' | 'Quiet' =
         interestScore >= 75
-          ? 'Sangat Tinggi'
+          ? 'Very High'
           : interestScore >= 58
-          ? 'Tinggi'
+          ? 'High'
           : interestScore >= 40
-          ? 'Moderat'
-          : 'Tenang';
+          ? 'Moderate'
+          : 'Quiet';
 
       const nowMs = Date.now();
       const allCoinsWire = xWirePool
@@ -26287,7 +26394,7 @@ Kembalikan HANYA JSON VALID di dalam \`\`\`json ... \`\`\`:
       return res.json(payload);
     } catch (err) {
       return res.status(500).json({
-        error: err instanceof Error ? err.message : 'Gagal memuat berita koin & Layer-1.',
+        error: err instanceof Error ? err.message : 'Failed to load coin & Layer-1 news.',
       });
     }
   });
@@ -26302,7 +26409,7 @@ Kembalikan HANYA JSON VALID di dalam \`\`\`json ... \`\`\`:
 
   // Ensure unknown or malformed /api/* requests NEVER fall through to SPA HTML (<!doctype html>)
   app.use('/api', (_req, res) => {
-    return res.status(404).json({ error: 'Endpoint API tidak ditemukan.' });
+    return res.status(404).json({ error: 'API endpoint not found.' });
   });
 
   app.use(
@@ -26313,7 +26420,7 @@ Kembalikan HANYA JSON VALID di dalam \`\`\`json ... \`\`\`:
       next: express.NextFunction
     ) => {
       if (req.path.startsWith('/api')) {
-        const message = err instanceof Error ? err.message : 'Terjadi kesalahan internal pada API.';
+        const message = err instanceof Error ? err.message : 'An internal API error occurred.';
         return res.status(500).json({ error: message });
       }
       return next(err);
@@ -26337,11 +26444,11 @@ Kembalikan HANYA JSON VALID di dalam \`\`\`json ... \`\`\`:
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Quenvora server berjalan di http://0.0.0.0:${PORT}`);
+    console.log(`Quenvora server running at http://0.0.0.0:${PORT}`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('Gagal memulai server Quenvora:', err);
+  console.error('Failed to start Quenvora server:', err);
   process.exit(1);
 });

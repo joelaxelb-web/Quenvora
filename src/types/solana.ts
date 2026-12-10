@@ -67,7 +67,7 @@ export interface SavedWalletLoginRecord {
 }
 
 export interface MarketTokenAiTrend {
-  label: 'Trending' | 'Overbought' | 'Oversold' | 'Netral';
+  label: 'Trending' | 'Overbought' | 'Oversold' | 'Neutral';
   confidencePct: number;
   socialBuzzScore1h: number;
   volumeVsSocialReason: string;
@@ -80,8 +80,8 @@ export type SmartEntryConfluenceLabel =
   | 'Oversold'
   | 'At Support/Demand'
   | 'Overbought'
-  | 'Momentum Tren'
-  | 'Netral';
+  | 'Trend Momentum'
+  | 'Neutral';
 
 export interface SmartTechnicalEntrySignal {
   rsi14: number;
@@ -127,14 +127,14 @@ export interface TradeExpectancyMetrics {
   tradesForDaily25: number | null;
   projectedDaily2TradesPct: number;
   meetsDaily25Rule: boolean;
-  evGrade: 'EV Kuat (+25%/Hari Siap)' | 'EV Positif' | 'EV Lemah / Skip';
+  evGrade: 'Strong EV (+25%/Day Ready)' | 'Positive EV' | 'Weak EV / Skip';
 }
 
 export interface AntiRugExecutiveSummary {
   mint: string;
   symbol: string;
   executiveSummary: string;
-  verdictBadge: 'LAYAK ENTRY (EV POSITIF)' | 'PANTAU KETAT' | 'HINDARI / RISIKO TINGGI';
+  verdictBadge: 'ENTRY READY (POSITIVE EV)' | 'WATCH CLOSELY' | 'AVOID / HIGH RISK';
   authorityVerdict: string;
   liquidityAndDevRisk: string;
   whaleAndFlowVerdict: string;
@@ -204,7 +204,7 @@ export interface SolanaTokenMarket {
   aiTrend?: MarketTokenAiTrend;
   smartEntrySignal?: SmartTechnicalEntrySignal;
   safetyScore?: number;
-  riskLevel?: 'Rendah' | 'Sedang' | 'Tinggi';
+  riskLevel?: 'Low' | 'Medium' | 'High';
   riskReasons?: string[];
 }
 
@@ -264,14 +264,14 @@ export interface AlertRuleConfig {
 export interface SentimentReasonPoint {
   title: string;
   detail: string;
-  impact: 'bullish' | 'bearish' | 'netral';
+  impact: 'bullish' | 'bearish' | 'neutral';
   metricTag?: string;
 }
 
 export interface SentimentAnalysisResult {
   mint: string;
   symbol: string;
-  sentimentLabel: 'Bullish Kuat' | 'Bullish' | 'Netral' | 'Bearish' | 'Tekanan Jual';
+  sentimentLabel: 'Strong Bullish' | 'Bullish' | 'Neutral' | 'Bearish' | 'Sell Pressure';
   score: number;
   summary: string;
   volumeDriver: string;
@@ -291,7 +291,7 @@ export interface SentimentAnalysisResult {
 export interface DeepMarketInsightResult {
   mint: string;
   symbol: string;
-  directionalBias: 'bullish' | 'bearish' | 'netral';
+  directionalBias: 'bullish' | 'bearish' | 'neutral';
   confidencePct: number;
   correlationScore: number;
   headline: string;
@@ -311,7 +311,7 @@ export interface WatchlistCoinAiInsight {
   chainId?: string;
   priceUsd?: number;
   priceChange24h?: number;
-  sentiment: 'Bullish' | 'Bearish' | 'Netral';
+  sentiment: 'Bullish' | 'Bearish' | 'Neutral';
   sentimentScore: number;
   aiSummary: string;
   xBuzzHighlight: string;
@@ -322,7 +322,7 @@ export interface WatchlistCoinAiInsight {
 
 export interface WatchlistAiSentimentInsightsResponse {
   empty?: boolean;
-  overallBias: 'Bullish' | 'Bearish' | 'Netral';
+  overallBias: 'Bullish' | 'Bearish' | 'Neutral';
   overallScore: number;
   marketSummary: string;
   coinsAnalyzed: number;
@@ -441,7 +441,7 @@ export interface WhaleLeaderboardEntry {
   walletAddress: string;
   label: string;
   trackRecordScore: number;
-  trackRecordLabel: 'Smart Money Terverifikasi' | 'Whale Aktif' | 'Trader Besar';
+  trackRecordLabel: 'Verified Smart Money' | 'Active Whale' | 'Large Trader';
   totalTradingVolumeUsd: number;
   buyVolumeUsd: number;
   sellVolumeUsd: number;
@@ -497,7 +497,7 @@ export interface CoinRecentActivityItem {
   priceChange1h: number;
   volume5m: number;
   buyRatio1h: number;
-  latestAction: 'BELI' | 'JUAL' | 'CAMPURAN';
+  latestAction: 'BUY' | 'SELL' | 'MIXED';
   latestTradeUsd: number;
   latestTraderAddress: string;
   latestTradeAt: string;
@@ -505,7 +505,7 @@ export interface CoinRecentActivityItem {
   dexUrl: string;
 }
 
-export type SnipePhase = 'Breakout Awal' | 'Momentum Aktif' | 'Pantauan' | 'Sudah Ekstensi';
+export type SnipePhase = 'Early Breakout' | 'Active Momentum' | 'Watchlist' | 'Overextended';
 
 export interface SnipeCandidate extends SolanaTokenMarket {
   buyRatio5m: number;
@@ -535,7 +535,7 @@ export interface MintSecurityAudit {
 export interface SnipeAnalysisResult {
   mint: string;
   symbol: string;
-  verdict: 'Layak Snipe' | 'Tunggu Koreksi' | 'Risiko Tinggi';
+  verdict: 'Snipe Ready' | 'Wait for Pullback' | 'High Risk';
   feasibility50Pct: string;
   entryZone: string;
   target50Reason: string;
@@ -640,7 +640,7 @@ export interface WhaleTradeSummary {
     | 'mixed';
   pctOfDailyVolume?: number;
   pctOfSupply?: number;
-  historicalVerdict?: 'Biasanya Untung' | 'Campuran / Impas' | 'Sering Rugi' | 'Minim Histori';
+  historicalVerdict?: 'Usually Profitable' | 'Mixed / Breakeven' | 'Often Unprofitable' | 'Limited History';
   historicalSummary?: string;
   noiseTxCount?: number;
   realTxCount?: number;
@@ -656,7 +656,7 @@ export interface TokenNetFlowTimeframeMetric {
   sellUsd: number;
   netFlowUsd: number;
   netFlowScore: number;
-  status: 'Akumulasi Kuat' | 'Akumulasi' | 'Netral' | 'Distribusi' | 'Distribusi Kuat';
+  status: 'Strong Accumulation' | 'Accumulation' | 'Neutral' | 'Distribution' | 'Strong Distribution';
   buySharePct: number;
   noiseExcludedUsd?: number;
   noiseExcludedCount?: number;
@@ -684,7 +684,7 @@ export interface WhaleClusterLinkedWallet {
     | 'exchange_counterparty'
     | 'bridge_relay';
   relationshipLabel: string;
-  suspectedOwnerMatch: 'Sangat Kuat (Owner Sama)' | 'Kuat (Terhubung Langsung)' | 'Indikasi Terkait';
+  suspectedOwnerMatch: 'Very Strong (Same Owner)' | 'Strong (Direct Link)' | 'Likely Related';
   confidencePct: number;
   entityCategory: WhaleEntityCategory;
   entityLabel: string;
@@ -737,7 +737,7 @@ export interface WhaleWalletClusterTraceResponse {
   nativeBalance: number;
   nativeSymbol: string;
   portfolioValueUsd: number;
-  historicalVerdict: 'Biasanya Untung' | 'Campuran / Impas' | 'Sering Rugi' | 'Minim Histori';
+  historicalVerdict: 'Usually Profitable' | 'Mixed / Breakeven' | 'Often Unprofitable' | 'Limited History';
   historicalSummary: string;
   scannedTxCount: number;
   realBuySellTxCount: number;
@@ -857,7 +857,7 @@ export interface Whale2xCandidate extends SolanaTokenMarket {
 export interface Whale2xAnalysisResult {
   mint: string;
   symbol: string;
-  verdict: 'Akumulasi Kuat 2x' | 'Pantau Konfirmasi' | 'Waspada Distribusi';
+  verdict: 'Strong 2x Accumulation' | 'Watch Confirmation' | 'Distribution Warning';
   thesis2x: string;
   whaleBehaviorRead: string;
   chartStructureRead: string;
@@ -895,7 +895,7 @@ export interface CustomPriceAlertTarget {
 export interface FollowWhaleChartAnalysis {
   mint: string;
   symbol: string;
-  signal: 'Follow Whale (Peluang Naik)' | 'Tunggu Konfirmasi' | 'Hindari / Distribusi';
+  signal: 'Follow Whale (Upside Setup)' | 'Wait Confirmation' | 'Avoid / Distribution';
   targetUpsideRange: string;
   chartRead: string;
   whaleFlowRead: string;
@@ -916,7 +916,7 @@ export interface QualifiedWhaleSummary {
   portfolioValueUsd: number;
   topHoldings: string[];
   trackRecordScore: number;
-  trackRecordLabel: 'Smart Money Terverifikasi' | 'Whale Aktif' | 'Trader Besar';
+  trackRecordLabel: 'Verified Smart Money' | 'Active Whale' | 'Large Trader';
   winRatePct?: number;
   lastTradeAt: string;
 }
@@ -926,7 +926,7 @@ export interface AntiRugAuditCandidate extends SolanaTokenMarket {
   freezeAuthorityDisabled: boolean;
   top10HoldersPct: number | null;
   rugSafetyScore: number;
-  rugRiskLevel: 'Aman / Rendah' | 'Waspada' | 'Risiko Tinggi / Dump';
+  rugRiskLevel: 'Safe / Low' | 'Caution' | 'High Risk / Dump';
   devDumpDetected: boolean;
   dumpWarningReason: string | null;
   buyPressurePct: number;
@@ -950,7 +950,7 @@ export interface MiniSentimentGaugeResult {
   pairAddress: string;
   symbol: string;
   confidenceScore: number;
-  bias: 'Bullish Kuat' | 'Cenderung Bullish' | 'Netral' | 'Cenderung Bearish' | 'Bearish / Waspada';
+  bias: 'Strong Bullish' | 'Lean Bullish' | 'Neutral' | 'Lean Bearish' | 'Bearish / Caution';
   shortTermOutlook: string;
   actionHint: string;
   buyPressurePct: number;
@@ -992,9 +992,9 @@ export interface SmartEntryAiAnalysis {
   symbol: string;
   engine: 'gemini-ai' | 'quantitative-demand-engine';
   entryAction:
-    | 'ENTRY SEKARANG (DEKAT DEMAND)'
-    | 'TUNGGU RETEST DEMAND'
-    | 'HINDARI / TUNGGU KONFIRMASI';
+    | 'ENTER NOW (NEAR DEMAND)'
+    | 'WAIT FOR DEMAND RETEST'
+    | 'AVOID / WAIT CONFIRMATION';
   demandZoneLow: number;
   demandZoneHigh: number;
   keySupportPrice: number;
@@ -1051,7 +1051,7 @@ export interface CopyTradeWhaleProfile {
   portfolioValueUsd: number;
   topHoldings: string[];
   trackRecordScore: number;
-  trackRecordLabel: 'Smart Money Terverifikasi' | 'Whale Aktif' | 'Trader Besar';
+  trackRecordLabel: 'Verified Smart Money' | 'Active Whale' | 'Large Trader';
   winRatePct: number;
   estimatedRoiPct: number;
   totalBuysCount: number;
@@ -1118,7 +1118,7 @@ export interface SmartOrderRoutePlan {
   jupiterPriceImpactBps: number | null;
   executionBlocked: boolean;
   abortReason: string | null;
-  slippageStatus: 'AMAN' | 'WASPADA' | 'DIBATALKAN_SLIPPAGE_TINGGI';
+  slippageStatus: 'SAFE' | 'CAUTION' | 'ABORTED_HIGH_SLIPPAGE';
   poolsAnalyzed: number;
   legs: SmartRouteLeg[];
   computedAt: string;
@@ -1228,7 +1228,7 @@ export interface WhaleEarlyEntryWhaleInfo {
   solBalance: number;
   portfolioValueUsd: number;
   trackRecordScore: number;
-  trackRecordLabel: 'Smart Money Terverifikasi' | 'Whale Aktif' | 'Trader Besar';
+  trackRecordLabel: 'Verified Smart Money' | 'Active Whale' | 'Large Trader';
   winRatePct?: number;
   lastTradeAt: string;
 }
@@ -1259,7 +1259,7 @@ export interface WhaleEarlySafeCandidate {
   freezeAuthorityDisabled: boolean;
   top10HoldersPct: number | null;
   rugSafetyScore: number;
-  rugRiskLevel: 'Aman / Rendah' | 'Waspada' | 'Risiko Tinggi / Dump';
+  rugRiskLevel: 'Safe / Low' | 'Caution' | 'High Risk / Dump';
   devDumpDetected: boolean;
   buyPressurePct: number;
   netFlowRecentUsd: number;
@@ -1329,7 +1329,7 @@ export interface TelegramDetectedChat {
   type: string;
 }
 
-export type EarlyCoinRiskLevel = 'Rendah' | 'Sedang' | 'Tinggi';
+export type EarlyCoinRiskLevel = 'Low' | 'Medium' | 'High';
 
 export interface EarlyWhaleEntryCoin {
   chainId?: string;
@@ -1493,7 +1493,7 @@ export interface WhaleCoinPositionPnl {
   pairAddress?: string;
   dexUrl?: string;
   holdingStatus: 'holding' | 'partial_tp' | 'exited';
-  status: 'untung' | 'rugi' | 'impas';
+  status: 'profit' | 'loss' | 'breakeven';
   currentHoldingTokens: number;
   currentHoldingValueUsd: number;
   currentPriceUsd: number;
@@ -1594,7 +1594,7 @@ export interface MarketHeatDriver {
 }
 
 export interface MarketHeatResponse {
-  dominantSentiment: 'Bullish' | 'Bearish' | 'Netral';
+  dominantSentiment: 'Bullish' | 'Bearish' | 'Neutral';
   heatScore: number;
   marketHeatHeadline: string;
   aiNarrative: string;
@@ -1656,7 +1656,7 @@ export interface SwingMtfConfluenceZone {
   priceLevel: number;
   labels: string[];
   spreadPct: number;
-  strength: 'Kuat (3 TF)' | 'Sedang (2 TF)';
+  strength: 'Strong (3 TF)' | 'Moderate (2 TF)';
 }
 
 export interface SwingMtfFibResponse {
@@ -1681,7 +1681,7 @@ export type GoldenPocketAiTimeframe = '1d' | '4h' | '30m' | '15m' | '5m' | '1m';
 
 export interface GoldenPocketTimeframeStep {
   timeframe: GoldenPocketAiTimeframe;
-  trendBias: 'Bullish' | 'Bearish' | 'Netral / Konsolidasi';
+  trendBias: 'Bullish' | 'Bearish' | 'Neutral / Consolidation';
   volumeSignal: string;
   fib0618Relation: string;
   priceActionNote: string;
@@ -1723,13 +1723,13 @@ export interface SwingTradeCandidate {
   ema20: number;
   ema50: number;
   ema200: number;
-  trendStatus: 'Uptrend Utuh (Pullback Sehat)' | 'Konsolidasi Support' | 'Trend Patah / Waspada';
+  trendStatus: 'Intact Uptrend (Healthy Pullback)' | 'Support Consolidation' | 'Broken Trend / Caution';
   trendIntact: boolean;
   rsi14: number;
   isRsiOversold: boolean;
   stochasticK: number;
   stochasticD: number;
-  stochasticStatus: 'Bullish Cross Oversold' | 'Oversold' | 'Netral' | 'Overbought';
+  stochasticStatus: 'Bullish Cross Oversold' | 'Oversold' | 'Neutral' | 'Overbought';
   isStochOversold: boolean;
   isOversoldAny: boolean;
   qualifiesSafeFibOversoldEntry: boolean;
@@ -1737,10 +1737,10 @@ export interface SwingTradeCandidate {
   goldenPocketSignal?: GoldenPocketReversalSignal;
   recommendedEntryPrice?: number;
   entryActionStatus?:
-    | 'ENTRY_SEKARANG'
-    | 'PASANG_LIMIT_BUY'
-    | 'TUNGGU_PULLBACK'
-    | 'WASPADA_INVALIDASI';
+    | 'ENTRY_NOW'
+    | 'SET_LIMIT_BUY'
+    | 'WAIT_PULLBACK'
+    | 'INVALIDATION_WARNING';
   entryActionLabel?: string;
   safeEntryZoneLow: number;
   safeEntryZoneHigh: number;
@@ -1749,7 +1749,7 @@ export interface SwingTradeCandidate {
   target2Price: number;
   riskRewardRatio: number;
   swingScore: number;
-  entryReadiness: 'Siap Entry (Pullback + Fib + Stoch OS)' | 'Zona Pantau' | 'Belum Aman';
+  entryReadiness: 'Ready to Enter (Pullback + Fib + Stoch OS)' | 'Watch Zone' | 'Not Safe Yet';
   candles: OhlcvCandle[];
   stochasticSeries: SwingStochasticPoint[];
   reasons: string[];
@@ -1775,7 +1775,7 @@ export interface SwingNewsSentimentItem {
   author: string;
   title: string;
   summary: string;
-  sentiment: 'Bullish' | 'Bearish' | 'Netral';
+  sentiment: 'Bullish' | 'Bearish' | 'Neutral';
   publishedAt: string;
   url: string;
 }
@@ -1783,7 +1783,7 @@ export interface SwingNewsSentimentItem {
 export interface SwingCoinSentimentResponse {
   symbol: string;
   name: string;
-  overallSentiment: 'Bullish' | 'Bearish' | 'Netral';
+  overallSentiment: 'Bullish' | 'Bearish' | 'Neutral';
   sentimentScore: number;
   xSentimentSummary: string;
   catalystSummary: string;
@@ -1805,7 +1805,7 @@ export interface SwingSupportNewsFeedItem {
   sourceName: string;
   title: string;
   summary: string;
-  sentiment: 'Bullish' | 'Bearish' | 'Netral';
+  sentiment: 'Bullish' | 'Bearish' | 'Neutral';
   publishedAt: string;
   url: string;
 }
@@ -1912,7 +1912,7 @@ export interface TrendingTickerResponse {
 export type XCryptoSourceCategory =
   | 'X News Wire'
   | 'X On-Chain & Whale'
-  | 'X Komunitas & Ekosistem'
+  | 'X Community & Ecosystem'
   | 'Crypto Media'
   | 'Google News';
 
@@ -1939,7 +1939,7 @@ export interface CoinNewsFeedItem {
   fullSummary?: string;
   keyPoints?: string[];
   priceImpactNote?: string;
-  sentiment: 'Bullish' | 'Bearish' | 'Netral';
+  sentiment: 'Bullish' | 'Bearish' | 'Neutral';
   publishedAt: string;
   url: string;
 }
@@ -1951,8 +1951,8 @@ export interface Layer1InterestSummary {
   priceChange24h: number;
   volume24hUsd: number;
   interestScore: number;
-  interestLabel: 'Sangat Tinggi' | 'Tinggi' | 'Moderat' | 'Tenang';
-  sentiment: 'Bullish' | 'Bearish' | 'Netral';
+  interestLabel: 'Very High' | 'High' | 'Moderate' | 'Quiet';
+  sentiment: 'Bullish' | 'Bearish' | 'Neutral';
   newsMentionsCount: number;
   isTrendingCoinGecko: boolean;
   topHeadline?: string;
@@ -1981,8 +1981,8 @@ export interface CoinAndLayer1NewsResponse {
     mint?: string;
     chainId?: string;
     interestScore: number;
-    interestLabel: 'Sangat Tinggi' | 'Tinggi' | 'Moderat' | 'Tenang';
-    sentiment: 'Bullish' | 'Bearish' | 'Netral';
+    interestLabel: 'Very High' | 'High' | 'Moderate' | 'Quiet';
+    sentiment: 'Bullish' | 'Bearish' | 'Neutral';
     whyMovingSummary?: string;
     catalysts?: string[];
     marketContext?: CoinNewsMarketContext;
@@ -2054,7 +2054,7 @@ export interface WhaleHeatmapCluster {
   liquidityUsd: number;
   volume24h: number;
   clusterHeatScore: number;
-  frequencyTier: 'Ekstrem' | 'Tinggi' | 'Aktif' | 'Moderat';
+  frequencyTier: 'Extreme' | 'High' | 'Active' | 'Moderate';
   dominantBias: 'buy' | 'sell' | 'balanced';
   whaleBuyCount: number;
   whaleSellCount: number;

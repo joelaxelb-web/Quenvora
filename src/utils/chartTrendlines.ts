@@ -11,7 +11,7 @@ export interface TrendlinePoint {
   value: number;
 }
 
-export type TrendlineSlopeBias = 'Naik' | 'Turun' | 'Datar';
+export type TrendlineSlopeBias = 'Rising' | 'Falling' | 'Flat';
 
 export interface ShortTermTrendlineSegment {
   points: TrendlinePoint[];
@@ -31,12 +31,12 @@ export interface ComputedShortTermTrendlines {
 
 function classifySlopeBias(p1: number, p2: number): { bias: TrendlineSlopeBias; changePct: number } {
   if (!Number.isFinite(p1) || p1 <= 0 || !Number.isFinite(p2)) {
-    return { bias: 'Datar', changePct: 0 };
+    return { bias: 'Flat', changePct: 0 };
   }
   const changePct = ((p2 - p1) / p1) * 100;
-  if (changePct > 0.35) return { bias: 'Naik', changePct };
-  if (changePct < -0.35) return { bias: 'Turun', changePct };
-  return { bias: 'Datar', changePct };
+  if (changePct > 0.35) return { bias: 'Rising', changePct };
+  if (changePct < -0.35) return { bias: 'Falling', changePct };
+  return { bias: 'Flat', changePct };
 }
 
 function findPivotHighIndices(bars: TrendlineCandleInput[], wing: number): number[] {

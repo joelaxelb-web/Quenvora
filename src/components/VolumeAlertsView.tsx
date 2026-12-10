@@ -179,13 +179,13 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
       setTgFeedback({
         type: 'ok',
         text: nextEnabled
-          ? 'Konfigurasi push Telegram 24/7 tersimpan & aktif di server.'
-          : 'Konfigurasi Telegram disimpan (status dijeda).',
+          ? '24/7 Telegram push configuration saved & active on server.'
+          : 'Telegram configuration saved (status paused).',
       });
     } catch (err) {
       setTgFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal menyimpan pengaturan Telegram.',
+        text: err instanceof Error ? err.message : 'Failed to save Telegram settings.',
       });
     } finally {
       setTgSaving(false);
@@ -203,12 +203,12 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
       }
       setTgFeedback({
         type: 'ok',
-        text: `${chats.length} chat ditemukan. Pilih chat untuk mengisi Chat ID.`,
+        text: `${chats.length} chat(s) found. Select a chat to fill the Chat ID.`,
       });
     } catch (err) {
       setTgFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal mendeteksi Chat ID Telegram.',
+        text: err instanceof Error ? err.message : 'Failed to detect Telegram Chat ID.',
       });
     } finally {
       setTgDetecting(false);
@@ -219,7 +219,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
     if (!tgChatId.trim()) {
       setTgFeedback({
         type: 'err',
-        text: 'Masukkan Chat ID atau klik Deteksi Chat ID terlebih dahulu.',
+        text: 'Enter a Chat ID or click Detect Chat ID first.',
       });
       return;
     }
@@ -239,12 +239,12 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
       await onTestTelegramPush(tgChatId.trim());
       setTgFeedback({
         type: 'ok',
-        text: `Pesan tes terkirim ke Chat ID ${tgChatId.trim()}. Cek aplikasi Telegram Anda.`,
+        text: `Test message sent to Chat ID ${tgChatId.trim()}. Check your Telegram app.`,
       });
     } catch (err) {
       setTgFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal mengirim tes push Telegram.',
+        text: err instanceof Error ? err.message : 'Failed to send Telegram test push.',
       });
     } finally {
       setTgTesting(false);
@@ -301,18 +301,18 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
   const handleExportLast24hData = () => {
     if (alertsLast24h.length === 0) return;
     const header = [
-      'Waktu_ISO',
+      'Time_ISO',
       'Chain',
-      'Jenis_Notifikasi',
-      'Simbol',
-      'Nama_Koin_Atau_Wallet',
+      'Notification_Type',
+      'Symbol',
+      'Coin_Or_Wallet_Name',
       'Mint_Address',
-      'Harga_USD',
-      'Perubahan_5m_Pct',
+      'Price_USD',
+      'Change_5m_Pct',
       'Volume_5m_USD',
-      'Rasio_Lonjakan',
-      'Rasio_Beli_Pct',
-      'Detail_Catatan',
+      'Spike_Multiplier',
+      'Buy_Ratio_Pct',
+      'Notes_Detail',
       'Explorer_URL',
     ];
     const rows = alertsLast24h.map((a) => [
@@ -332,7 +332,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
     ]);
 
     const dateStamp = new Date().toISOString().slice(0, 10);
-    downloadCsvFile(`quenvora-notifikasi-24j-${dateStamp}.csv`, header, rows);
+    downloadCsvFile(`quenvora-alerts-24h-${dateStamp}.csv`, header, rows);
   };
 
   const runCsvExportByScope = (scope: CsvExportScope) => {
@@ -410,10 +410,10 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
         <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
           <div>
             <h2 className="font-display text-base font-semibold text-slate-100">
-              Aturan Deteksi Lonjakan &amp; Whale
+              Volume Spike &amp; Whale Detection Rules
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Peringatan otomatis lonjakan volume &amp; whale track record bagus yang membeli berulang
+              Automated alerts for volume spikes &amp; strong track-record whales repeatedly buying
             </p>
           </div>
           <button
@@ -426,14 +426,14 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
             }`}
           >
             {config.enabled ? <Bell className="h-3.5 w-3.5" /> : <BellOff className="h-3.5 w-3.5" />}
-            <span>{config.enabled ? 'Aktif' : 'Nonaktif'}</span>
+            <span>{config.enabled ? 'Active' : 'Disabled'}</span>
           </button>
         </div>
 
         {/* Multiplier Threshold */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-slate-300">Ambang Rasio Lonjakan (5m vs Rata-rata 1j)</span>
+            <span className="font-medium text-slate-300">Spike Ratio Threshold (5m vs 1h Avg)</span>
             <span className="font-mono font-semibold text-amber-400 tabular-nums">
               &ge; {config.multiplierThreshold.toFixed(1)}x
             </span>
@@ -459,7 +459,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
         {/* Minimum Liquidity Filter */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-slate-300">Likuiditas Pool Minimum</span>
+            <span className="font-medium text-slate-300">Minimum Pool Liquidity</span>
             <span className="font-mono text-slate-200 tabular-nums">
               {formatCompactUsd(config.minLiquidityUsd)}
             </span>
@@ -485,19 +485,19 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
         {/* Frequency Anti-Spam Filter 24/7 */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-slate-300">Frekuensi Notifikasi 24/7 (Anti-Spam)</span>
+            <span className="font-medium text-slate-300">24/7 Notification Frequency (Anti-Spam)</span>
             <span className="font-mono text-[11px] text-emerald-400">
               {config.frequencyMode === 'vol_100k'
                 ? 'Vol > $100K'
                 : config.frequencyMode === 'whale_70'
                 ? 'Whale Win-Rate > 70%'
-                : 'Semua Lonjakan'}
+                : 'All Spikes'}
             </span>
           </div>
           <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
             {(
               [
-                { id: 'all', label: 'Setiap Lonjakan' },
+                { id: 'all', label: 'Every Spike' },
                 { id: 'vol_100k', label: 'Vol > $100K USD' },
                 { id: 'whale_70', label: 'Whale WR > 70%' },
               ] as Array<{ id: NotificationFrequencyMode; label: string }>
@@ -523,22 +523,22 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
           <div className="flex items-center justify-between text-xs">
             <div>
               <span className="font-medium text-slate-200 block">
-                Profitability Threshold (Win-Rate Whale Minimal)
+                Profitability Threshold (Min Whale Win-Rate)
               </span>
               <span className="text-[11px] text-slate-500">
-                Hanya kirim alert whale jika win-rate di atas persentase ini (Web &amp; Telegram 24/7)
+                Only send whale alerts when win rate exceeds this percentage (Web &amp; 24/7 Telegram)
               </span>
             </div>
             <span className="font-mono font-semibold text-emerald-400 tabular-nums shrink-0">
               {(config.minWhaleWinRatePct ?? 0) > 0
                 ? `> ${config.minWhaleWinRatePct}% WR`
-                : 'Semua (0%)'}
+                : 'All (0%)'}
             </span>
           </div>
 
           <input
             type="range"
-            aria-label="Profitability Threshold Win-Rate Whale"
+            aria-label="Whale Win-Rate Profitability Threshold"
             min={0}
             max={90}
             step={5}
@@ -561,7 +561,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                     : 'border border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
                 }`}
               >
-                {pct === 0 ? 'Semua' : `>${pct}%`}
+                {pct === 0 ? 'All' : `>${pct}%`}
               </button>
             ))}
           </div>
@@ -570,7 +570,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
         {/* Minimum 5m Volume Filter */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-slate-300">Volume 5 Menit Minimum</span>
+            <span className="font-medium text-slate-300">Minimum 5-Minute Volume</span>
             <span className="font-mono text-slate-200 tabular-nums">
               {formatCompactUsd(config.minVolume5mUsd)}
             </span>
@@ -593,16 +593,16 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
           </div>
         </div>
 
-        {/* Optimal Entry Timing Gate (Anti-Telat / Anti-FOMO) */}
+        {/* Optimal Entry Timing Gate (Anti-Late / Anti-FOMO) */}
         <div className="space-y-2 border-t border-slate-800/80 pt-4">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-0.5">
               <div className="flex items-center gap-1.5 text-xs font-medium text-slate-200">
                 <ShieldCheck className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
-                <span>Notifikasi Hanya di Waktu Tepat Entry</span>
+                <span>Notify Only at Optimal Entry Timing</span>
               </div>
               <p className="text-[11px] leading-relaxed text-slate-400">
-                Memblokir alert saat harga sudah telat / Overbought (RSI &gt;70 atau pump &gt;45%). Hanya kirim sinyal di area Oversold, Support/Demand, atau akumulasi Whale EV+ (peringatan Sell Dump tetap aktif).
+                Blocks alerts when price is already late / Overbought (RSI &gt;70 or pump &gt;45%). Only fires signals near Oversold, Support/Demand, or EV+ Whale accumulation (Sell Dump warnings stay active).
               </p>
             </div>
             <button
@@ -620,13 +620,13 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                   : 'border-slate-700 bg-slate-800 text-slate-400'
               }`}
             >
-              {config.onlyOptimalEntry !== false ? 'Aktif (Anti-Telat)' : 'Semua Sinyal'}
+              {config.onlyOptimalEntry !== false ? 'Active (Anti-Late)' : 'All Signals'}
             </button>
           </div>
         </div>
 
         {/* Audio & Browser Notification Channels */}
-        <div className="space-y-3 border-t border-slate-800 pt-4">
+        <div className="space-y-3 border-t border-slate-80 pt-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-xs text-slate-200">
               {config.soundEnabled ? (
@@ -634,7 +634,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
               ) : (
                 <VolumeX className="h-4 w-4 text-slate-500" />
               )}
-              <span>Suara Peringatan (Audio Chime)</span>
+              <span>Alert Sound (Audio Chime)</span>
             </div>
             <button
               type="button"
@@ -645,22 +645,22 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                   : 'border-slate-700 bg-slate-800 text-slate-400'
               }`}
             >
-              {config.soundEnabled ? 'Nyala' : 'Mati'}
+              {config.soundEnabled ? 'On' : 'Off'}
             </button>
           </div>
 
           <div className="flex items-center justify-between gap-2">
             <div className="text-xs">
-              <p className="text-slate-200">Notifikasi Browser Desktop</p>
+              <p className="text-slate-200">Desktop Browser Notifications</p>
               <p className="text-[11px] text-slate-500">
-                Status izin:{' '}
+                Permission status:{' '}
                 {browserPermission === 'granted'
-                  ? 'Diizinkan'
+                  ? 'Granted'
                   : browserPermission === 'denied'
-                  ? 'Diblokir Browser'
+                  ? 'Blocked by Browser'
                   : browserPermission === 'unsupported'
-                  ? 'Tidak Didukung'
-                  : 'Belum Diminta'}
+                  ? 'Not Supported'
+                  : 'Not Requested'}
               </p>
             </div>
             {browserPermission === 'granted' ? (
@@ -678,7 +678,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                     : 'border-slate-700 bg-slate-800 text-slate-400'
                 }`}
               >
-                {config.browserNotifyEnabled ? 'Aktif' : 'Dijeda'}
+                {config.browserNotifyEnabled ? 'Active' : 'Paused'}
               </button>
             ) : browserPermission !== 'unsupported' ? (
               <button
@@ -686,7 +686,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 onClick={onRequestBrowserPermission}
                 className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700 transition-colors whitespace-nowrap"
               >
-                Izinkan Notifikasi
+                Allow Notifications
               </button>
             ) : null}
           </div>
@@ -697,7 +697,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
           onClick={onTriggerTestAlert}
           className="w-full rounded-lg border border-slate-700 bg-[#090D16] px-4 py-2 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors"
         >
-          Uji Suara &amp; Banner Notifikasi
+          Test Sound &amp; Notification Banner
         </button>
 
         {/* Telegram Bot 24/7 Push Integration */}
@@ -705,12 +705,12 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
           <div className="flex items-start justify-between gap-3">
             <div>
               <h3 className="font-display text-sm font-semibold text-slate-100">
-                Push Telegram Bot (Monitor 24/7)
+                Telegram Bot Push (24/7 Monitor)
               </h3>
               <p className="text-[11px] text-slate-400 mt-0.5 font-mono tabular-nums">
                 {telegramStatus?.botConfigured
-                  ? `Bot: ${telegramStatus.botUsername ? `@${telegramStatus.botUsername}` : 'Terhubung'} · Cek tiap ${telegramStatus.monitorIntervalSec}d`
-                  : 'Bot: Perlu TELEGRAM_BOT_TOKEN di Settings > Secrets'}
+                  ? `Bot: ${telegramStatus.botUsername ? `@${telegramStatus.botUsername}` : 'Connected'} · Checks every ${telegramStatus.monitorIntervalSec}s`
+                  : 'Bot: Requires TELEGRAM_BOT_TOKEN in Settings > Secrets'}
               </p>
             </div>
             <button
@@ -724,19 +724,19 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
               }`}
             >
               <Send className="h-3.5 w-3.5" />
-              <span>{tgEnabled ? 'Push Aktif' : 'Nonaktif'}</span>
+              <span>{tgEnabled ? 'Push Active' : 'Disabled'}</span>
             </button>
           </div>
 
           {!telegramStatus?.botConfigured && (
             <p className="text-[11px] leading-relaxed text-amber-300/90">
-              Tambahkan secret <span className="font-mono text-amber-200">TELEGRAM_BOT_TOKEN</span> dari @BotFather pada panel Settings &gt; Secrets, kirim pesan <span className="font-mono text-amber-200">/start</span> ke bot Anda, lalu deteksi atau masukkan Chat ID di bawah.
+              Add the <span className="font-mono text-amber-200">TELEGRAM_BOT_TOKEN</span> secret from @BotFather in Settings &gt; Secrets, send <span className="font-mono text-amber-200">/start</span> to your bot, then detect or enter your Chat ID below.
             </p>
           )}
 
           <div className="space-y-2">
             <label htmlFor="tg-chat-id" className="block text-xs font-medium text-slate-300">
-              Telegram Chat ID atau @channel
+              Telegram Chat ID or @channel
             </label>
             <div className="flex flex-col gap-2 sm:flex-row">
               <input
@@ -744,7 +744,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 type="text"
                 value={tgChatId}
                 onChange={(e) => setTgChatId(e.target.value)}
-                placeholder="Contoh: 123456789 atau @channel_anda"
+                placeholder="Example: 123456789 or @your_channel"
                 className="flex-1 rounded-lg border border-slate-700 bg-[#090D16] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
               />
               <button
@@ -754,7 +754,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50 transition-colors whitespace-nowrap"
               >
                 <Search className="h-3.5 w-3.5" />
-                <span>{tgDetecting ? 'Mencari...' : 'Deteksi Chat ID'}</span>
+                <span>{tgDetecting ? 'Searching...' : 'Detect Chat ID'}</span>
               </button>
             </div>
 
@@ -780,7 +780,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
 
           <div className="space-y-2 text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-slate-300">Kirim Alert Lonjakan Volume</span>
+              <span className="text-slate-300">Send Volume Spike Alerts</span>
               <button
                 type="button"
                 onClick={() => setTgVolSpike((v) => !v)}
@@ -790,12 +790,12 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                     : 'border-slate-700 bg-slate-800 text-slate-400'
                 }`}
               >
-                {tgVolSpike ? 'Aktif' : 'Mati'}
+                {tgVolSpike ? 'Active' : 'Off'}
               </button>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-slate-300">
-                Kirim Alert Target Harga ({priceTargetsList.length} koin)
+                Send Price Target Alerts ({priceTargetsList.length} coins)
               </span>
               <button
                 type="button"
@@ -806,11 +806,11 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                     : 'border-slate-700 bg-slate-800 text-slate-400'
                 }`}
               >
-                {tgPriceTarget ? 'Aktif' : 'Mati'}
+                {tgPriceTarget ? 'Active' : 'Off'}
               </button>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-300">Kirim Alert Whale Profit Beli Berulang</span>
+              <span className="text-slate-300">Send Repeat-Buying Profitable Whale Alerts</span>
               <button
                 type="button"
                 onClick={() => setTgWhaleRepeat((v) => !v)}
@@ -820,11 +820,11 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                     : 'border-slate-700 bg-slate-800 text-slate-400'
                 }`}
               >
-                {tgWhaleRepeat ? 'Aktif' : 'Mati'}
+                {tgWhaleRepeat ? 'Active' : 'Off'}
               </button>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-300">Kirim Alert Beli &amp; Peringatan Jual Whale Follow</span>
+              <span className="text-slate-300">Send Followed Whale Buy &amp; Sell Warnings</span>
               <button
                 type="button"
                 onClick={() => setTgFollowedWhales((v) => !v)}
@@ -834,11 +834,11 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                     : 'border-slate-700 bg-slate-800 text-slate-400'
                 }`}
               >
-                {tgFollowedWhales ? 'Aktif' : 'Mati'}
+                {tgFollowedWhales ? 'Active' : 'Off'}
               </button>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-300">Kirim Update Koin Watchlist &amp; Portofolio</span>
+              <span className="text-slate-300">Send Watchlist &amp; Portfolio Coin Updates</span>
               <button
                 type="button"
                 onClick={() => setTgWatchlistPortfolio((v) => !v)}
@@ -848,12 +848,12 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                     : 'border-slate-700 bg-slate-800 text-slate-400'
                 }`}
               >
-                {tgWatchlistPortfolio ? 'Aktif' : 'Mati'}
+                {tgWatchlistPortfolio ? 'Active' : 'Off'}
               </button>
             </div>
             <div className="flex items-center justify-between border-t border-slate-800/80 pt-2">
               <span className="text-cyan-200 font-medium">
-                Kirim Alert Swing Trade (Fib 0.618–0.786 + Oversold)
+                Send Swing Trade Alerts (Fib 0.618–0.786 + Oversold)
               </span>
               <button
                 type="button"
@@ -864,7 +864,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                     : 'border-slate-700 bg-slate-800 text-slate-400'
                 }`}
               >
-                {tgSwingFibOversold ? 'Aktif' : 'Mati'}
+                {tgSwingFibOversold ? 'Active' : 'Off'}
               </button>
             </div>
           </div>
@@ -876,7 +876,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
               disabled={tgSaving}
               className="rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors"
             >
-              {tgSaving ? 'Menyimpan...' : 'Simpan Pengaturan'}
+              {tgSaving ? 'Saving...' : 'Save Settings'}
             </button>
             <button
               type="button"
@@ -884,14 +884,14 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
               disabled={tgTesting}
               className="rounded-lg border border-slate-700 bg-[#090D16] px-3 py-2 text-xs font-medium text-slate-200 hover:border-slate-600 hover:text-white disabled:opacity-50 transition-colors"
             >
-              {tgTesting ? 'Mengirim...' : 'Kirim Tes Telegram'}
+              {tgTesting ? 'Sending...' : 'Send Telegram Test'}
             </button>
           </div>
 
           {telegramStatus?.subscription.lastTickAt && (
             <p className="font-mono text-[11px] text-slate-500 tabular-nums">
-              Pemindaian server 24/7 terakhir:{' '}
-              {new Date(telegramStatus.subscription.lastTickAt).toLocaleTimeString('id-ID')}
+              Last 24/7 server scan:{' '}
+              {new Date(telegramStatus.subscription.lastTickAt).toLocaleTimeString('en-US')}
             </p>
           )}
 
@@ -914,10 +914,10 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="font-display text-base font-semibold text-slate-100">
-                Log Notifikasi &amp; Riwayat Transaksi (Ekspor CSV)
+                Notification Logs &amp; Transaction History (CSV Export)
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                Monitor real-time &amp; 24/7 server · {walletTransactions.length} tx wallet · {alerts.length} log alert · {priceTargetsList.length} target harga
+                Real-time &amp; 24/7 server monitor · {walletTransactions.length} wallet txs · {alerts.length} alert logs · {priceTargetsList.length} price targets
               </p>
             </div>
 
@@ -926,22 +926,22 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 type="button"
                 onClick={handleExportLast24hData}
                 disabled={alertsLast24h.length === 0}
-                title="Unduh riwayat notifikasi 24 jam terakhir dalam format CSV"
+                title="Download last 24h notification history as CSV"
                 className="inline-flex items-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 disabled:opacity-40 transition-colors whitespace-nowrap"
               >
                 <Download className="h-3.5 w-3.5 shrink-0" />
-                Ekspor Data (24j · {alertsLast24h.length})
+                Export Data (24h · {alertsLast24h.length})
               </button>
 
               <select
-                aria-label="Cakupan ekspor CSV"
+                aria-label="CSV export scope"
                 value={exportScope}
                 onChange={(e) => setExportScope(e.target.value as CsvExportScope)}
                 className="max-w-full min-w-0 rounded-md border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
               >
-                <option value="all">Semua (Tx + Alert)</option>
-                <option value="alerts">Log Alert Saja</option>
-                <option value="transactions">Riwayat Tx Wallet</option>
+                <option value="all">All (Tx + Alerts)</option>
+                <option value="alerts">Alert Logs Only</option>
+                <option value="transactions">Wallet Tx History</option>
               </select>
 
               <button
@@ -967,7 +967,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Log Peringatan ({alerts.length})
+                Alert Logs ({alerts.length})
               </button>
               <button
                 type="button"
@@ -978,7 +978,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Target &amp; Log Telegram ({priceTargetsList.length})
+                Targets &amp; Telegram Logs ({priceTargetsList.length})
               </button>
               <button
                 type="button"
@@ -989,7 +989,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Riwayat Tx Wallet ({walletTransactions.length})
+                Wallet Tx History ({walletTransactions.length})
               </button>
             </div>
 
@@ -999,11 +999,11 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                   type="button"
                   onClick={() => runCsvExportByScope('alerts')}
                   disabled={alerts.length === 0}
-                  title="Ekspor seluruh daftar peringatan saat ini ke file CSV"
+                  title="Export all current alert logs to CSV"
                   className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Ekspor Alert CSV ({alerts.length})
+                  Export Alerts CSV ({alerts.length})
                 </button>
                 <button
                   type="button"
@@ -1012,7 +1012,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                   className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-300 hover:text-white disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
                 >
                   <CheckCheck className="h-3.5 w-3.5" />
-                  Tandai Terbaca
+                  Mark All Read
                 </button>
                 <button
                   type="button"
@@ -1021,7 +1021,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                   className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-300 hover:text-red-300 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  Bersihkan
+                  Clear
                 </button>
               </div>
             ) : historyTab === 'telegram' ? (
@@ -1032,7 +1032,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-300 hover:text-white disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${telegramLoading ? 'animate-spin' : ''}`} />
-                Segarkan Status Bot
+                Refresh Bot Status
               </button>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
@@ -1040,11 +1040,11 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                   type="button"
                   onClick={() => runCsvExportByScope('transactions')}
                   disabled={walletTransactions.length === 0}
-                  title="Ekspor riwayat transaksi wallet saat ini ke file CSV"
+                  title="Export current wallet transaction history to CSV"
                   className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Ekspor Tx CSV ({walletTransactions.length})
+                  Export Tx CSV ({walletTransactions.length})
                 </button>
                 <button
                   type="button"
@@ -1053,7 +1053,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                   className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-300 hover:text-white disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${txLoading ? 'animate-spin' : ''}`} />
-                  Segarkan Tx RPC
+                  Refresh RPC Tx
                 </button>
               </div>
             )}
@@ -1062,10 +1062,10 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
 
         {historyTab === 'alerts' ? (
           <div className="divide-y divide-slate-800/80">
-            {/* Sub-filter separating Trade Harian 25-50% vs Swing Trade Fib+Stoch */}
+            {/* Sub-filter separating Daily 25-50% Trade vs Swing Trade Fib+Stoch */}
             <div className="flex flex-wrap items-center justify-between gap-2 bg-[#090D16]/60 px-5 py-2.5">
               <span className="text-[11px] font-medium text-slate-400">
-                Pisahkan Sumber Sinyal:
+                Filter Signal Source:
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
@@ -1077,7 +1077,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                       : 'border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Semua ({alerts.length})
+                  All ({alerts.length})
                 </button>
                 <button
                   type="button"
@@ -1088,7 +1088,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                       : 'border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Trade Harian 25–50% ({dailyAlertsCount})
+                  Daily Trade 25–50% ({dailyAlertsCount})
                 </button>
                 <button
                   type="button"
@@ -1109,13 +1109,13 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 <Flame className="mx-auto h-6 w-6 text-slate-500" />
                 <p className="text-sm font-medium text-slate-300">
                   {alertModeFilter === 'swing'
-                    ? 'Belum Ada Sinyal Swing Trade (Fib 0.618–0.786 + Oversold)'
-                    : 'Belum Ada Peringatan Volume atau Whale Beli Berulang'}
+                    ? 'No Swing Trade Signals Yet (Fib 0.618–0.786 + Oversold)'
+                    : 'No Volume Spike or Repeat Whale Alerts Yet'}
                 </p>
                 <p className="mx-auto max-w-sm text-xs text-slate-500">
                   {alertModeFilter === 'swing'
-                    ? 'Aktifkan Notifikasi Telegram Swing di menu Swing Trade untuk menerima alert otomatis saat koin masuk Fib 0.618–0.786 dan Stochastic Oversold.'
-                    : 'Sistem terus memantau lonjakan volume dan pembelian berulang whale track record bagus pada koin yang lolos filter anti-rugpull.'}
+                    ? 'Enable Swing Telegram Notifications in the Swing Trade tab to receive automated alerts when coins hit Fib 0.618–0.786 and Stochastic Oversold.'
+                    : 'The system continuously monitors volume spikes and repeat accumulation by strong track-record whales on anti-rug verified coins.'}
                 </p>
               </div>
             ) : (
@@ -1127,15 +1127,17 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 const isCopyTradeAlert = alert.alertKind === 'copy_trade_signal';
                 const isPriceAlert = alert.alertKind === 'price_target';
                 const isFollowedWhaleAlert = alert.alertKind === 'followed_whale_activity';
+                const noteLower = (alert.note ?? '').toLowerCase();
                 const isFollowedWhaleSell =
                   isFollowedWhaleAlert &&
                   (alert.tradeSide === 'sell' ||
-                    (alert.note ?? '').toLowerCase().includes('jual koin') ||
-                    (alert.note ?? '').toLowerCase().includes('jual'));
+                    noteLower.includes('sell') ||
+                    noteLower.includes('jual koin') ||
+                    noteLower.includes('jual'));
                 const isFollowedWhaleBuy =
                   isFollowedWhaleAlert &&
                   !isFollowedWhaleSell &&
-                  (alert.tradeSide === 'buy' || (alert.note ?? '').toLowerCase().includes('beli'));
+                  (alert.tradeSide === 'buy' || noteLower.includes('buy') || noteLower.includes('beli'));
                 const isWatchlistAlert = alert.alertKind === 'watchlist_activity';
                 const isPortfolioAlert = alert.alertKind === 'portfolio_activity';
                 return (
@@ -1161,57 +1163,57 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                         ) : isEarlyWhaleEntry ? (
                           <span className="inline-flex items-center gap-1 font-semibold text-cyan-300">
                             <ShieldCheck className="h-3.5 w-3.5" />
-                            [Early Whale Entry &lt;$50K] Akumulasi Whale Follow
+                            [Early Whale Entry &lt;$50K] Followed Whale Accumulation
                           </span>
                         ) : isEarlySafeAlert ? (
                           <span className="inline-flex items-center gap-1 font-semibold text-emerald-300">
                             <ShieldCheck className="h-3.5 w-3.5" />
-                            [Whale Early Entry] Koin Baru Anti-Dump
+                            [Whale Early Entry] Anti-Dump New Coin
                           </span>
                         ) : isWhaleAlert ? (
                           <span className="inline-flex items-center gap-1 font-semibold text-emerald-400">
                             <ShieldCheck className="h-3.5 w-3.5" />
-                            [Whale Activity] Beli Berulang Anti-Rug
+                            [Whale Activity] Anti-Rug Repeat Buy
                           </span>
                         ) : isCopyTradeAlert ? (
                           <span className="inline-flex items-center gap-1 font-semibold text-emerald-300">
                             <ShieldCheck className="h-3.5 w-3.5" />
-                            [Whale Activity] Sinyal Copy-Trading
+                            [Whale Activity] Copy-Trading Signal
                           </span>
                         ) : isFollowedWhaleSell ? (
                           <span className="inline-flex items-center gap-1 font-semibold text-red-400">
                             <AlertTriangle className="h-3.5 w-3.5" />
-                            [PERINGATAN WHALE JUAL KOIN] · Waspada / Evaluasi Keluar
+                            [WHALE SELL WARNING] · Caution / Evaluate Exit
                           </span>
                         ) : isFollowedWhaleBuy ? (
                           <span className="inline-flex items-center gap-1 font-semibold text-emerald-400">
                             <ArrowUpRight className="h-3.5 w-3.5" />
-                            [Whale Follow BELI KOIN]
+                            [Followed Whale BUY COIN]
                           </span>
                         ) : isFollowedWhaleAlert ? (
                           <span className="inline-flex items-center gap-1 font-semibold text-sky-400">
                             <ShieldCheck className="h-3.5 w-3.5" />
-                            [Whale Activity] Aktivitas Wallet Follow
+                            [Whale Activity] Followed Wallet Activity
                           </span>
                         ) : isWatchlistAlert ? (
                           <span className="inline-flex items-center gap-1 font-semibold text-amber-300">
                             <Bell className="h-3.5 w-3.5" />
-                            [Watchlist Coin] Update Aktivitas
+                            [Watchlist Coin] Activity Update
                           </span>
                         ) : isPortfolioAlert ? (
                           <span className="inline-flex items-center gap-1 font-semibold text-sky-300">
                             <Bell className="h-3.5 w-3.5" />
-                            [Portfolio Coin] Update Pergerakan
+                            [Portfolio Coin] Price Move Update
                           </span>
                         ) : isPriceAlert ? (
                           <span className="inline-flex items-center gap-1 font-semibold text-purple-300">
                             <Bell className="h-3.5 w-3.5" />
-                            [Market Alert] Target Harga Tercapai
+                            [Market Alert] Price Target Hit
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 font-semibold text-amber-400">
                             <Flame className="h-3.5 w-3.5" />
-                            [Market Alert] {alert.spikeMultiplier.toFixed(1)}x Lonjakan Volume
+                            [Market Alert] {alert.spikeMultiplier.toFixed(1)}x Volume Spike
                           </span>
                         )}
                         <span className="text-slate-600" aria-hidden="true">·</span>
@@ -1220,28 +1222,28 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                         </span>
                         <span className="text-slate-600" aria-hidden="true">·</span>
                         <span className="font-mono text-slate-400 tabular-nums">
-                          {new Date(alert.timestamp).toLocaleTimeString('id-ID')}
+                          {new Date(alert.timestamp).toLocaleTimeString('en-US')}
                         </span>
                         {alert.isTest && (
                           <>
                             <span className="text-slate-600" aria-hidden="true">·</span>
-                            <span className="text-slate-400">Uji Lokal</span>
+                            <span className="text-slate-400">Local Test</span>
                           </>
                         )}
                       </div>
 
                       {alert.note ? (
                         <p className="font-mono text-xs text-slate-300 tabular-nums">
-                          {alert.note} · Harga {formatPrice(alert.priceUsd)}
+                          {alert.note} · Price {formatPrice(alert.priceUsd)}
                         </p>
                       ) : (
                         <p className="font-mono text-xs text-slate-300 tabular-nums">
-                          Vol 5m: {formatCompactUsd(alert.volume5m)} (rata-rata 5m:{' '}
-                          {formatCompactUsd(alert.avg5mBaseline)}) · Harga {formatPrice(alert.priceUsd)} (
+                          Vol 5m: {formatCompactUsd(alert.volume5m)} (5m avg:{' '}
+                          {formatCompactUsd(alert.avg5mBaseline)}) · Price {formatPrice(alert.priceUsd)} (
                           <span className={alert.priceChange5m >= 0 ? 'text-emerald-400' : 'text-red-400'}>
                             {formatSignedPct(alert.priceChange5m)} 5m
                           </span>
-                          ) · Beli {alert.buyRatio.toFixed(0)}%
+                          ) · Buy {alert.buyRatio.toFixed(0)}%
                         </p>
                       )}
                     </div>
@@ -1255,7 +1257,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                       }
                       className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-emerald-500/50 hover:text-emerald-300 transition-colors whitespace-nowrap shrink-0"
                     >
-                      {isSwingFibAlert ? 'Buka Swing Chart' : 'Lihat Token'}
+                      {isSwingFibAlert ? 'Open Swing Chart' : 'View Token'}
                     </button>
                   </div>
                 );
@@ -1268,16 +1270,16 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
             <div className="p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-300">
-                  Target Harga Kustom (Dipantau 24/7 oleh Server)
+                  Custom Price Targets (24/7 Server Monitored)
                 </h4>
                 <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-                  {priceTargetsList.length} aktif
+                  {priceTargetsList.length} active
                 </span>
               </div>
 
               {priceTargetsList.length === 0 ? (
                 <p className="text-xs text-slate-500">
-                  Belum ada target harga kustom. Buka chart koin apa saja lalu atur target harga naik (&ge;) atau batas bawah (&le;) agar server otomatis mengirim push Telegram saat tersentuh.
+                  No custom price targets yet. Open any token chart and set an upper target (&ge;) or lower bound (&le;) for automatic 24/7 Telegram push alerts when triggered.
                 </p>
               ) : (
                 <div className="divide-y divide-slate-800/70 border border-slate-800 rounded-lg bg-[#090D16]">
@@ -1293,15 +1295,15 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                           <span className="font-mono text-slate-500">{shortenAddress(target.mint, 4)}</span>
                         </div>
                         <p className="font-mono text-slate-300 tabular-nums">
-                          {target.abovePrice ? `Target Naik >= ${formatPrice(target.abovePrice)}` : 'Tanpa Target Atas'}
+                          {target.abovePrice ? `Upper Target >= ${formatPrice(target.abovePrice)}` : 'No Upper Target'}
                           {' · '}
                           {target.isRetestSupport && (target.retestSupportPrice ?? target.belowPrice)
                             ? `Re-test Support ~ ${formatPrice(
                                 (target.retestSupportPrice ?? target.belowPrice) as number
                               )}`
                             : target.belowPrice
-                            ? `Batas Bawah <= ${formatPrice(target.belowPrice)}`
-                            : 'Tanpa Batas Bawah'}
+                            ? `Lower Bound <= ${formatPrice(target.belowPrice)}`
+                            : 'No Lower Bound'}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
@@ -1310,14 +1312,14 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                           onClick={() => onInspectMint(target.mint)}
                           className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-200 hover:border-emerald-500/50 hover:text-emerald-300 transition-colors"
                         >
-                          Lihat Token
+                          View Token
                         </button>
                         <button
                           type="button"
                           onClick={() => onRemovePriceAlert(target.mint)}
                           className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-400 hover:text-red-300 transition-colors"
                         >
-                          Hapus
+                          Remove
                         </button>
                       </div>
                     </div>
@@ -1330,16 +1332,16 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
             <div className="p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-300">
-                  Riwayat Pengiriman Push Telegram
+                  Telegram Push Delivery History
                 </h4>
                 <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-                  {telegramLogs.length} log terakhir
+                  {telegramLogs.length} recent logs
                 </span>
               </div>
 
               {telegramLogs.length === 0 ? (
                 <p className="text-xs text-slate-500">
-                  Belum ada riwayat pengiriman Telegram. Simpan Chat ID lalu klik Kirim Tes Telegram untuk memverifikasi koneksi bot.
+                  No Telegram delivery logs yet. Save your Chat ID and click Send Telegram Test to verify your bot connection.
                 </p>
               ) : (
                 <div className="divide-y divide-slate-800/70 border border-slate-800 rounded-lg bg-[#090D16]">
@@ -1352,7 +1354,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                               log.status === 'sent' ? 'text-emerald-400' : 'text-red-400'
                             }`}
                           >
-                            {log.status === 'sent' ? 'Terkirim' : 'Gagal'}
+                            {log.status === 'sent' ? 'Sent' : 'Failed'}
                           </span>
                           <span className="text-slate-600" aria-hidden="true">·</span>
                           <span className="font-semibold text-slate-100">{log.symbol}</span>
@@ -1361,28 +1363,28 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                             {log.kind === 'swing_fib_oversold'
                               ? '[Swing Trade] Fib 0.618–0.786 + Oversold'
                               : log.kind === 'volume_spike'
-                              ? '[Market Alert] Lonjakan Volume'
+                              ? '[Market Alert] Volume Spike'
                               : log.kind === 'price_target'
-                              ? '[Market Alert] Target Harga'
+                              ? '[Market Alert] Price Target'
                               : log.kind === 'early_whale_entry'
-                              ? '[Early Whale Entry <$50K] Akumulasi Whale Follow'
+                              ? '[Early Whale Entry <$50K] Followed Whale Accumulation'
                               : log.kind === 'whale_early_safe'
-                              ? '[Whale Early Entry] Koin Baru Anti-Dump'
+                              ? '[Whale Early Entry] Anti-Dump New Coin'
                               : log.kind === 'whale_repeat_buy'
-                              ? '[Whale Activity] Beli Berulang'
+                              ? '[Whale Activity] Repeat Buy'
                               : log.kind === 'copy_trade_signal'
                               ? '[Whale Activity] Copy-Trade'
                               : log.kind === 'followed_whale_activity'
-                              ? '[Whale Activity] Wallet Follow'
+                              ? '[Whale Activity] Followed Wallet'
                               : log.kind === 'watchlist_activity'
                               ? '[Watchlist Coin] Update'
                               : log.kind === 'portfolio_activity'
                               ? '[Portfolio Coin] Update'
-                              : 'Tes Koneksi Bot'}
+                              : 'Bot Connection Test'}
                           </span>
                         </div>
                         <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-                          {new Date(log.sentAt).toLocaleString('id-ID', {
+                          {new Date(log.sentAt).toLocaleString('en-US', {
                             day: '2-digit',
                             month: 'short',
                             hour: '2-digit',
@@ -1406,11 +1408,11 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
               <table className="w-full border-collapse text-left">
                 <thead>
                   <tr className="border-b border-slate-800 text-[11px] font-medium text-slate-400">
-                    <th className="py-2.5 pl-5 pr-2">Waktu</th>
-                    <th className="px-2 py-2.5">Tipe</th>
+                    <th className="py-2.5 pl-5 pr-2">Time</th>
+                    <th className="px-2 py-2.5">Type</th>
                     <th className="px-2 py-2.5">Signature</th>
-                    <th className="px-2 py-2.5 text-right">Perubahan SOL</th>
-                    <th className="px-2 py-2.5 text-right">Biaya (SOL)</th>
+                    <th className="px-2 py-2.5 text-right">SOL Delta</th>
+                    <th className="px-2 py-2.5 text-right">Fee (SOL)</th>
                     <th className="px-2 py-2.5">Status</th>
                     <th className="py-2.5 pl-2 pr-5 text-right">Explorer</th>
                   </tr>
@@ -1428,15 +1430,15 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                     <tr>
                       <td colSpan={7} className="px-5 py-10 text-center font-sans text-xs text-slate-400">
                         {walletAddress
-                          ? 'Belum ada riwayat transaksi on-chain yang ditemukan untuk wallet ini.'
-                          : 'Hubungkan wallet di tab Portofolio jika ingin melihat riwayat transaksi pribadi Anda (fitur alert Telegram & scanner tetap berjalan 24/7 tanpa login).'}
+                          ? 'No on-chain transaction history found for this wallet yet.'
+                          : 'Connect a wallet in the Portfolio tab to inspect your personal transaction history (Telegram alerts & scanners continue running 24/7 without login).'}
                       </td>
                     </tr>
                   ) : (
                     walletTransactions.map((tx) => (
                       <tr key={tx.signature} className="h-10 hover:bg-slate-800/30 transition-colors">
                         <td className="py-2 pl-5 pr-2 text-slate-400 whitespace-nowrap">
-                          {new Date(tx.timestamp).toLocaleString('id-ID', {
+                          {new Date(tx.timestamp).toLocaleString('en-US', {
                             day: '2-digit',
                             month: 'short',
                             hour: '2-digit',
@@ -1513,7 +1515,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
             </h3>
           </div>
           <p className="text-xs text-slate-400">
-            Koin yang Anda sembunyikan dari saran entry. Klik Restore untuk memunculkan kembali koin di Scanner, Early Whale Entry, dan Radar.
+            Coins you have hidden from entry suggestions. Click Restore to bring them back to Market Scanner, Early Whale Entry, and Radar.
           </p>
         </div>
 
@@ -1524,14 +1526,14 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-amber-500/45 hover:text-amber-200 transition-colors whitespace-nowrap shrink-0"
           >
             <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-            <span>Restore Semua</span>
+            <span>Restore All</span>
           </button>
         )}
       </div>
 
       {dismissedEntryCoins.length === 0 ? (
         <p className="text-xs text-slate-500 py-2">
-          Belum ada koin yang disembunyikan. Klik tombol Dismiss (<span className="font-mono text-slate-300">×</span>) atau <span className="text-slate-300 font-medium">Jangan Munculkan</span> pada kartu koin untuk menambahkannya ke sini.
+          No hidden coins yet. Click Dismiss (<span className="font-mono text-slate-300">×</span>) or <span className="text-slate-300 font-medium">Hide Token</span> on any coin card to add it here.
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -1563,7 +1565,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onRestoreDismissedCoin(coin.mint)}
-                  title={`Restore ${coin.symbol} ke daftar saran entry`}
+                  title={`Restore ${coin.symbol} to entry suggestions`}
                   className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25 transition-colors whitespace-nowrap shrink-0"
                 >
                   <RotateCcw className="h-3 w-3 shrink-0" />

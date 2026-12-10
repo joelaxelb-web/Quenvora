@@ -49,11 +49,11 @@ interface SentimentPanelViewProps {
 
 function getSentimentColorClass(label?: SentimentAnalysisResult['sentimentLabel']): string {
   switch (label) {
-    case 'Bullish Kuat':
+    case 'Strong Bullish':
     case 'Bullish':
       return 'text-emerald-400';
     case 'Bearish':
-    case 'Tekanan Jual':
+    case 'Sell Pressure':
       return 'text-red-400';
     default:
       return 'text-amber-400';
@@ -76,17 +76,17 @@ function deriveClientSentimentReasons(
     reasons.push({
       title:
         buyRatio >= 50
-          ? `Bullish karena volume naik ${volRatio.toFixed(1)}x`
-          : `Waspada karena lonjakan volume jual ${volRatio.toFixed(1)}x`,
+          ? `Bullish as volume surges ${volRatio.toFixed(1)}x`
+          : `Caution on ${volRatio.toFixed(1)}x sell-volume spike`,
       detail: analysis.volumeDriver,
       impact: buyRatio >= 50 ? 'bullish' : 'bearish',
       metricTag: `Vol ${volRatio.toFixed(1)}x`,
     });
   } else {
     reasons.push({
-      title: `Volume 5m cenderung tenang (${volRatio.toFixed(1)}x)`,
+      title: `5m volume remains muted (${volRatio.toFixed(1)}x)`,
       detail: analysis.volumeDriver,
-      impact: 'netral',
+      impact: 'neutral',
       metricTag: `Vol ${volRatio.toFixed(1)}x`,
     });
   }
@@ -94,41 +94,41 @@ function deriveClientSentimentReasons(
   reasons.push({
     title:
       buyRatio >= 55
-        ? `Bullish karena dominasi order beli ${buyRatio.toFixed(1)}%`
+        ? `Bullish on ${buyRatio.toFixed(1)}% buy-order dominance`
         : buyRatio <= 45
-        ? `Bearish karena tekanan jual ${(100 - buyRatio).toFixed(1)}%`
-        : `Order flow seimbang (${buyRatio.toFixed(1)}% beli)`,
+        ? `Bearish on ${(100 - buyRatio).toFixed(1)}% sell pressure`
+        : `Balanced order flow (${buyRatio.toFixed(1)}% buy)`,
     detail: analysis.orderFlowInsight,
-    impact: buyRatio >= 55 ? 'bullish' : buyRatio <= 45 ? 'bearish' : 'netral',
-    metricTag: `Beli ${buyRatio.toFixed(0)}%`,
+    impact: buyRatio >= 55 ? 'bullish' : buyRatio <= 45 ? 'bearish' : 'neutral',
+    metricTag: `Buy ${buyRatio.toFixed(0)}%`,
   });
 
   reasons.push({
     title:
       chg1h >= 2
-        ? `Momentum harga 1 jam positif (${formatSignedPct(chg1h)})`
+        ? `Positive 1h price momentum (${formatSignedPct(chg1h)})`
         : chg1h <= -2
-        ? `Bearish karena koreksi harga 1 jam (${formatSignedPct(chg1h)})`
-        : `Pergerakan harga 1 jam konsolidasi (${formatSignedPct(chg1h)})`,
+        ? `Bearish 1h price pullback (${formatSignedPct(chg1h)})`
+        : `1h price consolidating (${formatSignedPct(chg1h)})`,
     detail:
       chg1h >= 2
-        ? 'Harga bergerak naik konsisten sejalan dengan minat transaksi DEX.'
+        ? 'Price is moving consistently higher in line with active DEX demand.'
         : chg1h <= -2
-        ? 'Penurunan jangka pendek menahan konfirmasi kelanjutan tren naik.'
-        : 'Harga bertahan di rentang konsolidasi menunggu pemicu volume berikutnya.',
-    impact: chg1h >= 2 ? 'bullish' : chg1h <= -2 ? 'bearish' : 'netral',
-    metricTag: `1j ${formatSignedPct(chg1h)}`,
+        ? 'Short-term pullback is holding back bullish trend continuation.'
+        : 'Price is holding in a consolidation range awaiting the next volume catalyst.',
+    impact: chg1h >= 2 ? 'bullish' : chg1h <= -2 ? 'bearish' : 'neutral',
+    metricTag: `1h ${formatSignedPct(chg1h)}`,
   });
 
   if (liq > 0) {
     reasons.push({
       title:
         liq >= 100_000
-          ? `Likuiditas pool memadai (${formatCompactUsd(liq)})`
-          : `Risiko slippage pada likuiditas terbatas (${formatCompactUsd(liq)})`,
+          ? `Adequate pool liquidity (${formatCompactUsd(liq)})`
+          : `Slippage risk on limited liquidity (${formatCompactUsd(liq)})`,
       detail:
         analysis.riskFactors[0] ??
-        'Kedalaman likuiditas menentukan stabilitas eksekusi order masuk dan keluar.',
+        'Liquidity depth governs entry and exit execution stability.',
       impact: liq >= 100_000 ? 'bullish' : 'bearish',
       metricTag: `Liq ${formatCompactUsd(liq)}`,
     });
@@ -252,8 +252,8 @@ function buildOnChainSentimentTrajectory(
       return {
         key: `ai-${s.analyzedAt}-${idx}`,
         timestampMs: s.timestampMs,
-        timeLabel: dt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
-        fullTimeLabel: dt.toLocaleString('id-ID'),
+        timeLabel: dt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+        fullTimeLabel: dt.toLocaleString('en-US'),
         onChainScore: Math.round(s.score),
         aiScore: Math.round(s.score),
         aiLabel: s.label,
@@ -296,14 +296,14 @@ function buildOnChainSentimentTrajectory(
 
     const timeLabel =
       timeframe === '4h'
-        ? dt.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })
-        : dt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        ? dt.toLocaleDateString('en-US', { day: '2-digit', month: 'short' })
+        : dt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
 
     return {
       key: `${tsMs}-${idx}`,
       timestampMs: tsMs,
       timeLabel,
-      fullTimeLabel: dt.toLocaleString('id-ID'),
+      fullTimeLabel: dt.toLocaleString('en-US'),
       onChainScore: clampedScore,
       aiScore: null,
       priceUsd: c.close,
@@ -354,14 +354,14 @@ const SentimentTrendTooltip: React.FC<{
     <div className="rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-2 shadow-xl text-xs space-y-1">
       <p className="font-mono text-[11px] text-slate-400">{pt.fullTimeLabel}</p>
       <div className="flex items-center justify-between gap-4">
-        <span className="text-slate-300">Indeks Sentimen On-Chain:</span>
+        <span className="text-slate-300">On-Chain Sentiment Index:</span>
         <span className={`font-mono font-bold tabular-nums ${scoreColor}`}>
           {pt.onChainScore} / 100
         </span>
       </div>
       {pt.aiScore !== null && (
         <div className="flex items-center justify-between gap-4">
-          <span className="text-sky-300">Skor AI Gemini:</span>
+          <span className="text-sky-300">Gemini AI Score:</span>
           <span className="font-mono font-bold text-sky-300 tabular-nums">
             {pt.aiScore} / 100 {pt.aiLabel ? `(${pt.aiLabel})` : ''}
           </span>
@@ -423,12 +423,12 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
       );
       if (!res.ok) {
         const errBody = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errBody.error || 'Gagal memuat data historis sentimen.');
+        throw new Error(errBody.error || 'Failed to load historical sentiment data.');
       }
       const data = (await res.json()) as { candles?: OhlcvCandle[] };
       setTrendCandles(Array.isArray(data.candles) ? data.candles : []);
     } catch (err) {
-      setTrendError(err instanceof Error ? err.message : 'Gagal memuat grafik tren sentimen.');
+      setTrendError(err instanceof Error ? err.message : 'Failed to load sentiment trend chart.');
     } finally {
       setTrendLoading(false);
     }
@@ -483,16 +483,16 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between min-w-0">
           <div className="min-w-0 flex-1">
             <h2 className="font-display text-lg font-semibold text-slate-100">
-              Analisa Sentimen Pasar On-Chain &amp; AI
+              On-Chain &amp; AI Market Sentiment Analysis
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Menggabungkan rasio beli/jual DEX real-time, kecepatan volume 5 menit, dan sintesis AI Gemini
+              Combines real-time DEX buy/sell ratio, 5-minute volume velocity, and Gemini AI synthesis
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto min-w-0">
             <select
-              aria-label="Pilih altcoin untuk analisa sentimen"
+              aria-label="Select token for sentiment analysis"
               value={active?.mint ?? ''}
               onChange={(e) => {
                 const found = tokens.find((t) => t.mint === e.target.value);
@@ -518,7 +518,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
               ) : (
                 <Sparkles className="h-3.5 w-3.5" />
               )}
-              <span>{analyzing ? 'Menganalisa...' : 'Analisa Sentimen Sekarang'}</span>
+              <span>{analyzing ? 'Analyzing...' : 'Run Sentiment Analysis'}</span>
             </button>
           </div>
         </div>
@@ -528,7 +528,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
       {active && (
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-            <p className="text-xs text-slate-400">Harga {active.symbol}</p>
+            <p className="text-xs text-slate-400">{active.symbol} Price</p>
             <p className="mt-1 font-mono text-xl font-bold text-slate-50 tabular-nums">
               {formatPrice(active.priceUsd)}
             </p>
@@ -542,26 +542,26 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
               ) : (
                 <ArrowDownRight className="h-3.5 w-3.5" />
               )}
-              {formatSignedPct(active.priceChange1h)} (1 jam)
+              {formatSignedPct(active.priceChange1h)} (1h)
             </p>
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-            <p className="text-xs text-slate-400">Dominasi Order Flow (1j)</p>
+            <p className="text-xs text-slate-400">Order Flow Dominance (1h)</p>
             <p
               className={`mt-1 font-mono text-xl font-bold tabular-nums ${
                 active.buyRatio1h >= 50 ? 'text-emerald-400' : 'text-red-400'
               }`}
             >
-              {active.buyRatio1h.toFixed(1)}% Beli
+              {active.buyRatio1h.toFixed(1)}% Buy
             </p>
             <p className="mt-1 font-mono text-xs text-slate-400 tabular-nums">
-              {active.txns1hBuys} beli · {active.txns1hSells} jual
+              {active.txns1hBuys} buys · {active.txns1hSells} sells
             </p>
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-            <p className="text-xs text-slate-400">Kecepatan Volume 5m</p>
+            <p className="text-xs text-slate-400">5m Volume Velocity</p>
             <p
               className={`mt-1 font-mono text-xl font-bold tabular-nums ${
                 active.volumeSpikeRatio >= 2 ? 'text-amber-400' : 'text-slate-50'
@@ -570,19 +570,19 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
               {active.volumeSpikeRatio.toFixed(2)}x
             </p>
             <p className="mt-1 font-mono text-xs text-slate-400 tabular-nums">
-              Vol 5m: {formatCompactUsd(active.volume5m)}
+              5m Vol: {formatCompactUsd(active.volume5m)}
             </p>
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-            <p className="text-xs text-slate-400">Rasio Vol 24j / Likuiditas</p>
+            <p className="text-xs text-slate-400">24h Vol / Liquidity Ratio</p>
             <p className="mt-1 font-mono text-xl font-bold text-slate-50 tabular-nums">
               {active.liquidityUsd > 0
                 ? `${(active.volume24h / active.liquidityUsd).toFixed(2)}x`
                 : '—'}
             </p>
             <p className="mt-1 font-mono text-xs text-slate-400 tabular-nums">
-              Likuiditas: {formatCompactUsd(active.liquidityUsd)}
+              Liquidity: {formatCompactUsd(active.liquidityUsd)}
             </p>
           </div>
         </div>
@@ -611,11 +611,11 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
               <div className="flex items-center gap-2">
                 <Activity className="h-4 w-4 text-emerald-400 shrink-0" />
                 <h3 className="font-display text-sm font-semibold text-slate-100">
-                  Tren Skor Sentimen {active.symbol} ({getPumpFunChainMeta(active.chainId, active.mint).shortLabel})
+                  {active.symbol} Sentiment Score Trend ({getPumpFunChainMeta(active.chainId, active.mint).shortLabel})
                 </h3>
               </div>
               <p className="mt-0.5 text-xs text-slate-400">
-                Fluktuasi indeks sentimen on-chain (RSI, EMA-9/21 &amp; tekanan volume) beserta titik snapshot AI Gemini dari waktu ke waktu
+                Fluctuation of on-chain sentiment index (RSI, EMA-9/21 &amp; volume pressure) alongside Gemini AI snapshot markers over time
               </p>
             </div>
 
@@ -624,8 +624,8 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
                 {(
                   [
                     { id: '15m', label: '15m' },
-                    { id: '1h', label: '1j' },
-                    { id: '4h', label: '4j' },
+                    { id: '1h', label: '1h' },
+                    { id: '4h', label: '4h' },
                   ] as const
                 ).map((tfOpt) => (
                   <button
@@ -649,14 +649,14 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${trendLoading ? 'animate-spin' : ''}`} />
-                <span>Segarkan Tren</span>
+                <span>Refresh Trend</span>
               </button>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-lg border border-slate-800/90 bg-[#090D16] px-3.5 py-2.5">
-              <p className="text-[11px] text-slate-400">Skor Sentimen Terkini</p>
+              <p className="text-[11px] text-slate-400">Latest Sentiment Score</p>
               <p
                 className={`mt-0.5 font-mono text-base font-bold tabular-nums ${
                   trendStats.latest >= 65
@@ -670,7 +670,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
               </p>
             </div>
             <div className="rounded-lg border border-slate-800/90 bg-[#090D16] px-3.5 py-2.5">
-              <p className="text-[11px] text-slate-400">Delta Periode</p>
+              <p className="text-[11px] text-slate-400">Period Delta</p>
               <p
                 className={`mt-0.5 font-mono text-base font-bold tabular-nums ${
                   trendStats.delta >= 0 ? 'text-emerald-400' : 'text-red-400'
@@ -681,15 +681,15 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
               </p>
             </div>
             <div className="rounded-lg border border-slate-800/90 bg-[#090D16] px-3.5 py-2.5">
-              <p className="text-[11px] text-slate-400">Rentang Min – Max</p>
+              <p className="text-[11px] text-slate-400">Min – Max Range</p>
               <p className="mt-0.5 font-mono text-base font-bold text-slate-100 tabular-nums">
                 {trendStats.min} – {trendStats.max}
               </p>
             </div>
             <div className="rounded-lg border border-slate-800/90 bg-[#090D16] px-3.5 py-2.5">
-              <p className="text-[11px] text-slate-400">Snapshot AI Tersimpan</p>
+              <p className="text-[11px] text-slate-400">Saved AI Snapshots</p>
               <p className="mt-0.5 font-mono text-base font-bold text-sky-300 tabular-nums">
-                {activeSnapshots.length} kali
+                {activeSnapshots.length} runs
               </p>
             </div>
           </div>
@@ -707,7 +707,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
             <div className="h-[220px] w-full rounded-lg border border-slate-800/80 bg-[#090D16] animate-pulse" />
           ) : sentimentTrendSeries.length === 0 ? (
             <div className="rounded-lg border border-slate-800/80 bg-[#090D16] px-5 py-10 text-center text-xs text-slate-400">
-              Belum ada data historis candle atau snapshot AI yang cukup untuk menampilkan tren sentimen {active.symbol}.
+              Not enough historical candle data or AI snapshots yet to display {active.symbol} sentiment trend.
             </div>
           ) : (
             <div className="h-[240px] w-full rounded-lg border border-slate-800/80 bg-[#090D16] pt-3 pr-3 pb-2 pl-1">
@@ -767,15 +767,15 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
             <div className="flex flex-wrap items-center gap-3 font-mono">
               <span className="inline-flex items-center gap-1.5 text-emerald-300">
                 <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                Skor On-Chain (0–100)
+                On-Chain Score (0–100)
               </span>
               <span className="inline-flex items-center gap-1.5 text-sky-300">
                 <span className="h-2 w-2 rounded-full bg-sky-400" />
-                Snapshot AI Gemini ({activeSnapshots.length})
+                Gemini AI Snapshots ({activeSnapshots.length})
               </span>
             </div>
             <span className="font-mono text-[11px] text-slate-500">
-              Zona: &ge;65 Bullish · 35–65 Netral · &le;35 Bearish
+              Zones: &ge;65 Bullish · 35–65 Neutral · &le;35 Bearish
             </span>
           </div>
         </section>
@@ -788,7 +788,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
           <div>
-            <p className="font-semibold text-red-300">Analisa Sentimen Gagal</p>
+            <p className="font-semibold text-red-300">Sentiment Analysis Failed</p>
             <p className="mt-0.5 leading-relaxed">{error}</p>
           </div>
         </div>
@@ -799,7 +799,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-8 space-y-4">
           <div className="flex items-center gap-3 text-sm font-medium text-emerald-400">
             <RefreshCw className="h-4 w-4 animate-spin" />
-            <span>Menghitung metrik order flow &amp; mensintesis sentimen pasar {active?.symbol}...</span>
+            <span>Computing order flow metrics &amp; synthesizing market sentiment for {active?.symbol}...</span>
           </div>
           <div className="space-y-2.5">
             <div className="h-4 w-3/4 rounded bg-slate-800/70" />
@@ -814,7 +814,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
               <div>
                 <p className="text-xs text-slate-400">
-                  Verdict Sentimen · {analysis.symbol}
+                  Sentiment Verdict · {analysis.symbol}
                 </p>
                 <h3
                   className={`mt-1 font-display text-2xl font-bold ${getSentimentColorClass(
@@ -826,7 +826,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
               </div>
 
               <div className="text-right">
-                <p className="text-xs text-slate-400">Indeks Sentimen</p>
+                <p className="text-xs text-slate-400">Sentiment Index</p>
                 <p className="mt-0.5 font-mono text-2xl font-bold text-slate-50 tabular-nums">
                   {Math.round(analysis.score)}
                   <span className="text-sm font-normal text-slate-500"> / 100</span>
@@ -835,7 +835,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
             </div>
 
             <div className="space-y-2">
-              <h4 className="text-xs font-semibold text-slate-300">Ringkasan Pasar</h4>
+              <h4 className="text-xs font-semibold text-slate-300">Market Summary</h4>
               <p className="text-sm leading-relaxed text-slate-200">{analysis.summary}</p>
             </div>
 
@@ -847,7 +847,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
                   : deriveClientSentimentReasons(analysis, active);
               const bullishCount = reasons.filter((r) => r.impact === 'bullish').length;
               const bearishCount = reasons.filter((r) => r.impact === 'bearish').length;
-              const neutralCount = reasons.filter((r) => r.impact === 'netral').length;
+              const neutralCount = reasons.filter((r) => r.impact === 'neutral').length;
               const total = Math.max(reasons.length, 1);
               const bullPct = (bullishCount / total) * 100;
               const neutralPct = (neutralCount / total) * 100;
@@ -857,7 +857,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
                 <div className="space-y-3 border-t border-slate-800/80 pt-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="text-xs font-semibold text-slate-200">
-                      Poin Alasan Utama di Balik Sentimen AI
+                      Key Drivers Behind AI Sentiment
                     </h4>
                     <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums">
                       <span className="text-emerald-400 font-semibold">
@@ -870,7 +870,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
                       {neutralCount > 0 && (
                         <>
                           <span className="text-slate-600" aria-hidden="true">·</span>
-                          <span className="text-slate-400">{neutralCount} Netral</span>
+                          <span className="text-slate-400">{neutralCount} Neutral</span>
                         </>
                       )}
                     </div>
@@ -879,7 +879,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
                   {/* Driver Proportion Bar */}
                   <div
                     className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-800"
-                    aria-label={`Proporsi alasan sentimen: ${bullishCount} bullish, ${neutralCount} netral, ${bearishCount} bearish`}
+                    aria-label={`Sentiment driver ratio: ${bullishCount} bullish, ${neutralCount} neutral, ${bearishCount} bearish`}
                   >
                     {bullPct > 0 && (
                       <div className="bg-emerald-500 transition-all" style={{ width: `${bullPct}%` }} />
@@ -925,7 +925,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
                                 <Minus className="h-3.5 w-3.5 shrink-0" />
                               )}
                               <span>
-                                {isBull ? 'Pendukung Bullish' : isBear ? 'Faktor Bearish' : 'Faktor Netral'}
+                                {isBull ? 'Bullish Factor' : isBear ? 'Bearish Factor' : 'Neutral Factor'}
                               </span>
                             </span>
                             {reason.metricTag && (
@@ -952,7 +952,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
               <div className="space-y-1.5">
                 <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300">
                   <BarChart3 className="h-3.5 w-3.5 text-amber-400" />
-                  Pemicu Volume
+                  Volume Driver
                 </p>
                 <p className="text-xs leading-relaxed text-slate-400">
                   {analysis.volumeDriver}
@@ -962,7 +962,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
               <div className="space-y-1.5">
                 <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300">
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                  Dinamika Order Flow
+                  Order Flow Dynamics
                 </p>
                 <p className="text-xs leading-relaxed text-slate-400">
                   {analysis.orderFlowInsight}
@@ -971,7 +971,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
             </div>
 
             <p className="text-[11px] text-slate-500 border-t border-slate-800/70 pt-3">
-              Dianalisa pada {new Date(analysis.analyzedAt).toLocaleString('id-ID')} · Indeks sentimen bersifat informasional dan bukan nasihat keuangan.
+              Analyzed on {new Date(analysis.analyzedAt).toLocaleString('en-US')} · Sentiment index is informational only and not financial advice.
             </p>
           </div>
 
@@ -980,7 +980,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
             <div className="space-y-3">
               <h4 className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200">
                 <ShieldAlert className="h-4 w-4 text-red-400" />
-                Faktor Risiko Teridentifikasi
+                Identified Risk Factors
               </h4>
               <ul className="space-y-2.5 text-xs text-slate-300">
                 {analysis.riskFactors.map((risk, idx) => (
@@ -997,7 +997,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
             <div className="space-y-2 border-t border-slate-800/80 pt-4">
               <h4 className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200">
                 <Eye className="h-4 w-4 text-emerald-400" />
-                Fokus Pantauan Berikutnya
+                Next Tactical Watch
               </h4>
               <p className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3.5 py-3 text-xs leading-relaxed text-slate-200">
                 {analysis.tacticalWatch}
@@ -1009,10 +1009,10 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-10 text-center space-y-3">
           <Sparkles className="mx-auto h-6 w-6 text-emerald-400" />
           <h3 className="font-display text-base font-semibold text-slate-100">
-            Siap Menganalisa Sentimen {active?.symbol ?? 'Altcoin'}
+            Ready to Analyze {active?.symbol ?? 'Token'} Sentiment
           </h3>
           <p className="mx-auto max-w-md text-xs leading-relaxed text-slate-400">
-            Klik tombol &ldquo;Analisa Sentimen Sekarang&rdquo; di atas untuk mengevaluasi ketidakseimbangan order beli/jual, rasio lonjakan volume, dan risiko likuiditas secara real-time.
+            Click &ldquo;Run Sentiment Analysis&rdquo; above to evaluate buy/sell order imbalances, volume spike velocity, and liquidity risk in real time.
           </p>
         </div>
       )}

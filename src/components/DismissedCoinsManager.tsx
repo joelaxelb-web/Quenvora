@@ -45,7 +45,7 @@ export const DismissedCoinsManager: React.FC<DismissedCoinsManagerProps> = ({
         mint: matchedKnown.mint,
         symbol: matchedKnown.symbol,
         name: matchedKnown.name,
-        reason: 'Disembunyikan manual oleh pengguna',
+        reason: 'Manually hidden by user',
       });
       setCustomInput('');
       return;
@@ -54,7 +54,7 @@ export const DismissedCoinsManager: React.FC<DismissedCoinsManagerProps> = ({
     // Validate base58 Solana mint format (32–44 chars)
     if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(raw)) {
       setFormError(
-        'Masukkan simbol koin yang sedang dipantau (mis. BONK) atau alamat mint Solana yang valid (32-44 karakter).'
+        'Enter a tracked token symbol (e.g. BONK) or a valid Solana mint address (32–44 characters).'
       );
       return;
     }
@@ -62,7 +62,7 @@ export const DismissedCoinsManager: React.FC<DismissedCoinsManagerProps> = ({
     onDismissCoin({
       mint: raw,
       symbol: raw.slice(0, 6),
-      reason: 'Disembunyikan manual oleh pengguna',
+      reason: 'Manually hidden by user',
     });
     setCustomInput('');
   };
@@ -74,11 +74,11 @@ export const DismissedCoinsManager: React.FC<DismissedCoinsManagerProps> = ({
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
             <EyeOff className="h-3.5 w-3.5 text-amber-400 shrink-0" />
             <span>
-              Daftar Koin Disembunyikan dari Saran Entry ({dismissedCoins.length})
+              Hidden Coins Excluded from Entry Suggestions ({dismissedCoins.length})
             </span>
           </div>
           <p className="text-[11px] text-slate-400">
-            Koin di daftar ini tidak akan dimunculkan lagi sebagai saran entry di Scanner, Early Whale Entry, Whale Radar, maupun Sniper sampai Anda mengembalikannya.
+            Coins in this list will not appear in entry suggestions across the Scanner, Early Whale Entry, Whale Radar, or Sniper until you restore them.
           </p>
         </div>
 
@@ -90,13 +90,13 @@ export const DismissedCoinsManager: React.FC<DismissedCoinsManagerProps> = ({
               className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-amber-500/40 hover:text-amber-200 transition-colors whitespace-nowrap"
             >
               <RotateCcw className="h-3 w-3 shrink-0" />
-              <span>Reset Semua</span>
+              <span>Reset All</span>
             </button>
           )}
           {onClose && (
             <button
               type="button"
-              aria-label="Tutup pengelola koin disembunyikan"
+              aria-label="Close hidden coins manager"
               onClick={onClose}
               className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
             >
@@ -106,7 +106,7 @@ export const DismissedCoinsManager: React.FC<DismissedCoinsManagerProps> = ({
         </div>
       </div>
 
-      {/* Manual Hide Form ("bisa diatur sendiri") */}
+      {/* Manual Hide Form */}
       <form onSubmit={handleManualAdd} className="flex flex-wrap items-center gap-2">
         <input
           type="text"
@@ -115,7 +115,7 @@ export const DismissedCoinsManager: React.FC<DismissedCoinsManagerProps> = ({
             setCustomInput(e.target.value);
             if (formError) setFormError(null);
           }}
-          placeholder="Ketik simbol koin (mis. WIF) atau tempel mint address untuk disembunyikan..."
+          placeholder="Type a token symbol (e.g. WIF) or paste a mint address to hide..."
           className="min-w-[240px] flex-1 rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
         />
         <button
@@ -124,7 +124,7 @@ export const DismissedCoinsManager: React.FC<DismissedCoinsManagerProps> = ({
           className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/25 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
         >
           <Plus className="h-3.5 w-3.5 shrink-0" />
-          <span>Tambahkan ke Daftar Blokir</span>
+          <span>Add to Blocklist</span>
         </button>
       </form>
 
@@ -136,7 +136,7 @@ export const DismissedCoinsManager: React.FC<DismissedCoinsManagerProps> = ({
 
       {dismissedCoins.length === 0 ? (
         <p className="text-xs text-slate-500 py-1">
-          Belum ada koin yang disembunyikan. Klik tombol <strong className="text-slate-300">Jangan Munculkan</strong> pada kartu saran entry atau tambahkan manual di atas.
+          No coins hidden yet. Click <strong className="text-slate-300">Don&apos;t Show Again</strong> on an entry suggestion card or add one manually above.
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -164,11 +164,11 @@ export const DismissedCoinsManager: React.FC<DismissedCoinsManagerProps> = ({
               <button
                 type="button"
                 onClick={() => onRestoreCoin(coin.mint)}
-                title={`Munculkan kembali ${coin.symbol} di saran entry`}
+                title={`Restore ${coin.symbol} in entry suggestions`}
                 className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20 transition-colors whitespace-nowrap shrink-0"
               >
                 <Eye className="h-3 w-3 shrink-0" />
-                <span>Munculkan</span>
+                <span>Restore</span>
               </button>
             </div>
           ))}

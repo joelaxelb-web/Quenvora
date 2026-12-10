@@ -121,7 +121,7 @@ export function deriveDailyOhlcFromCandles(
         high: prev.high,
         low: prev.low,
         close: prev.close,
-        sourceLabel: 'Candle Harian Sebelumnya (1D)',
+        sourceLabel: 'Previous Daily Candle (1D)',
       };
     }
   }
@@ -133,7 +133,7 @@ export function deriveDailyOhlcFromCandles(
         high: only.high,
         low: only.low,
         close: only.close,
-        sourceLabel: 'Candle Harian Aktif (1D)',
+        sourceLabel: 'Active Daily Candle (1D)',
       };
     }
   }
@@ -152,7 +152,7 @@ export function deriveDailyOhlcFromCandles(
         high,
         low,
         close,
-        sourceLabel: 'Agregasi 24 Bar Terakhir',
+        sourceLabel: 'Last 24-Bar Aggregation',
       };
     }
   }
@@ -162,6 +162,6 @@ export function deriveDailyOhlcFromCandles(
     high: safePrice * 1.08,
     low: safePrice * 0.92,
     close: safePrice,
-    sourceLabel: 'Estimasi Range Harian',
+    sourceLabel: 'Estimated Daily Range',
   };
 }

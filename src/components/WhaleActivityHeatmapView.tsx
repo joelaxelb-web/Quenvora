@@ -68,13 +68,13 @@ function normalizeWalletAddr(addr: string): string {
 
 function formatRelativeTime(iso: string): string {
   const ts = Date.parse(iso);
-  if (!Number.isFinite(ts)) return 'Baru saja';
+  if (!Number.isFinite(ts)) return 'Just now';
   const diffSec = Math.max(0, Math.round((Date.now() - ts) / 1000));
-  if (diffSec < 60) return `${diffSec}d lalu`;
+  if (diffSec < 60) return `${diffSec}s ago`;
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m lalu`;
+  if (diffMin < 60) return `${diffMin}m ago`;
   const diffHr = Math.floor(diffMin / 60);
-  return `${diffHr}j lalu`;
+  return `${diffHr}h ago`;
 }
 
 function getHeatTileStyle(cluster: WhaleHeatmapCluster, isSelected: boolean): string {
@@ -178,7 +178,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
           });
           if (!res.ok) {
             const body = (await res.json().catch(() => ({}))) as { error?: string };
-            throw new Error(body.error || `Gagal memuat heatmap whale (HTTP ${res.status})`);
+            throw new Error(body.error || `Failed to load whale heatmap (HTTP ${res.status})`);
           }
           const payload = (await res.json()) as WhaleHeatmapResponse;
           if (controller.signal.aborted) return;
@@ -186,7 +186,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
         } catch (err) {
           if ((err as { name?: string })?.name === 'AbortError') return;
           setError(
-            err instanceof Error ? err.message : 'Gagal mengambil data heatmap aktivitas whale.'
+            err instanceof Error ? err.message : 'Failed to fetch whale activity heatmap data.'
           );
         } finally {
           if (!controller.signal.aborted) {
@@ -221,8 +221,8 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
         if (biasFilter === 'sell' && c.dominantBias !== 'sell') return false;
         if (
           biasFilter === 'high_freq' &&
-          c.frequencyTier !== 'Ekstrem' &&
-          c.frequencyTier !== 'Tinggi'
+          c.frequencyTier !== 'Extreme' &&
+          c.frequencyTier !== 'High'
         ) {
           return false;
         }
@@ -253,19 +253,19 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
         try {
           const chainMeta = getPumpFunChainMeta(cluster.chainId, walletAddress);
           const sideLabel =
-            dominantSide === 'buy' ? 'Buyer' : dominantSide === 'sell' ? 'Seller' : 'Aktif';
+            dominantSide === 'buy' ? 'Buyer' : dominantSide === 'sell' ? 'Seller' : 'Active';
           await onFollowWhale({
             walletAddress,
             label: `${cluster.symbol} ${sideLabel} (${chainMeta.shortLabel})`,
             chainId: chainMeta.id,
             tags: ['heatmap-cluster', cluster.symbol, chainMeta.shortLabel],
-            notes: `Terdeteksi di klaster heatmap ${cluster.symbol} (${cluster.frequencyTier}, ${cluster.txPerMinute.toFixed(
+            notes: `Detected in ${cluster.symbol} heatmap cluster (${cluster.frequencyTier}, ${cluster.txPerMinute.toFixed(
               2
             )} tx/m)`,
             autoTelegramNotify: true,
           });
         } catch (err) {
-          setFollowError(err instanceof Error ? err.message : 'Gagal menyimpan follow whale.');
+          setFollowError(err instanceof Error ? err.message : 'Failed to save whale follow.');
         } finally {
           setFollowingAddr(null);
         }
@@ -288,15 +288,15 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
                 <span className="font-semibold text-slate-100 text-sm">
-                  Heatmap Aktivitas Whale Lintas Chain
+                  Cross-Chain Whale Activity Heatmap
                 </span>
                 <span aria-hidden="true">·</span>
-                <span>Klaster frekuensi tinggi beli &amp; jual real-time</span>
+                <span>Real-time high-frequency buy &amp; sell clusters</span>
                 {ownerWalletAddress && (
                   <>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono text-[11px] text-[#2DE2B1]">
-                      Follow tersimpan privat ke {shortenAddress(ownerWalletAddress, 4)}
+                      Follows saved privately to {shortenAddress(ownerWalletAddress, 4)}
                     </span>
                   </>
                 )}
@@ -308,7 +308,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
               <div
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#0B1220] p-1"
                 role="group"
-                aria-label="Jendela waktu heatmap"
+                aria-label="Heatmap timeframe window"
               >
                 {(['5m', '15m', '1h'] as WhaleHeatmapWindow[]).map((tf) => (
                   <button
@@ -333,7 +333,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                <span>Segarkan</span>
+                <span>Refresh</span>
               </button>
             </div>
           </div>
@@ -345,10 +345,10 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
               <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#0B1220] p-1">
                 {(
                   [
-                    { id: 'all', label: 'Semua Klaster' },
-                    { id: 'buy', label: 'Klaster Beli' },
-                    { id: 'sell', label: 'Klaster Jual' },
-                    { id: 'high_freq', label: 'Frekuensi Tinggi' },
+                    { id: 'all', label: 'All Clusters' },
+                    { id: 'buy', label: 'Buy Clusters' },
+                    { id: 'sell', label: 'Sell Clusters' },
+                    { id: 'high_freq', label: 'High Frequency' },
                   ] as Array<{ id: BiasFilter; label: string }>
                 ).map((item) => (
                   <button
@@ -368,11 +368,11 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
 
               {/* Chain Dropdown */}
               <label className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-[#0B1220] px-2.5 py-1.5 text-xs text-slate-300">
-                <span className="text-slate-500">Jaringan:</span>
+                <span className="text-slate-500">Network:</span>
                 <select
                   value={String(activeChain)}
                   onChange={(e) => handleChainChange(e.target.value as PumpFunChainId)}
-                  aria-label="Filter jaringan blockchain"
+                  aria-label="Filter blockchain network"
                   className="bg-transparent font-medium text-slate-100 focus:outline-none"
                 >
                   {PUMPFUN_CHAIN_LIST.slice(0, 14).map((chain) => (
@@ -390,7 +390,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari simbol, mint, atau wallet whale..."
+                placeholder="Search symbol, mint, or whale wallet..."
                 className="w-full rounded-lg border border-slate-800 bg-[#0B1220] py-1.5 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#2DE2B1]/60 focus:outline-none"
               />
             </div>
@@ -399,30 +399,30 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
           {/* KPI Summary Strip */}
           <div className="grid grid-cols-2 gap-3 border-t border-slate-800/80 pt-3 sm:grid-cols-4 font-mono tabular-nums">
             <div>
-              <span className="block text-[11px] text-slate-400">Klaster Terdeteksi</span>
+              <span className="block text-[11px] text-slate-400">Detected Clusters</span>
               <strong className="text-base text-slate-100">
                 {data ? filteredClusters.length : '—'}
               </strong>
               <span className="ml-1.5 text-[11px] text-slate-500">
-                dari {data?.totalClusters ?? 0} pool
+                of {data?.totalClusters ?? 0} pools
               </span>
             </div>
             <div>
-              <span className="block text-[11px] text-slate-400">Event Whale ({windowTf})</span>
+              <span className="block text-[11px] text-slate-400">Whale Events ({windowTf})</span>
               <strong className="text-base text-[#2DE2B1]">
-                {data ? data.totalEvents.toLocaleString('id-ID') : '—'}
+                {data ? data.totalEvents.toLocaleString('en-US') : '—'}
               </strong>
             </div>
             <div>
-              <span className="block text-[11px] text-slate-400">Volume Whale Aktif</span>
+              <span className="block text-[11px] text-slate-400">Active Whale Volume</span>
               <strong className="text-base text-slate-100">
                 {data ? formatCompactUsd(data.totalWhaleVolumeUsd) : '—'}
               </strong>
             </div>
             <div>
-              <span className="block text-[11px] text-slate-400">Pembaruan</span>
+              <span className="block text-[11px] text-slate-400">Updated</span>
               <strong className="text-sm text-slate-200">
-                {data?.updatedAt ? formatRelativeTime(data.updatedAt) : 'Memindai...'}
+                {data?.updatedAt ? formatRelativeTime(data.updatedAt) : 'Scanning...'}
               </strong>
             </div>
           </div>
@@ -431,7 +431,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
         {/* Cross-Chain Summary Strip */}
         {chainSummaries.length > 0 && (
           <section
-            aria-label="Ringkasan aktivitas whale per chain"
+            aria-label="Whale activity summary by chain"
             className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6"
           >
             {chainSummaries.map((cs) => {
@@ -456,13 +456,13 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                       {cm.label}
                     </span>
                     <span className="font-mono text-[10px] text-slate-400 tabular-nums shrink-0">
-                      {cs.clusterCount} klaster
+                      {cs.clusterCount} clusters
                     </span>
                   </div>
                   <div className="mt-2 flex items-baseline justify-between gap-1 font-mono text-[11px] tabular-nums">
                     <span className="text-[#2DE2B1]">{cs.totalBuyCount}B</span>
                     <span className="text-slate-600">/</span>
-                    <span className="text-rose-400">{cs.totalSellCount}J</span>
+                    <span className="text-rose-400">{cs.totalSellCount}S</span>
                     <span
                       className={`ml-auto font-semibold ${
                         netPositive ? 'text-[#2DE2B1]' : 'text-rose-400'
@@ -493,7 +493,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
               onClick={() => void fetchHeatmap(true)}
               className="rounded-md border border-rose-400/40 bg-rose-500/20 px-3 py-1 font-medium text-rose-100 hover:bg-rose-500/30"
             >
-              Coba Lagi
+              Retry
             </button>
           </div>
         )}
@@ -506,21 +506,21 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
               <div className="flex items-center gap-2">
                 <Flame className="h-4 w-4 text-amber-400 shrink-0" />
                 <h2 className="text-sm font-semibold text-slate-100">
-                  Peta Panas Klaster Token ({filteredClusters.length})
+                  Token Cluster Heatmap ({filteredClusters.length})
                 </h2>
               </div>
               <div className="flex items-center gap-3 font-mono text-[11px] text-slate-400">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500/70" />
-                  Dominan Beli
+                  Buy Dominant
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-sm bg-rose-500/70" />
-                  Dominan Jual
+                  Sell Dominant
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-sm bg-sky-500/70" />
-                  Seimbang
+                  Balanced
                 </span>
               </div>
             </div>
@@ -537,7 +537,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
             ) : filteredClusters.length === 0 ? (
               <div className="rounded-xl border border-slate-800 bg-[#0B1220] px-4 py-12 text-center space-y-3">
                 <p className="text-sm text-slate-300">
-                  Belum ada klaster aktivitas whale yang cocok dengan filter saat ini.
+                  No whale activity clusters match the current filter.
                 </p>
                 <button
                   type="button"
@@ -548,7 +548,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                   }}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700"
                 >
-                  Reset Semua Filter
+                  Reset All Filters
                 </button>
               </div>
             ) : (
@@ -623,16 +623,16 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                         </div>
                         <div className="flex items-center justify-between font-mono text-[10px] tabular-nums">
                           <span className="text-[#2DE2B1]">
-                            {cluster.whaleBuyCount} Beli ({buyPct}%)
+                            {cluster.whaleBuyCount} Buys ({buyPct}%)
                           </span>
-                          <span className="text-rose-400">{cluster.whaleSellCount} Jual</span>
+                          <span className="text-rose-400">{cluster.whaleSellCount} Sells</span>
                         </div>
                       </div>
 
                       {/* Footer Telemetry */}
                       <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2 w-full font-mono text-[10px] tabular-nums">
                         <span className="text-slate-300">
-                          {cluster.txPerMinute.toFixed(2)} tx/m · {cluster.uniqueWhalesCount} whale
+                          {cluster.txPerMinute.toFixed(2)} tx/m · {cluster.uniqueWhalesCount} whales
                         </span>
                         <span
                           className={`font-semibold ${
@@ -666,7 +666,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                         </span>
                       </div>
                       <p className="font-mono text-[11px] text-slate-400 tabular-nums truncate">
-                        {activeCluster.dexId} · Skor Panas {activeCluster.clusterHeatScore}/100 ·{' '}
+                        {activeCluster.dexId} · Heat Score {activeCluster.clusterHeatScore}/100 ·{' '}
                         {activeCluster.frequencyTier}
                       </p>
                     </div>
@@ -688,10 +688,10 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                       )}
                       <span>
                         {activeCluster.dominantBias === 'buy'
-                          ? 'Akumulasi'
+                          ? 'Accumulation'
                           : activeCluster.dominantBias === 'sell'
-                          ? 'Distribusi'
-                          : 'Seimbang'}
+                          ? 'Distribution'
+                          : 'Balanced'}
                       </span>
                     </span>
                   </div>
@@ -716,7 +716,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                       </strong>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-slate-500">Frekuensi</span>
+                      <span className="block text-[10px] text-slate-500">Frequency</span>
                       <strong className="text-slate-100">
                         {activeCluster.txPerMinute.toFixed(2)} /m
                       </strong>
@@ -755,7 +755,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[#2DE2B1]/45 bg-[#2DE2B1]/15 px-3 py-1.5 text-xs font-semibold text-[#2DE2B1] hover:bg-[#2DE2B1]/25 whitespace-nowrap shrink-0"
                     >
-                      <span>Beli ({getChainDexLabel(activeCluster.chainId, activeCluster.mint)})</span>
+                      <span>Buy ({getChainDexLabel(activeCluster.chainId, activeCluster.mint)})</span>
                       <ExternalLink className="h-3 w-3" />
                     </a>
                     {onInspectMint && (
@@ -780,10 +780,10 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                   <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-semibold text-slate-200">
-                        Whale Aktif di Klaster Ini ({activeCluster.topWallets.length})
+                        Active Whales in This Cluster ({activeCluster.topWallets.length})
                       </span>
                       <span className="font-mono text-[10px] text-slate-500">
-                        1-Tap Follow Privat
+                        1-Tap Private Follow
                       </span>
                     </div>
                     <div className="space-y-2 max-h-60 overflow-y-auto pr-0.5">
@@ -819,7 +819,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                                       : 'text-amber-300'
                                   }`}
                                 >
-                                  · {w.buyCount}B/{w.sellCount}J
+                                  · {w.buyCount}B/{w.sellCount}S
                                 </span>
                               </div>
                               <p className="font-mono text-[10px] text-slate-400 tabular-nums">
@@ -855,12 +855,12 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                               {isFollowed ? (
                                 <>
                                   <Check className="h-3 w-3" />
-                                  <span>Difollow</span>
+                                  <span>Following</span>
                                 </>
                               ) : (
                                 <>
                                   <UserPlus className="h-3 w-3" />
-                                  <span>{isBusy ? 'Menyimpan...' : 'Follow'}</span>
+                                  <span>{isBusy ? 'Saving...' : 'Follow'}</span>
                                 </>
                               )}
                             </button>
@@ -874,7 +874,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                   {activeCluster.recentEvents.length > 0 && (
                     <div className="space-y-2 border-t border-slate-800 pt-3">
                       <span className="text-xs font-semibold text-slate-200 block">
-                        Transaksi Klaster Terbaru
+                        Latest Cluster Transactions
                       </span>
                       <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5 font-mono text-[11px] tabular-nums">
                         {activeCluster.recentEvents.slice(0, 8).map((ev) => (
@@ -888,7 +888,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                                   ev.kind === 'buy' ? 'text-[#2DE2B1]' : 'text-rose-400'
                                 }`}
                               >
-                                {ev.kind === 'buy' ? 'BELI' : 'JUAL'}
+                                {ev.kind === 'buy' ? 'BUY' : 'SELL'}
                               </span>
                               <span className="text-slate-300 truncate">
                                 {shortenAddress(ev.walletAddress, 4)}
@@ -900,7 +900,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                                 href={buildChainExplorerTxUrl(ev.txHash, activeCluster.chainId)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                title="Lihat transaksi di Explorer"
+                                title="View transaction on Explorer"
                                 className="text-slate-400 hover:text-sky-300"
                               >
                                 <ExternalLink className="h-3 w-3" />
@@ -914,7 +914,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                 </>
               ) : (
                 <p className="text-xs text-slate-400 py-6 text-center">
-                  Pilih salah satu klaster token di peta panas untuk melihat detail wallet whale dan transaksi terbarunya.
+                  Select any token cluster on the heatmap to inspect whale wallet details and recent transactions.
                 </p>
               )}
             </section>
@@ -923,16 +923,16 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
             <section className="rounded-xl border border-slate-800 bg-[#0F1623] p-4 space-y-3">
               <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
                 <h3 className="text-xs font-semibold text-slate-100">
-                  Aliran Event Frekuensi Tinggi Lintas Chain
+                  Cross-Chain High-Frequency Event Stream
                 </h3>
                 <span className="font-mono text-[10px] text-slate-400 tabular-nums">
-                  {hotFeed.length} terbaru
+                  {hotFeed.length} latest
                 </span>
               </div>
 
               {hotFeed.length === 0 ? (
                 <p className="text-xs text-slate-400 py-4 text-center">
-                  Menunggu transaksi whale berikutnya...
+                  Waiting for next whale transaction...
                 </p>
               ) : (
                 <div className="space-y-1.5 max-h-64 overflow-y-auto pr-0.5 font-mono text-[11px] tabular-nums">
@@ -950,7 +950,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                                 ev.kind === 'buy' ? 'text-[#2DE2B1]' : 'text-rose-400'
                               }`}
                             >
-                              {ev.kind === 'buy' ? 'BELI' : 'JUAL'}
+                              {ev.kind === 'buy' ? 'BUY' : 'SELL'}
                             </span>
                             <span className="font-semibold text-slate-100 truncate">
                               {ev.symbol}
@@ -971,7 +971,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-slate-400 hover:text-sky-300"
-                            aria-label={`Buka transaksi ${ev.symbol}`}
+                            aria-label={`Open ${ev.symbol} transaction`}
                           >
                             <ExternalLink className="h-3 w-3" />
                           </a>

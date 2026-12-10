@@ -109,10 +109,10 @@ export const TradingViewWidgetEmbed: React.FC<TradingViewWidgetEmbedProps> = ({
       height,
       symbol: customTicker,
       interval: tvInterval,
-      timezone: 'Asia/Jakarta',
+      timezone: 'Etc/UTC',
       theme: 'dark',
       style: '1',
-      locale: 'id',
+      locale: 'en',
       backgroundColor: '#0F1623',
       gridColor: '#1E293B',
       hide_top_toolbar: false,
@@ -130,7 +130,7 @@ export const TradingViewWidgetEmbed: React.FC<TradingViewWidgetEmbedProps> = ({
     script.onerror = () => {
       setWidgetLoading(false);
       setWidgetError(
-        'Gagal memuat skrip TradingView Terminal Widget. Periksa koneksi jaringan atau gunakan Chart DEX On-Chain.'
+        'Failed to load TradingView Terminal Widget script. Check your connection or switch back to the On-Chain DEX Chart.'
       );
     };
 
@@ -160,11 +160,11 @@ export const TradingViewWidgetEmbed: React.FC<TradingViewWidgetEmbedProps> = ({
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <CandlestickChart className="h-4 w-4 text-sky-400 shrink-0" />
           <span className="font-semibold text-slate-200">
-            TradingView Terminal · Alat Gambar
+            TradingView Terminal · Drawing Tools
           </span>
           {!defaultResolved.isDirectMatch && (
             <span className="text-[11px] text-amber-300">
-              · {symbol} belum terdaftar di feed CEX TradingView (menampilkan acuan{' '}
+              · {symbol} is not listed on TradingView CEX feeds (showing reference{' '}
               <span className="font-mono">{customTicker}</span>)
             </span>
           )}
@@ -176,15 +176,15 @@ export const TradingViewWidgetEmbed: React.FC<TradingViewWidgetEmbedProps> = ({
               type="text"
               value={tickerInput}
               onChange={(e) => setTickerInput(e.target.value)}
-              aria-label="Simbol TradingView"
-              placeholder="Contoh: BINANCE:SOLUSDT"
+              aria-label="TradingView Symbol"
+              placeholder="e.g. BINANCE:SOLUSDT"
               className="w-40 rounded-md border border-slate-700 bg-[#090D16] px-2.5 py-1 font-mono text-[11px] text-slate-200 focus:border-sky-500 focus:outline-none"
             />
             <button
               type="submit"
               className="rounded-md border border-slate-700 bg-[#0F1623] px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-slate-500 whitespace-nowrap"
             >
-              Muat Ticker
+              Load Ticker
             </button>
           </form>
 
@@ -195,7 +195,7 @@ export const TradingViewWidgetEmbed: React.FC<TradingViewWidgetEmbedProps> = ({
               className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25 transition-colors whitespace-nowrap"
             >
               <ArrowLeft className="h-3 w-3" />
-              <span>Kembali ke Chart DEX On-Chain</span>
+              <span>Back to On-Chain DEX Chart</span>
             </button>
           )}
         </div>
@@ -207,7 +207,7 @@ export const TradingViewWidgetEmbed: React.FC<TradingViewWidgetEmbedProps> = ({
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#0F1623]/80">
             <div className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-[#090D16] px-3 py-2 text-xs text-slate-300">
               <RefreshCw className="h-3.5 w-3.5 animate-spin text-sky-400" />
-              <span>Memuat TradingView Advanced Chart &amp; Alat Gambar...</span>
+              <span>Loading TradingView Advanced Chart &amp; Drawing Tools...</span>
             </div>
           </div>
         )}
@@ -222,7 +222,7 @@ export const TradingViewWidgetEmbed: React.FC<TradingViewWidgetEmbedProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
-                <span>Gunakan Chart DEX On-Chain Live</span>
+                <span>Use Live On-Chain DEX Chart</span>
               </button>
             )}
           </div>

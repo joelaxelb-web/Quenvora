@@ -108,14 +108,14 @@ const TopWhalesTooltipContent: React.FC<{
     <div className="rounded-lg border border-slate-700 bg-[#0F1623] px-3.5 py-2.5 shadow-xl text-xs space-y-1 font-mono tabular-nums">
       <p className="font-semibold text-slate-100">{item.rankLabel}</p>
       <p className="text-emerald-400">
-        Modalitas Beli: {formatCompactUsd(item.buyVolumeUsd)}
+        Buy Capital: {formatCompactUsd(item.buyVolumeUsd)}
       </p>
       <p className={item.netBuyUsd >= 0 ? 'text-sky-400' : 'text-red-400'}>
-        Net Akumulasi: {item.netBuyUsd >= 0 ? '+' : '-'}
+        Net Accumulation: {item.netBuyUsd >= 0 ? '+' : '-'}
         {formatCompactUsd(Math.abs(item.netBuyUsd))}
       </p>
       <p className="text-slate-300">
-        Win-Rate {item.winRatePct}% · {item.buyTradesCount}x Beli · Top: {item.topAsset}
+        Win-Rate {item.winRatePct}% · {item.buyTradesCount}x Buys · Top: {item.topAsset}
       </p>
     </div>
   );
@@ -148,7 +148,7 @@ const TopWhalesBarChartSection = React.memo<{ chartData: TopWhaleChartPoint[] }>
           <Tooltip cursor={TOOLTIP_CURSOR} content={renderTopWhalesTooltip} />
           <Bar
             dataKey="buyVolumeUsd"
-            name="Modalitas Beli 24j"
+            name="24h Buy Capital"
             radius={BAR_RADIUS}
             maxBarSize={36}
             isAnimationActive={false}
@@ -162,7 +162,7 @@ const TopWhalesBarChartSection = React.memo<{ chartData: TopWhaleChartPoint[] }>
           </Bar>
           <Bar
             dataKey="netBuyUsd"
-            name="Net Akumulasi"
+            name="Net Accumulation"
             fill="#334155"
             radius={BAR_RADIUS}
             maxBarSize={28}
@@ -229,7 +229,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
       );
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || 'Gagal memuat distribusi modalitas beli whale 24j.');
+        throw new Error(err.error || 'Failed to load 24h whale buy capital distribution.');
       }
       const data = (await res.json()) as WhaleLeaderboardResponse;
       const top5 = [...(data.leaderboard ?? [])]
@@ -254,7 +254,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
     } catch (err) {
       if (showSpinner) {
         setError(
-          err instanceof Error ? err.message : 'Gagal memuat grafik top 5 whale 24 jam.'
+          err instanceof Error ? err.message : 'Failed to load top 5 whales 24h chart.'
         );
       }
     } finally {
@@ -370,10 +370,10 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
       await onSaveCopyStrategy(buildDefaultStrategyPayload(w));
       setAutoCopyFeedback({
         type: 'ok',
-        text: `Strategi Auto-Copy untuk ${shortenAddress(
+        text: `Auto-Copy strategy for ${shortenAddress(
           w.walletAddress,
           5
-        )} aktif (${perWhaleAllocationSol} SOL / 5% alokasi · TP +25% / SL -8%).`,
+        )} active (${perWhaleAllocationSol} SOL / 5% allocation · TP +25% / SL -8%).`,
       });
     } catch (err) {
       setAutoCopyFeedback({
@@ -381,7 +381,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
         text:
           err instanceof Error
             ? err.message
-            : 'Gagal membuat strategi Auto-Copy untuk whale ini.',
+            : 'Failed to create Auto-Copy strategy for this whale.',
       });
     } finally {
       setCopyingAddr(null);
@@ -404,8 +404,8 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
         type: 'ok',
         text:
           targets.length > 0
-            ? `${savedCount} strategi copy-trading baru dibuat otomatis (5% / ${perWhaleAllocationSol} SOL per whale · TP +25% / SL -8% / Slippage Guard 2%).`
-            : `Semua ${savedCount} Top Whale diperbarui dengan pengaturan default (5% / ${perWhaleAllocationSol} SOL per whale).`,
+            ? `${savedCount} new copy-trading strategies created automatically (5% / ${perWhaleAllocationSol} SOL per whale · TP +25% / SL -8% / Slippage Guard 2%).`
+            : `All ${savedCount} Top Whales updated with default settings (5% / ${perWhaleAllocationSol} SOL per whale).`,
       });
     } catch (err) {
       setAutoCopyFeedback({
@@ -413,7 +413,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
         text:
           err instanceof Error
             ? err.message
-            : 'Gagal membuat strategi Auto-Copy otomatis.',
+            : 'Failed to create automatic Auto-Copy strategies.',
       });
     } finally {
       setAutoCopyingAll(false);
@@ -469,27 +469,27 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
       if (sortedActivities.length === 0 && followedWhales.length === 0 && whales.length === 0) {
         setAutoCopyFeedback({
           type: 'err',
-          text: 'Belum ada aktivitas whale yang dipantau untuk diekspor ke CSV.',
+          text: 'No monitored whale activity available to export to CSV yet.',
         });
         return;
       }
 
       const header = [
-        'Kategori',
+        'Category',
         'Chain',
         'Whale_Label',
         'Wallet_Address',
-        'Aksi_Atau_Status',
+        'Action_Or_Status',
         'Token_Symbol',
         'Token_Mint',
-        'Estimasi_Nilai_USD',
+        'Estimated_Value_USD',
         'SOL_Delta',
-        'Porsi_Jual_Pct',
-        'Modal_Beli_24j_USD',
-        'Net_Akumulasi_24j_USD',
+        'Sell_Portion_Pct',
+        'Buy_Capital_24h_USD',
+        'Net_Accumulation_24h_USD',
         'Win_Rate_Pct',
-        'Signature_Atau_Order',
-        'Waktu_ISO',
+        'Signature_Or_Order',
+        'Timestamp_ISO',
         'Explorer_URL',
       ];
 
@@ -498,9 +498,9 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
       for (const act of sortedActivities) {
         const actChain = getPumpFunChainMeta(act.chainId, act.walletAddress);
         rows.push([
-          'AKTIVITAS_WHALE_FOLLOW',
+          'FOLLOWED_WHALE_ACTIVITY',
           actChain.label,
-          act.walletLabel || 'Whale Follow',
+          act.walletLabel || 'Followed Whale',
           act.walletAddress,
           `${(act.tradeSide ?? 'transfer').toUpperCase()} - ${act.actionLabel}`,
           act.coinSymbol || actChain.nativeSymbol,
@@ -523,11 +523,11 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
         if (walletsWithTx.has(fw.walletAddress)) continue;
         const fwChain = getPumpFunChainMeta(fw.chainId, fw.walletAddress);
         rows.push([
-          'WHALE_FOLLOW_DIPANTAU',
+          'FOLLOWED_WHALE_MONITORED',
           fwChain.label,
           fw.label,
           fw.walletAddress,
-          fw.active ? fw.lastActivitySummary || 'Aktif Dipantau' : 'Dijeda',
+          fw.active ? fw.lastActivitySummary || 'Actively Monitored' : 'Paused',
           '',
           '',
           '',
@@ -547,11 +547,11 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
         const topAsset = w.accumulatingAssets[0];
         const wChain = getPumpFunChainMeta(w.chainId ?? topAsset?.chainId, w.walletAddress);
         rows.push([
-          `TOP_5_WHALE_24J_#${w.rank}`,
+          `TOP_5_WHALE_24H_#${w.rank}`,
           wChain.label,
           w.label || `Top Whale #${w.rank}`,
           w.walletAddress,
-          `${w.buyTradesCount}x Beli / ${w.sellTradesCount}x Jual`,
+          `${w.buyTradesCount}x Buys / ${w.sellTradesCount}x Sells`,
           topAsset?.symbol ?? wChain.nativeSymbol,
           topAsset?.mint ?? '',
           w.portfolioValueUsd.toFixed(2),
@@ -567,11 +567,11 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
       }
 
       const dateStamp = new Date().toISOString().slice(0, 10);
-      downloadCsvFile(`quenvora-aktivitas-whale-${dateStamp}.csv`, header, rows);
+      downloadCsvFile(`quenvora-whale-activity-${dateStamp}.csv`, header, rows);
 
       setAutoCopyFeedback({
         type: 'ok',
-        text: `Berhasil mengunduh ${rows.length} baris aktivitas & radar whale ke file CSV.`,
+        text: `Downloaded ${rows.length} whale activity & radar rows to CSV.`,
       });
     } catch (err) {
       setAutoCopyFeedback({
@@ -579,7 +579,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
         text:
           err instanceof Error
             ? err.message
-            : 'Gagal mengekspor daftar aktivitas whale ke CSV.',
+            : 'Failed to export whale activity list to CSV.',
       });
     } finally {
       setExportingCsv(false);
@@ -595,7 +595,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2 text-xs text-emerald-400 font-medium">
             <TrendingUp className="h-4 w-4 shrink-0" />
-            <span>Distribusi Modalitas Beli Whale · 24 Jam Terakhir</span>
+            <span>Whale Buy Capital Distribution · Last 24 Hours</span>
             <span
               className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${activeChainMeta.badgeClass}`}
             >
@@ -603,10 +603,10 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
             </span>
           </div>
           <h2 className="font-display text-base font-semibold text-slate-100">
-            Top 5 Whale dengan Modalitas Beli Tertinggi (24j)
+            Top 5 Whales by Buy Capital (24h)
           </h2>
           <p className="text-xs text-slate-400">
-            Perbandingan total modal beli dan net akumulasi 5 alamat smart money paling agresif di jaringan Pump.fun multi-chain ({activeChainMeta.label})
+            Comparison of total buy capital and net accumulation across the 5 most aggressive smart money addresses on multi-chain Pump.fun ({activeChainMeta.label})
           </p>
         </div>
 
@@ -615,7 +615,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
             type="button"
             onClick={() => void handleAutoCopyTopWhales()}
             disabled={loading || autoCopyingAll || whales.length === 0}
-            title={`Buat strategi copy-trading otomatis untuk Top 5 Whale (${perWhaleAllocationSol} SOL / 5% alokasi per whale, TP +18%, SL -8%)`}
+            title={`Create automatic copy-trading strategies for Top 5 Whales (${perWhaleAllocationSol} SOL / 5% allocation per whale, TP +18%, SL -8%)`}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors disabled:opacity-50 ${
               copiedTopCount === whales.length && whales.length > 0
                 ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25'
@@ -629,7 +629,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
             )}
             <span>
               {autoCopyingAll
-                ? 'Membuat...'
+                ? 'Creating...'
                 : copiedTopCount === whales.length && whales.length > 0
                 ? `Auto-Copy (${copiedTopCount}/${whales.length})`
                 : 'Auto-Copy'}
@@ -639,11 +639,11 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
             type="button"
             onClick={() => void handleExportWhaleActivityCsv()}
             disabled={exportingCsv || (whales.length === 0 && followedWhales.length === 0)}
-            title="Unduh daftar aktivitas & radar whale yang sedang dipantau saat ini dalam format CSV"
+            title="Download the currently monitored whale activity & radar list in CSV format"
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
           >
             <Download className={`h-3.5 w-3.5 shrink-0 ${exportingCsv ? 'animate-pulse' : ''}`} />
-            <span>{exportingCsv ? 'Mengekspor...' : 'Export CSV'}</span>
+            <span>{exportingCsv ? 'Exporting...' : 'Export CSV'}</span>
           </button>
           <button
             type="button"
@@ -652,14 +652,14 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Muat Ulang</span>
+            <span>Refresh</span>
           </button>
           <button
             type="button"
             onClick={onOpenWhaleRadar}
             className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25 transition-colors whitespace-nowrap shrink-0"
           >
-            <span>Buka Whale Radar</span>
+            <span>Open Whale Radar</span>
             <ArrowUpRight className="h-3.5 w-3.5" />
           </button>
         </div>
@@ -682,7 +682,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
                 onClick={onOpenCopyTrade}
                 className="rounded-md border border-cyan-500/40 bg-cyan-500/20 px-2.5 py-1 text-[11px] font-medium text-cyan-200 hover:bg-cyan-500/30 transition-colors whitespace-nowrap"
               >
-                Lihat Strategi Copy-Trade
+                View Copy-Trade Strategies
               </button>
             )}
             <button
@@ -690,7 +690,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
               onClick={() => setAutoCopyFeedback(null)}
               className="text-slate-400 hover:text-slate-100 whitespace-nowrap"
             >
-              Tutup
+              Dismiss
             </button>
           </div>
         </div>
@@ -709,7 +709,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
         <div className="h-64 rounded-lg border border-slate-800/70 bg-[#090D16] animate-pulse" />
       ) : chartData.length === 0 ? (
         <div className="rounded-lg border border-slate-800/70 bg-[#090D16] py-10 text-center text-xs text-slate-400">
-          Belum ada data transaksi whale 24 jam yang cukup untuk divisualisasikan. Klik Muat Ulang beberapa saat lagi.
+          Not enough 24h whale transaction data to visualize yet. Click Refresh in a moment.
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-center">
@@ -717,7 +717,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
           <div className="lg:col-span-7 rounded-lg border border-slate-800/90 bg-[#090D16] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-medium text-slate-300">
-                Grafik Modalitas Beli vs Net Akumulasi (USD)
+                24h Buy Capital vs Net Accumulation (USD)
               </span>
               <span className="font-mono text-emerald-400 tabular-nums">
                 Total Top 5: {formatCompactUsd(totalTop5BuyUsd)}
@@ -763,10 +763,10 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
                         {wChain.shortLabel}
                       </span>
                       <span className="text-slate-600" aria-hidden="true">·</span>
-                      <span className="text-slate-400 tabular-nums">{sharePct}% porsi</span>
+                      <span className="text-slate-400 tabular-nums">{sharePct}% share</span>
                     </div>
                     <p className="font-mono text-[11px] text-slate-400 tabular-nums">
-                      Beli {formatCompactUsd(w.buyVolumeUsd)} · WR {w.winRatePct}% · Fokus:{' '}
+                      Bought {formatCompactUsd(w.buyVolumeUsd)} · WR {w.winRatePct}% · Focus:{' '}
                       <span className="text-slate-200">
                         {w.accumulatingAssets[0]?.symbol ?? wChain.nativeSymbol}
                       </span>
@@ -778,7 +778,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
                       type="button"
                       disabled={isCopied || copyingAddr === w.walletAddress || autoCopyingAll}
                       onClick={() => void handleAutoCopySingle(w)}
-                      title={`Buat strategi Auto-Copy 5% (${perWhaleAllocationSol} SOL)`}
+                      title={`Create 5% Auto-Copy strategy (${perWhaleAllocationSol} SOL)`}
                       className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                         isCopied
                           ? 'border border-cyan-500/40 bg-cyan-500/15 text-cyan-300'
@@ -788,7 +788,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
                       {isCopied ? (
                         <>
                           <Check className="h-3 w-3 shrink-0" />
-                          <span>Disalin</span>
+                          <span>Copied</span>
                         </>
                       ) : (
                         <>
@@ -811,7 +811,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
                       {isFollowed ? (
                         <>
                           <Check className="h-3 w-3 shrink-0" />
-                          <span>Diikuti</span>
+                          <span>Following</span>
                         </>
                       ) : (
                         <>
@@ -831,10 +831,10 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
       {updatedAt && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
           <span>
-            Sumber: Agregasi pool DEX &amp; RPC · Default Auto-Copy: 5% ({perWhaleAllocationSol} SOL/whale · TP +18% / SL -8%)
+            Source: DEX pool &amp; RPC aggregation · Default Auto-Copy: 5% ({perWhaleAllocationSol} SOL/whale · TP +18% / SL -8%)
           </span>
           <span className="font-mono tabular-nums">
-            Pembaruan: {new Date(updatedAt).toLocaleTimeString('id-ID')}
+            Updated: {new Date(updatedAt).toLocaleTimeString('en-US')}
           </span>
         </div>
       )}

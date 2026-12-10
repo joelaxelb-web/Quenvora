@@ -42,7 +42,7 @@ function getHeatmapTileStyle(
       bgStyle: { backgroundColor: 'rgba(15, 23, 42, 0.92)' },
       borderClass: isSelected ? 'border-sky-400 ring-1 ring-sky-400/50' : 'border-slate-800',
       pctClass: 'text-slate-300',
-      directionLabel: 'Netral',
+      directionLabel: 'Neutral',
     };
   }
 
@@ -130,7 +130,7 @@ export const MarketHeatmap: React.FC<MarketHeatmapProps> = React.memo(({
 
   return (
     <section
-      aria-label="Market Heatmap Lonjakan Volume Solana"
+      aria-label="Multi-Chain Volume Spike Market Heatmap"
       className="rounded-xl border border-slate-800 bg-[#0F1623] p-4 space-y-3.5"
     >
       <div className="flex flex-col gap-3 border-b border-slate-800/80 pb-3 xl:flex-row xl:items-center xl:justify-between">
@@ -138,7 +138,7 @@ export const MarketHeatmap: React.FC<MarketHeatmapProps> = React.memo(({
           <div className="flex flex-wrap items-center gap-2">
             <LayoutGrid className="h-4 w-4 text-emerald-400 shrink-0" />
             <h2 className="font-display text-sm font-semibold text-slate-100">
-              Market Heatmap · Lonjakan Volume Tertinggi
+              Market Heatmap · Highest Volume Spikes
             </h2>
             {heatmapTokens.length > 0 && (
               <span className="font-mono text-[11px] text-slate-400 tabular-nums">
@@ -149,7 +149,7 @@ export const MarketHeatmap: React.FC<MarketHeatmapProps> = React.memo(({
             )}
           </div>
           <p className="text-xs text-slate-400">
-            Diurutkan berdasarkan rasio lonjakan volume 5 menit tertinggi. Intensitas hijau menandakan momentum bullish, merah menandakan tekanan bearish. Klik tile untuk inspeksi.
+            Ranked by highest 5-minute volume spike ratio. Green intensity indicates bullish momentum, red indicates bearish pressure. Click any tile to inspect.
           </p>
         </div>
 
@@ -170,8 +170,8 @@ export const MarketHeatmap: React.FC<MarketHeatmapProps> = React.memo(({
             {(
               [
                 { id: '5m', label: '5m' },
-                { id: '1h', label: '1j' },
-                { id: '24h', label: '24j' },
+                { id: '1h', label: '1h' },
+                { id: '24h', label: '24h' },
               ] as const
             ).map((opt) => (
               <button
@@ -202,7 +202,7 @@ export const MarketHeatmap: React.FC<MarketHeatmapProps> = React.memo(({
         </div>
       ) : heatmapTokens.length === 0 ? (
         <div className="rounded-lg border border-slate-800 bg-[#090D16] px-4 py-6 text-center text-xs text-slate-400">
-          Menunggu data lonjakan volume dari pasar Solana DEX...
+          Waiting for DEX volume spike data...
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
@@ -233,7 +233,7 @@ export const MarketHeatmap: React.FC<MarketHeatmapProps> = React.memo(({
                   }
                 }}
                 style={style.bgStyle}
-                title={`${token.symbol} (${token.name}) · Harga ${formatPrice(token.priceUsd)} · Lonjakan ${token.volumeSpikeRatio.toFixed(1)}x · Vol 5m ${formatCompactUsd(token.volume5m)}`}
+                title={`${token.symbol} (${token.name}) · Price ${formatPrice(token.priceUsd)} · Spike ${token.volumeSpikeRatio.toFixed(1)}x · 5m Vol ${formatCompactUsd(token.volume5m)}`}
                 className={`group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-lg border p-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
                   isTopLeader ? 'col-span-2 min-h-[88px]' : 'col-span-1 min-h-[84px]'
                 } ${style.borderClass}`}
@@ -247,7 +247,7 @@ export const MarketHeatmap: React.FC<MarketHeatmapProps> = React.memo(({
                       {isSpike && (
                         <Flame
                           className="h-3 w-3 shrink-0 text-amber-300"
-                          aria-label="Lonjakan Volume"
+                          aria-label="Volume Spike"
                         />
                       )}
                     </div>
@@ -263,8 +263,8 @@ export const MarketHeatmap: React.FC<MarketHeatmapProps> = React.memo(({
                       onSelectToken(token);
                       onOpenChart(token);
                     }}
-                    title={`Buka Chart ${token.symbol}`}
-                    aria-label={`Buka Chart ${token.symbol}`}
+                    title={`Open ${token.symbol} Chart`}
+                    aria-label={`Open ${token.symbol} Chart`}
                     className="rounded p-1 text-slate-300/80 opacity-80 hover:bg-slate-950/50 hover:text-white group-hover:opacity-100 transition-opacity shrink-0"
                   >
                     <BarChart2 className="h-3 w-3" />

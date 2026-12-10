@@ -87,9 +87,9 @@ const TIMEFRAMES: Array<{ id: OhlcvTimeframe; label: string }> = [
   { id: '1m', label: '1m' },
   { id: '5m', label: '5m' },
   { id: '15m', label: '15m' },
-  { id: '1h', label: '1j' },
-  { id: '4h', label: '4j' },
-  { id: '1d', label: '1H' },
+  { id: '1h', label: '1h' },
+  { id: '4h', label: '4h' },
+  { id: '1d', label: '1d' },
 ];
 
 const TIMEFRAME_SECONDS: Record<OhlcvTimeframe, number> = {
@@ -100,6 +100,62 @@ const TIMEFRAME_SECONDS: Record<OhlcvTimeframe, number> = {
   '4h': 14400,
   '1d': 86400,
 };
+
+function mergeStableRawCandles(
+  prev: OhlcvCandle[],
+  incoming: OhlcvCandle[],
+  tf: OhlcvTimeframe
+): OhlcvCandle[] {
+  if (!incoming.length) return prev;
+  if (!prev.length) return [...incoming].sort((a, b) => a.timestamp - b.timestamp);
+
+  // Never downgrade an already loaded rich dataset with a smaller fallback array
+  if (prev.length >= 55 && incoming.length <= 48) {
+    const stepMs = (TIMEFRAME_SECONDS[tf] ?? 60) * 1000;
+    const latestPrev = prev[prev.length - 1];
+    const latestIn = incoming[incoming.length - 1];
+    if (latestIn && latestPrev && latestIn.close > 0) {
+      const cloned = prev.map((c) => ({ ...c }));
+      const nowBucketMs = Math.floor(Date.now() / stepMs) * stepMs;
+      const last = cloned[cloned.length - 1];
+      if (last.timestamp < nowBucketMs && nowBucketMs - last.timestamp <= stepMs * 4) {
+        cloned.push({
+          timestamp: nowBucketMs,
+          open: last.close,
+          high: Math.max(last.close, latestIn.close),
+          low: Math.min(last.close, latestIn.close),
+          close: latestIn.close,
+          volume: latestIn.volume || 0,
+        });
+      } else {
+        last.close = latestIn.close;
+        last.high = Math.max(last.high, latestIn.close);
+        last.low = Math.min(last.low, latestIn.close);
+      }
+      return cloned;
+    }
+    return prev;
+  }
+
+  const stepMs = (TIMEFRAME_SECONDS[tf] ?? 60) * 1000;
+  const currentBucketMs = Math.floor(Date.now() / stepMs) * stepMs;
+  const byBucket = new Map<number, OhlcvCandle>();
+  for (const c of prev) {
+    const bTs = Math.floor(c.timestamp / stepMs) * stepMs;
+    if (bTs > 0 && c.close > 0) byBucket.set(bTs, { ...c, timestamp: bTs });
+  }
+  for (const c of incoming) {
+    const bTs = Math.floor(c.timestamp / stepMs) * stepMs;
+    if (bTs <= 0 || c.close <= 0) continue;
+    // Preserve already settled historical candles; only fill missing buckets or update active/just-closed bars
+    if (!byBucket.has(bTs) || bTs >= currentBucketMs - stepMs) {
+      byBucket.set(bTs, { ...c, timestamp: bTs });
+    }
+  }
+  return Array.from(byBucket.values())
+    .sort((a, b) => a.timestamp - b.timestamp)
+    .slice(-140);
+}
 
 function formatCountdown(remainingSec: number): string {
   const safe = Math.max(0, Math.floor(remainingSec));
@@ -414,7 +470,7 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
   defaultShowFibonacci = true,
   recentTrades = [],
   height = 380,
-  defaultTimeframe = '1m',
+  defaultTimeframe = '15m',
   defaultShowRsi = true,
   defaultShowMacd = true,
   showRsiOverlay: externalShowRsiOverlay,
@@ -565,18 +621,21 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
         );
         if (!res.ok) {
           const err = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(err.error || 'Gagal memuat candlestick OHLCV.');
+          throw new Error(err.error || 'Failed to load OHLCV candlesticks.');
         }
         const data = (await res.json()) as { candles: OhlcvCandle[] };
         if (activePairKeyRef.current !== reqPairKey) return;
         const loaded = data.candles ?? [];
-        setRawCandles(loaded);
+        setRawCandles((prev) => {
+          const next = mergeStableRawCandles(prev, loaded, tf);
+          onCandlesLoadedRef.current?.(next, tf);
+          return next;
+        });
         setLastTickAt(Date.now());
         setError(null);
-        onCandlesLoadedRef.current?.(loaded, tf);
       } catch (err) {
         if (!silent && activePairKeyRef.current === reqPairKey) {
-          setError(err instanceof Error ? err.message : 'Gagal memuat candlestick.');
+          setError(err instanceof Error ? err.message : 'Failed to load candlesticks.');
         }
       } finally {
         inFlightRef.current = false;
@@ -601,18 +660,21 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
 
   const effectiveTabVisible = externalIsTabVisible ?? internalVisibility.isTabVisible;
 
-  // Sync live candles pushed from parent SSE stream when available
+  // Sync live candles pushed from parent SSE stream without discarding settled historical bars
   useEffect(() => {
     if (
       externalCandles &&
       externalCandles.length > 0 &&
       (!externalCandlesTf || externalCandlesTf === timeframe)
     ) {
-      setRawCandles(externalCandles);
+      setRawCandles((prev) => {
+        const next = mergeStableRawCandles(prev, externalCandles, timeframe);
+        onCandlesLoadedRef.current?.(next, timeframe);
+        return next;
+      });
       setLastTickAt(Date.now());
       setLoading(false);
       setError(null);
-      onCandlesLoadedRef.current?.(externalCandles, timeframe);
     }
   }, [externalCandles, externalCandlesTf, timeframe]);
 
@@ -675,14 +737,15 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
     }
   }, [currentPrice]);
 
-  const candles = useMemo(
-    () => normalizeCandles(rawCandles, currentPrice, timeframe, recentTrades, nowSec),
-    [rawCandles, currentPrice, timeframe, recentTrades, nowSec]
-  );
-
   const tfSec = TIMEFRAME_SECONDS[timeframe] ?? 60;
+  const currentBucketSec = Math.floor(nowSec / tfSec) * tfSec;
   const candleRemainingSec = tfSec - (nowSec % tfSec);
   const candleCountdownLabel = formatCountdown(candleRemainingSec);
+
+  const candles = useMemo(
+    () => normalizeCandles(rawCandles, currentPrice, timeframe, recentTrades, currentBucketSec),
+    [rawCandles, currentPrice, timeframe, recentTrades, currentBucketSec]
+  );
 
   const indicators = useMemo(() => {
     const closes = candles.map((c) => c.close);
@@ -1188,11 +1251,11 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
     const isSingleBarRollover =
       prevMeta !== null &&
       prevMeta.chartStyle === chartStyle &&
-      prevMeta.firstTimeSec === firstTimeSec &&
-      prevMeta.len + 1 === candles.length &&
       lastIdx >= 1 &&
       candles[lastIdx - 1].timeSec === prevMeta.lastTimeSec &&
       lastBar.timeSec > prevMeta.lastTimeSec &&
+      ((prevMeta.firstTimeSec === firstTimeSec && prevMeta.len + 1 === candles.length) ||
+        (prevMeta.len === candles.length && firstTimeSec > prevMeta.firstTimeSec)) &&
       (lastMainTimeSecRef.current === null ||
         candles[lastIdx - 1].timeSec >= lastMainTimeSecRef.current);
 
@@ -1911,9 +1974,9 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
             shape: isBullEv ? 'arrowUp' : 'arrowDown',
             text:
               ev.type === 'CHOCH_BULL'
-                ? 'CHoCH ▲ GANTI BULLISH'
+                ? 'CHoCH ▲ SHIFT BULLISH'
                 : ev.type === 'CHOCH_BEAR'
-                ? 'CHoCH ▼ GANTI BEARISH'
+                ? 'CHoCH ▼ SHIFT BEARISH'
                 : ev.type === 'BOS_BULL'
                 ? 'BOS ▲'
                 : 'BOS ▼',
@@ -1929,8 +1992,8 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
             shape: 'square',
             text:
               trendAnalysis.verdict === 'BULLISH'
-                ? 'KOREKSI (TETAP BULLISH)'
-                : 'PANTULAN (TETAP BEARISH)',
+                ? 'CORRECTION (STILL BULLISH)'
+                : 'BOUNCE (STILL BEARISH)',
           });
         }
       }
@@ -2168,7 +2231,7 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
               />
             </span>
             {streamConnected ? 'SSE REAL-TIME' : effectiveTabVisible ? 'LIVE STREAM' : 'BACKGROUND SYNC'} ·{' '}
-            {timeframe} · Tutup{' '}
+            {timeframe} · Close{' '}
             <strong className="rounded bg-[#1E222D] px-1.5 py-0.5 text-cyan-200">
               {candleCountdownLabel}
             </strong>{' '}
@@ -2275,7 +2338,7 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
               onChange={(e) => setShowTrendStructure(e.target.checked)}
               className="h-3.5 w-3.5 rounded border-slate-600 bg-[#090D16] accent-cyan-400"
             />
-            <span>Struktur BOS/CHoCH</span>
+            <span>Structure BOS/CHoCH</span>
           </label>
           <button
             type="button"
@@ -2313,7 +2376,7 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
           <button
             type="button"
             onClick={() => setUseLogScale((v) => !v)}
-            title="Toggle skala logaritmik TradingView"
+            title="Toggle TradingView logarithmic scale"
             className={`rounded border px-2 py-1 font-mono text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
               useLogScale
                 ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
@@ -2325,7 +2388,7 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
           <button
             type="button"
             onClick={() => chartRef.current?.timeScale().fitContent()}
-            title="Auto-fit skala waktu TradingView"
+            title="Auto-fit TradingView time scale"
             className="inline-flex items-center gap-1 rounded border border-[#2A2E39] bg-[#0B0E17] px-2 py-1 font-mono text-[11px] text-slate-300 hover:text-white whitespace-nowrap shrink-0"
           >
             <Maximize2 className="h-3 w-3" />
@@ -2335,7 +2398,7 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
             type="button"
             onClick={() => void fetchCandles(timeframe, false)}
             disabled={loading}
-            aria-label="Refresh candlestick TradingView"
+            aria-label="Refresh TradingView candlestick chart"
             className="inline-flex items-center gap-1 rounded border border-[#2A2E39] bg-[#0B0E17] px-2 py-1 text-[11px] text-slate-300 hover:text-white disabled:opacity-50 shrink-0"
           >
             <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
@@ -2374,7 +2437,7 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
             <span className="text-amber-300">
               VolMA20: {formatCompactUsd(activeVolMa20)}
               {isVolumeSpike && (
-                <strong className="ml-1.5 text-emerald-300">(Konfirmasi Lonjakan)</strong>
+                <strong className="ml-1.5 text-emerald-300">(Volume Spike Confirmed)</strong>
               )}
             </span>
           )}
@@ -2448,7 +2511,7 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
             </span>
           )}
           <span className="ml-auto text-[10px] text-slate-500">
-            Tick {new Date(lastTickAt).toLocaleTimeString('id-ID')}
+            Tick {new Date(lastTickAt).toLocaleTimeString('en-US')}
           </span>
         </div>
       )}
@@ -2474,7 +2537,7 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
                 ) : (
                   <TrendingDown className="h-4 w-4 shrink-0" />
                 )}
-                <span>TREND UTAMA: {trendAnalysis.verdict}</span>
+                <span>MAIN TREND: {trendAnalysis.verdict}</span>
               </span>
               <span className="text-slate-500" aria-hidden="true">·</span>
               <span
@@ -2494,7 +2557,7 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
               </span>
               <span className="text-slate-500" aria-hidden="true">·</span>
               <span className="font-mono text-[11px] text-slate-300 tabular-nums">
-                Keyakinan {trendAnalysis.confidencePct}%
+                Confidence {trendAnalysis.confidencePct}%
               </span>
             </div>
 
@@ -2517,7 +2580,7 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
                 onClick={() => setShowTrendProofDetails((v) => !v)}
                 className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#0B0E17] px-2 py-0.5 text-[11px] font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors"
               >
-                <span>{showTrendProofDetails ? 'Tutup Bukti' : 'Lihat 5 Bukti'}</span>
+                <span>{showTrendProofDetails ? 'Hide Proof' : 'View 5 Proofs'}</span>
                 {showTrendProofDetails ? (
                   <ChevronUp className="h-3 w-3" />
                 ) : (
@@ -2543,7 +2606,7 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
             className="inline-flex items-center gap-1.5 rounded border border-red-500/40 px-3 py-1 text-xs font-medium hover:bg-red-500/20"
           >
             <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
-            <span>Muat Ulang Chart</span>
+            <span>Reload Chart</span>
           </button>
         </div>
       ) : loading && candles.length === 0 ? (
@@ -2551,7 +2614,7 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
           style={{ height: totalChartHeight }}
           className="flex items-center justify-center rounded-lg border border-[#2A2E39] bg-[#131722] text-xs text-slate-400"
         >
-          Memuat chart berbasis TradingView &amp; indikator teknikal real-time...
+          Loading TradingView chart &amp; real-time technical indicators...
         </div>
       ) : (
         <div className="relative overflow-hidden rounded-lg border border-[#2A2E39]">
@@ -2564,7 +2627,7 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
         <div className="rounded-lg border border-[#2A2E39] bg-[#0B0E17] p-3 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
             <span className="text-xs font-semibold text-slate-100">
-              Bukti Analisa Langsung di Chart ({symbol} · TF {timeframe})
+              Live On-Chart Analysis Proof ({symbol} · TF {timeframe})
             </span>
             <span className="font-mono text-[11px] text-slate-400 tabular-nums">
               {trendAnalysis.chartProofSummary}

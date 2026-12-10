@@ -35,12 +35,12 @@ export const DeepMarketInsight: React.FC<DeepMarketInsightProps> = ({ selectedTo
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || 'Gagal menjalankan DeepMarketInsight Gemini AI.');
+        throw new Error(err.error || 'Failed to run DeepMarketInsight correlation engine.');
       }
       const data = (await res.json()) as DeepMarketInsightResult;
       setInsight(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menganalisa korelasi sosial & volume.');
+      setError(err instanceof Error ? err.message : 'Failed to analyze social & volume correlation.');
     } finally {
       setLoading(false);
     }
@@ -67,11 +67,11 @@ export const DeepMarketInsight: React.FC<DeepMarketInsightProps> = ({ selectedTo
           <div className="flex items-center gap-2">
             <BrainCircuit className="h-4 w-4 text-sky-400 shrink-0" />
             <h3 className="font-display text-base font-semibold text-slate-100">
-              DeepMarketInsight · Korelasi Sentimen Twitter/Reddit &amp; Lonjakan Volume
+              DeepMarketInsight · Twitter/Reddit Sentiment &amp; Volume Spike Correlation
             </h3>
           </div>
           <p className="mt-0.5 text-xs text-slate-400">
-            Analisis AI Gemini terhadap kesesuaian narasi sosial (Twitter/X &amp; Reddit) dengan riwayat candle volume Solana
+            Quantitative &amp; AI correlation between social narratives (X/Twitter &amp; Reddit) and DEX volume candles
           </p>
         </div>
 
@@ -88,8 +88,8 @@ export const DeepMarketInsight: React.FC<DeepMarketInsightProps> = ({ selectedTo
           )}
           <span>
             {loading
-              ? 'Mengkorelasikan...'
-              : `Analisa Korelasi ${selectedToken?.symbol ?? 'Token'}`}
+              ? 'Correlating...'
+              : `Analyze ${selectedToken?.symbol ?? 'Token'} Correlation`}
           </span>
         </button>
       </div>
@@ -108,7 +108,7 @@ export const DeepMarketInsight: React.FC<DeepMarketInsightProps> = ({ selectedTo
         <div className="space-y-3 py-4">
           <div className="flex items-center gap-2 text-xs text-sky-400">
             <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-            <span>Menarik candle volume 15m &amp; mengevaluasi korelasi Twitter/Reddit {selectedToken?.symbol}...</span>
+            <span>Fetching 15m volume candles &amp; evaluating X/Reddit correlation for {selectedToken?.symbol}...</span>
           </div>
           <div className="h-4 w-2/3 rounded bg-slate-800/70" />
           <div className="h-4 w-full rounded bg-slate-800/50" />
@@ -137,10 +137,10 @@ export const DeepMarketInsight: React.FC<DeepMarketInsightProps> = ({ selectedTo
 
               <div className="flex flex-wrap items-center gap-4 font-mono text-xs tabular-nums text-slate-200">
                 <span>
-                  Keyakinan: <strong>{Math.round(insight.confidencePct)}%</strong>
+                  Confidence: <strong>{Math.round(insight.confidencePct)}%</strong>
                 </span>
                 <span>
-                  Korelasi Vol-Sosial:{' '}
+                  Vol-Social Correlation:{' '}
                   <strong
                     className={
                       insight.correlationScore >= 20
@@ -166,7 +166,7 @@ export const DeepMarketInsight: React.FC<DeepMarketInsightProps> = ({ selectedTo
             <div className="rounded-lg border border-slate-800 bg-[#090D16] p-4 space-y-1.5">
               <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-300">
                 <MessageSquare className="h-3.5 w-3.5" />
-                Dinamika Sentimen Twitter / X
+                X / Twitter Sentiment Dynamics
               </p>
               <p className="text-xs leading-relaxed text-slate-300">
                 {insight.twitterSentimentSummary}
@@ -176,7 +176,7 @@ export const DeepMarketInsight: React.FC<DeepMarketInsightProps> = ({ selectedTo
             <div className="rounded-lg border border-slate-800 bg-[#090D16] p-4 space-y-1.5">
               <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300">
                 <MessageSquare className="h-3.5 w-3.5" />
-                Diskusi Komunitas Reddit
+                Reddit Community Discussion
               </p>
               <p className="text-xs leading-relaxed text-slate-300">
                 {insight.redditSentimentSummary}
@@ -188,7 +188,7 @@ export const DeepMarketInsight: React.FC<DeepMarketInsightProps> = ({ selectedTo
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <div className="lg:col-span-7 rounded-lg border border-slate-800 bg-[#090D16] p-4 space-y-1.5">
               <p className="text-xs font-semibold text-slate-200">
-                Korelasi Riwayat Lonjakan Volume On-Chain
+                On-Chain Volume Spike Correlation
               </p>
               <p className="text-xs leading-relaxed text-slate-400">
                 {insight.volumeSpikeCorrelation}
@@ -196,7 +196,7 @@ export const DeepMarketInsight: React.FC<DeepMarketInsightProps> = ({ selectedTo
             </div>
 
             <div className="lg:col-span-5 rounded-lg border border-slate-800 bg-[#090D16] p-4 space-y-2">
-              <p className="text-xs font-semibold text-slate-200">Pemicu Pantauan Lanjutan</p>
+              <p className="text-xs font-semibold text-slate-200">Next Watch Triggers</p>
               <ul className="space-y-1.5 text-xs text-slate-300">
                 {insight.watchTriggers.map((trig, i) => (
                   <li key={i} className="leading-relaxed">
@@ -208,15 +208,15 @@ export const DeepMarketInsight: React.FC<DeepMarketInsightProps> = ({ selectedTo
           </div>
 
           <p className="text-[11px] text-slate-500">
-            Dianalisa pada {new Date(insight.analyzedAt).toLocaleString('id-ID')} · Sumber:{' '}
+            Analyzed at {new Date(insight.analyzedAt).toLocaleString('en-US')} · Engine:{' '}
             {insight.analysisEngine === 'gemini-ai'
-              ? 'Sintesis AI Gemini + Metrik Volume DEX & Sinyal Sosial'
-              : 'Mesin Korelasi Kuantitatif Sosial & Riwayat Candle Volume DEX'}
+              ? 'AI Synthesis + DEX Volume Metrics & Social Signals'
+              : 'Quantitative Social & DEX Volume Candle Correlation Engine'}
           </p>
         </div>
       ) : (
         <p className="text-xs text-slate-400 leading-relaxed">
-          Tekan tombol &ldquo;Analisa Korelasi {selectedToken?.symbol ?? 'Token'}&rdquo; untuk mengevaluasi korelasi narasi sosial (Twitter/X &amp; Reddit) dengan riwayat candle volume token ini (bias <span className="text-emerald-400 font-medium">bullish</span> atau <span className="text-red-400 font-medium">bearish</span>).
+          Click &ldquo;Analyze {selectedToken?.symbol ?? 'Token'} Correlation&rdquo; to evaluate how X/Twitter &amp; Reddit sentiment aligns with this token&apos;s volume candles (<span className="text-emerald-400 font-medium">bullish</span> or <span className="text-red-400 font-medium">bearish</span> bias).
         </p>
       )}
     </section>

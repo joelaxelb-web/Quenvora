@@ -112,7 +112,7 @@ export function useAdaptiveVisibilityPolling(
         pollingIntervalMs: hiddenIntervalMs,
         whaleIntervalMs: hiddenWhaleIntervalMs,
         clockTickMs: 5_000,
-        syncModeLabel: 'Hemat Daya (Tab Tersembunyi)',
+        syncModeLabel: 'Power Saver (Hidden Tab)',
       };
     }
 
@@ -124,7 +124,7 @@ export function useAdaptiveVisibilityPolling(
         pollingIntervalMs: unfocusedIntervalMs,
         whaleIntervalMs: unfocusedWhaleIntervalMs,
         clockTickMs: 1_000,
-        syncModeLabel: 'Adaptif (Latar)',
+        syncModeLabel: 'Adaptive (Background)',
       };
     }
 
@@ -135,7 +135,7 @@ export function useAdaptiveVisibilityPolling(
       pollingIntervalMs: activeIntervalMs,
       whaleIntervalMs: activeWhaleIntervalMs,
       clockTickMs: 1_000,
-      syncModeLabel: 'Tab Aktif (Real-Time)',
+      syncModeLabel: 'Active Tab (Real-Time)',
     };
   }, [
     isTabVisible,

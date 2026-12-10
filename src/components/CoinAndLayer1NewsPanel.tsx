@@ -38,7 +38,7 @@ interface CoinAndLayer1NewsPanelProps {
   defaultTab?: 'coin' | 'allcoins' | 'layer1';
 }
 
-function getSentimentBadgeClass(sentiment: 'Bullish' | 'Bearish' | 'Netral'): string {
+function getSentimentBadgeClass(sentiment: 'Bullish' | 'Bearish' | 'Neutral'): string {
   switch (sentiment) {
     case 'Bullish':
       return 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300';
@@ -66,7 +66,7 @@ function getXCategoryBadgeClass(cat?: CoinNewsFeedItem['sourceCategory']): strin
       return 'border-sky-500/35 bg-sky-500/10 text-sky-200';
     case 'X On-Chain & Whale':
       return 'border-amber-500/35 bg-amber-500/10 text-amber-200';
-    case 'X Komunitas & Ekosistem':
+    case 'X Community & Ecosystem':
       return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200';
     default:
       return 'border-slate-700 bg-slate-800/70 text-slate-300';
@@ -82,8 +82,8 @@ function getInterestBarColor(score: number): string {
 
 function formatShortTimestamp(iso: string): string {
   const ts = Date.parse(iso);
-  if (!Number.isFinite(ts)) return 'Baru saja';
-  return new Date(ts).toLocaleString('id-ID', {
+  if (!Number.isFinite(ts)) return 'Just now';
+  return new Date(ts).toLocaleString('en-US', {
     day: '2-digit',
     month: 'short',
     hour: '2-digit',
@@ -133,7 +133,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
   >('ALL');
   const [selectedXHandle, setSelectedXHandle] = useState<string>('ALL');
   const [selectedXCategory, setSelectedXCategory] = useState<
-    'ALL' | 'X News Wire' | 'X On-Chain & Whale' | 'X Komunitas & Ekosistem'
+    'ALL' | 'X News Wire' | 'X On-Chain & Whale' | 'X Community & Ecosystem'
   >('ALL');
   const [selectedAllCoinsTicker, setSelectedAllCoinsTicker] = useState<string>('ALL');
   const [selectedL1Filter, setSelectedL1Filter] = useState<string>('ALL');
@@ -162,7 +162,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
         const res = await fetch(`/api/news/coin-and-l1?${params.toString()}`);
         if (!res.ok) {
           const errJson = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(errJson.error || 'Gagal memuat berita X & Google.');
+          throw new Error(errJson.error || 'Failed to load X & Google news.');
         }
         const json = (await res.json()) as CoinAndLayer1NewsResponse;
         if (seq !== requestSeqRef.current) return;
@@ -172,7 +172,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
         setError(
           err instanceof Error
             ? err.message
-            : 'Tidak dapat memuat berita per koin & X saat ini.'
+            : 'Unable to load coin & X news right now.'
         );
       } finally {
         if (seq === requestSeqRef.current) {
@@ -315,19 +315,19 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
   }, [data?.layer1?.items, selectedL1Filter, platformFilter, kwLower]);
 
   const updatedLabel = useMemo(() => {
-    if (!data?.updatedAt) return 'Menunggu sinkronisasi';
+    if (!data?.updatedAt) return 'Awaiting sync';
     const ts = Date.parse(data.updatedAt);
     return Number.isFinite(ts)
-      ? new Date(ts).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
-      : 'Baru saja';
+      ? new Date(ts).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+      : 'Just now';
   }, [data?.updatedAt]);
 
   const nextUpdateLabel = useMemo(() => {
-    if (!data?.nextUpdateAt) return '1 jam ke depan';
+    if (!data?.nextUpdateAt) return 'In 1 hour';
     const ts = Date.parse(data.nextUpdateAt);
     return Number.isFinite(ts)
-      ? new Date(ts).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
-      : '1 jam ke depan';
+      ? new Date(ts).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+      : 'In 1 hour';
   }, [data?.nextUpdateAt]);
 
   const coinData = data?.coin;
@@ -364,7 +364,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                     key={sym}
                     type="button"
                     onClick={() => handleSelectCustomCoin(sym)}
-                    title={`Buka analisa & katalis lengkap ${sym}`}
+                    title={`Open full analysis & catalysts for ${sym}`}
                     className="rounded border border-slate-700 bg-slate-800/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-100 hover:border-sky-500/60 hover:text-sky-200 transition-colors"
                   >
                     ${sym}
@@ -417,7 +417,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
 
           {!showCoinBadge && tagCoins.length > 1 && (
             <div className="flex flex-wrap items-center gap-1 pt-0.5">
-              <span className="font-mono text-[10px] text-slate-500">Koin terkait:</span>
+              <span className="font-mono text-[10px] text-slate-500">Related coins:</span>
               {tagCoins.map((sym) => (
                 <button
                   key={sym}
@@ -434,7 +434,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
           {isExpanded && item.keyPoints && item.keyPoints.length > 0 && (
             <div className="rounded-md border border-slate-800/90 bg-[#0F1623] p-2.5 space-y-1">
               <p className="font-mono text-[10px] font-semibold uppercase tracking-wide text-sky-300">
-                Poin Penting Isi Berita
+                Key News Takeaways
               </p>
               <ul className="list-disc pl-4 space-y-1 text-[11px] leading-relaxed text-slate-300">
                 {item.keyPoints.map((kp, idx) => (
@@ -446,7 +446,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
 
           {isExpanded && item.priceImpactNote && (
             <div className="rounded-md border border-emerald-500/25 bg-emerald-500/5 px-2.5 py-1.5 text-[11px] leading-relaxed text-emerald-200">
-              <span className="font-semibold text-emerald-300">Dampak Harga: </span>
+              <span className="font-semibold text-emerald-300">Price Impact: </span>
               {item.priceImpactNote}
             </div>
           )}
@@ -460,7 +460,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="truncate font-semibold text-sky-300 hover:text-sky-200 hover:underline"
-                title={`Buka akun X ${item.sourceHandle}`}
+                title={`Open X profile ${item.sourceHandle}`}
               >
                 {item.sourceName}
               </a>
@@ -480,12 +480,12 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
               >
                 {isExpanded ? (
                   <>
-                    <span>Ringkas</span>
+                    <span>Collapse</span>
                     <ChevronUp className="h-3 w-3" />
                   </>
                 ) : (
                   <>
-                    <span>Rangkuman Lengkap</span>
+                    <span>Full Summary</span>
                     <ChevronDown className="h-3 w-3" />
                   </>
                 )}
@@ -497,7 +497,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 rounded border border-slate-700/80 bg-[#0F1623] px-2 py-0.5 text-[10px] font-medium text-slate-200 hover:border-sky-500/40 hover:text-sky-300 transition-colors whitespace-nowrap"
             >
-              <span>{item.platform === 'X (Twitter)' ? 'Buka Post' : 'Sumber'}</span>
+              <span>{item.platform === 'X (Twitter)' ? 'Open Post' : 'Source'}</span>
               <ExternalLink className="h-2.5 w-2.5" />
             </a>
           </div>
@@ -522,22 +522,22 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'
               }`}
             >
-              Berita Lengkap X (Akun &amp; Komunitas Kripto) · {cleanSymbol} &amp; Semua Koin
+              Full X News Wire (Crypto Accounts &amp; Communities) · {cleanSymbol} &amp; All Coins
             </h3>
           </div>
           <p className="inline-flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-slate-400 tabular-nums">
             <Clock className="h-3 w-3 text-emerald-400 shrink-0" />
-            <span>Update otomatis tiap 1 jam</span>
+            <span>Auto-updates every 1 hour</span>
             <span className="text-slate-600" aria-hidden="true">·</span>
-            <span>Terakhir {updatedLabel}</span>
+            <span>Updated {updatedLabel}</span>
             <span className="text-slate-600" aria-hidden="true">·</span>
-            <span>Berikutnya {nextUpdateLabel}</span>
+            <span>Next {nextUpdateLabel}</span>
             {typeof data?.allCoinsWire?.totalXPosts === 'number' &&
               data.allCoinsWire.totalXPosts > 0 && (
                 <>
                   <span className="text-slate-600" aria-hidden="true">·</span>
                   <span className="text-sky-300">
-                    {data.allCoinsWire.totalXPosts} post X terkurasi
+                    {data.allCoinsWire.totalXPosts} curated X posts
                   </span>
                 </>
               )}
@@ -551,7 +551,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
           className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-[#090D16] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-sky-500/50 hover:text-white disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-sky-400' : ''}`} />
-          <span>{loading ? 'Memuat Berita...' : 'Segarkan Berita'}</span>
+          <span>{loading ? 'Loading News...' : 'Refresh News'}</span>
         </button>
       </div>
 
@@ -563,7 +563,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
             type="text"
             value={coinSearchInput}
             onChange={(e) => setCoinSearchInput(e.target.value)}
-            placeholder="Cari berita X & pemicu naik koin apa saja (BTC, ETH, SUI, HYPE, ONDO, WIF, TAO)..."
+            placeholder="Search X news & price catalysts for any coin (BTC, ETH, SUI, HYPE, ONDO, WIF, TAO)..."
             className="w-full min-w-0 bg-transparent text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
           />
           <button
@@ -571,7 +571,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
             disabled={!coinSearchInput.trim() || loading}
             className="rounded-md border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
           >
-            Cek Koin
+            Check Coin
           </button>
         </form>
 
@@ -605,7 +605,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            Koin {cleanSymbol} ({data?.coin?.items?.length ?? 0})
+            Coin {cleanSymbol} ({data?.coin?.items?.length ?? 0})
           </button>
           <button
             type="button"
@@ -617,7 +617,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
             }`}
           >
             <AtSign className="h-3 w-3 text-sky-400" />
-            <span>Feed X Semua Koin ({allCoinsRawItems.length})</span>
+            <span>All-Coins X Feed ({allCoinsRawItems.length})</span>
           </button>
           <button
             type="button"
@@ -628,7 +628,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            Pulse L1 ({layer1Coins.length || 12})
+            L1 Pulse ({layer1Coins.length || 12})
           </button>
         </div>
 
@@ -636,8 +636,8 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
           <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
             {(
               [
-                { id: 'ALL', label: 'Semua' },
-                { id: 'X (Twitter)', label: 'Khusus X' },
+                { id: 'ALL', label: 'All' },
+                { id: 'X (Twitter)', label: 'X Only' },
                 { id: 'Crypto Media', label: 'Media' },
                 { id: 'Google News', label: 'Google' },
               ] as const
@@ -666,7 +666,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 : 'border-slate-800 bg-[#090D16] text-slate-300 hover:border-slate-700'
             }`}
           >
-            {expandAllSummaries ? 'Ringkas Semua' : 'Perluas Semua Rangkuman'}
+            {expandAllSummaries ? 'Collapse All' : 'Expand All Summaries'}
           </button>
         </div>
       </div>
@@ -678,7 +678,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
           type="text"
           value={articleKeyword}
           onChange={(e) => setArticleKeyword(e.target.value)}
-          placeholder="Saring isi berita & akun X (misal: @WatcherGuru, @Lookonchain, ETF, whale, mainnet, listing)..."
+          placeholder="Filter news content & X accounts (e.g., @WatcherGuru, @Lookonchain, ETF, whale, mainnet, listing)..."
           className="w-full min-w-0 bg-transparent text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none"
         />
         {articleKeyword && (
@@ -706,7 +706,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
             onClick={() => void fetchNews(true)}
             className="rounded border border-red-400/40 px-2 py-1 text-[11px] font-semibold text-red-100 hover:bg-red-500/20 whitespace-nowrap shrink-0"
           >
-            Coba Lagi
+            Retry
           </button>
         </div>
       )}
@@ -734,7 +734,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <Zap className="h-4 w-4 shrink-0 text-emerald-400" />
                   <span className="font-display text-xs sm:text-sm font-bold text-slate-100">
-                    Kenapa {coinData.symbol} Naik / Bergerak? · Ringkasan Katalis
+                    Why is {coinData.symbol} Moving? · Catalyst Summary
                   </span>
                   <span
                     className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold ${getSentimentBadgeClass(
@@ -745,7 +745,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                   </span>
                 </div>
                 <span className="font-mono text-xs font-bold text-slate-100 tabular-nums">
-                  Minat {Math.round(coinData.interestScore)}/100 ({coinData.interestLabel})
+                  Interest {Math.round(coinData.interestScore)}/100 ({coinData.interestLabel})
                 </span>
               </div>
 
@@ -765,12 +765,12 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-slate-800/90 bg-[#0F1623] px-2.5 py-1.5 font-mono text-[11px] tabular-nums text-slate-300">
                   {typeof mkt.priceUsd === 'number' && mkt.priceUsd > 0 && (
                     <span>
-                      Harga: <strong className="text-slate-100">{formatPrice(mkt.priceUsd)}</strong>
+                      Price: <strong className="text-slate-100">{formatPrice(mkt.priceUsd)}</strong>
                     </span>
                   )}
                   {typeof mkt.priceChange1h === 'number' && (
                     <span>
-                      1J:{' '}
+                      1H:{' '}
                       <strong
                         className={mkt.priceChange1h >= 0 ? 'text-emerald-400' : 'text-red-400'}
                       >
@@ -780,7 +780,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                   )}
                   {typeof mkt.priceChange24h === 'number' && (
                     <span>
-                      24J:{' '}
+                      24H:{' '}
                       <strong
                         className={mkt.priceChange24h >= 0 ? 'text-emerald-400' : 'text-red-400'}
                       >
@@ -789,11 +789,11 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                     </span>
                   )}
                   {typeof mkt.volume24h === 'number' && mkt.volume24h > 0 && (
-                    <span>Vol 24J: {formatCompactUsd(mkt.volume24h)}</span>
+                    <span>24H Vol: {formatCompactUsd(mkt.volume24h)}</span>
                   )}
                   {typeof mkt.buyRatio1h === 'number' && (
                     <span>
-                      Buy 1J:{' '}
+                      1H Buy:{' '}
                       <strong
                         className={mkt.buyRatio1h >= 55 ? 'text-emerald-300' : 'text-slate-200'}
                       >
@@ -815,7 +815,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 <div className="rounded-md border border-slate-800/80 bg-[#0F1623] p-2.5 space-y-1.5">
                   <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
                     <Sparkles className="h-3 w-3 shrink-0" />
-                    <span>Faktor Pemicu Utama</span>
+                    <span>Primary Catalysts</span>
                   </p>
                   <ul className="list-disc pl-4 space-y-1 text-[11px] leading-relaxed text-slate-300">
                     {coinData.catalysts.map((cat, idx) => (
@@ -829,7 +829,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 <div className="rounded-md border border-slate-800/80 bg-[#0F1623] p-2.5 space-y-1">
                   <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-300">
                     <MessageSquare className="h-3.5 w-3.5 shrink-0" />
-                    <span>Sentimen Akun &amp; Komunitas X (Twitter)</span>
+                    <span>X (Twitter) Accounts &amp; Community Sentiment</span>
                   </p>
                   <p className="text-xs leading-relaxed text-slate-300">
                     {coinData.xBuzzSummary}
@@ -839,7 +839,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 <div className="rounded-md border border-slate-800/80 bg-[#0F1623] p-2.5 space-y-1">
                   <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-indigo-300">
                     <Globe className="h-3.5 w-3.5 shrink-0" />
-                    <span>Liputan Google News &amp; Media</span>
+                    <span>Google News &amp; Media Coverage</span>
                   </p>
                   <p className="text-xs leading-relaxed text-slate-300">
                     {coinData.googleNewsSummary}
@@ -873,7 +873,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20 transition-colors"
                   >
-                    <span>Akun X Resmi</span>
+                    <span>Official X Account</span>
                     <ExternalLink className="h-3 w-3 shrink-0" />
                   </a>
                 )}
@@ -884,7 +884,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
           {/* Coin Headline + Full Summary Cards */}
           {coinItems.length === 0 ? (
             <div className="rounded-lg border border-slate-800 bg-[#090D16] px-4 py-6 text-center text-xs text-slate-400">
-              Belum ada berita yang cocok dengan filter saat ini untuk {cleanSymbol}. Ubah kata kunci pencarian atau buka tab &ldquo;Feed X Semua Koin&rdquo;.
+              No news matches the current filters for {cleanSymbol}. Adjust your search keywords or open the &ldquo;All-Coins X Feed&rdquo; tab.
             </div>
           ) : (
             <div
@@ -908,7 +908,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 <div className="flex items-center gap-1.5">
                   <Users className="h-3.5 w-3.5 text-sky-400 shrink-0" />
                   <span className="font-display text-xs font-semibold text-slate-100">
-                    Sumber Akun Berita &amp; Komunitas Kripto di X
+                    Crypto News Accounts &amp; Community Sources on X
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1">
@@ -917,7 +917,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                       'ALL',
                       'X News Wire',
                       'X On-Chain & Whale',
-                      'X Komunitas & Ekosistem',
+                      'X Community & Ecosystem',
                     ] as const
                   ).map((cat) => (
                     <button
@@ -933,7 +933,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                           : 'border-slate-800 bg-[#0F1623] text-slate-400 hover:border-slate-700 hover:text-slate-200'
                       }`}
                     >
-                      {cat === 'ALL' ? 'Semua Kategori' : cat}
+                      {cat === 'ALL' ? 'All Categories' : cat}
                     </button>
                   ))}
                 </div>
@@ -949,7 +949,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                       : 'border-slate-800 bg-[#0F1623] text-slate-400 hover:border-slate-700 hover:text-slate-200'
                   }`}
                 >
-                  Semua Akun X
+                  All X Accounts
                 </button>
                 {xAccountsList.map((acc) => {
                   const isActive = selectedXHandle === acc.handle;
@@ -979,7 +979,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                         href={acc.xUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        title={`Buka profil X ${acc.handle}`}
+                        title={`Open X profile ${acc.handle}`}
                         className="border-l border-slate-800 px-1.5 py-1 text-slate-400 hover:text-sky-300"
                       >
                         <ExternalLink className="h-2.5 w-2.5" />
@@ -995,7 +995,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
           {coinsCovered.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-800 bg-[#090D16] px-3 py-2">
               <span className="font-mono text-[10px] font-semibold uppercase tracking-wide text-slate-400 mr-1">
-                Koin Terdeteksi di X:
+                Coins Mentioned on X:
               </span>
               <button
                 type="button"
@@ -1006,7 +1006,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                     : 'border-slate-800 bg-[#0F1623] text-slate-400 hover:border-slate-700 hover:text-slate-200'
                 }`}
               >
-                Semua ({allCoinsRawItems.length})
+                All ({allCoinsRawItems.length})
               </button>
               {coinsCovered.slice(0, compact ? 14 : 24).map((ticker) => (
                 <button
@@ -1029,8 +1029,8 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-medium text-slate-300">
-              Menampilkan {allCoinsItems.length} berita X &amp; komunitas kripto lintas semua koin
-              {selectedXHandle !== 'ALL' ? ` · Akun ${selectedXHandle}` : ''}
+              Showing {allCoinsItems.length} X news &amp; crypto community posts across all coins
+              {selectedXHandle !== 'ALL' ? ` · Account ${selectedXHandle}` : ''}
               {selectedAllCoinsTicker !== 'ALL' ? ` · $${selectedAllCoinsTicker}` : ''}
             </p>
             {(selectedXHandle !== 'ALL' ||
@@ -1045,14 +1045,14 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 }}
                 className="rounded-md border border-slate-700 bg-[#090D16] px-2 py-0.5 text-[11px] text-slate-300 hover:text-white"
               >
-                Reset Filter X
+                Reset X Filters
               </button>
             )}
           </div>
 
           {allCoinsItems.length === 0 ? (
             <div className="rounded-lg border border-slate-800 bg-[#090D16] px-4 py-6 text-center text-xs text-slate-400">
-              Belum ada post X yang cocok dengan filter akun/koin saat ini. Klik &ldquo;Reset Filter X&rdquo; atau &ldquo;Segarkan Berita&rdquo;.
+              No X posts match the selected account or coin filters. Click &ldquo;Reset X Filters&rdquo; or &ldquo;Refresh News&rdquo;.
             </div>
           ) : (
             <div
@@ -1072,7 +1072,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
           {fearGreed && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#090D16] px-3.5 py-2.5 text-xs">
               <span className="text-slate-300 font-medium">
-                Indeks Fear &amp; Greed Pasar Kripto Global
+                Global Crypto Fear &amp; Greed Index
               </span>
               <span className="font-mono font-bold text-amber-300 tabular-nums">
                 {fearGreed.value} / 100 · {fearGreed.classification}
@@ -1110,7 +1110,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                             )
                           }
                           className="text-left min-w-0"
-                          title={`Filter berita Layer-1 khusus ${l1.symbol}`}
+                          title={`Filter Layer-1 news for ${l1.symbol}`}
                         >
                           <div className="flex items-center gap-1">
                             <span className="font-display text-xs font-bold text-slate-100">
@@ -1166,7 +1166,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                         onClick={() => handleSelectCustomCoin(l1.symbol, l1.name)}
                         className="rounded border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 font-medium text-sky-200 hover:bg-sky-500/20 transition-colors whitespace-nowrap"
                       >
-                        Analisa &amp; Berita {l1.symbol}
+                        Analyze &amp; News {l1.symbol}
                       </button>
                       <div className="flex items-center gap-1.5 shrink-0 font-mono">
                         <a
@@ -1197,7 +1197,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
           {/* Filter status strip */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-medium text-slate-300">
-              Berita Lengkap &amp; Rangkuman Layer-1 ({layer1Items.length} berita
+              Full Layer-1 News &amp; Summaries ({layer1Items.length} articles
               {selectedL1Filter !== 'ALL' ? ` · Filter ${selectedL1Filter}` : ''})
             </p>
             {selectedL1Filter !== 'ALL' && (
@@ -1206,7 +1206,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 onClick={() => setSelectedL1Filter('ALL')}
                 className="rounded-md border border-slate-700 bg-[#090D16] px-2 py-0.5 text-[11px] text-slate-300 hover:text-white"
               >
-                Tampilkan Semua Koin L1
+                Show All L1 Coins
               </button>
             )}
           </div>
@@ -1214,7 +1214,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
           {/* Layer-1 News Wire with Full Summaries */}
           {layer1Items.length === 0 ? (
             <div className="rounded-lg border border-slate-800 bg-[#090D16] px-4 py-6 text-center text-xs text-slate-400">
-              Belum ada berita Layer-1 untuk filter saat ini. Klik &ldquo;Segarkan Berita&rdquo; atau ubah filter kata kunci.
+              No Layer-1 news for the current filter. Click &ldquo;Refresh News&rdquo; or adjust your keyword filter.
             </div>
           ) : (
             <div

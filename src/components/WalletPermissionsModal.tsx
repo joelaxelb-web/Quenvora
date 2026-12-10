@@ -179,7 +179,7 @@ export const WalletPermissionsModal: React.FC<WalletPermissionsModalProps> = ({
               <p className="text-sm font-semibold text-white truncate">
                 {target.passiveAddress
                   ? shortenAddress(target.passiveAddress, 6)
-                  : `Akun ${target.walletName}`}
+                  : `${target.walletName} Account`}
               </p>
               <p className="font-mono text-xs text-slate-300 tabular-nums truncate">
                 {liveUnlockedBalance
@@ -214,8 +214,8 @@ export const WalletPermissionsModal: React.FC<WalletPermissionsModalProps> = ({
         <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2.5 flex items-start gap-2 text-[11px] text-emerald-100 leading-relaxed">
           <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#2DE2B1]" />
           <span>
-            Kontrak login read-only (<span className="font-mono text-white">{target.authStandard}</span>) terikat domain{' '}
-            <span className="font-mono text-emerald-200">{domainHost}</span> dengan nonce sekali pakai. 0 biaya gas &amp; 0 izin pemindahan dana.
+            Read-only login contract (<span className="font-mono text-white">{target.authStandard}</span>) bound to domain{' '}
+            <span className="font-mono text-emerald-200">{domainHost}</span> with a single-use nonce. 0 gas fees &amp; 0 fund transfer permissions.
           </span>
         </div>
 

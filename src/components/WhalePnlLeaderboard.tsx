@@ -132,7 +132,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
         );
         if (!res.ok) {
           const err = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(err.error || 'Gagal memuat Whale PNL Leaderboard.');
+          throw new Error(err.error || 'Failed to load Whale PNL Leaderboard.');
         }
         const data = (await res.json()) as WhaleLeaderboardResponse;
         setEntries(data.leaderboard ?? []);
@@ -140,7 +140,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
         setError(null);
       } catch (err) {
         if (showSpinner) {
-          setError(err instanceof Error ? err.message : 'Gagal memuat peringkat PNL 30 hari.');
+          setError(err instanceof Error ? err.message : 'Failed to load 30-day PNL rankings.');
         }
       } finally {
         inFlightRef.current = false;
@@ -216,8 +216,8 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
         setFeedback({
           type: 'ok',
           text: nextActive
-            ? `Auto-Copy diaktifkan kembali untuk whale ${shortenAddress(entry.walletAddress, 4)} (Top Trades · ${existing.allocationSol} SOL).`
-            : `Auto-Copy dijeda sementara untuk whale ${shortenAddress(entry.walletAddress, 4)}.`,
+            ? `Auto-Copy re-enabled for whale ${shortenAddress(entry.walletAddress, 4)} (Top Trades · ${existing.allocationSol} SOL).`
+            : `Auto-Copy paused for whale ${shortenAddress(entry.walletAddress, 4)}.`,
         });
       } else {
         const focusTokens: CopyTradeWhaleToken[] = entry.accumulatingAssets.map((a) => ({
@@ -257,13 +257,13 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
 
         setFeedback({
           type: 'ok',
-          text: `Auto-Copy Top Trades aktif untuk ${shortenAddress(entry.walletAddress, 4)} (${quickSolSize} SOL · Slippage Guard Maks 2.0% · SOR Raydium + Jupiter ${smartOrderRouting.enabled ? 'ON' : 'OFF'}).`,
+          text: `Auto-Copy Top Trades enabled for ${shortenAddress(entry.walletAddress, 4)} (${quickSolSize} SOL · Max 2.0% Slippage Guard · SOR Raydium + Jupiter ${smartOrderRouting.enabled ? 'ON' : 'OFF'}).`,
         });
       }
     } catch (err) {
       setFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal mengubah status Auto-Copy.',
+        text: err instanceof Error ? err.message : 'Failed to update Auto-Copy status.',
       });
     } finally {
       setTogglingWallet(null);
@@ -282,7 +282,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
 
   return (
     <section
-      aria-label="Whale PNL Leaderboard Peringkat Profit 30 Hari Real-Time"
+      aria-label="Whale PNL Leaderboard Real-Time 30-Day Profit Rankings"
       className="rounded-xl border border-slate-800 bg-[#0F1623] overflow-hidden"
     >
       {/* Header & Controls */}
@@ -291,11 +291,11 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
           <div className="flex items-center gap-2">
             <Trophy className="h-4 w-4 text-emerald-400 shrink-0" />
             <h2 className="font-display text-base font-semibold text-slate-100">
-              Whale PNL Leaderboard · Performa Profit 30 Hari Real-Time
+              Whale PNL Leaderboard · Real-Time 30-Day Profit Performance
             </h2>
           </div>
           <p className="mt-1 text-xs text-slate-400">
-            Peringkat seluruh whale terpantau (market &amp; daftar follow) berdasarkan real-time 30-day profit, lengkap dengan quick-toggle Auto-Copy Top Trades.
+            Rankings of tracked whales (market &amp; followed list) by real-time 30-day profit, complete with quick-toggle Auto-Copy Top Trades.
           </p>
         </div>
 
@@ -311,7 +311,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Profit 30H ($)
+              30D Profit ($)
             </button>
             <button
               type="button"
@@ -322,7 +322,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              ROI 30H (%)
+              30D ROI (%)
             </button>
           </div>
 
@@ -330,9 +330,9 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
           <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
             {(
               [
-                { id: 'all', label: 'Semua' },
+                { id: 'all', label: 'All' },
                 { id: 'positive', label: 'Profit (+)' },
-                { id: 'auto_copied', label: 'Auto-Copy Aktif' },
+                { id: 'auto_copied', label: 'Auto-Copy On' },
               ] as const
             ).map((tab) => (
               <button
@@ -353,7 +353,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
           {/* Quick-Toggle Default SOL Allocation */}
           <div className="flex flex-wrap items-center gap-1.5 text-xs min-w-0 max-w-full">
             <label htmlFor="pnl-lb-sol" className="text-slate-400 whitespace-nowrap">
-              Alokasi Quick-Copy:
+              Quick-Copy Size:
             </label>
             <select
               id="pnl-lb-sol"
@@ -375,7 +375,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Perbarui</span>
+            <span>Refresh</span>
           </button>
         </div>
       </div>
@@ -384,15 +384,15 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 bg-[#090D16] px-5 py-3 text-xs">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-1 font-mono tabular-nums text-slate-300">
           <span>
-            Whale Terpantau:{' '}
+            Tracked Whales:{' '}
             <strong className="text-slate-100">{aggregateStats.totalTracked}</strong>
           </span>
           <span>
-            Profit 30H Positif:{' '}
+            30D Profitable:{' '}
             <strong className="text-emerald-400">{aggregateStats.profitableCount}</strong>
           </span>
           <span>
-            Akumulasi PNL 30H:{' '}
+            Total 30D PNL:{' '}
             <strong
               className={
                 aggregateStats.total30dProfit >= 0 ? 'text-emerald-400' : 'text-red-400'
@@ -403,13 +403,13 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
             </strong>
           </span>
           <span>
-            Auto-Copy Aktif:{' '}
+            Auto-Copy Active:{' '}
             <strong className="text-cyan-300">{aggregateStats.activeAutoCopyCount}</strong>
           </span>
         </div>
         {updatedAt && (
           <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-            Live {new Date(updatedAt).toLocaleTimeString('id-ID')}
+            Live {new Date(updatedAt).toLocaleTimeString('en-US')}
           </span>
         )}
       </div>
@@ -443,9 +443,9 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
             <tr className="border-b border-slate-800 text-[11px] font-medium text-slate-400">
               <th className="py-3 pl-5 pr-2">Rank</th>
               <th className="px-2 py-3">Whale Wallet</th>
-              <th className="px-2 py-3 text-right">Profit 30 Hari (PNL)</th>
+              <th className="px-2 py-3 text-right">30-Day Profit (PNL)</th>
               <th className="px-2 py-3 text-right">Win-Rate &amp; Volume</th>
-              <th className="px-2 py-3">Top Trades / Aset Fokus</th>
+              <th className="px-2 py-3">Top Trades / Focus Assets</th>
               <th className="py-3 pl-2 pr-5 text-right">Auto-Copy Top Trades</th>
             </tr>
           </thead>
@@ -461,7 +461,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
             ) : visibleEntries.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-5 py-10 text-center text-xs text-slate-400">
-                  Belum ada whale yang sesuai dengan filter PNL saat ini.
+                  No whales match the current PNL filter.
                 </td>
               </tr>
             ) : (
@@ -516,7 +516,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
                           <button
                             type="button"
                             onClick={() => void handleCopyAddress(entry.walletAddress)}
-                            title="Salin alamat wallet"
+                            title="Copy wallet address"
                             className="text-slate-500 hover:text-slate-200"
                           >
                             {copiedWallet === entry.walletAddress ? (
@@ -529,7 +529,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
                             href={buildChainExplorerAccountUrl(entry.walletAddress, entryChainId)}
                             target="_blank"
                             rel="noreferrer"
-                            title={`Lihat di ${explorerLabel}`}
+                            title={`View on ${explorerLabel}`}
                             className="text-slate-500 hover:text-white"
                           >
                             <ExternalLink className="h-3 w-3" />
@@ -537,8 +537,8 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
                         </div>
                         <p className="text-[11px] text-slate-400">
                           {entry.trackRecordLabel}
-                          {entry.isFollowed ? ' · Diikuti' : ''}
-                          {' · '}Porto {formatCompactUsd(entry.portfolioValueUsd)}
+                          {entry.isFollowed ? ' · Following' : ''}
+                          {' · '}Portfolio {formatCompactUsd(entry.portfolioValueUsd)}
                         </p>
                       </div>
                     </td>
@@ -558,7 +558,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
                         }`}
                       >
                         {pnlPct >= 0 ? '+' : ''}
-                        {pnlPct.toFixed(1)}% (30H)
+                        {pnlPct.toFixed(1)}% (30D)
                       </p>
                     </td>
 
@@ -572,7 +572,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
                     <td className="px-2 py-3.5">
                       {entry.accumulatingAssets.length === 0 ? (
                         <span className="text-[11px] text-slate-500">
-                          Aktivitas rotasi portofolio
+                          Portfolio rotation activity
                         </span>
                       ) : (
                         <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
@@ -593,7 +593,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
                                   target2xPrice: asset.priceUsd * 2,
                                 })
                               }
-                              title={`Buka chart ${asset.symbol} (${formatPrice(asset.priceUsd)})`}
+                              title={`Open ${asset.symbol} chart (${formatPrice(asset.priceUsd)})`}
                               className="inline-flex items-center gap-1 rounded border border-slate-800 bg-[#090D16] px-2 py-1 text-slate-200 hover:border-emerald-500/50 hover:text-emerald-300 transition-colors tabular-nums"
                             >
                               <BarChart2 className="h-3 w-3 text-slate-400" />
@@ -621,7 +621,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
                                 })}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                title={`Mirror ${topTrade.symbol} di ${topDexLabel}`}
+                                title={`Mirror ${topTrade.symbol} on ${topDexLabel}`}
                                 className="inline-flex items-center gap-0.5 text-emerald-400 hover:text-emerald-300 hover:underline"
                               >
                                 <span>{topDexLabel}</span>
@@ -631,7 +631,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
                                 href={buildPumpFunTradeUrl(topTrade.mint, topTradeChainId)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                title={`Trade ${topTrade.symbol} di Pump.fun`}
+                                title={`Trade ${topTrade.symbol} on Pump.fun`}
                                 className="inline-flex items-center gap-0.5 text-cyan-300 hover:text-cyan-200 hover:underline"
                               >
                                 <span>Pump.fun</span>
@@ -647,16 +647,16 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
                       <div className="inline-flex items-center justify-end gap-2.5">
                         <span className="font-mono text-[11px] text-slate-400 tabular-nums hidden sm:inline">
                           {isAutoCopyActive
-                            ? `Aktif (${strat?.allocationSol ?? quickSolSize} SOL)`
+                            ? `Active (${strat?.allocationSol ?? quickSolSize} SOL)`
                             : strat
-                            ? 'Dijeda'
+                            ? 'Paused'
                             : `${quickSolSize} SOL`}
                         </span>
                         <button
                           type="button"
                           role="switch"
                           aria-checked={isAutoCopyActive}
-                          aria-label={`Auto-Copy top trades untuk ${shortenAddress(entry.walletAddress, 4)}`}
+                          aria-label={`Auto-Copy top trades for ${shortenAddress(entry.walletAddress, 4)}`}
                           disabled={isBusy}
                           onClick={() => void handleQuickToggleAutoCopy(entry)}
                           className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 ${

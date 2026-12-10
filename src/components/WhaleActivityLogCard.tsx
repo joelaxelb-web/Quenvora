@@ -160,11 +160,11 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.m
               Whale Activity Log
             </h2>
             <span className="rounded border border-slate-700 bg-[#090D16] px-2 py-0.5 font-mono text-[11px] text-slate-300 tabular-nums">
-              {followedWhales.length} Whale Diikuti
+              {followedWhales.length} Followed Whales
             </span>
           </div>
           <p className="text-xs text-slate-400">
-            10 transaksi on-chain terbaru dari daftar <code className="font-mono text-slate-300">followedWhales</code> dengan status aksi Beli (Buy) &amp; Jual (Sell).
+            Latest 10 on-chain transactions from your <code className="font-mono text-slate-300">followedWhales</code> list with Buy &amp; Sell action status.
           </p>
         </div>
 
@@ -180,7 +180,7 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.m
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Semua ({counts.total})
+              All ({counts.total})
             </button>
             <button
               type="button"
@@ -222,7 +222,7 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.m
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white"
           >
             <Users className="h-3.5 w-3.5 text-cyan-400" />
-            <span>Kelola Whale</span>
+            <span>Manage Whales</span>
           </button>
         </div>
       </div>
@@ -233,10 +233,10 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.m
           <Users className="h-6 w-6 text-slate-500" />
           <div className="space-y-1">
             <p className="text-sm font-semibold text-slate-200">
-              Belum ada whale yang diikuti
+              No followed whales yet
             </p>
             <p className="text-xs text-slate-400 max-w-md">
-              Klik tombol Follow pada wallet whale di Whale Radar untuk memantau 10 transaksi Buy/Sell terakhirnya secara langsung di dashboard.
+              Click Follow on any whale wallet in Whale Radar to track their latest 10 Buy/Sell transactions live on your dashboard.
             </p>
           </div>
           <button
@@ -244,27 +244,27 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.m
             onClick={onOpenWhaleRadar}
             className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors"
           >
-            Buka Whale Radar
+            Open Whale Radar
           </button>
         </div>
       ) : visibleTransactions.length === 0 ? (
         <div className="rounded-xl border border-slate-800 bg-[#090D16] px-5 py-6 text-center text-xs text-slate-400">
           {sideFilter === 'all'
-            ? 'Menunggu transaksi on-chain terbaru dari whale yang diikuti...'
-            : `Belum ada transaksi bertipe ${sideFilter.toUpperCase()} di antara log terbaru.`}
+            ? 'Waiting for the latest on-chain transactions from followed whales...'
+            : `No ${sideFilter.toUpperCase()} transactions found in the latest log yet.`}
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-slate-800 bg-[#090D16]">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-800 text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                <th className="px-4 py-2.5">Aksi</th>
+                <th className="px-4 py-2.5">Action</th>
                 <th className="px-4 py-2.5">Whale</th>
-                <th className="px-4 py-2.5">Token / Koin</th>
-                <th className="px-4 py-2.5 text-right">Estimasi Nilai</th>
+                <th className="px-4 py-2.5">Token / Coin</th>
+                <th className="px-4 py-2.5 text-right">Est. Value</th>
                 <th className="px-4 py-2.5 text-right">Native Delta</th>
-                <th className="px-4 py-2.5 text-right">Waktu</th>
-                <th className="px-4 py-2.5 text-right">Tindakan</th>
+                <th className="px-4 py-2.5 text-right">Time</th>
+                <th className="px-4 py-2.5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70 text-xs">
@@ -275,7 +275,7 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.m
                 const txChain = getPumpFunChainMeta(tx.chainId, tx.coinMint || tx.walletAddress);
                 const dexLabel = tx.coinMint ? getChainDexLabel(tx.chainId, tx.coinMint) : 'DEX';
                 const timeStr = tx.timestamp
-                  ? new Date(tx.timestamp).toLocaleTimeString('id-ID', {
+                  ? new Date(tx.timestamp).toLocaleTimeString('en-US', {
                       hour: '2-digit',
                       minute: '2-digit',
                       second: '2-digit',
@@ -377,10 +377,10 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.m
                               })}
                               target="_blank"
                               rel="noreferrer"
-                              title={`Trade ${tx.coinSymbol || 'token'} di ${dexLabel}`}
+                              title={`Trade ${tx.coinSymbol || 'token'} on ${dexLabel}`}
                               className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 font-mono text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20"
                             >
-                              <span>Beli ({dexLabel})</span>
+                              <span>Buy ({dexLabel})</span>
                               <ExternalLink className="h-3 w-3" />
                             </a>
                             <a
@@ -418,9 +418,9 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.m
 
       {lastSyncedAt && followedWhales.length > 0 && (
         <div className="flex items-center justify-between text-[11px] font-mono text-slate-500">
-          <span>Menampilkan {visibleTransactions.length} dari maks. 10 transaksi terakhir</span>
+          <span>Showing {visibleTransactions.length} of up to 10 recent transactions</span>
           <span>
-            Sinkronisasi: {new Date(lastSyncedAt).toLocaleTimeString('id-ID')}
+            Synced: {new Date(lastSyncedAt).toLocaleTimeString('en-US')}
           </span>
         </div>
       )}

@@ -38,9 +38,9 @@ export interface ScheduledHolidayResolution {
 export const HOLIDAY_THEMES: HolidayThemeMeta[] = [
   {
     id: 'natal',
-    label: 'Natal & Musim Dingin',
-    shortLabel: 'Natal',
-    greeting: 'Edisi Spesial Natal · Otomatis 1–26 Desember',
+    label: 'Christmas & Winter',
+    shortLabel: 'Christmas',
+    greeting: 'Christmas Special Edition · Auto Dec 1–26',
     accentHex: '#EF4444',
     secondaryHex: '#FBBF24',
     surfaceTintHex: '#0F1E1A',
@@ -50,9 +50,9 @@ export const HOLIDAY_THEMES: HolidayThemeMeta[] = [
   },
   {
     id: 'tahun_baru',
-    label: 'Tahun Baru Masehi',
-    shortLabel: 'Tahun Baru',
-    greeting: 'Edisi Tahun Baru · Otomatis 27 Des–1 Jan',
+    label: 'New Year',
+    shortLabel: 'New Year',
+    greeting: 'New Year Edition · Auto Dec 27–Jan 1',
     accentHex: '#F59E0B',
     secondaryHex: '#38BDF8',
     surfaceTintHex: '#0E172B',
@@ -62,9 +62,9 @@ export const HOLIDAY_THEMES: HolidayThemeMeta[] = [
   },
   {
     id: 'imlek',
-    label: 'Tahun Baru Imlek',
-    shortLabel: 'Imlek',
-    greeting: 'Edisi Imlek · Otomatis H-3 s/d H+1',
+    label: 'Lunar New Year',
+    shortLabel: 'Lunar NY',
+    greeting: 'Lunar New Year Edition · Auto D-3 to D+1',
     accentHex: '#DC2626',
     secondaryHex: '#FACC15',
     surfaceTintHex: '#1F0D10',
@@ -74,9 +74,9 @@ export const HOLIDAY_THEMES: HolidayThemeMeta[] = [
   },
   {
     id: 'idul_fitri',
-    label: 'Hari Raya Idul Fitri',
-    shortLabel: 'Idul Fitri',
-    greeting: 'Edisi Idul Fitri · Otomatis H-3 s/d H+1',
+    label: 'Eid al-Fitr',
+    shortLabel: 'Eid al-Fitr',
+    greeting: 'Eid al-Fitr Edition · Auto D-3 to D+1',
     accentHex: '#10B981',
     secondaryHex: '#EAB308',
     surfaceTintHex: '#0B1D17',
@@ -86,9 +86,9 @@ export const HOLIDAY_THEMES: HolidayThemeMeta[] = [
   },
   {
     id: 'default',
-    label: 'Desain Standar Website',
-    shortLabel: 'Standar',
-    greeting: 'Desain Standar Website',
+    label: 'Standard Website Design',
+    shortLabel: 'Standard',
+    greeting: 'Standard Website Design',
     accentHex: '#2DE2B1',
     secondaryHex: '#7C5CFF',
     surfaceTintHex: '#111A2E',
@@ -161,7 +161,7 @@ export function formatIndonesianDateKey(
   options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }
 ): string {
   try {
-    return parseDateKey(dateKey).toLocaleDateString('id-ID', options);
+    return parseDateKey(dateKey).toLocaleDateString('en-US', options);
   } catch {
     return dateKey;
   }
@@ -172,16 +172,16 @@ export function formatMultiCalendarToday(date: Date = new Date()): {
   hijri: string;
   lunar: string;
 } {
-  const gregorian = date.toLocaleDateString('id-ID', {
+  const gregorian = date.toLocaleDateString('en-US', {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
   });
 
-  let hijri = 'Kalender Hijriah';
+  let hijri = 'Hijri Calendar';
   try {
-    hijri = new Intl.DateTimeFormat('id-ID-u-ca-islamic-umalqura', {
+    hijri = new Intl.DateTimeFormat('en-US-u-ca-islamic-umalqura', {
       day: 'numeric',
       month: 'long',
       year: 'numeric',
@@ -190,9 +190,9 @@ export function formatMultiCalendarToday(date: Date = new Date()): {
     // Ignore unsupported ICU calendar
   }
 
-  let lunar = 'Kalender Imlek';
+  let lunar = 'Lunar Calendar';
   try {
-    lunar = new Intl.DateTimeFormat('id-ID-u-ca-chinese', {
+    lunar = new Intl.DateTimeFormat('en-US-u-ca-chinese', {
       day: 'numeric',
       month: 'long',
       year: 'numeric',
@@ -269,54 +269,54 @@ export function getOfficialHolidaysForYear(year: number): OfficialHolidayEvent[]
 
   const events: OfficialHolidayEvent[] = [];
 
-  // 1. Tahun Baru Masehi yang jatuh di 1 Januari tahun ini (periode aktif 27 Des tahun lalu - 1 Jan tahun ini)
+  // 1. Gregorian New Year on Jan 1 (active Dec 27 - Jan 1)
   const newYearJan1 = `${year}-01-01`;
   events.push({
     id: `tahun_baru_${year}`,
     themeId: 'tahun_baru',
-    name: `Tahun Baru ${year}`,
-    calendarBasis: 'Kalender Masehi Resmi',
-    ruleSummary: '27 Des – 1 Jan (langsung setelah Natal selesai)',
+    name: `New Year ${year}`,
+    calendarBasis: 'Official Gregorian Calendar',
+    ruleSummary: 'Dec 27 – Jan 1 (immediately after Christmas)',
     eventDateKey: newYearJan1,
     startDateKey: `${year - 1}-12-27`,
     endDateKey: newYearJan1,
   });
 
-  // 2. Tahun Baru Imlek (1 Zhengyue Kalender Lunar Resmi, aktif H-3 s/d H+1)
+  // 2. Lunar New Year (1 Zhengyue Official Chinese Lunar Calendar, active D-3 to D+1)
   const imlekDate = findGregorianDateForChineseNewYear(year);
   events.push({
     id: `imlek_${year}`,
     themeId: 'imlek',
-    name: `Tahun Baru Imlek ${year}`,
-    calendarBasis: 'Kalender Lunar Tionghoa (1 Zhengyue)',
-    ruleSummary: 'H-3 sebelum Imlek s/d H+1 sesudahnya',
+    name: `Lunar New Year ${year}`,
+    calendarBasis: 'Chinese Lunar Calendar (1 Zhengyue)',
+    ruleSummary: 'D-3 before Lunar New Year through D+1',
     eventDateKey: imlekDate,
     startDateKey: addDaysToDateKey(imlekDate, -3),
     endDateKey: addDaysToDateKey(imlekDate, 1),
   });
 
-  // 3. Hari Raya Idul Fitri (1 Syawal Kalender Hijriah / Kemenag RI, aktif H-3 s/d H+1)
+  // 3. Eid al-Fitr (1 Shawwal Hijri Calendar, active D-3 to D+1)
   const eidDates = findGregorianDatesForIdulFitri(year);
   eidDates.forEach((eidDate, idx) => {
     events.push({
       id: `idul_fitri_${year}_${idx}`,
       themeId: 'idul_fitri',
-      name: `Idul Fitri ${year}`,
-      calendarBasis: 'Kalender Hijriah Resmi (1 Syawal)',
-      ruleSummary: 'H-3 sebelum Idul Fitri s/d H+1 sesudahnya',
+      name: `Eid al-Fitr ${year}`,
+      calendarBasis: 'Official Hijri Calendar (1 Shawwal)',
+      ruleSummary: 'D-3 before Eid al-Fitr through D+1',
       eventDateKey: eidDate,
       startDateKey: addDaysToDateKey(eidDate, -3),
       endDateKey: addDaysToDateKey(eidDate, 1),
     });
   });
 
-  // 4. Hari Raya Natal (25 Desember Kalender Masehi, aktif otomatis 1 Des - 26 Des / H+1)
+  // 4. Christmas (Dec 25 Gregorian Calendar, auto-active Dec 1 - Dec 26 / D+1)
   events.push({
     id: `natal_${year}`,
     themeId: 'natal',
-    name: `Hari Raya Natal ${year}`,
-    calendarBasis: 'Kalender Masehi Resmi',
-    ruleSummary: '1 Desember s/d 26 Desember (H+1 Natal)',
+    name: `Christmas ${year}`,
+    calendarBasis: 'Official Gregorian Calendar',
+    ruleSummary: 'Dec 1 through Dec 26 (Christmas D+1)',
     eventDateKey: `${year}-12-25`,
     startDateKey: `${year}-12-01`,
     endDateKey: `${year}-12-26`,

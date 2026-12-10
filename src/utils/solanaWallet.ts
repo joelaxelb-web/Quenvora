@@ -264,7 +264,7 @@ export function getWalletEnvironmentDiagnostics(): WalletEnvironmentDiagnostics 
     inAppWalletLabel = 'Coinbase Wallet';
   } else if (isMobile && Boolean(window.solana || window.ethereum)) {
     inAppWalletId = 'universal';
-    inAppWalletLabel = 'Browser Wallet HP';
+    inAppWalletLabel = 'Mobile Wallet Browser';
   }
 
   const isInWalletBrowser = Boolean(
@@ -1007,7 +1007,7 @@ export interface PumpFunChainMeta {
 export const PUMPFUN_CHAIN_LIST: PumpFunChainMeta[] = [
   {
     id: 'all',
-    label: 'Semua Chain',
+    label: 'All Chains',
     shortLabel: 'ALL',
     nativeSymbol: 'MULTI',
     badgeClass: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
@@ -1549,11 +1549,11 @@ async function connectInjectedProviderSpecific(
       connectResult = await withTimeout(
         provider.connect(),
         25_000,
-        `Koneksi ke ${label} melebihi batas waktu. Buka ekstensi ${label}, pastikan jaringan Solana aktif, lalu setujui koneksi.`
+        `Connection to ${label} timed out. Open the ${label} extension, ensure the Solana network is active, and approve the connection.`
       );
     } catch (bitgetErr) {
       if (isUserRejectedError(bitgetErr)) {
-        throw new Error(`Permintaan koneksi dibatalkan di ekstensi ${label}.`);
+        throw new Error(`Connection request was cancelled in the ${label} extension.`);
       }
       const existingAddr = extractAddressFromPublicKey(provider.publicKey);
       if (existingAddr) return existingAddr;
@@ -1563,15 +1563,15 @@ async function connectInjectedProviderSpecific(
         connectResult = await withTimeout(
           provider.connect({ onlyIfTrusted: false }),
           25_000,
-          `Koneksi ke ${label} timeout. Pastikan ekstensi ${label} tidak terkunci dan akun Solana tersedia.`
+          `Connection to ${label} timed out. Ensure ${label} is unlocked and a Solana account is available.`
         );
       } catch (retryErr) {
         if (isUserRejectedError(retryErr)) {
-          throw new Error(`Permintaan koneksi dibatalkan di ekstensi ${label}.`);
+          throw new Error(`Connection request was cancelled in the ${label} extension.`);
         }
         const detail =
-          retryErr instanceof Error ? retryErr.message : 'Ekstensi Bitget Wallet tidak merespons.';
-        throw new Error(`Gagal menghubungkan ${label}: ${detail}`);
+          retryErr instanceof Error ? retryErr.message : 'Bitget Wallet extension did not respond.';
+        throw new Error(`Failed to connect ${label}: ${detail}`);
       }
     }
 
@@ -1593,7 +1593,7 @@ async function connectInjectedProviderSpecific(
     const resolvedAddr = extractAddressFromPublicKey(pk);
     if (!resolvedAddr) {
       throw new Error(
-        `Gagal membaca public key dari ${label}. Pastikan akun Solana aktif & ekstensi sudah dibuka kuncinya.`
+        `Failed to read public key from ${label}. Ensure your Solana account is active & the extension is unlocked.`
       );
     }
     return resolvedAddr;
@@ -1605,11 +1605,11 @@ async function connectInjectedProviderSpecific(
     connectResult = await withTimeout(
       provider.connect({ onlyIfTrusted: false }),
       25_000,
-      `Koneksi ke ${label} melebihi batas waktu. Buka popup ekstensi ${label} untuk menyetujui koneksi, lalu coba lagi.`
+      `Connection to ${label} timed out. Open the ${label} extension popup to approve the connection, then try again.`
     );
   } catch (firstErr) {
     if (isUserRejectedError(firstErr)) {
-      throw new Error(`Permintaan koneksi dibatalkan di ekstensi ${label}.`);
+      throw new Error(`Connection request was cancelled in the ${label} extension.`);
     }
     if (provider.publicKey) {
       connectResult = { publicKey: provider.publicKey };
@@ -1619,18 +1619,18 @@ async function connectInjectedProviderSpecific(
         connectResult = await withTimeout(
           provider.connect(),
           25_000,
-          `Koneksi ke ${label} timeout. Pastikan ekstensi ${label} sudah dibuka kuncinya.`
+          `Connection to ${label} timed out. Make sure the ${label} extension is unlocked.`
         );
       } catch (retryErr) {
         if (isUserRejectedError(retryErr)) {
-          throw new Error(`Permintaan koneksi dibatalkan di ekstensi ${label}.`);
+          throw new Error(`Connection request was cancelled in the ${label} extension.`);
         }
         if (provider.publicKey) {
           connectResult = { publicKey: provider.publicKey };
         } else {
           const detail =
-            retryErr instanceof Error ? retryErr.message : 'Gagal terhubung ke provider wallet.';
-          throw new Error(`Gagal menghubungkan ${label}: ${detail}`);
+            retryErr instanceof Error ? retryErr.message : 'Failed to connect to wallet provider.';
+          throw new Error(`Failed to connect ${label}: ${detail}`);
         }
       }
     }
@@ -1653,7 +1653,7 @@ async function connectInjectedProviderSpecific(
 
   const addr = extractAddressFromPublicKey(publicKeyObj);
   if (!addr) {
-    throw new Error(`Gagal membaca public key dari ${label}. Pastikan akun Solana aktif di ekstensi.`);
+    throw new Error(`Failed to read public key from ${label}. Ensure a Solana account is active in the extension.`);
   }
   return addr;
 }
@@ -1673,7 +1673,7 @@ export async function safeParseJsonResponse<T>(
       throw new Error(`${fallbackError} (HTTP ${res.status}).`);
     }
     throw new Error(
-      'Server mengembalikan halaman HTML bukan JSON (kemungkinan server sedang restart atau rute API belum siap).'
+      'Server returned an HTML page instead of JSON (the server may be restarting or the API route is not ready yet).'
     );
   }
 
@@ -1684,7 +1684,7 @@ export async function safeParseJsonResponse<T>(
     } catch {
       throw new Error(
         res.ok
-          ? 'Format respons server bukan JSON yang valid.'
+          ? 'Server response is not valid JSON.'
           : `${fallbackError} (HTTP ${res.status}).`
       );
     }
@@ -1804,7 +1804,7 @@ export async function prefetchAuthNonce(): Promise<CachedAuthNonce | null> {
         nonce?: string;
         nonceToken?: string;
         expiresAt?: number;
-      }>(res, 'Gagal mengambil nonce autentikasi');
+      }>(res, 'Failed to fetch authentication nonce');
       if (data.nonce && data.expiresAt) {
         cachedAuthNonce = {
           nonce: data.nonce,
@@ -1845,7 +1845,7 @@ async function signWithWalletStandard(
 ): Promise<string | null> {
   const signFeature = standardWallet.features?.['solana:signMessage']?.signMessage;
   if (!signFeature) {
-    throw new Error(`${label} tidak mendukung metode signMessage.`);
+    throw new Error(`${label} does not support the signMessage method.`);
   }
   let accountToUse = account;
   if (!accountToUse.publicKey && accountToUse.address && isValidSolanaAddress(accountToUse.address)) {
@@ -1857,7 +1857,7 @@ async function signWithWalletStandard(
   const outputs = await withTimeout(
     signFeature({ account: accountToUse, message: encodedMessage }),
     25_000,
-    `Tanda tangan di ${label} melebihi batas waktu.`
+    `Signature request in ${label} timed out.`
   );
   const firstOutput = Array.isArray(outputs) ? outputs[0] : outputs;
   return normalizeSignatureToBase58(firstOutput);
@@ -1902,27 +1902,27 @@ export async function connectAndAuthenticateWallet(
     const env = getWalletEnvironmentDiagnostics();
     if (env.inIframe) {
       throw new Error(
-        `Browser memblokir ekstensi ${label} di dalam frame preview ini. Klik tombol "Buka di Tab Baru" di atas agar ${label} dapat terhubung langsung.`
+        `Browser blocked the ${label} extension inside this preview frame. Click "Open in New Tab" above so ${label} can connect directly.`
       );
     }
     if (env.isMobile && providerType === 'phantom') {
       throw new Error(
-        `Phantom tidak terdeteksi di browser mobile ini. Buka halaman ini lewat aplikasi Phantom ("Buka di Browser Phantom") atau masukkan alamat wallet secara manual.`
+        `Phantom was not detected in this mobile browser. Open this page inside the Phantom app ("Open in Phantom Browser") or enter a wallet address manually.`
       );
     }
     const hint =
       providerType === 'bitget'
-        ? ' Pastikan ekstensi Bitget Wallet sudah terpasang, aktif di browser, dan jaringan Solana diaktifkan.'
+        ? ' Make sure the Bitget Wallet extension is installed, active in your browser, and the Solana network is enabled.'
         : '';
     throw new Error(
-      `Ekstensi wallet ${label} tidak terdeteksi di browser ini.${hint} Pastikan ekstensi ${label} aktif & tidak terkunci lalu tekan "Refresh & Deteksi Ulang", atau masukkan alamat wallet Solana secara manual.`
+      `${label} wallet extension was not detected in this browser.${hint} Make sure ${label} is active & unlocked, then click "Refresh & Re-Detect", or enter a Solana wallet address manually.`
     );
   }
 
   // Warm nonce concurrently while user approves extension connect popup
   const nonceWarmPromise = !cachedAuthNonce ? prefetchAuthNonce() : Promise.resolve(cachedAuthNonce);
 
-  options?.onStep?.(`Menghubungkan ${label} (CAIP-122 SIWx)...`);
+  options?.onStep?.(`Connecting ${label} (CAIP-122 SIWx)...`);
 
   let address = '';
   let standardAccount: WalletStandardAccount | null = null;
@@ -1947,16 +1947,16 @@ export async function connectAndAuthenticateWallet(
     } else {
       const connectFeature = standardWallet.features?.['standard:connect']?.connect;
       if (!connectFeature) {
-        throw new Error(`${label} (Wallet Standard) belum siap menerima koneksi.`);
+        throw new Error(`${label} (Wallet Standard) is not ready to accept connections.`);
       }
       const res = await withTimeout(
         connectFeature({ silent: false }),
         25_000,
-        `Koneksi ke ${label} timeout. Silakan setujui koneksi di ekstensi.`
+        `Connection to ${label} timed out. Please approve the connection in the extension.`
       );
       const acc = res.accounts?.[0] ?? standardWallet.accounts?.[0];
       if (!acc?.address) {
-        throw new Error(`Tidak ada akun Solana aktif pada ${label}.`);
+        throw new Error(`No active Solana account found in ${label}.`);
       }
       standardAccount = acc;
       address = acc.address;
@@ -1971,7 +1971,7 @@ export async function connectAndAuthenticateWallet(
   }
 
   if (!isValidSolanaAddress(address)) {
-    throw new Error(`Alamat public key dari ${label} tidak valid (${address || 'kosong'}).`);
+    throw new Error(`Invalid public key address from ${label} (${address || 'empty'}).`);
   }
 
   // Step 1: Consume warmed server nonce (0ms) & construct standard CAIP-122 SIWx message
@@ -2010,7 +2010,7 @@ export async function connectAndAuthenticateWallet(
       nonce: string;
       nonceToken?: string;
       message: string;
-    }>(challengeRes, 'Gagal membuat challenge autentikasi');
+    }>(challengeRes, 'Failed to create authentication challenge');
     usedNonceEntry = {
       nonce: challengeData.nonce,
       nonceToken: challengeData.nonceToken,
@@ -2022,7 +2022,7 @@ export async function connectAndAuthenticateWallet(
 
   // Step 2: Immediate off-chain signMessage popup (CAIP-122 SIWx Read-Only)
   options?.onStep?.(
-    `Setujui tanda tangan CAIP-122 SIWx di popup ${label} (gratis, masa berlaku 5 menit)...`
+    `Approve the CAIP-122 SIWx signature in the ${label} popup (free, valid for 5 minutes)...`
   );
   let signatureBase58: string | null = null;
   try {
@@ -2033,14 +2033,14 @@ export async function connectAndAuthenticateWallet(
           signResult = await withTimeout(
             provider.signMessage(encodedMessage),
             25_000,
-            `Tanda tangan di ${label} melebihi batas waktu.`
+            `Signature request in ${label} timed out.`
           );
         } catch (bitgetSignErr) {
           if (isUserRejectedError(bitgetSignErr)) throw bitgetSignErr;
           signResult = await withTimeout(
             provider.signMessage(encodedMessage, 'utf8'),
             25_000,
-            `Tanda tangan di ${label} melebihi batas waktu.`
+            `Signature request in ${label} timed out.`
           );
         }
       } else {
@@ -2048,7 +2048,7 @@ export async function connectAndAuthenticateWallet(
           signResult = await withTimeout(
             provider.signMessage(encodedMessage, 'utf8'),
             25_000,
-            `Tanda tangan di ${label} melebihi batas waktu.`
+            `Signature request in ${label} timed out.`
           );
         } catch (signErr) {
           if (isUserRejectedError(signErr)) throw signErr;
@@ -2056,7 +2056,7 @@ export async function connectAndAuthenticateWallet(
             signResult = await withTimeout(
               provider.signMessage(encodedMessage),
               25_000,
-              `Tanda tangan di ${label} melebihi batas waktu.`
+              `Signature request in ${label} timed out.`
             );
           } catch (fallbackSignErr) {
             if (isUserRejectedError(fallbackSignErr)) throw fallbackSignErr;
@@ -2084,26 +2084,26 @@ export async function connectAndAuthenticateWallet(
         label
       );
     } else {
-      throw new Error(`${label} tidak menyediakan fungsi signMessage.`);
+      throw new Error(`${label} does not provide a signMessage function.`);
     }
   } catch (err) {
-    const rawMsg = err instanceof Error ? err.message : 'Gagal menandatangani challenge.';
+    const rawMsg = err instanceof Error ? err.message : 'Failed to sign authentication challenge.';
     const friendly = isUserRejectedError(err)
-      ? `Tanda tangan verifikasi dibatalkan di ${label}. Anda dapat mencoba verifikasi ulang atau langsung masuk dengan alamat terdeteksi.`
-      : `Wallet ${label} terhubung (${shortenAddress(address, 5)}), namun tanda tangan pesan gagal: ${rawMsg}`;
+      ? `Verification signature was cancelled in ${label}. You can retry verification or continue in watch-only mode with the detected address.`
+      : `${label} wallet connected (${shortenAddress(address, 5)}), but message signing failed: ${rawMsg}`;
     throw new WalletPartialConnectError(friendly, providerType, address);
   }
 
   if (!signatureBase58) {
     throw new WalletPartialConnectError(
-      `Wallet ${label} terhubung (${shortenAddress(address, 5)}), tetapi ekstensi tidak mengembalikan signature yang valid.`,
+      `${label} wallet connected (${shortenAddress(address, 5)}), but the extension did not return a valid signature.`,
       providerType,
       address
     );
   }
 
   // Step 3: Single-request CAIP-122 Ed25519 verification + session creation + whale merge
-  options?.onStep?.('Memverifikasi tanda tangan CAIP-122 SIWx (Ed25519)...');
+  options?.onStep?.('Verifying CAIP-122 SIWx signature (Ed25519)...');
   let verifyRes: Response;
   try {
     verifyRes = await fetch('/api/auth/verify', {
@@ -2121,7 +2121,7 @@ export async function connectAndAuthenticateWallet(
     });
   } catch {
     throw new WalletPartialConnectError(
-      `Wallet ${label} terhubung (${shortenAddress(address, 5)}), namun koneksi ke server verifikasi terputus.`,
+      `${label} wallet connected (${shortenAddress(address, 5)}), but the connection to the verification server was interrupted.`,
       providerType,
       address
     );
@@ -2131,7 +2131,7 @@ export async function connectAndAuthenticateWallet(
   if (verifyRes.status === 401 && usedNonceEntry) {
     cachedAuthNonce = null;
     try {
-      options?.onStep?.(`Menyegarkan tantangan CAIP-122 SIWx ${label}...`);
+      options?.onStep?.(`Refreshing ${label} CAIP-122 SIWx challenge...`);
       const freshChallengeRes = await fetch('/api/auth/challenge', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2145,14 +2145,14 @@ export async function connectAndAuthenticateWallet(
         nonce: string;
         nonceToken?: string;
         message: string;
-      }>(freshChallengeRes, 'Gagal memperbarui challenge autentikasi');
+      }>(freshChallengeRes, 'Failed to refresh authentication challenge');
       const freshEncoded = new TextEncoder().encode(freshChallenge.message);
       let freshSig: string | null = null;
       if (!useStandardOnly && provider && typeof provider.signMessage === 'function') {
         const res2 =
           providerType === 'bitget'
-            ? await withTimeout(provider.signMessage(freshEncoded), 25_000, `Tanda tangan di ${label} timeout.`)
-            : await withTimeout(provider.signMessage(freshEncoded, 'utf8'), 25_000, `Tanda tangan di ${label} timeout.`);
+            ? await withTimeout(provider.signMessage(freshEncoded), 25_000, `Signature in ${label} timed out.`)
+            : await withTimeout(provider.signMessage(freshEncoded, 'utf8'), 25_000, `Signature in ${label} timed out.`);
         freshSig = normalizeSignatureToBase58(res2);
       } else if (standardWallet && standardAccount) {
         freshSig = await signWithWalletStandard(standardWallet, standardAccount, freshEncoded, label);
@@ -2176,7 +2176,7 @@ export async function connectAndAuthenticateWallet(
     } catch (retryErr) {
       if (isUserRejectedError(retryErr)) {
         throw new WalletPartialConnectError(
-          `Tanda tangan verifikasi dibatalkan di ${label}. Anda dapat mencoba verifikasi ulang atau langsung masuk dengan alamat terdeteksi.`,
+          `Verification signature was cancelled in ${label}. You can retry verification or continue in watch-only mode with the detected address.`,
           providerType,
           address
         );
@@ -2202,10 +2202,10 @@ export async function connectAndAuthenticateWallet(
       verifiedAt: string;
       sessionToken?: string;
       profile?: WalletProfileState;
-    }>(verifyRes, 'Verifikasi tanda tangan server gagal');
+    }>(verifyRes, 'Server signature verification failed');
   } catch (verifyErr) {
     throw new WalletPartialConnectError(
-      verifyErr instanceof Error ? verifyErr.message : 'Verifikasi tanda tangan server gagal.',
+      verifyErr instanceof Error ? verifyErr.message : 'Server signature verification failed.',
       providerType,
       address
     );
@@ -2273,11 +2273,11 @@ export async function connectAndAuthenticateWalletOnChain(
 
   if (!provider && !standardWallet) {
     throw new Error(
-      `Ekstensi wallet ${label} tidak terdeteksi untuk tanda tangan on-chain.`
+      `${label} wallet extension was not detected for on-chain signing.`
     );
   }
 
-  options?.onStep?.(`Menghubungkan ${label} untuk tanda tangan on-chain...`);
+  options?.onStep?.(`Connecting ${label} for on-chain signing...`);
   let address = '';
   let standardAccount: WalletStandardAccount | null = null;
   let useStandardOnly = !provider;
@@ -2300,14 +2300,14 @@ export async function connectAndAuthenticateWalletOnChain(
       address = preConnectedAcc.address;
     } else {
       const connectFeature = standardWallet.features?.['standard:connect']?.connect;
-      if (!connectFeature) throw new Error(`${label} belum siap menerima koneksi.`);
+      if (!connectFeature) throw new Error(`${label} is not ready to accept connections.`);
       const res = await withTimeout(
         connectFeature({ silent: false }),
         25_000,
-        `Koneksi ke ${label} timeout.`
+        `Connection to ${label} timed out.`
       );
       const acc = res.accounts?.[0] ?? standardWallet.accounts?.[0];
-      if (!acc?.address) throw new Error(`Tidak ada akun Solana aktif pada ${label}.`);
+      if (!acc?.address) throw new Error(`No active Solana account found in ${label}.`);
       standardAccount = acc;
       address = acc.address;
     }
@@ -2321,11 +2321,11 @@ export async function connectAndAuthenticateWalletOnChain(
   }
 
   if (!isValidSolanaAddress(address)) {
-    throw new Error(`Alamat public key dari ${label} tidak valid.`);
+    throw new Error(`Invalid public key address from ${label}.`);
   }
 
   // Get fresh server nonce + recent blockhash concurrently
-  options?.onStep?.('Menyiapkan transaksi Memo on-chain & blockhash Solana Mainnet...');
+  options?.onStep?.('Preparing on-chain Memo transaction & Solana Mainnet blockhash...');
   const [nonceData, bhRes] = await Promise.all([
     prefetchAuthNonce().then((n) => n ?? takeValidCachedNonce() ?? null),
     fetch('/api/solana/latest-blockhash'),
@@ -2333,13 +2333,13 @@ export async function connectAndAuthenticateWalletOnChain(
 
   const activeNonce = takeValidCachedNonce() ?? nonceData;
   if (!activeNonce?.nonce) {
-    throw new Error('Gagal mengambil nonce server untuk autentikasi on-chain.');
+    throw new Error('Failed to fetch server nonce for on-chain authentication.');
   }
   void prefetchAuthNonce();
 
   const bhJson = await safeParseJsonResponse<{ blockhash: string }>(
     bhRes,
-    'Gagal mengambil blockhash Solana Mainnet'
+    'Failed to fetch Solana Mainnet blockhash'
   );
 
   const { PublicKey, Transaction, TransactionInstruction } = await import('@solana/web3.js');
@@ -2358,7 +2358,7 @@ export async function connectAndAuthenticateWalletOnChain(
   );
 
   options?.onStep?.(
-    `Setujui transaksi Memo on-chain di popup ${label} (~0.000005 SOL gas)...`
+    `Approve the on-chain Memo transaction in the ${label} popup (~0.000005 SOL gas)...`
   );
 
   let txSignature = '';
@@ -2367,7 +2367,7 @@ export async function connectAndAuthenticateWalletOnChain(
       const signedTx = await withTimeout(
         provider.signTransaction(tx),
         35_000,
-        `Tanda tangan transaksi on-chain di ${label} melebihi batas waktu.`
+        `On-chain transaction signing in ${label} timed out.`
       );
       const rawBytes = await Promise.resolve(signedTx.serialize());
       const sendRes = await fetch('/api/solana/send-raw-tx', {
@@ -2377,14 +2377,14 @@ export async function connectAndAuthenticateWalletOnChain(
       });
       const sendData = await safeParseJsonResponse<{ signature: string }>(
         sendRes,
-        'Gagal menyiarkan transaksi on-chain ke Solana RPC'
+        'Failed to broadcast on-chain transaction to Solana RPC'
       );
       txSignature = sendData.signature;
     } else if (!useStandardOnly && provider && typeof provider.signAndSendTransaction === 'function') {
       const res = await withTimeout(
         provider.signAndSendTransaction(tx),
         35_000,
-        `Tanda tangan & kirim transaksi on-chain di ${label} melebihi batas waktu.`
+        `Sign & send on-chain transaction in ${label} timed out.`
       );
       txSignature = typeof res === 'string' ? res : res?.signature ?? '';
     } else if (
@@ -2404,10 +2404,10 @@ export async function connectAndAuthenticateWalletOnChain(
           transaction: unsignedBytes,
         }),
         35_000,
-        `Tanda tangan on-chain di ${label} timeout.`
+        `On-chain signing in ${label} timed out.`
       );
       const signedBytes = outputs?.[0]?.signedTransaction;
-      if (!signedBytes) throw new Error('Wallet tidak mengembalikan transaksi bertanda tangan.');
+      if (!signedBytes) throw new Error('Wallet did not return a signed transaction.');
       const sendRes = await fetch('/api/solana/send-raw-tx', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2415,27 +2415,27 @@ export async function connectAndAuthenticateWalletOnChain(
       });
       const sendData = await safeParseJsonResponse<{ signature: string }>(
         sendRes,
-        'Gagal menyiarkan transaksi on-chain ke Solana RPC'
+        'Failed to broadcast on-chain transaction to Solana RPC'
       );
       txSignature = sendData.signature;
     } else {
-      throw new Error(`${label} belum mendukung penandatanganan transaksi Solana on-chain.`);
+      throw new Error(`${label} does not support Solana on-chain transaction signing yet.`);
     }
   } catch (err) {
     if (isUserRejectedError(err)) {
-      throw new Error(`Tanda tangan transaksi on-chain dibatalkan di ${label}.`);
+      throw new Error(`On-chain transaction signing was cancelled in ${label}.`);
     }
-    const detail = err instanceof Error ? err.message : 'Gagal mengirim transaksi on-chain.';
+    const detail = err instanceof Error ? err.message : 'Failed to send on-chain transaction.';
     throw new Error(
-      `Tanda tangan on-chain gagal: ${detail} (Pastikan saldo SOL cukup untuk biaya gas ~0.000005 SOL atau gunakan Tanda Tangan Ed25519 Off-Chain).`
+      `On-chain signing failed: ${detail} (Ensure sufficient SOL balance for ~0.000005 SOL gas fee or use Off-Chain Ed25519 Signature).`
     );
   }
 
   if (!txSignature) {
-    throw new Error('Transaksi berhasil ditandatangani tetapi signature tidak diterima.');
+    throw new Error('Transaction was signed but no signature was returned.');
   }
 
-  options?.onStep?.('Mengonfirmasi bukti transaksi langsung di Solana Mainnet RPC...');
+  options?.onStep?.('Confirming transaction proof directly on Solana Mainnet RPC...');
   const verifyRes = await fetch('/api/auth/verify-onchain', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -2458,7 +2458,7 @@ export async function connectAndAuthenticateWalletOnChain(
     verifiedAt: string;
     sessionToken?: string;
     profile?: WalletProfileState;
-  }>(verifyRes, 'Verifikasi transaksi on-chain gagal');
+  }>(verifyRes, 'On-chain transaction verification failed');
 
   return {
     address: verifiedPayload.address,
@@ -2579,7 +2579,7 @@ export async function fetchSavedWalletsRegistry(): Promise<SavedWalletLoginRecor
     });
     const data = await safeParseJsonResponse<{ wallets?: SavedWalletLoginRecord[] }>(
       res,
-      'Gagal memuat daftar wallet tersimpan'
+      'Failed to load saved wallets list'
     );
     const serverWallets = Array.isArray(data.wallets) ? data.wallets : [];
     return mergeDeviceAndSessionWallets(serverWallets, deviceList);
@@ -2615,7 +2615,7 @@ export async function updateSavedWalletLabel(
     if (res.ok) {
       const data = await safeParseJsonResponse<{ wallets?: SavedWalletLoginRecord[] }>(
         res,
-        'Gagal memperbarui label wallet'
+        'Failed to update wallet label'
       );
       if (Array.isArray(data.wallets)) {
         nextDevice = mergeDeviceAndSessionWallets(data.wallets, nextDevice);
@@ -2649,7 +2649,7 @@ export async function deleteSavedWalletRecord(address: string): Promise<SavedWal
     if (res.ok) {
       const data = await safeParseJsonResponse<{ wallets?: SavedWalletLoginRecord[] }>(
         res,
-        'Gagal menghapus wallet dari daftar tersimpan'
+        'Failed to remove wallet from saved list'
       );
       if (Array.isArray(data.wallets)) {
         return mergeDeviceAndSessionWallets(data.wallets, nextDevice);
@@ -2933,7 +2933,7 @@ export async function connectAndAuthenticateEvmWallet(
   }
   if (!ethProv) {
     throw new Error(
-      `Ekstensi wallet EVM (${label}) tidak terdeteksi via EIP-6963 maupun provider browser. Pasang MetaMask, Rabby, Phantom, Bitget, OKX, atau Coinbase Wallet, lalu klik Refresh & Deteksi Ulang.`
+      `EVM wallet extension (${label}) was not detected via EIP-6963 or browser providers. Install MetaMask, Rabby, Phantom, Bitget, OKX, or Coinbase Wallet, then click Refresh & Re-Detect.`
     );
   }
 
@@ -2944,28 +2944,28 @@ export async function connectAndAuthenticateEvmWallet(
 
   options?.onStep?.(
     useCaip122
-      ? `Menghubungkan ${label} via EIP-6963 (CAIP-122 SIWx)...`
-      : `Menghubungkan ${label} (EIP-712 QuenvoraSignLogin)...`
+      ? `Connecting ${label} via EIP-6963 (CAIP-122 SIWx)...`
+      : `Connecting ${label} (EIP-712 QuenvoraSignLogin)...`
   );
   let accounts: string[] = [];
   try {
     accounts = (await withTimeout(
       ethProv.request({ method: 'eth_requestAccounts' }),
       25_000,
-      `Koneksi ke ${label} melebihi batas waktu. Buka popup ekstensi ${label} untuk menyetujui koneksi.`
+      `Connection to ${label} timed out. Open the ${label} extension popup to approve the connection.`
     )) as string[];
   } catch (err) {
     if (isUserRejectedError(err)) {
-      throw new Error(`Permintaan koneksi EVM dibatalkan di ${label}.`);
+      throw new Error(`EVM connection request was cancelled in ${label}.`);
     }
     throw new Error(
-      err instanceof Error ? `Gagal menghubungkan ${label}: ${err.message}` : `Gagal menghubungkan ${label}.`
+      err instanceof Error ? `Failed to connect ${label}: ${err.message}` : `Failed to connect ${label}.`
     );
   }
 
   const address = Array.isArray(accounts) ? accounts[0]?.trim() || '' : '';
   if (!isValidEvmAddress(address)) {
-    throw new Error(`Alamat EVM (0x...) tidak valid atau belum aktif di ${label}.`);
+    throw new Error(`EVM address (0x...) is invalid or not active in ${label}.`);
   }
 
   let activeHex = '';
@@ -2985,7 +2985,7 @@ export async function connectAndAuthenticateEvmWallet(
   if (options?.targetChain && options.targetChain !== 'arc') {
     const netCfg = EVM_NETWORK_PARAMS[options.targetChain];
     if (netCfg && activeHex && activeHex !== netCfg.chainIdHex.toLowerCase()) {
-      options?.onStep?.(`Menyelaraskan jaringan ke ${netCfg.chainName}...`);
+      options?.onStep?.(`Aligning network to ${netCfg.chainName}...`);
       try {
         await withTimeout(
           ethProv.request({
@@ -3059,7 +3059,7 @@ export async function connectAndAuthenticateEvmWallet(
     siwxMessage = builtSiwx.message;
     void prefetchAuthNonce();
   } else {
-    options?.onStep?.(`Membuat challenge CAIP-122 SIWx (${resolvedChain.toUpperCase()})...`);
+    options?.onStep?.(`Creating CAIP-122 SIWx challenge (${resolvedChain.toUpperCase()})...`);
     const challengeRes = await fetch('/api/auth/challenge', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -3072,7 +3072,7 @@ export async function connectAndAuthenticateEvmWallet(
     });
     const challengeData = await safeParseJsonResponse<{ nonce: string; nonceToken?: string; message: string }>(
       challengeRes,
-      'Gagal membuat challenge autentikasi EVM'
+      'Failed to create EVM authentication challenge'
     );
     challengeNonce = challengeData.nonce;
     nonceToken = challengeData.nonceToken;
@@ -3093,7 +3093,7 @@ export async function connectAndAuthenticateEvmWallet(
 
   const signPersonalSiwx = async (msg: string): Promise<string> => {
     options?.onStep?.(
-      `Setujui tanda tangan CAIP-122 SIWx di ${label} (Read-Only · Gratis · Berlaku 5 Menit)...`
+      `Approve the CAIP-122 SIWx signature in ${label} (Read-Only · Free · Valid 5 Min)...`
     );
     try {
       const sigRes = await withTimeout(
@@ -3102,7 +3102,7 @@ export async function connectAndAuthenticateEvmWallet(
           params: [utf8ToHex(msg), address],
         }),
         30_000,
-        `Tanda tangan CAIP-122 SIWx di ${label} melebihi batas waktu.`
+        `CAIP-122 SIWx signature in ${label} timed out.`
       );
       return typeof sigRes === 'string' ? sigRes.trim() : '';
     } catch (signErr) {
@@ -3115,7 +3115,7 @@ export async function connectAndAuthenticateEvmWallet(
           params: [msg, address],
         }),
         30_000,
-        `Tanda tangan CAIP-122 SIWx di ${label} timeout.`
+        `CAIP-122 SIWx signature in ${label} timed out.`
       );
       return typeof fallbackSig === 'string' ? fallbackSig.trim() : '';
     }
@@ -3127,15 +3127,15 @@ export async function connectAndAuthenticateEvmWallet(
     } catch (siwxErr) {
       if (isUserRejectedError(siwxErr)) {
         throw new EvmWalletPartialConnectError(
-          `Tanda tangan CAIP-122 SIWx di ${label} dibatalkan. Anda tetap dapat masuk dalam mode pantau menggunakan alamat ${shortenAddress(address, 5)}.`,
+          `CAIP-122 SIWx signature was cancelled in ${label}. You can still enter watch-only mode using ${shortenAddress(address, 5)}.`,
           effectiveProviderType,
           resolvedChain,
           address
         );
       }
       throw new EvmWalletPartialConnectError(
-        `Wallet ${label} terhubung (${shortenAddress(address, 5)}), tetapi tanda tangan CAIP-122 gagal: ${
-          siwxErr instanceof Error ? siwxErr.message : 'Gagal tanda tangan'
+        `${label} wallet connected (${shortenAddress(address, 5)}), but CAIP-122 signing failed: ${
+          siwxErr instanceof Error ? siwxErr.message : 'Signing failed'
         }`,
         effectiveProviderType,
         resolvedChain,
@@ -3143,7 +3143,7 @@ export async function connectAndAuthenticateEvmWallet(
       );
     }
   } else {
-    options?.onStep?.(`Setujui QuenvoraSignLogin (EIP-712) di ${label} — gratis, tanpa gas...`);
+    options?.onStep?.(`Approve QuenvoraSignLogin (EIP-712) in ${label} — free, gasless...`);
     try {
       const typedSigRes = await withTimeout(
         ethProv.request({
@@ -3151,13 +3151,13 @@ export async function connectAndAuthenticateEvmWallet(
           params: [address, JSON.stringify(typedData)],
         }),
         30_000,
-        `Tanda tangan QuenvoraSignLogin di ${label} melebihi batas waktu.`
+        `QuenvoraSignLogin signature in ${label} timed out.`
       );
       signature = typeof typedSigRes === 'string' ? typedSigRes.trim() : '';
     } catch (typedErr) {
       if (isUserRejectedError(typedErr)) {
         throw new EvmWalletPartialConnectError(
-          `Tanda tangan login di ${label} dibatalkan. Anda tetap dapat masuk dalam mode pantau menggunakan alamat ${shortenAddress(address, 5)}.`,
+          `Login signature was cancelled in ${label}. You can still enter watch-only mode using ${shortenAddress(address, 5)}.`,
           effectiveProviderType,
           resolvedChain,
           address
@@ -3169,15 +3169,15 @@ export async function connectAndAuthenticateEvmWallet(
       } catch (innerErr) {
         if (isUserRejectedError(innerErr)) {
           throw new EvmWalletPartialConnectError(
-            `Tanda tangan EVM dibatalkan di ${label}. Anda tetap dapat masuk dalam mode pantau menggunakan alamat ${shortenAddress(address, 5)}.`,
+            `EVM signature was cancelled in ${label}. You can still enter watch-only mode using ${shortenAddress(address, 5)}.`,
             effectiveProviderType,
             resolvedChain,
             address
           );
         }
         throw new EvmWalletPartialConnectError(
-          `Wallet ${label} terhubung (${shortenAddress(address, 5)}), tetapi tanda tangan login gagal: ${
-            innerErr instanceof Error ? innerErr.message : 'Gagal tanda tangan'
+          `${label} wallet connected (${shortenAddress(address, 5)}), but login signing failed: ${
+            innerErr instanceof Error ? innerErr.message : 'Signing failed'
           }`,
           effectiveProviderType,
           resolvedChain,
@@ -3189,7 +3189,7 @@ export async function connectAndAuthenticateEvmWallet(
 
   if (!/^0x[0-9a-fA-F]{130,}$/.test(signature)) {
     throw new EvmWalletPartialConnectError(
-      `Wallet ${label} terhubung (${shortenAddress(address, 5)}), namun ekstensi tidak mengembalikan tanda tangan kriptografis yang valid.`,
+      `${label} wallet connected (${shortenAddress(address, 5)}), but the extension did not return a valid cryptographic signature.`,
       effectiveProviderType,
       resolvedChain,
       address
@@ -3198,8 +3198,8 @@ export async function connectAndAuthenticateEvmWallet(
 
   options?.onStep?.(
     usedAuthMethod === 'evm_personal_sign'
-      ? 'Memverifikasi pesan CAIP-122 SIWx & mengisolasi sesi privat...'
-      : 'Memverifikasi tanda tangan EIP-712 & mengisolasi sesi privat...'
+      ? 'Verifying CAIP-122 SIWx message & isolating private session...'
+      : 'Verifying EIP-712 signature & isolating private session...'
   );
   let verifyRes = await fetch('/api/auth/verify', {
     method: 'POST',
@@ -3221,7 +3221,7 @@ export async function connectAndAuthenticateEvmWallet(
   if (verifyRes.status === 401 && usedNonceEntry) {
     cachedAuthNonce = null;
     try {
-      options?.onStep?.(`Menyegarkan tantangan CAIP-122 di ${label}...`);
+      options?.onStep?.(`Refreshing CAIP-122 challenge in ${label}...`);
       const freshChRes = await fetch('/api/auth/challenge', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -3234,7 +3234,7 @@ export async function connectAndAuthenticateEvmWallet(
       });
       const freshCh = await safeParseJsonResponse<{ nonce: string; nonceToken?: string; message: string }>(
         freshChRes,
-        'Gagal memperbarui challenge autentikasi EVM'
+        'Failed to refresh EVM authentication challenge'
       );
       const freshTyped = buildQuenvoraEip712LoginPayload({
         address,
@@ -3252,13 +3252,13 @@ export async function connectAndAuthenticateEvmWallet(
               params: [address, JSON.stringify(freshTyped)],
             }),
             30_000,
-            `Tanda tangan QuenvoraSignLogin di ${label} timeout.`
+            `QuenvoraSignLogin signature in ${label} timed out.`
           );
           freshSig = typeof tdRes === 'string' ? tdRes.trim() : '';
         } catch (retryTdErr) {
           if (isUserRejectedError(retryTdErr)) {
             throw new EvmWalletPartialConnectError(
-              `Tanda tangan login di ${label} dibatalkan.`,
+              `Login signature was cancelled in ${label}.`,
               effectiveProviderType,
               resolvedChain,
               address
@@ -3273,7 +3273,7 @@ export async function connectAndAuthenticateEvmWallet(
         } catch (retrySiwxErr) {
           if (isUserRejectedError(retrySiwxErr)) {
             throw new EvmWalletPartialConnectError(
-              `Tanda tangan CAIP-122 SIWx di ${label} dibatalkan.`,
+              `CAIP-122 SIWx signature was cancelled in ${label}.`,
               effectiveProviderType,
               resolvedChain,
               address
@@ -3328,10 +3328,10 @@ export async function connectAndAuthenticateEvmWallet(
       verifiedAt: string;
       sessionToken?: string;
       profile?: WalletProfileState;
-    }>(verifyRes, 'Verifikasi tanda tangan wallet EVM gagal');
+    }>(verifyRes, 'EVM wallet signature verification failed');
   } catch (verifyErr) {
     throw new EvmWalletPartialConnectError(
-      verifyErr instanceof Error ? verifyErr.message : 'Verifikasi tanda tangan wallet EVM gagal.',
+      verifyErr instanceof Error ? verifyErr.message : 'EVM wallet signature verification failed.',
       effectiveProviderType,
       resolvedChain,
       address
@@ -3650,7 +3650,7 @@ export async function createQrAuthSession(
   });
   const data = await safeParseJsonResponse<Omit<QrAuthSessionCreateResponse, 'qrUrl'>>(
     res,
-    'Gagal membuat sesi QR Multi-Chain'
+    'Failed to create Multi-Chain QR session'
   );
   const baseUrl =
     typeof window !== 'undefined'
@@ -3675,14 +3675,14 @@ export async function pollQrAuthSession(
       },
     }
   );
-  return safeParseJsonResponse<QrAuthSessionPollResponse>(res, 'Gagal memeriksa status sesi QR');
+  return safeParseJsonResponse<QrAuthSessionPollResponse>(res, 'Failed to check QR session status');
 }
 
 export async function fetchQrAuthSessionPublic(
   sessionId: string
 ): Promise<QrAuthSessionPollResponse> {
   const res = await fetch(`/api/auth/qr/session/${encodeURIComponent(sessionId)}`);
-  return safeParseJsonResponse<QrAuthSessionPollResponse>(res, 'Sesi QR tidak ditemukan');
+  return safeParseJsonResponse<QrAuthSessionPollResponse>(res, 'QR session not found');
 }
 
 export async function markQrAuthScanned(
@@ -3694,7 +3694,7 @@ export async function markQrAuthScanned(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ nonce }),
   });
-  return safeParseJsonResponse(res, 'Gagal menandai scan QR');
+  return safeParseJsonResponse(res, 'Failed to mark QR session as scanned');
 }
 
 export interface SignedQrProofPayload {
@@ -3729,7 +3729,7 @@ export function verifySignedQrProofAgainstSession(
 ): SignedQrProofPayload {
   const clean = rawCode.trim();
   if (!clean.startsWith('QVSIG1.')) {
-    throw new Error('Format kode bukti QR tidak valid (harus diawali QVSIG1.).');
+    throw new Error('Invalid QR proof code format (must start with QVSIG1.).');
   }
   const b64Part = clean.slice(7).replace(/-/g, '+').replace(/_/g, '/');
   const padLen = (4 - (b64Part.length % 4)) % 4;
@@ -3741,17 +3741,17 @@ export function verifySignedQrProofAgainstSession(
   const parsed = JSON.parse(new TextDecoder().decode(bytes)) as SignedQrProofPayload;
 
   if (!parsed || parsed.v !== 1 || parsed.sessionId !== expectedSessionId || parsed.nonce !== expectedNonce) {
-    throw new Error('Kode bukti QR tidak cocok dengan sesi atau nonce aktif saat ini.');
+    throw new Error('QR proof code does not match the active session or nonce.');
   }
 
   const addr = String(parsed.address ?? '').trim();
   const sig = String(parsed.signature ?? '').trim();
   if (!addr || !sig || !isValidSupportedAddress(addr)) {
-    throw new Error('Alamat atau tanda tangan di dalam kode bukti QR tidak valid.');
+    throw new Error('Invalid address or signature inside QR proof code.');
   }
 
   if (parsed.isEvm) {
-    if (!isValidEvmAddress(addr)) throw new Error('Alamat EVM pada kode bukti tidak valid.');
+    if (!isValidEvmAddress(addr)) throw new Error('Invalid EVM address in QR proof code.');
     if (parsed.authMethod === 'evm_typed_data_v4' && parsed.typedData?.domain && parsed.typedData?.message && parsed.typedData?.types) {
       const tdTypes = parsed.typedData.types as Record<string, Array<{ name: string; type: string }>>;
       const primaryKey = parsed.typedData.primaryType || 'AuthorizeLogin';
@@ -3763,7 +3763,7 @@ export function verifySignedQrProofAgainstSession(
         Number(parsed.typedData.message.nonce) !== expectedUint ||
         !Array.isArray(fields)
       ) {
-        throw new Error('Payload EIP-712 pada kode bukti QR tidak cocok.');
+        throw new Error('EIP-712 payload in QR proof code does not match.');
       }
       const typeName = tdTypes['AuthorizeLogin'] ? 'AuthorizeLogin' : 'QuenvoraAuth:AuthorizeLogin';
       const recovered = verifyTypedData(
@@ -3773,12 +3773,12 @@ export function verifySignedQrProofAgainstSession(
         sig
       );
       if (recovered.toLowerCase() !== addr.toLowerCase()) {
-        throw new Error('Verifikasi tanda tangan EIP-712 kode bukti gagal.');
+        throw new Error('EIP-712 signature verification for QR proof code failed.');
       }
     } else {
       const recovered = verifyMessage(expectedMessage, sig);
       if (recovered.toLowerCase() !== addr.toLowerCase()) {
-        throw new Error('Verifikasi tanda tangan EVM personal_sign kode bukti gagal.');
+        throw new Error('EVM personal_sign verification for QR proof code failed.');
       }
     }
   } else {
@@ -3786,7 +3786,7 @@ export function verifySignedQrProofAgainstSession(
     const sigBytes = bs58.decode(sig);
     const msgBytes = new TextEncoder().encode(expectedMessage);
     if (pub.length !== 32 || !nacl.sign.detached.verify(msgBytes, sigBytes, pub)) {
-      throw new Error('Verifikasi tanda tangan Solana Ed25519 kode bukti gagal.');
+      throw new Error('Solana Ed25519 signature verification for QR proof code failed.');
     }
   }
 
@@ -3863,9 +3863,9 @@ export async function signAndCompleteQrChallenge(params: {
       ({ p: prov, s: std } = findSolanaPair());
     }
     if (!prov && !std) {
-      throw new Error(`${label} Solana tidak terdeteksi di browser HP ini. Gunakan tombol Buka Langsung di App Wallet atau pilih EVM Multi-Chain.`);
+      throw new Error(`${label} Solana was not detected in this mobile browser. Use the Open Directly in Wallet App button or select EVM Multi-Chain.`);
     }
-    params.onStep?.(`Menghubungkan ${label} Solana...`);
+    params.onStep?.(`Connecting ${label} Solana...`);
     let stdAccount: WalletStandardAccount | null = null;
     let useStandardOnly = !prov;
     if (prov) {
@@ -3879,10 +3879,10 @@ export async function signAndCompleteQrChallenge(params: {
     }
     if (useStandardOnly && std) {
       const conn = std.features?.['standard:connect']?.connect;
-      if (!conn) throw new Error(`${label} belum siap menerima koneksi.`);
-      const res = await withTimeout(conn({ silent: false }), 25_000, `Koneksi ${label} timeout.`);
+      if (!conn) throw new Error(`${label} is not ready to accept connections.`);
+      const res = await withTimeout(conn({ silent: false }), 25_000, `${label} connection timed out.`);
       const acc = res.accounts?.[0] ?? std.accounts?.[0];
-      if (!acc?.address) throw new Error(`Tidak ada akun Solana aktif pada ${label}.`);
+      if (!acc?.address) throw new Error(`No active Solana account found in ${label}.`);
       stdAccount = acc;
       address = acc.address;
     } else if (std && !stdAccount) {
@@ -3892,25 +3892,25 @@ export async function signAndCompleteQrChallenge(params: {
         (isValidSolanaAddress(address) ? { address, publicKey: bs58.decode(address) } : null);
     }
     if (!isValidSolanaAddress(address)) {
-      throw new Error(`Alamat Solana dari ${label} tidak valid.`);
+      throw new Error(`Invalid Solana address from ${label}.`);
     }
-    params.onStep?.(`Setujui tanda tangan QR Login di ${label} (gratis)...`);
+    params.onStep?.(`Approve QR Login signature in ${label} (free)...`);
     const encoded = new TextEncoder().encode(params.message);
     if (!useStandardOnly && prov && typeof prov.signMessage === 'function') {
       let parsedSig: string | null = null;
       try {
         const signRes =
           provType === 'bitget'
-            ? await withTimeout(prov.signMessage(encoded), 30_000, `Tanda tangan QR di ${label} timeout.`)
-            : await withTimeout(prov.signMessage(encoded, 'utf8'), 30_000, `Tanda tangan QR di ${label} timeout.`);
+            ? await withTimeout(prov.signMessage(encoded), 30_000, `QR signature in ${label} timed out.`)
+            : await withTimeout(prov.signMessage(encoded, 'utf8'), 30_000, `QR signature in ${label} timed out.`);
         parsedSig = normalizeSignatureToBase58(signRes);
       } catch (signErr) {
         if (isUserRejectedError(signErr)) throw signErr;
         try {
           const fallbackRes =
             provType === 'bitget'
-              ? await withTimeout(prov.signMessage(encoded, 'utf8'), 30_000, `Tanda tangan QR di ${label} timeout.`)
-              : await withTimeout(prov.signMessage(encoded), 30_000, `Tanda tangan QR di ${label} timeout.`);
+              ? await withTimeout(prov.signMessage(encoded, 'utf8'), 30_000, `QR signature in ${label} timed out.`)
+              : await withTimeout(prov.signMessage(encoded), 30_000, `QR signature in ${label} timed out.`);
           parsedSig = normalizeSignatureToBase58(fallbackRes);
         } catch (innerErr) {
           if (isUserRejectedError(innerErr)) throw innerErr;
@@ -3922,17 +3922,17 @@ export async function signAndCompleteQrChallenge(params: {
         }
       }
       if (!parsedSig) {
-        throw new Error(`Tanda tangan dari ${label} kosong atau tidak valid.`);
+        throw new Error(`Signature from ${label} was empty or invalid.`);
       }
       signature = parsedSig;
     } else if (std && stdAccount) {
       const parsedSig = await signWithWalletStandard(std, stdAccount, encoded, label);
       if (!parsedSig) {
-        throw new Error(`Tanda tangan Wallet Standard dari ${label} gagal.`);
+        throw new Error(`Wallet Standard signature from ${label} failed.`);
       }
       signature = parsedSig;
     } else {
-      throw new Error(`${label} tidak mendukung signMessage.`);
+      throw new Error(`${label} does not support signMessage.`);
     }
     usedProvider = normalizeWalletProviderForSession(provType, false);
     walletChain = 'solana';
@@ -3948,18 +3948,18 @@ export async function signAndCompleteQrChallenge(params: {
       ethProv = getEvmProvider(evmType) ?? getEvmProvider('evm');
     }
     if (!ethProv) {
-      throw new Error(`Wallet EVM (${label}) tidak terdeteksi di browser HP ini. Gunakan tombol Buka di Wallet App di bawah.`);
+      throw new Error(`EVM wallet (${label}) was not detected in this mobile browser. Use the Open in Wallet App button below.`);
     }
-    params.onStep?.(`Menghubungkan ${label} Multi-Chain...`);
+    params.onStep?.(`Connecting ${label} Multi-Chain...`);
     const accRes = await withTimeout(
       ethProv.request({ method: 'eth_requestAccounts' }),
       25_000,
-      `Koneksi ke ${label} timeout.`
+      `Connection to ${label} timed out.`
     );
     const accounts = Array.isArray(accRes) ? (accRes as string[]) : [];
     address = typeof accounts[0] === 'string' ? accounts[0].trim() : '';
     if (!isValidEvmAddress(address)) {
-      throw new Error(`Alamat EVM dari ${label} tidak valid.`);
+      throw new Error(`Invalid EVM address from ${label}.`);
     }
 
     const chosenChain: EvmChainKey = params.evmChain || 'base';
@@ -3990,7 +3990,7 @@ export async function signAndCompleteQrChallenge(params: {
       }
     }
 
-    params.onStep?.(`Konfirmasi tanda tangan QR Login di ${label} (tanpa gas)...`);
+    params.onStep?.(`Confirm QR Login signature in ${label} (gasless)...`);
     const typedData = buildQuenvoraEip712LoginPayload({
       address,
       chainIdHex: chainHex,
@@ -4004,7 +4004,7 @@ export async function signAndCompleteQrChallenge(params: {
           params: [address, JSON.stringify(typedData)],
         }),
         30_000,
-        `Tanda tangan EIP-712 QR di ${label} timeout.`
+        `EIP-712 QR signature in ${label} timed out.`
       );
       if (typeof tdSig === 'string' && /^0x[0-9a-fA-F]{130,}$/.test(tdSig.trim())) {
         signature = tdSig.trim();
@@ -4013,7 +4013,7 @@ export async function signAndCompleteQrChallenge(params: {
       }
     } catch (tdErr) {
       if (isUserRejectedError(tdErr)) {
-        throw new Error(`Tanda tangan QR Login dibatalkan di ${label}.`);
+        throw new Error(`QR Login signature was cancelled in ${label}.`);
       }
     }
 
@@ -4025,12 +4025,12 @@ export async function signAndCompleteQrChallenge(params: {
             params: [utf8ToHex(params.message), address],
           }),
           30_000,
-          `Tanda tangan personal_sign QR di ${label} timeout.`
+          `personal_sign QR signature in ${label} timed out.`
         );
         signature = typeof pSig === 'string' ? pSig.trim() : '';
       } catch (hexErr) {
         if (isUserRejectedError(hexErr)) {
-          throw new Error(`Tanda tangan QR Login dibatalkan di ${label}.`);
+          throw new Error(`QR Login signature was cancelled in ${label}.`);
         }
         const pSigRaw = await withTimeout(
           ethProv.request({
@@ -4038,7 +4038,7 @@ export async function signAndCompleteQrChallenge(params: {
             params: [params.message, address],
           }),
           30_000,
-          `Tanda tangan personal_sign QR di ${label} timeout.`
+          `personal_sign QR signature in ${label} timed out.`
         );
         signature = typeof pSigRaw === 'string' ? pSigRaw.trim() : '';
       }
@@ -4046,14 +4046,14 @@ export async function signAndCompleteQrChallenge(params: {
     }
 
     if (!/^0x[0-9a-fA-F]{130,}$/.test(signature)) {
-      throw new Error(`${label} tidak mengembalikan tanda tangan valid.`);
+      throw new Error(`${label} did not return a valid signature.`);
     }
     usedProvider = normalizeWalletProviderForSession(evmType, true);
     walletChain = chosenChain;
     isEvm = true;
   }
 
-  params.onStep?.('Menyinkronkan sesi terverifikasi ke Desktop...');
+  params.onStep?.('Syncing verified session to Desktop...');
   const completeRes = await fetch(`/api/auth/qr/session/${encodeURIComponent(params.sessionId)}/complete`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -4076,7 +4076,7 @@ export async function signAndCompleteQrChallenge(params: {
     isEvm: boolean;
     authMethod: 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign';
     verifiedAt: string;
-  }>(completeRes, 'Gagal menyelesaikan verifikasi QR');
+  }>(completeRes, 'Failed to complete QR verification');
 
   const proofCode = encodeSignedQrProof({
     v: 1,
@@ -4461,9 +4461,9 @@ export function buildMobileTradeDestinations(params: {
   if (env.isInWalletBrowser) {
     options.push({
       id: 'in_wallet_current',
-      title: `Buka Langsung di ${env.inAppWalletLabel || 'Browser Wallet Ini'}`,
-      subtitle: 'Tetap di aplikasi wallet ini agar saldo langsung tersambung & siap swap',
-      badge: 'Terhubung',
+      title: `Open Directly in ${env.inAppWalletLabel || 'This Wallet Browser'}`,
+      subtitle: 'Stay inside this wallet app so your balance stays connected & ready to swap',
+      badge: 'Connected',
       recommended: true,
       href: params.tradeUrl,
       fallbackHref: params.tradeUrl,
@@ -4473,12 +4473,12 @@ export function buildMobileTradeDestinations(params: {
 
   options.push({
     id: 'native_app',
-    title: params.platform === 'jupiter' ? 'Aplikasi Jupiter Mobile' : 'Aplikasi Pump.fun',
+    title: params.platform === 'jupiter' ? 'Jupiter Mobile App' : 'Pump.fun App',
     subtitle:
       params.platform === 'jupiter'
-        ? 'Beralih langsung ke app Jupiter di HP (Universal Link)'
-        : 'Beralih langsung ke app Pump.fun di HP (Universal Link)',
-    badge: !env.isInWalletBrowser ? 'Langsung ke App' : 'App Resmi',
+        ? 'Switch directly to the Jupiter mobile app (Universal Link)'
+        : 'Switch directly to the Pump.fun mobile app (Universal Link)',
+    badge: !env.isInWalletBrowser ? 'Direct App' : 'Official App',
     recommended: !env.isInWalletBrowser,
     href: params.tradeUrl,
     fallbackHref: params.tradeUrl,
@@ -4493,38 +4493,38 @@ export function buildMobileTradeDestinations(params: {
     {
       routeId: 'wallet_phantom',
       walletId: 'phantom',
-      label: 'Buka di App Phantom',
-      subtitle: 'Langsung masuk Phantom Browser dengan wallet siap transaksi',
+      label: 'Open in Phantom App',
+      subtitle: 'Launch Phantom Browser directly with your wallet ready to trade',
     },
     {
       routeId: 'wallet_okx',
       walletId: 'okx',
-      label: 'Buka di App OKX Wallet',
-      subtitle: 'Langsung masuk OKX Web3 Browser untuk beli/swap di HP',
+      label: 'Open in OKX Wallet App',
+      subtitle: 'Launch OKX Web3 Browser for instant mobile buy/swap',
     },
     {
       routeId: 'wallet_solflare',
       walletId: 'solflare',
-      label: 'Buka di App Solflare',
-      subtitle: 'Langsung masuk Solflare Browser dengan wallet Solana aktif',
+      label: 'Open in Solflare App',
+      subtitle: 'Launch Solflare Browser with your active Solana wallet',
     },
     {
       routeId: 'wallet_bitget',
       walletId: 'bitget',
-      label: 'Buka di App Bitget Wallet',
-      subtitle: 'Buka halaman beli langsung di Bitget Wallet HP',
+      label: 'Open in Bitget Wallet App',
+      subtitle: 'Open the swap page directly inside Bitget Wallet mobile',
     },
     {
       routeId: 'wallet_trust',
       walletId: 'trust',
-      label: 'Buka di App Trust Wallet',
-      subtitle: 'Buka halaman beli langsung di Trust Wallet HP',
+      label: 'Open in Trust Wallet App',
+      subtitle: 'Open the swap page directly inside Trust Wallet mobile',
     },
     {
       routeId: 'wallet_metamask',
       walletId: 'metamask',
-      label: 'Buka di App MetaMask',
-      subtitle: 'Buka via dApp browser MetaMask di HP',
+      label: 'Open in MetaMask App',
+      subtitle: 'Open via MetaMask mobile dApp browser',
     },
   ];
 
@@ -4545,7 +4545,7 @@ export function buildMobileTradeDestinations(params: {
       walletId: wc.walletId,
       title: wc.label,
       subtitle: wc.subtitle,
-      badge: isFav ? 'Wallet Aktif' : undefined,
+      badge: isFav ? 'Active Wallet' : undefined,
       href: link.primaryHref,
       fallbackHref: link.fallbackHref,
     });
@@ -4554,8 +4554,8 @@ export function buildMobileTradeDestinations(params: {
   if (!env.isInWalletBrowser) {
     options.push({
       id: 'mobile_browser',
-      title: 'Buka di Browser HP Biasa',
-      subtitle: 'Buka tab baru di Chrome / Safari tanpa beralih aplikasi',
+      title: 'Open in Standard Mobile Browser',
+      subtitle: 'Open a new tab in Chrome / Safari without switching apps',
       href: params.tradeUrl,
       fallbackHref: params.tradeUrl,
     });

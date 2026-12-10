@@ -102,13 +102,13 @@ class QrPanelErrorBoundary extends React.Component<
     this.state = { hasError: false, message: '' };
   }
   static getDerivedStateFromError(err: Error) {
-    return { hasError: true, message: err?.message || 'Gagal memuat modul QR Login.' };
+    return { hasError: true, message: err?.message || 'Failed to load QR Login module.' };
   }
   render() {
     if (this.state.hasError) {
       return (
         <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-100 space-y-2.5">
-          <p className="font-semibold">Panel QR Multi-Chain mengalami gangguan sementara</p>
+          <p className="font-semibold">Multi-Chain QR Panel encountered a temporary issue</p>
           <p className="text-amber-200/90">{this.state.message}</p>
           <div className="flex flex-wrap gap-2">
             <button
@@ -116,7 +116,7 @@ class QrPanelErrorBoundary extends React.Component<
               onClick={() => this.setState({ hasError: false, message: '' })}
               className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950"
             >
-              Muat Ulang Panel QR
+              Reload QR Panel
             </button>
             {this.props.onResetNetwork && (
               <button
@@ -124,7 +124,7 @@ class QrPanelErrorBoundary extends React.Component<
                 onClick={this.props.onResetNetwork}
                 className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200"
               >
-                Kembali ke Koneksi Ekstensi
+                Back to Extension Connect
               </button>
             )}
           </div>
@@ -392,8 +392,8 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
 
     setAuthStepText(
       modeToUse === 'onchain_tx'
-        ? `Menghubungkan ${displayLabel} & menyiapkan tanda tangan transaksi on-chain...`
-        : `Menghubungkan ${displayLabel} & menyiapkan tanda tangan Ed25519 off-chain...`
+        ? `Connecting ${displayLabel} & preparing on-chain transaction signature...`
+        : `Connecting ${displayLabel} & preparing off-chain Ed25519 signature...`
     );
 
     try {
@@ -402,7 +402,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
           preLoginWhales,
           onStep: (step) => setAuthStepText(step),
         });
-        setAuthStepText('Membuka dashboard portofolio terverifikasi on-chain...');
+        setAuthStepText('Opening on-chain verified portfolio dashboard...');
         await onAuthenticated({
           address: auth.address,
           provider: normalizedProv,
@@ -422,7 +422,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
           preLoginWhales,
           onStep: (step) => setAuthStepText(step),
         });
-        setAuthStepText('Membuka dashboard portofolio...');
+        setAuthStepText('Opening portfolio dashboard...');
         await onAuthenticated({
           address: auth.address,
           provider: normalizedProv,
@@ -451,7 +451,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
       setError(
         err instanceof Error
           ? err.message
-          : 'Gagal melakukan autentikasi wallet Solana.'
+          : 'Failed to authenticate Solana wallet.'
       );
     } finally {
       setLoadingProvider(null);
@@ -480,8 +480,8 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
     const providerLabel = eip6963Detail?.info.name || getEvmProviderDisplayName(provider);
     setAuthStepText(
       standardToUse === 'caip122'
-        ? `Menghubungkan ${providerLabel} via EIP-6963 (${netLabel}) · CAIP-122 SIWx...`
-        : `Menghubungkan ${providerLabel} (${netLabel}) & menyiapkan EIP-712 QuenvoraSignLogin...`
+        ? `Connecting ${providerLabel} via EIP-6963 (${netLabel}) · CAIP-122 SIWx...`
+        : `Connecting ${providerLabel} (${netLabel}) & preparing EIP-712 QuenvoraSignLogin...`
     );
 
     try {
@@ -498,7 +498,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
             preLoginWhales,
             onStep: (step) => setAuthStepText(step),
           });
-      setAuthStepText(`Membuka dashboard portofolio ${netLabel}...`);
+      setAuthStepText(`Opening ${netLabel} portfolio dashboard...`);
       await onAuthenticated({
         address: auth.address,
         provider: auth.provider,
@@ -526,7 +526,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
       setError(
         err instanceof Error
           ? err.message
-          : 'Gagal melakukan autentikasi wallet EVM Multi-Chain.'
+          : 'Failed to authenticate Multi-Chain EVM wallet.'
       );
     } finally {
       setLoadingProvider(null);
@@ -610,7 +610,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
           authStandard:
             modeToUse === 'onchain_tx'
               ? 'On-Chain Memo'
-              : 'CAIP-122 SIWx (Ed25519 · 5 Menit)',
+              : 'CAIP-122 SIWx (Ed25519 · 5 Min)',
           passiveAddress: getPassiveConnectedAddress('solana', provider),
         },
         execute: () => handleExtensionAuth(provider, modeToUse),
@@ -646,7 +646,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
           chainLabel: netLabel,
           authStandard:
             standardToUse === 'caip122'
-              ? 'CAIP-122 SIWx (EIP-6963 · 5 Menit)'
+              ? 'CAIP-122 SIWx (EIP-6963 · 5 Min)'
               : 'EIP-712 AuthorizeLogin',
           passiveAddress: getPassiveConnectedAddress('evm', provider),
         },
@@ -794,8 +794,8 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
     setLoadingProvider(partialConnect.provider);
     setAuthStepText(
       partialConnect.isEvm
-        ? `Memuat portofolio EVM (${(partialConnect.walletChain || 'base').toUpperCase()})...`
-        : 'Memuat portofolio alamat terdeteksi dari Solana Mainnet...'
+        ? `Loading EVM portfolio (${(partialConnect.walletChain || 'base').toUpperCase()})...`
+        : 'Loading detected address portfolio from Solana Mainnet...'
     );
     try {
       await onAuthenticated({
@@ -811,7 +811,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
       setError(
         err instanceof Error
           ? err.message
-          : 'Gagal memuat data wallet dari jaringan RPC.'
+          : 'Failed to load wallet data from RPC network.'
       );
     } finally {
       setLoadingProvider(null);
@@ -826,7 +826,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
     const trimmed = manualAddress.trim();
     if (!isValidSupportedAddress(trimmed)) {
       setError(
-        'Format alamat wallet tidak valid. Masukkan Base58 Solana (32-byte) atau alamat EVM Multi-Chain (0x...).'
+        'Invalid wallet address format. Enter a Solana Base58 (32-byte) or Multi-Chain EVM address (0x...).'
       );
       return;
     }
@@ -837,8 +837,8 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
     setLoadingProvider('manual');
     setAuthStepText(
       isEvm
-        ? `Memverifikasi alamat EVM (${targetChain.toUpperCase()}) & mengambil saldo on-chain...`
-        : 'Memverifikasi alamat Solana & mengambil portofolio on-chain...'
+        ? `Verifying EVM address (${targetChain.toUpperCase()}) & fetching on-chain balances...`
+        : 'Verifying Solana address & fetching on-chain portfolio...'
     );
     try {
       await onAuthenticated({
@@ -855,7 +855,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
       setError(
         err instanceof Error
           ? err.message
-          : 'Gagal memuat data wallet dari jaringan RPC.'
+          : 'Failed to load wallet data from RPC network.'
       );
     } finally {
       setLoadingProvider(null);
@@ -876,7 +876,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
         setNetworkFamily('solana');
       }
       setLoadingProvider('manual');
-      setAuthStepText(`Memuat ulang alamat tersimpan ${shortenAddress(rec.address, 5)}...`);
+      setAuthStepText(`Reloading saved address ${shortenAddress(rec.address, 5)}...`);
       try {
         await onAuthenticated({
           address: rec.address,
@@ -888,7 +888,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
           onChainVerified: false,
         });
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Gagal membuka alamat wallet tersimpan.');
+        setError(err instanceof Error ? err.message : 'Failed to open saved wallet address.');
       } finally {
         setLoadingProvider(null);
         setAuthStepText(null);
@@ -916,7 +916,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
       setEditingAddress(null);
       setEditingLabel('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memperbarui label wallet.');
+      setError(err instanceof Error ? err.message : 'Failed to update wallet label.');
     } finally {
       setBusySavedAddress(null);
     }
@@ -928,7 +928,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
       const updated = await deleteSavedWalletRecord(address);
       setSavedWallets(updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menghapus catatan wallet.');
+      setError(err instanceof Error ? err.message : 'Failed to delete wallet record.');
     } finally {
       setBusySavedAddress(null);
     }
@@ -944,42 +944,42 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
               Multi-Chain (Solana, Base, ETH, BSC, HyperEVM)
             </p>
             <h1 className="font-editorial text-3xl sm:text-4xl font-medium tracking-tight text-[#F2F6FC] [text-wrap:balance]">
-              Hubungkan Wallet Multi-Chain Secara Sadar &amp; Terverifikasi
+              Connect Multi-Chain Wallets Consciously &amp; Verified
             </h1>
             <p className="text-sm leading-relaxed text-slate-400">
-              Tidak ada wallet dummy atau koneksi otomatis saat masuk ke web. Pilih jaringan Solana (Phantom, Bitget, Solflare) atau EVM Multi-Chain (MetaMask, Phantom EVM, Bitget, OKX, Coinbase) dan konfirmasi tanda tangan.
+              No dummy wallets or automatic connections when opening the app. Select Solana (Phantom, Bitget, Solflare) or Multi-Chain EVM (MetaMask, Phantom EVM, Bitget, OKX, Coinbase) and confirm your signature.
             </p>
           </div>
 
           <div className="border-t border-white/10 pt-5 space-y-4">
             <h2 className="text-xs font-semibold tracking-wide text-slate-300">
-              Keamanan &amp; Penyimpanan Wallet
+              Wallet Security &amp; Storage
             </h2>
             <div className="space-y-3.5 text-sm">
               <div className="flex items-start gap-3">
                 <Link2 className="mt-0.5 h-4 w-4 shrink-0 text-[#2DE2B1]" />
                 <div>
-                  <p className="font-medium text-slate-200">1. Standar CAIP-122 SIWx &amp; EIP-6963</p>
+                  <p className="font-medium text-slate-200">1. CAIP-122 SIWx &amp; EIP-6963 Standards</p>
                   <p className="text-xs leading-relaxed text-slate-400">
-                    Autentikasi lintas jaringan (<span className="font-mono text-slate-300">CAIP-122 SIWx</span> + <span className="font-mono text-slate-300">EIP-6963</span>) memisahkan setiap provider resmi tanpa bentrok, bebas biaya gas, terikat domain, dan otomatis kedaluwarsa dalam 5 menit anti-replay.
+                    Cross-network authentication (<span className="font-mono text-slate-300">CAIP-122 SIWx</span> + <span className="font-mono text-slate-300">EIP-6963</span>) separates every official provider without conflicts, zero gas fees, domain-bound checks, and 5-minute anti-replay expiration.
                   </p>
                 </div>
               </div>
               <div className="flex items-start gap-3">
                 <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#7C5CFF]" />
                 <div>
-                  <p className="font-medium text-slate-200">2. Sesi Tetap Aktif (Tanpa Auto-Disconnect)</p>
+                  <p className="font-medium text-slate-200">2. Persistent Session (No Auto-Disconnect)</p>
                   <p className="text-xs leading-relaxed text-slate-400">
-                    Koneksi wallet tidak akan pernah diputus otomatis saat inaktif. Wallet tetap terhubung dengan aman sampai Anda menekan tombol <span className="text-slate-200 font-medium">Putuskan Wallet</span> secara manual.
+                    Your wallet connection is never disconnected automatically on inactivity. Your wallet stays safely connected until you click <span className="text-slate-200 font-medium">Disconnect Wallet</span> manually.
                   </p>
                 </div>
               </div>
               <div className="flex items-start gap-3">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#2DE2B1]" />
                 <div>
-                  <p className="font-medium text-slate-200">3. Privasi Terisolasi Ketat Antar-Pengguna</p>
+                  <p className="font-medium text-slate-200">3. Strictly Isolated Cross-User Privacy</p>
                   <p className="text-xs leading-relaxed text-slate-400">
-                    Setiap sesi login terenkripsi &amp; terisolasi penuh. Alamat wallet, aktivitas, dan riwayat login Anda bersifat privat hanya untuk perangkat &amp; sesi Anda—tidak pernah terlihat oleh pengunjung lain.
+                    Every login session is encrypted &amp; strictly isolated. Your wallet address, activity, and login history remain private to your device &amp; session—never visible to other visitors.
                   </p>
                 </div>
               </div>
@@ -994,26 +994,26 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-display text-lg font-semibold text-[#F2F6FC]">
-                    Pilih Jaringan, Ekstensi &amp; Tanda Tangan Wallet
+                    Select Network, Extension &amp; Wallet Signature
                   </h2>
                   <span className="inline-flex items-center gap-1 rounded border border-white/10 bg-[#090D16] px-2 py-0.5 font-mono text-[10px] text-slate-300">
                     {envDiagnostics.isMobile ? (
                       <>
                         <Smartphone className="h-3 w-3 text-[#2DE2B1]" />
-                        <span>Perangkat: HP / Mobile</span>
+                        <span>Device: Mobile / Phone</span>
                       </>
                     ) : (
                       <>
                         <Monitor className="h-3 w-3 text-cyan-300" />
-                        <span>Laptop Chrome · Ekstensi Utama</span>
+                        <span>Desktop Chrome · Primary Extensions</span>
                       </>
                     )}
                   </span>
                 </div>
                 <p className="text-xs text-slate-400 mt-0.5">
                   {envDiagnostics.isMobile
-                    ? 'Khusus HP: Gunakan Scan QR / App Wallet HP (OKX, Phantom, Solflare, MetaMask). Laptop tetap memakai Ekstensi Chrome.'
-                    : 'Laptop memakai Ekstensi Wallet Chrome (Solana & EVM) dengan kontrak izin EIP-712/Ed25519. Tab QR disediakan khusus untuk scan dari HP.'}
+                    ? 'Mobile Only: Use QR Scan / Mobile Wallet App (OKX, Phantom, Solflare, MetaMask). Desktop uses Chrome Extensions.'
+                    : 'Desktop uses Chrome Wallet Extensions (Solana & EVM) with EIP-712/Ed25519 permission contracts. The QR tab is dedicated for mobile scanning.'}
                 </p>
               </div>
               <button
@@ -1023,7 +1023,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/60 px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white disabled:opacity-75 transition-colors whitespace-nowrap shrink-0"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${detectRefreshing ? 'animate-spin' : ''}`} />
-                <span>{detectRefreshing ? 'Mendeteksi Ulang...' : 'Refresh & Deteksi Ulang'}</span>
+                <span>{detectRefreshing ? 'Re-detecting...' : 'Refresh & Re-detect'}</span>
               </button>
             </div>
 
@@ -1050,12 +1050,12 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       {(installed.phantom || installed.phantomEvm) && (
                         <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[#2DE2B1]">
                           <CheckCircle2 className="h-3 w-3" />
-                          Terdeteksi
+                          Detected
                         </span>
                       )}
                     </div>
                     <p className="text-xs text-slate-300 mt-0.5">
-                      Login privat terverifikasi EIP-712 (<span className="font-mono text-[#2DE2B1]">QuenvoraSignLogin</span>) atau Solana Ed25519 tanpa gas &amp; tanpa auto-putus.
+                      Private verified login via EIP-712 (<span className="font-mono text-[#2DE2B1]">QuenvoraSignLogin</span>) or Solana Ed25519 with zero gas &amp; no auto-disconnect.
                     </p>
                   </div>
                 </div>
@@ -1072,7 +1072,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                   >
                     <span>
                       {loadingProvider === 'phantom' && networkFamily === 'evm'
-                        ? 'Menghubungkan...'
+                        ? 'Connecting...'
                         : `Phantom EIP-712 (${selectedEvmChain.toUpperCase()})`}
                     </span>
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -1089,7 +1089,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                   >
                     <span>
                       {loadingProvider === 'phantom' && networkFamily === 'solana'
-                        ? 'Menghubungkan...'
+                        ? 'Connecting...'
                         : 'Phantom Solana'}
                     </span>
                   </button>
@@ -1121,7 +1121,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                     <div className="min-w-0">
                       <p className="text-xs font-semibold inline-flex items-center gap-1.5">
                         <Smartphone className="h-3.5 w-3.5 text-[#2DE2B1]" />
-                        <span>Login App Wallet HP</span>
+                        <span>Mobile Wallet App Login</span>
                       </p>
                       <p className="text-[11px] text-slate-400 mt-0.5 truncate">
                         1-Tap OKX · Phantom · Solflare · MetaMask
@@ -1147,7 +1147,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                   }`}
                 >
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold">Solana · Ekstensi Chrome</p>
+                    <p className="text-xs font-semibold">Solana · Chrome Extensions</p>
                     <p className="text-[11px] text-slate-400 mt-0.5 truncate">
                       Phantom · OKX · Bitget · Solflare
                     </p>
@@ -1193,13 +1193,13 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                   <div className="min-w-0">
                     <p className="text-xs font-semibold inline-flex items-center gap-1.5">
                       <QrCode className="h-3.5 w-3.5 text-[#2DE2B1]" />
-                      <span>QR Khusus HP</span>
+                      <span>Mobile QR Connect</span>
                     </p>
                     <p className="text-[11px] text-slate-400 mt-0.5 truncate">
-                      Scan &amp; Unduh QR untuk Ponsel
+                      Scan &amp; Download QR for Mobile
                     </p>
                   </div>
-                  <span className="font-mono text-[10px] font-semibold text-[#2DE2B1] shrink-0 ml-2">HP ONLY</span>
+                  <span className="font-mono text-[10px] font-semibold text-[#2DE2B1] shrink-0 ml-2">MOBILE ONLY</span>
                 </button>
               </div>
 
@@ -1213,11 +1213,11 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                           <div className="flex items-center gap-2">
                             <CheckCircle2 className="h-4 w-4 text-[#2DE2B1] shrink-0" />
                             <h3 className="font-display text-sm font-bold text-[#F2F6FC]">
-                              Terhubung ke {envDiagnostics.inAppWalletLabel || 'Browser Wallet HP'}
+                              Connected to {envDiagnostics.inAppWalletLabel || 'Mobile Wallet Browser'}
                             </h3>
                           </div>
                           <p className="text-xs text-slate-300">
-                            Wallet terdeteksi langsung di HP Anda. Ketuk tombol di bawah untuk menyetujui izin read-only &amp; langsung masuk ke dashboard.
+                            Wallet detected directly on your phone. Tap below to approve read-only permissions &amp; enter the dashboard.
                           </p>
                         </div>
                       </div>
@@ -1239,8 +1239,8 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                               <Wallet className="h-4 w-4 shrink-0" />
                               <span>
                                 {loadingProvider !== null
-                                  ? 'Meminta Tanda Tangan...'
-                                  : `1-Tap Sign Solana (${envDiagnostics.inAppWalletLabel || 'Wallet HP'})`}
+                                  ? 'Requesting Signature...'
+                                  : `1-Tap Sign Solana (${envDiagnostics.inAppWalletLabel || 'Mobile Wallet'})`}
                               </span>
                             </span>
                             <ArrowRight className="h-4 w-4 shrink-0" />
@@ -1267,7 +1267,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                               <Wallet className="h-4 w-4 shrink-0" />
                               <span>
                                 {loadingProvider !== null
-                                  ? 'Meminta Tanda Tangan...'
+                                  ? 'Requesting Signature...'
                                   : `1-Tap Sign EVM (${selectedEvmChain.toUpperCase()})`}
                               </span>
                             </span>
@@ -1278,7 +1278,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
 
                       {installed.evmAny && (
                         <div className="space-y-1.5 pt-1">
-                          <p className="text-[11px] text-slate-400">Pilih Chain EVM sebelum Sign:</p>
+                          <p className="text-[11px] text-slate-400">Select EVM Chain before Signing:</p>
                           <div className="flex flex-wrap gap-1.5">
                             {EVM_CHAIN_CHOICES.slice(0, 8).map((ch) => (
                               <button
@@ -1303,10 +1303,10 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                     <div className="space-y-3.5">
                       <div className="space-y-1">
                         <h3 className="font-display text-sm font-bold text-[#F2F6FC]">
-                          Login Langsung via Aplikasi Wallet di HP Anda
+                          Direct Login via Your Mobile Wallet App
                         </h3>
                         <p className="text-xs leading-relaxed text-slate-300">
-                          Browser HP biasa (Chrome/Safari) tidak memakai ekstensi laptop. Pilih jaringan &amp; aplikasi wallet di bawah — HP Anda akan otomatis beralih ke aplikasi wallet dan langsung membuka popup konfirmasi login.
+                          Standard mobile browsers (Chrome/Safari) do not support desktop extensions. Choose your network &amp; wallet app below — your phone will automatically switch to the wallet app and open the login confirmation prompt.
                         </p>
                       </div>
 
@@ -1391,40 +1391,40 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                                     <Wallet className="h-4 w-4" />
                                   </div>
                                   <div className="min-w-0">
-                                    <div className="flex items-center gap-1.5">
-                                      <span className="text-xs font-bold text-[#F2F6FC] truncate">
-                                        Buka {w.name}
-                                      </span>
-                                      {isFav && (
-                                        <span className="font-mono text-[10px] text-[#2DE2B1] shrink-0">
-                                          · Terakhir
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="text-xs font-bold text-[#F2F6FC] truncate">
+                                          Open {w.name}
                                         </span>
-                                      )}
+                                        {isFav && (
+                                          <span className="font-mono text-[10px] text-[#2DE2B1] shrink-0">
+                                            · Recent
+                                          </span>
+                                        )}
+                                      </div>
+                                      <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                                        {w.chainsLabel}
+                                      </p>
                                     </div>
-                                    <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                                      {w.chainsLabel}
-                                    </p>
                                   </div>
-                                </div>
-                                <ExternalLink className="h-4 w-4 shrink-0 text-[#2DE2B1]" />
-                              </button>
-                            );
-                          })}
-                      </div>
+                                  <ExternalLink className="h-4 w-4 shrink-0 text-[#2DE2B1]" />
+                                </button>
+                              );
+                            })}
+                        </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
-                        <span className="text-[11px] text-slate-400">
-                          Wallet ada di HP lain?
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setNetworkFamily('qr')}
-                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-[#2DE2B1]/60"
-                        >
-                          <QrCode className="h-3.5 w-3.5 text-[#2DE2B1]" />
-                          <span>Scan QR dari Perangkat Lain</span>
-                        </button>
-                      </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
+                          <span className="text-[11px] text-slate-400">
+                            Wallet on another phone?
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setNetworkFamily('qr')}
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-[#2DE2B1]/60"
+                          >
+                            <QrCode className="h-3.5 w-3.5 text-[#2DE2B1]" />
+                            <span>Scan QR from Another Device</span>
+                          </button>
+                        </div>
                     </div>
                   )}
                 </div>
@@ -1449,13 +1449,13 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                 <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="font-semibold text-slate-200">
-                      Pilih Chain EVM Tujuan:
+                      Select Target EVM Chain:
                     </span>
                     <span className="font-mono text-[11px] text-cyan-300">
                       {EVM_NETWORK_PARAMS[selectedEvmChain]?.chainName} ·{' '}
                       {evmAuthStandard === 'caip122'
-                        ? 'CAIP-122 SIWx (5 Menit Anti-Replay)'
-                        : 'EIP-712 QuenvoraSignLogin Gratis'}
+                        ? 'CAIP-122 SIWx (5 Min Anti-Replay)'
+                        : 'EIP-712 QuenvoraSignLogin Free'}
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -1479,7 +1479,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                     })}
                   </div>
 
-                  {/* Standar Tanda Tangan EVM */}
+                  {/* EVM Signature Standard */}
                   <div className="grid grid-cols-1 gap-2 border-t border-slate-800/80 pt-2.5 sm:grid-cols-2">
                     <button
                       type="button"
@@ -1498,7 +1498,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       <div className="min-w-0">
                         <p className="text-xs font-semibold">CAIP-122 SIWx (Anti-Phishing)</p>
                         <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
-                          Pesan standar domain-bound, read-only, masa berlaku 5 menit.
+                          Domain-bound standard message, read-only, 5-minute expiration.
                         </p>
                       </div>
                     </button>
@@ -1519,7 +1519,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       <div className="min-w-0">
                         <p className="text-xs font-semibold">EIP-712 QuenvoraSignLogin</p>
                         <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
-                          Struktur typed-data terenkripsi tanpa biaya gas.
+                          Encrypted typed-data structure with zero gas fees.
                         </p>
                       </div>
                     </button>
@@ -1534,12 +1534,12 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5">
                     <KeyRound className="h-3.5 w-3.5 text-emerald-400" />
-                    Mode Tanda Tangan Autentikasi Solana:
+                    Solana Authentication Signing Mode:
                   </span>
                   <span className="font-mono text-[11px] text-slate-400">
                     {authMode === 'onchain_tx'
                       ? 'On-Chain Solana Memo (~0.000005 SOL)'
-                      : 'CAIP-122 SIWx · Ed25519 Off-Chain (Gratis)'}
+                      : 'CAIP-122 SIWx · Ed25519 Off-Chain (Free)'}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1558,9 +1558,9 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       }`}
                     />
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold">Tanda Tangan On-Chain (Solana Memo)</p>
+                      <p className="text-xs font-semibold">On-Chain Signature (Solana Memo)</p>
                       <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
-                        Bukti tanda tangan sah tercatat di Solana Mainnet &amp; diverifikasi RPC.
+                        Valid signature proof recorded on Solana Mainnet &amp; RPC verified.
                       </p>
                     </div>
                   </button>
@@ -1579,9 +1579,9 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       }`}
                     />
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold">CAIP-122 SIWx (Ed25519 Gratis)</p>
+                      <p className="text-xs font-semibold">CAIP-122 SIWx (Free Ed25519)</p>
                       <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
-                        Verifikasi standar lintas-chain 5 menit anti-replay tanpa gas SOL.
+                        Cross-chain standard 5-minute anti-replay verification with zero SOL gas.
                       </p>
                     </div>
                   </button>
@@ -1597,7 +1597,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                 <div className="flex items-start gap-3">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
                   <div className="space-y-1">
-                    <p className="font-medium text-red-300">Informasi Koneksi Wallet</p>
+                    <p className="font-medium text-red-300">Wallet Connection Info</p>
                     <p className="leading-relaxed text-red-200/90">{error}</p>
                   </div>
                 </div>
@@ -1610,7 +1610,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors"
                     >
                       <span>
-                        Masuk dengan Alamat Terdeteksi ({shortenAddress(partialConnect.address, 5)})
+                        Continue with Detected Address ({shortenAddress(partialConnect.address, 5)})
                       </span>
                       <ArrowRight className="h-3.5 w-3.5" />
                     </button>
@@ -1627,7 +1627,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white transition-colors"
                     >
                       <RefreshCw className="h-3 w-3" />
-                      <span>Coba Tanda Tangan Ulang</span>
+                      <span>Retry Signature</span>
                     </button>
                   </div>
                 )}
@@ -1645,10 +1645,10 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
                 <div className="space-y-0.5 min-w-0 flex-1">
                   <p className="font-semibold text-amber-200">
-                    Mode Preview Iframe Terdeteksi — Ekstensi Wallet Dibatasi Browser
+                    Iframe Preview Mode Detected — Wallet Extensions Restricted by Browser
                   </p>
                   <p className="leading-relaxed text-amber-100/90">
-                    Ekstensi browser tidak bisa menyuntikkan provider ke dalam frame preview tertanam. Buka aplikasi di tab browser penuh agar ekstensi langsung terdeteksi.
+                    Browser extensions cannot inject providers into embedded preview frames. Open the app in a full browser tab so extensions are detected immediately.
                   </p>
                 </div>
                 <a
@@ -1657,7 +1657,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-300 transition-colors whitespace-nowrap shrink-0"
                 >
-                  <span>Buka di Tab Baru</span>
+                  <span>Open in New Tab</span>
                   <ExternalLink className="h-3.5 w-3.5" />
                 </a>
               </div>
@@ -1667,10 +1667,10 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-violet-500/35 bg-violet-500/10 px-4 py-3 text-xs text-violet-100">
                 <div className="space-y-0.5 min-w-0 flex-1">
                   <p className="font-semibold text-violet-200">
-                    Gunakan Browser Aplikasi Phantom di Mobile
+                    Use Phantom App Browser on Mobile
                   </p>
                   <p className="leading-relaxed text-violet-100/90">
-                    Di HP/tablet, buka halaman ini langsung dari dApp browser aplikasi Phantom agar koneksi &amp; tanda tangan berjalan instan.
+                    On mobile/tablet, open this page directly from the Phantom app dApp browser for instant connection &amp; signing.
                   </p>
                 </div>
                 <a
@@ -1679,7 +1679,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#AB9FF2] px-3.5 py-2 text-xs font-semibold text-slate-950 hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
                 >
-                  <span>Buka di Phantom</span>
+                  <span>Open in Phantom</span>
                   <ExternalLink className="h-3.5 w-3.5" />
                 </a>
               </div>
@@ -1713,12 +1713,12 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                             Phantom
                           </h3>
                           <p className="text-[11px] text-slate-400 truncate">
-                            {installed.phantom ? 'Terdeteksi' : 'Belum terdeteksi'}
+                            {installed.phantom ? 'Detected' : 'Not detected'}
                           </p>
                         </div>
                       </div>
                       {installed.phantom && (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-label="Terdeteksi" />
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-label="Detected" />
                       )}
                     </div>
 
@@ -1734,10 +1734,10 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       >
                         <span>
                           {loadingProvider === 'phantom'
-                            ? 'Memverifikasi...'
+                            ? 'Verifying...'
                             : authMode === 'onchain_tx'
                             ? 'Sign On-Chain · Phantom'
-                            : 'Hubungkan Phantom'}
+                            : 'Connect Phantom'}
                         </span>
                         <ArrowRight className="h-3.5 w-3.5" />
                       </button>
@@ -1752,7 +1752,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                           }}
                           className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap"
                         >
-                          Coba Konek
+                          Try Connect
                         </button>
                         {envDiagnostics.inIframe ? (
                           <a
@@ -1762,7 +1762,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                             onClick={(e) => e.stopPropagation()}
                             className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs font-medium text-amber-200 hover:bg-amber-500/20 transition-colors whitespace-nowrap"
                           >
-                            <span>Tab Baru</span>
+                            <span>New Tab</span>
                             <ExternalLink className="h-3 w-3" />
                           </a>
                         ) : envDiagnostics.isMobile ? (
@@ -1773,7 +1773,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                             onClick={(e) => e.stopPropagation()}
                             className="inline-flex items-center gap-1 rounded-lg border border-[#AB9FF2]/40 bg-[#AB9FF2]/10 px-2.5 py-2 text-xs font-medium text-[#AB9FF2] hover:bg-[#AB9FF2]/20 transition-colors whitespace-nowrap"
                           >
-                            <span>App Phantom</span>
+                            <span>Phantom App</span>
                             <ExternalLink className="h-3 w-3" />
                           </a>
                         ) : (
@@ -1784,7 +1784,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                             onClick={(e) => e.stopPropagation()}
                             className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 px-2.5 py-2 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors whitespace-nowrap"
                           >
-                            <span>Pasang</span>
+                            <span>Install</span>
                             <ExternalLink className="h-3 w-3" />
                           </a>
                         )}
@@ -1816,12 +1816,12 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                             Bitget Wallet
                           </h3>
                           <p className="text-[11px] text-slate-400 truncate">
-                            {installed.bitget ? 'Terdeteksi · Solana' : 'Belum terdeteksi'}
+                            {installed.bitget ? 'Detected · Solana' : 'Not detected'}
                           </p>
                         </div>
                       </div>
                       {installed.bitget && (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-label="Terdeteksi" />
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-label="Detected" />
                       )}
                     </div>
 
@@ -1837,10 +1837,10 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       >
                         <span>
                           {loadingProvider === 'bitget'
-                            ? 'Memverifikasi...'
+                            ? 'Verifying...'
                             : authMode === 'onchain_tx'
                             ? 'Sign On-Chain · Bitget'
-                            : 'Hubungkan Bitget'}
+                            : 'Connect Bitget'}
                         </span>
                         <ArrowRight className="h-3.5 w-3.5" />
                       </button>
@@ -1855,7 +1855,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                           }}
                           className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap"
                         >
-                          Coba Konek
+                          Try Connect
                         </button>
                         <a
                           href="https://web3.bitget.com/en/wallet-download"
@@ -1864,7 +1864,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                           onClick={(e) => e.stopPropagation()}
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 px-2.5 py-2 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors whitespace-nowrap"
                         >
-                          <span>Pasang</span>
+                          <span>Install</span>
                           <ExternalLink className="h-3 w-3" />
                         </a>
                       </div>
@@ -1895,12 +1895,12 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                             Solflare
                           </h3>
                           <p className="text-[11px] text-slate-400 truncate">
-                            {installed.solflare ? 'Terdeteksi' : 'Belum terdeteksi'}
+                            {installed.solflare ? 'Detected' : 'Not detected'}
                           </p>
                         </div>
                       </div>
                       {installed.solflare && (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-label="Terdeteksi" />
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-label="Detected" />
                       )}
                     </div>
 
@@ -1916,10 +1916,10 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       >
                         <span>
                           {loadingProvider === 'solflare'
-                            ? 'Memverifikasi...'
+                            ? 'Verifying...'
                             : authMode === 'onchain_tx'
                             ? 'Sign On-Chain · Solflare'
-                            : 'Hubungkan Solflare'}
+                            : 'Connect Solflare'}
                         </span>
                         <ArrowRight className="h-3.5 w-3.5" />
                       </button>
@@ -1934,7 +1934,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                           }}
                           className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap"
                         >
-                          Coba Konek
+                          Try Connect
                         </button>
                         <a
                           href="https://solflare.com/download"
@@ -1943,7 +1943,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                           onClick={(e) => e.stopPropagation()}
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 px-2.5 py-2 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors whitespace-nowrap"
                         >
-                          <span>Pasang</span>
+                          <span>Install</span>
                           <ExternalLink className="h-3 w-3" />
                         </a>
                       </div>
@@ -1968,12 +1968,12 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                             OKX Wallet
                           </h3>
                           <p className="text-[11px] text-slate-400 truncate">
-                            {installed.okxSolana ? 'Terdeteksi · Solana' : 'Belum terdeteksi'}
+                            {installed.okxSolana ? 'Detected · Solana' : 'Not detected'}
                           </p>
                         </div>
                       </div>
                       {installed.okxSolana && (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-label="Terdeteksi" />
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-label="Detected" />
                       )}
                     </div>
 
@@ -1989,10 +1989,10 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       >
                         <span>
                           {loadingProvider === 'okx'
-                            ? 'Memverifikasi...'
+                            ? 'Verifying...'
                             : authMode === 'onchain_tx'
                             ? 'Sign On-Chain · OKX'
-                            : 'Hubungkan OKX Wallet'}
+                            : 'Connect OKX Wallet'}
                         </span>
                         <ArrowRight className="h-3.5 w-3.5" />
                       </button>
@@ -2007,7 +2007,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                           }}
                           className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap"
                         >
-                          Coba Konek
+                          Try Connect
                         </button>
                         <a
                           href="https://www.okx.com/web3"
@@ -2016,7 +2016,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                           onClick={(e) => e.stopPropagation()}
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 px-2.5 py-2 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors whitespace-nowrap"
                         >
-                          <span>Pasang</span>
+                          <span>Install</span>
                           <ExternalLink className="h-3 w-3" />
                         </a>
                       </div>
@@ -2042,12 +2042,12 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                             Backpack
                           </h3>
                           <p className="text-[11px] text-slate-400 truncate">
-                            {installed.backpack ? 'Terdeteksi · Solana' : 'Belum terdeteksi'}
+                            {installed.backpack ? 'Detected · Solana' : 'Not detected'}
                           </p>
                         </div>
                       </div>
                       {installed.backpack && (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-label="Terdeteksi" />
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-label="Detected" />
                       )}
                     </div>
 
@@ -2063,10 +2063,10 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       >
                         <span>
                           {loadingProvider === 'backpack'
-                            ? 'Memverifikasi...'
+                            ? 'Verifying...'
                             : authMode === 'onchain_tx'
                             ? 'Sign On-Chain · Backpack'
-                            : 'Hubungkan Backpack'}
+                            : 'Connect Backpack'}
                         </span>
                         <ArrowRight className="h-3.5 w-3.5" />
                       </button>
@@ -2081,7 +2081,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                           }}
                           className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap"
                         >
-                          Coba Konek
+                          Try Connect
                         </button>
                         <a
                           href="https://backpack.app/download"
@@ -2090,7 +2090,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                           onClick={(e) => e.stopPropagation()}
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 px-2.5 py-2 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors whitespace-nowrap"
                         >
-                          <span>Pasang</span>
+                          <span>Install</span>
                           <ExternalLink className="h-3 w-3" />
                         </a>
                       </div>
@@ -2100,7 +2100,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
 
                 {selectedProvider === 'bitget' && (
                   <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/5 px-4 py-2.5 text-xs text-cyan-200/90">
-                    <strong className="text-cyan-300">Mode Bitget Wallet:</strong> Pastikan ekstensi Bitget Wallet terbuka kuncinya dan jaringan aktif mendukung <span className="font-mono text-cyan-100">Solana Mainnet</span>.
+                    <strong className="text-cyan-300">Bitget Wallet Mode:</strong> Ensure your Bitget Wallet extension is unlocked and its active network supports <span className="font-mono text-cyan-100">Solana Mainnet</span>.
                   </div>
                 )}
               </>
@@ -2114,11 +2114,11 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                       <div className="flex items-center gap-2">
                         <ShieldCheck className="h-4 w-4 text-[#2DE2B1]" />
                         <span className="text-xs font-bold text-[#F2F6FC]">
-                          Provider Resmi Terdeteksi via EIP-6963 ({eip6963Wallets.length})
+                          Official Providers Detected via EIP-6963 ({eip6963Wallets.length})
                         </span>
                       </div>
                       <span className="font-mono text-[10px] text-[#2DE2B1]">
-                        Anti-Wallet Spoofing · UUID Terisolasi
+                        Anti-Wallet Spoofing · Isolated UUID
                       </span>
                     </div>
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -2222,7 +2222,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                     },
                     {
                       id: 'evm' as EvmWalletType,
-                      title: 'Browser Web3 (Umum)',
+                      title: 'Web3 Browser (General)',
                       detected: installed.evmAny,
                       accent: 'text-emerald-300',
                       installUrl: '',
@@ -2244,8 +2244,8 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                           </h3>
                           <p className="text-[11px] text-slate-400 mt-0.5 truncate">
                             {item.detected
-                              ? `Terdeteksi · ${selectedEvmChain.toUpperCase()}`
-                              : 'Belum terdeteksi'}
+                              ? `Detected · ${selectedEvmChain.toUpperCase()}`
+                              : 'Not detected'}
                           </p>
                         </div>
                         {item.detected && (
@@ -2269,10 +2269,10 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                         >
                           <span>
                             {loadingProvider === normalizeWalletProviderForSession(item.id, true)
-                              ? 'Memverifikasi...'
+                              ? 'Verifying...'
                               : item.detected
                               ? `Sign · ${selectedEvmChain.toUpperCase()}`
-                              : 'Coba Konek'}
+                              : 'Try Connect'}
                           </span>
                           <ArrowRight className="h-3.5 w-3.5" />
                         </button>
@@ -2284,7 +2284,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                             onClick={(e) => e.stopPropagation()}
                             className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 px-2.5 py-2 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors whitespace-nowrap"
                           >
-                            <span>Pasang</span>
+                            <span>Install</span>
                             <ExternalLink className="h-3 w-3" />
                           </a>
                         )}
@@ -2299,7 +2299,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
             <div className="relative flex items-center py-1">
               <div className="grow border-t border-slate-800" />
               <span className="mx-3 text-xs text-slate-500">
-                atau masukkan alamat wallet Solana / EVM (0x...) secara manual
+                or enter a Solana / EVM (0x...) wallet address manually
               </span>
               <div className="grow border-t border-slate-800" />
             </div>
@@ -2312,7 +2312,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
               >
                 <span className="inline-flex items-center gap-1.5">
                   <Eye className="h-3.5 w-3.5 text-slate-400" />
-                  Alamat Wallet Multi-Chain (Mode Pantau / Read-Only)
+                  Multi-Chain Wallet Address (Watch / Read-Only Mode)
                 </span>
                 <span className="font-mono text-slate-500">Solana Base58 / EVM 0x...</span>
               </label>
@@ -2322,7 +2322,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                   type="text"
                   value={manualAddress}
                   onChange={(e) => setManualAddress(e.target.value)}
-                  placeholder="Tempel alamat Solana atau EVM (0x...) Anda..."
+                  placeholder="Paste your Solana or EVM (0x...) address..."
                   spellCheck={false}
                   autoComplete="off"
                   className="flex-1 rounded-lg border border-slate-700 bg-[#090D16] px-3.5 py-2.5 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
@@ -2332,7 +2332,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                   disabled={loadingProvider !== null || manualAddress.trim().length < 32}
                   className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-5 py-2.5 text-xs font-semibold text-slate-100 hover:bg-slate-700 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
                 >
-                  <span>{loadingProvider === 'manual' ? 'Memuat...' : 'Masuk & Analisa'}</span>
+                  <span>{loadingProvider === 'manual' ? 'Loading...' : 'Enter & Analyze'}</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -2341,16 +2341,16 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
 
           {/* Private Per-Device Saved Wallets Panel (strictly invisible to other users/browsers) */}
           <section
-            aria-label="Daftar Wallet Tersimpan di Perangkat Ini"
+            aria-label="Saved Wallets List on This Device"
             className="rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
               <div>
                 <h3 className="font-display text-sm font-semibold text-slate-100">
-                  Wallet Privat Perangkat Ini ({savedWallets.length})
+                  Private Wallets on This Device ({savedWallets.length})
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Tersimpan privat hanya di browser perangkat Anda untuk koneksi ulang manual cepat (tidak pernah terlihat oleh pengguna lain)
+                  Stored privately only in your device&apos;s browser for fast manual reconnection (never visible to other users)
                 </p>
               </div>
               <button
@@ -2360,7 +2360,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs text-slate-300 hover:text-white disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 <RefreshCw className={`h-3 w-3 ${savedWalletsLoading ? 'animate-spin' : ''}`} />
-                <span>Muat Ulang</span>
+                <span>Reload</span>
               </button>
             </div>
 
@@ -2368,7 +2368,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
               <div className="h-16 animate-pulse rounded-lg border border-slate-800 bg-[#090D16]" />
             ) : savedWallets.length === 0 ? (
               <p className="text-xs text-slate-400">
-                Belum ada riwayat wallet pada perangkat ini. Setiap wallet yang login menggunakan EIP-712 QuenvoraSignLogin, Ed25519, atau on-chain tetap privat hanya milik sesi Anda.
+                No wallet history on this device yet. Every wallet logged in with EIP-712 QuenvoraSignLogin, Ed25519, or on-chain stays strictly private to your session.
               </p>
             ) : (
               <div className="space-y-2.5">
@@ -2388,7 +2388,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                                 type="text"
                                 value={editingLabel}
                                 onChange={(e) => setEditingLabel(e.target.value)}
-                                placeholder="Nama / label wallet..."
+                                placeholder="Wallet name / label..."
                                 className="rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
                               />
                               <button
@@ -2396,7 +2396,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                                 disabled={isBusy}
                                 onClick={() => void handleSaveLabel(rec.address)}
                                 className="rounded bg-emerald-500 p-1 text-slate-950 hover:bg-emerald-400"
-                                aria-label="Simpan label wallet"
+                                aria-label="Save wallet label"
                               >
                                 <Check className="h-3.5 w-3.5" />
                               </button>
@@ -2407,7 +2407,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                                   setEditingLabel('');
                                 }}
                                 className="rounded border border-slate-700 p-1 text-slate-400 hover:text-white"
-                                aria-label="Batal ubah label"
+                                aria-label="Cancel label edit"
                               >
                                 <X className="h-3.5 w-3.5" />
                               </button>
@@ -2424,8 +2424,8 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                                   setEditingLabel(rec.label ?? '');
                                 }}
                                 className="text-slate-500 hover:text-slate-200"
-                                title="Ubah label wallet"
-                                aria-label={`Ubah label ${rec.address}`}
+                                title="Edit wallet label"
+                                aria-label={`Edit label ${rec.address}`}
                               >
                                 <Edit3 className="h-3 w-3" />
                               </button>
@@ -2472,7 +2472,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                           <span>Provider: {rec.provider.toUpperCase()}</span>
                           <span>Login: {rec.loginCount}x</span>
                           <span>
-                            Terakhir: {new Date(rec.lastLoginAt).toLocaleString('id-ID')}
+                            Last seen: {new Date(rec.lastLoginAt).toLocaleString('en-US')}
                           </span>
                           <a
                             href={buildChainExplorerAccountUrl(rec.address, rec.walletChain)}
@@ -2490,7 +2490,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300"
                             >
-                              <span>Bukti TX On-Chain</span>
+                              <span>On-Chain TX Proof</span>
                               <ExternalLink className="h-2.5 w-2.5" />
                             </a>
                           )}
@@ -2504,14 +2504,14 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                           onClick={() => void handleReconnectSavedWallet(rec)}
                           className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50 whitespace-nowrap"
                         >
-                          <span>Hubungkan Ulang</span>
+                          <span>Reconnect</span>
                           <ArrowRight className="h-3.5 w-3.5" />
                         </button>
                         <button
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleDeleteSaved(rec.address)}
-                          aria-label={`Hapus wallet tersimpan ${rec.address}`}
+                          aria-label={`Delete saved wallet ${rec.address}`}
                           className="inline-flex items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 p-1.5 text-red-300 hover:bg-red-500/20 disabled:opacity-50"
                         >
                           <Trash2 className="h-3.5 w-3.5" />

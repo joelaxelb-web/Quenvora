@@ -56,24 +56,24 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
     const updatedTimeLabel = useMemo(() => {
       if (!effectiveUpdatedAt) {
         return isTrendingFeed
-          ? 'Memuat tren multi-chain...'
-          : 'Sinkronisasi pasar multi-chain...';
+          ? 'Loading multi-chain trends...'
+          : 'Syncing multi-chain market...';
       }
       try {
-        const updatedText = new Date(effectiveUpdatedAt).toLocaleTimeString('id-ID', {
+        const updatedText = new Date(effectiveUpdatedAt).toLocaleTimeString('en-US', {
           hour: '2-digit',
           minute: '2-digit',
         });
         if (isTrendingFeed && trendingNextUpdateAt) {
-          const nextText = new Date(trendingNextUpdateAt).toLocaleTimeString('id-ID', {
+          const nextText = new Date(trendingNextUpdateAt).toLocaleTimeString('en-US', {
             hour: '2-digit',
             minute: '2-digit',
           });
-          return `Tren ${updatedText} · Auto 1 jam (${nextText})`;
+          return `Trending ${updatedText} · Auto 1h (${nextText})`;
         }
-        return `Update ${updatedText} · Multi-Chain`;
+        return `Updated ${updatedText} · Multi-Chain`;
       } catch {
-        return isTrendingFeed ? 'Trending · Update 1 Jam' : 'Live · Multi-Chain';
+        return isTrendingFeed ? 'Trending · Hourly Update' : 'Live · Multi-Chain';
       }
     }, [effectiveUpdatedAt, isTrendingFeed, trendingNextUpdateAt]);
 
@@ -83,7 +83,7 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
     );
 
     const badgeText = isAutoRefreshPaused
-      ? 'JEDA'
+      ? 'PAUSED'
       : isTrendingFeed
       ? 'TRENDING'
       : 'LIVE';
@@ -109,10 +109,10 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
           <div
             title={
               isTrendingFeed
-                ? `Koin Trending Multi-Chain · Update otomatis setiap 1 jam${
+                ? `Trending Multi-Chain Coins · Auto-refreshed every hour${
                     trendingSourceSummary ? ` (${trendingSourceSummary})` : ''
                   }`
-                : 'Feed Harga Multi-Chain Real-Time'
+                : 'Real-Time Multi-Chain Price Feed'
             }
             className={`shrink-0 flex items-center gap-1.5 border-r border-white/[0.08] px-2.5 sm:px-4 py-2 text-[10px] sm:text-[11px] font-mono font-semibold tracking-wider ${tickerShellBg}`}
           >
@@ -185,7 +185,7 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
                           className="group inline-flex items-baseline gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 text-left text-xs transition-opacity hover:opacity-90 focus-visible:outline-1 focus-visible:outline-[#2DE2B1] rounded px-1 py-0.5"
                           title={`#${idx + 1} ${tok.symbol} (${chainMeta.label}) · ${formatPrice(
                             tok.priceUsd
-                          )} · Vol 24j ${formatCompactUsd(tok.volume24h)} · Klik untuk chart & analisa`}
+                          )} · 24h Vol ${formatCompactUsd(tok.volume24h)} · Click for chart & analysis`}
                         >
                           <span className="font-mono text-[10px] text-[#7C5CFF] font-semibold">
                             #{idx + 1}
@@ -252,14 +252,14 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
           <div className="mx-auto flex max-w-[1440px] flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3 px-3.5 sm:px-6 py-1.5 text-[11px] text-slate-400">
             <div className="flex items-center gap-2.5 min-w-0 max-w-full">
               <span className="font-semibold text-[#F2F6FC] whitespace-nowrap shrink-0">
-                {isSwingWorkspace ? 'Mode Swing' : isTrendingFeed ? 'Trending Multi-Chain' : 'Mode Harian'}
+                {isSwingWorkspace ? 'Swing Mode' : isTrendingFeed ? 'Trending Multi-Chain' : 'Daily Mode'}
               </span>
               <span className="truncate font-mono">
                 {isSwingWorkspace
-                  ? 'Fib 0.618–0.786 + Konfirmasi Oversold Stochastic'
+                  ? 'Fib 0.618–0.786 + Oversold Stochastic Confirmation'
                   : isTrendingFeed
-                  ? `Update otomatis tiap 1 jam · ${tickerTokens.length} koin tren · ${totalTokensCount} aktif · ${watchlistCount} watchlist`
-                  : `Target +25%–50% · ${totalTokensCount} token aktif · ${watchlistCount} watchlist`}
+                  ? `Auto-updated hourly · ${tickerTokens.length} trending coins · ${totalTokensCount} active · ${watchlistCount} watchlist`
+                  : `Target +25%–50% · ${totalTokensCount} active tokens · ${watchlistCount} watchlist`}
               </span>
             </div>
             <span className="font-mono text-slate-400 tabular-nums whitespace-nowrap shrink-0">

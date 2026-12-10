@@ -94,7 +94,7 @@ const PRESETS: Array<{
 }> = [
   {
     id: 'conservative',
-    label: 'Konservatif Anti-Dump',
+    label: 'Conservative Anti-Dump',
     patch: {
       maxPairAgeHours: 72,
       maxMarketCapUsd: 20_000_000,
@@ -114,7 +114,7 @@ const PRESETS: Array<{
   },
   {
     id: 'early_hunter',
-    label: 'Pemburu Early 3x–5x',
+    label: 'Early 3x–5x Hunter',
     patch: {
       maxPairAgeHours: 72,
       maxMarketCapUsd: 20_000_000,
@@ -134,7 +134,7 @@ const PRESETS: Array<{
   },
   {
     id: 'ultra_fresh',
-    label: 'Listing Baru (<24 Jam)',
+    label: 'New Listings (<24h)',
     patch: {
       maxPairAgeHours: 24,
       maxMarketCapUsd: 10_000_000,
@@ -207,7 +207,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
       const res = await fetch(url);
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || 'Gagal memindai koin baru anti-dump.');
+        throw new Error(err.error || 'Failed to scan anti-dump new tokens.');
       }
       const data = (await res.json()) as WhaleEarlySafeScanResponse;
       setCandidates(data.candidates ?? []);
@@ -220,7 +220,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
       }
     } catch (err) {
       if (!silent) {
-        setError(err instanceof Error ? err.message : 'Gagal memuat radar koin baru whale.');
+        setError(err instanceof Error ? err.message : 'Failed to load early whale token radar.');
       }
     } finally {
       inFlightRef.current = false;
@@ -276,18 +276,18 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || 'Gagal menyimpan settingan filter.');
+        throw new Error(err.error || 'Failed to save filter settings.');
       }
       const data = (await res.json()) as { config: WhaleEarlyEntryConfig };
       setConfig(data.config);
       setDraft(data.config);
       setSaveNotice(
-        'Settingan berhasil disimpan & disinkronkan ke monitor Telegram 24/7. Memindai koin terbaru...'
+        'Settings saved & synced to 24/7 Telegram monitor. Scanning latest tokens...'
       );
       await fetchScan(true);
       window.setTimeout(() => setSaveNotice(null), 5000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memperbarui settingan.');
+      setError(err instanceof Error ? err.message : 'Failed to update settings.');
     } finally {
       setSaving(false);
     }
@@ -324,19 +324,19 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
         <div className="space-y-1 max-w-3xl">
           <div className="flex flex-wrap items-center gap-2 text-xs text-emerald-400 font-medium">
             <ShieldCheck className="h-4 w-4 shrink-0" />
-            <span>Filter Kustom Early Entry Anti-Dump</span>
+            <span>Custom Anti-Dump Early Entry Filter</span>
             <span className="text-slate-600" aria-hidden="true">·</span>
             <span className="text-slate-400">
               {config.enabled && config.autoTelegramAlert
-                ? 'Sinkron Telegram 24/7 Aktif'
-                : 'Mode Pantau Web Saja'}
+                ? '24/7 Telegram Sync Active'
+                : 'Web Monitor Only'}
             </span>
           </div>
           <h2 className="font-display text-base font-semibold text-slate-100">
-            Radar Koin Baru Masuk Whale (Aman dari Dump &amp; Potensi Profit Besar)
+            Early Whale Token Radar (Dump-Safe &amp; High Upside)
           </h2>
           <p className="text-xs text-slate-400 leading-relaxed">
-            Atur sendiri batas umur koin baru, skor anti-rug, batas konsentrasi holder teratas, minimal akumulasi whale, dan target profit. Setiap koin yang lolos otomatis muncul di sini dan dikirim ke Telegram Anda.
+            Customize max token age, anti-rug score, top-10 holder concentration, minimum whale accumulation, and profit targets. Qualified tokens appear here automatically and are pushed to your Telegram.
           </p>
         </div>
 
@@ -351,7 +351,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
             }`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>{showSettings ? 'Tutup Settingan' : 'Ubah Settingan'}</span>
+            <span>{showSettings ? 'Close Settings' : 'Edit Settings'}</span>
           </button>
 
           {onDismissCoin && onRestoreCoin && onClearDismissedCoins && (
@@ -365,7 +365,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
               }`}
             >
               <EyeOff className="h-3.5 w-3.5 shrink-0" />
-              <span>Disembunyikan ({dismissedCoins.length})</span>
+              <span>Hidden ({dismissedCoins.length})</span>
             </button>
           )}
 
@@ -376,7 +376,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>{loading ? 'Memindai...' : 'Pindai Live'}</span>
+            <span>{loading ? 'Scanning...' : 'Live Scan'}</span>
           </button>
         </div>
       </div>
@@ -384,16 +384,16 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
       {/* Active Rules Summary Strip (Clean inline metadata) */}
       <div className="border-b border-slate-800/80 bg-[#090D16]/60 px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 font-mono tabular-nums">
         <span>
-          Aturan Aktif: WR Whale &ge; {config.minWhaleWinRatePct ?? 70}% · Akumulasi &ge;{' '}
-          {formatCompactUsd(config.minWhaleNetBuyUsd)} · Pool &le; {config.maxPairAgeHours}j · MCap &le;{' '}
+          Active Rules: Whale WR &ge; {config.minWhaleWinRatePct ?? 70}% · Accum &ge;{' '}
+          {formatCompactUsd(config.minWhaleNetBuyUsd)} · Pool &le; {config.maxPairAgeHours}h · MCap &le;{' '}
           {formatCompactUsd(config.maxMarketCapUsd)} · Liq &ge;{' '}
-          {formatCompactUsd(config.minLiquidityUsd)} · Skor Aman &ge; {config.minRugSafetyScore}/100 ·
+          {formatCompactUsd(config.minLiquidityUsd)} · Safety &ge; {config.minRugSafetyScore}/100 ·
           Top-10 &le; {config.maxTop10HoldersPct}% · Target {config.targetUpsideMultiplier}x
         </span>
         <span>
           {scannedPoolsCount > 0
-            ? `${visibleCandidates.length} lolos dari ${scannedPoolsCount} pool diaudit`
-            : 'Menunggu hasil audit'}
+            ? `${visibleCandidates.length} passed of ${scannedPoolsCount} audited pools`
+            : 'Awaiting audit results'}
         </span>
       </div>
 
@@ -403,10 +403,10 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-xs font-semibold text-slate-200">
-                Settingan Spesifik (Dapat Diubah Kapan Saja)
+                Specific Rules (Editable Anytime)
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Pilih preset cepat atau sesuaikan angka batas keamanan anti-dump dan target profit Anda.
+                Pick a quick preset or customize anti-dump thresholds and profit targets.
               </p>
             </div>
 
@@ -426,9 +426,9 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {/* 1. Kebaruan Pool & Harga */}
+            {/* 1. Pool Age & Price */}
             <label className="space-y-1.5 text-xs">
-              <span className="block text-slate-300 font-medium">Usia Pool Maksimal (Jam)</span>
+              <span className="block text-slate-300 font-medium">Max Pool Age (Hours)</span>
               <input
                 type="number"
                 min={1}
@@ -440,12 +440,12 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                 className="w-full rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-2 font-mono text-xs text-slate-100 tabular-nums focus:border-emerald-500 focus:outline-none"
               />
               <span className="block text-[11px] text-slate-500">
-                Contoh: 24j (sangat baru), 72j (3 hari awal)
+                e.g. 24h (very fresh), 72h (early 3 days)
               </span>
             </label>
 
             <label className="space-y-1.5 text-xs">
-              <span className="block text-slate-300 font-medium">Market Cap Maksimal (USD)</span>
+              <span className="block text-slate-300 font-medium">Max Market Cap (USD)</span>
               <input
                 type="number"
                 min={100000}
@@ -457,12 +457,12 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                 className="w-full rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-2 font-mono text-xs text-slate-100 tabular-nums focus:border-emerald-500 focus:outline-none"
               />
               <span className="block text-[11px] text-slate-500">
-                Cap kecil memberi ruang profit besar ({formatCompactUsd(draft.maxMarketCapUsd)})
+                Lower cap leaves larger upside room ({formatCompactUsd(draft.maxMarketCapUsd)})
               </span>
             </label>
 
             <label className="space-y-1.5 text-xs">
-              <span className="block text-slate-300 font-medium">Likuiditas Pool Minimal (USD)</span>
+              <span className="block text-slate-300 font-medium">Min Pool Liquidity (USD)</span>
               <input
                 type="number"
                 min={5000}
@@ -474,12 +474,12 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                 className="w-full rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-2 font-mono text-xs text-slate-100 tabular-nums focus:border-emerald-500 focus:outline-none"
               />
               <span className="block text-[11px] text-slate-500">
-                Cegah koin sepi &amp; slippage ekstrem ({formatCompactUsd(draft.minLiquidityUsd)})
+                Avoid illiquid pools &amp; extreme slippage ({formatCompactUsd(draft.minLiquidityUsd)})
               </span>
             </label>
 
             <label className="space-y-1.5 text-xs">
-              <span className="block text-slate-300 font-medium">Maks Kenaikan 24j (%)</span>
+              <span className="block text-slate-300 font-medium">Max 24h Gain (%)</span>
               <input
                 type="number"
                 min={5}
@@ -491,13 +491,13 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                 className="w-full rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-2 font-mono text-xs text-slate-100 tabular-nums focus:border-emerald-500 focus:outline-none"
               />
               <span className="block text-[11px] text-slate-500">
-                Hindari masuk telat setelah koin sudah pump tinggi
+                Avoid late entries after a steep pump
               </span>
             </label>
 
-            {/* 2. Proteksi Anti-Dump */}
+            {/* 2. Anti-Dump Protection */}
             <label className="space-y-1.5 text-xs">
-              <span className="block text-slate-300 font-medium">Skor Anti-Rug Minimal (0–100)</span>
+              <span className="block text-slate-300 font-medium">Min Anti-Rug Score (0–100)</span>
               <input
                 type="number"
                 min={30}
@@ -509,12 +509,12 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                 className="w-full rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-2 font-mono text-xs text-slate-100 tabular-nums focus:border-emerald-500 focus:outline-none"
               />
               <span className="block text-[11px] text-slate-500">
-                Rekomendasi &ge; 72 untuk proteksi anti-dump kuat
+                Recommended &ge; 72 for strong anti-dump protection
               </span>
             </label>
 
             <label className="space-y-1.5 text-xs">
-              <span className="block text-slate-300 font-medium">Batas Top-10 Holder (%)</span>
+              <span className="block text-slate-300 font-medium">Max Top-10 Holders (%)</span>
               <input
                 type="number"
                 min={10}
@@ -526,12 +526,12 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                 className="w-full rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-2 font-mono text-xs text-slate-100 tabular-nums focus:border-emerald-500 focus:outline-none"
               />
               <span className="block text-[11px] text-slate-500">
-                Tolak koin jika suplai terkonsentrasi di segelintir wallet
+                Reject tokens heavily concentrated in a few wallets
               </span>
             </label>
 
             <label className="space-y-1.5 text-xs">
-              <span className="block text-slate-300 font-medium">Net Beli Whale Minimal (USD)</span>
+              <span className="block text-slate-300 font-medium">Min Whale Net Buy (USD)</span>
               <input
                 type="number"
                 min={250}
@@ -543,12 +543,12 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                 className="w-full rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-2 font-mono text-xs text-slate-100 tabular-nums focus:border-emerald-500 focus:outline-none"
               />
               <span className="block text-[11px] text-slate-500">
-                Minimal modal masuk bersih dari wallet besar
+                Minimum net inflow from large wallets
               </span>
             </label>
 
             <label className="space-y-1.5 text-xs">
-              <span className="block text-slate-300 font-medium">Target Profit Kelipatan (x)</span>
+              <span className="block text-slate-300 font-medium">Target Profit Multiplier (x)</span>
               <div className="grid grid-cols-3 gap-1.5">
                 {[2, 3, 5].map((mult) => (
                   <button
@@ -566,14 +566,14 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                 ))}
               </div>
               <span className="block text-[11px] text-slate-500">
-                Menghitung harga target &amp; skor potensi cuan
+                Computes target price &amp; upside score
               </span>
             </label>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 pt-1">
             <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0F1623] px-3 py-2.5 text-xs text-slate-200 cursor-pointer">
-              <span>Wajib Mint Renounced</span>
+              <span>Require Mint Renounced</span>
               <input
                 type="checkbox"
                 checked={draft.requireMintRenounced}
@@ -585,7 +585,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
             </label>
 
             <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0F1623] px-3 py-2.5 text-xs text-slate-200 cursor-pointer">
-              <span>Wajib Freeze Disabled</span>
+              <span>Require Freeze Disabled</span>
               <input
                 type="checkbox"
                 checked={draft.requireFreezeDisabled}
@@ -597,7 +597,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
             </label>
 
             <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0F1623] px-3 py-2.5 text-xs text-slate-200 cursor-pointer">
-              <span>Blokir Dev/Whale Dump</span>
+              <span>Block Dev/Whale Dump</span>
               <input
                 type="checkbox"
                 checked={draft.excludeDevDump}
@@ -609,7 +609,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
             <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0F1623] px-3 py-2.5 text-xs text-slate-200 cursor-pointer">
               <span className="inline-flex items-center gap-1.5">
                 <Bell className="h-3.5 w-3.5 text-cyan-400" />
-                Push Telegram 24/7
+                24/7 Telegram Push
               </span>
               <input
                 type="checkbox"
@@ -625,7 +625,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <div className="flex flex-wrap items-center gap-4 text-xs text-slate-400">
               <label className="inline-flex items-center gap-2">
-                <span>Min. Win-Rate Whale (%):</span>
+                <span>Min. Whale Win-Rate (%):</span>
                 <input
                   type="number"
                   min={40}
@@ -642,7 +642,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
               </label>
 
               <label className="inline-flex flex-wrap items-center gap-2 max-w-full">
-                <span>Min Order Beli Whale:</span>
+                <span>Min Whale Buy Orders:</span>
                 <select
                   value={draft.minWhaleBuyCount}
                   onChange={(e) =>
@@ -650,14 +650,14 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                   }
                   className="max-w-full min-w-0 rounded border border-slate-700 bg-[#0F1623] px-2 py-1 font-mono text-slate-200"
                 >
-                  <option value={1}>1x Beli</option>
-                  <option value={2}>2x Beli (Rutin)</option>
-                  <option value={3}>3x+ Beli (Konfirmasi Kuat)</option>
+                  <option value={1}>1x Buy</option>
+                  <option value={2}>2x Buys (Steady)</option>
+                  <option value={3}>3x+ Buys (Strong Confirmation)</option>
                 </select>
               </label>
 
               <label className="inline-flex flex-wrap items-center gap-2 max-w-full">
-                <span>Tekanan Beli Min:</span>
+                <span>Min Buy Pressure:</span>
                 <select
                   value={draft.minBuyPressurePct}
                   onChange={(e) =>
@@ -680,7 +680,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
               className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors"
             >
               <Check className="h-3.5 w-3.5" />
-              <span>{saving ? 'Menyimpan...' : 'Simpan Settingan & Terapkan Filter'}</span>
+              <span>{saving ? 'Saving...' : 'Save Settings & Apply Filter'}</span>
             </button>
           </div>
 
@@ -728,10 +728,10 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
         ) : visibleCandidates.length === 0 ? (
           <div className="rounded-xl border border-slate-800 bg-[#090D16] px-5 py-10 text-center space-y-3">
             <p className="text-sm font-semibold text-slate-200">
-              Belum ada koin baru yang lolos seluruh syarat anti-dump saat ini
+              No new tokens currently pass all anti-dump criteria
             </p>
             <p className="text-xs text-slate-400 max-w-xl mx-auto leading-relaxed">
-              Dari {scannedPoolsCount} pool terbaru yang diaudit on-chain, belum ada yang memenuhi seluruh ambang batas ketat Anda sekaligus. Anda bisa menunggu notifikasi otomatis di Telegram 24/7 atau memilih preset yang sedikit lebih longgar.
+              Out of {scannedPoolsCount} newly audited on-chain pools, none met all your strict thresholds simultaneously. You can wait for 24/7 Telegram alerts or switch to a slightly broader preset.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
               <button
@@ -739,7 +739,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                 onClick={() => handleApplyPreset(PRESETS[1].patch)}
                 className="rounded-lg bg-emerald-500/15 border border-emerald-500/40 px-3.5 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25 transition-colors"
               >
-                Gunakan Preset Pemburu Early 3x–5x
+                Use Early 3x–5x Hunter Preset
               </button>
               {!showSettings && (
                 <button
@@ -747,7 +747,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                   onClick={() => setShowSettings(true)}
                   className="rounded-lg border border-slate-700 px-3.5 py-2 text-xs font-medium text-slate-300 hover:text-white transition-colors"
                 >
-                  Buka Settingan Filter
+                  Open Filter Settings
                 </button>
               )}
             </div>
@@ -792,7 +792,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                           <span className="text-xs text-slate-400 truncate">{coin.name}</span>
                         </div>
                         <p className="font-mono text-xs text-slate-400 tabular-nums">
-                          Usia {coin.pairAgeLabel} · {coin.dexId} · MCap{' '}
+                          Age {coin.pairAgeLabel} · {coin.dexId} · MCap{' '}
                           {formatCompactUsd(coin.marketCap)} · Liq{' '}
                           {formatCompactUsd(coin.liquidityUsd)}
                         </p>
@@ -801,10 +801,10 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
 
                     <div className="text-right font-mono tabular-nums shrink-0">
                       <p className="text-xs font-semibold text-emerald-400">
-                        Potensi {coin.potentialUpsideScore}/100
+                        Upside {coin.potentialUpsideScore}/100
                       </p>
                       <p className="text-xs text-slate-300">
-                        Skor Aman {coin.rugSafetyScore}/100
+                        Safety {coin.rugSafetyScore}/100
                       </p>
                     </div>
                   </div>
@@ -812,7 +812,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                   {/* Price & Target Profit Row */}
                   <div className="grid grid-cols-3 gap-3 rounded-lg border border-slate-800/80 bg-[#0F1623] px-3 py-2.5 font-mono text-xs tabular-nums">
                     <div>
-                      <p className="text-[11px] font-sans text-slate-400">Harga Masuk</p>
+                      <p className="text-[11px] font-sans text-slate-400">Entry Price</p>
                       <p className="font-semibold text-slate-100 mt-0.5">
                         {formatPrice(coin.priceUsd)}
                       </p>
@@ -821,7 +821,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                           coin.priceChange24h >= 0 ? 'text-[11px] text-emerald-400' : 'text-[11px] text-red-400'
                         }
                       >
-                        {formatSignedPct(coin.priceChange24h)} (24j)
+                        {formatSignedPct(coin.priceChange24h)} (24h)
                       </p>
                     </div>
 
@@ -833,17 +833,17 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                         {formatPrice(coin.targetUpsidePriceUsd)}
                       </p>
                       <p className="text-[11px] text-slate-400">
-                        Beli {coin.buyPressurePct.toFixed(0)}%
+                        Buy {coin.buyPressurePct.toFixed(0)}%
                       </p>
                     </div>
 
                     <div>
-                      <p className="text-[11px] font-sans text-slate-400">Akumulasi Whale</p>
+                      <p className="text-[11px] font-sans text-slate-400">Whale Accumulation</p>
                       <p className="font-semibold text-amber-300 mt-0.5">
                         +{formatCompactUsd(coin.totalWhaleNetBuyUsd)}
                       </p>
                       <p className="text-[11px] text-slate-400">
-                        {coin.whaleBuyOrdersCount}x order beli
+                        {coin.whaleBuyOrdersCount}x buy orders
                       </p>
                     </div>
                   </div>
@@ -851,10 +851,10 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                   {/* Anti-Dump Verification Metadata & Expectancy EV */}
                   <div className="space-y-1.5 text-xs text-slate-300">
                     <p className="font-mono text-[11px] text-emerald-300 tabular-nums">
-                      Audit Anti-Dump: {coin.mintAuthorityRenounced ? 'Mint Nonaktif ✓' : 'Mint Aktif'} ·{' '}
-                      {coin.freezeAuthorityDisabled ? 'Freeze Nonaktif ✓' : 'Freeze Aktif'} · Top-10
-                      Holder {coin.top10HoldersPct !== null ? `${coin.top10HoldersPct}%` : 'N/A'} ·{' '}
-                      {coin.devDumpDetected ? 'Ada Dev Dump' : 'Bebas Dev Dump ✓'}
+                      Anti-Dump Audit: {coin.mintAuthorityRenounced ? 'Mint Disabled ✓' : 'Mint Active'} ·{' '}
+                      {coin.freezeAuthorityDisabled ? 'Freeze Disabled ✓' : 'Freeze Active'} · Top-10
+                      Holders {coin.top10HoldersPct !== null ? `${coin.top10HoldersPct}%` : 'N/A'} ·{' '}
+                      {coin.devDumpDetected ? 'Dev Dump Detected' : 'No Dev Dump ✓'}
                     </p>
                     {(() => {
                       const ev =
@@ -889,7 +889,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                   {coin.earlyWhales.length > 0 && (
                     <div className="border-t border-slate-800/80 pt-3 space-y-2">
                       <p className="text-xs font-medium text-slate-300">
-                        Whale Masuk dari Awal (Klik Follow untuk Pantau Beli/Jual di Telegram):
+                        Early Entering Whales (Follow to track buys/sells on Telegram):
                       </p>
                       <div className="space-y-2">
                         {coin.earlyWhales.slice(0, 2).map((wh) => {
@@ -927,7 +927,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                                   )}
                                 </div>
                                 <p className="font-mono text-[11px] text-slate-400 tabular-nums">
-                                  Net +{formatCompactUsd(wh.netBuyUsd)} ({wh.buyCount}x beli) · Porto{' '}
+                                  Net +{formatCompactUsd(wh.netBuyUsd)} ({wh.buyCount}x buys) · Port{' '}
                                   {formatCompactUsd(wh.portfolioValueUsd)}
                                 </p>
                               </div>
@@ -947,14 +947,14 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                                 {isFollowed ? (
                                   <>
                                     <Check className="h-3.5 w-3.5" />
-                                    <span>Diikuti (Tele)</span>
+                                    <span>Following (TG)</span>
                                   </>
                                 ) : (
                                   <>
                                     <UserPlus className="h-3.5 w-3.5" />
                                     <span>
                                       {followingAddr === wh.walletAddress
-                                        ? 'Mengaktifkan...'
+                                        ? 'Activating...'
                                         : 'Follow Whale'}
                                     </span>
                                   </>
@@ -987,7 +987,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                         className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white transition-colors"
                       >
                         <BarChart2 className="h-3.5 w-3.5" />
-                        <span>Chart &amp; Target</span>
+                        <span>Chart &amp; Targets</span>
                       </button>
 
                       <button
@@ -998,7 +998,7 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                         }}
                         className="rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white transition-colors whitespace-nowrap"
                       >
-                        {isWatchAdded ? 'Di Watchlist ✓' : '+ Watchlist'}
+                        {isWatchAdded ? 'In Watchlist ✓' : '+ Watchlist'}
                       </button>
 
                       {onDismissCoin && (
@@ -1009,14 +1009,14 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
                               mint: coin.mint,
                               symbol: coin.symbol,
                               name: coin.name,
-                              reason: 'Dihapus dari Radar Early Entry Whale',
+                              reason: 'Dismissed from Whale Early Entry Radar',
                             })
                           }
-                          title={`Jangan munculkan ${coin.symbol} lagi sebagai saran entry`}
+                          title={`Hide ${coin.symbol} from entry suggestions`}
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/60 px-2.5 py-1.5 text-xs font-medium text-slate-400 hover:border-amber-500/40 hover:text-amber-200 transition-colors whitespace-nowrap"
                         >
                           <EyeOff className="h-3.5 w-3.5 shrink-0" />
-                          <span>Jangan Munculkan</span>
+                          <span>Hide Forever</span>
                         </button>
                       )}
                     </div>
@@ -1065,9 +1065,9 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
 
         {updatedAt && (
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-500">
-            <span>Audit on-chain real-time multi-chain: Keamanan Pool + Konsentrasi Holder + Pool Trades RPC/DexScreener</span>
+            <span>Multi-chain real-time on-chain audit: Pool Safety + Holder Concentration + RPC/DexScreener Pool Trades</span>
             <span className="font-mono tabular-nums">
-              Pembaruan: {new Date(updatedAt).toLocaleTimeString('id-ID')}
+              Updated: {new Date(updatedAt).toLocaleTimeString('en-US')}
             </span>
           </div>
         )}

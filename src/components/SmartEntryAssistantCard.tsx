@@ -257,13 +257,13 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
     const atr = computedAtr ?? price * 0.04;
     const atrPct = (atr / price) * 100;
 
-    let volatilityRegime: 'Rendah' | 'Sedang' | 'Tinggi' = 'Sedang';
+    let volatilityRegime: 'Low' | 'Medium' | 'High' = 'Medium';
     let slAtrMultiple = 1.5;
     if (atrPct < 3) {
-      volatilityRegime = 'Rendah';
+      volatilityRegime = 'Low';
       slAtrMultiple = 1.25;
     } else if (atrPct > 6.5) {
-      volatilityRegime = 'Tinggi';
+      volatilityRegime = 'High';
       slAtrMultiple = 1.8;
     }
 
@@ -314,14 +314,14 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
         });
         if (!res.ok) {
           const err = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(err.error || 'Gagal menjalankan scan demand & support AI.');
+          throw new Error(err.error || 'Failed to run AI demand & support scan.');
         }
         const data = (await res.json()) as SmartEntryAiAnalysis;
         setAiAnalysis(data);
         fetchedKeyRef.current = cacheKey;
       } catch (err) {
         setAiError(
-          err instanceof Error ? err.message : 'Gagal menganalisa demand zone AI.'
+          err instanceof Error ? err.message : 'Failed to analyze AI demand zone.'
         );
       } finally {
         inFlightRef.current = false;
@@ -399,19 +399,19 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
     let tp2Pct = clamp(Math.max(tp1Pct + 12, atrPct * 4.6, resistanceUpsideFromPricePct), 40, 50);
 
     if (strategyPreset === 'conservative') {
-      presetLabel = 'Konservatif (Support Ketat)';
+      presetLabel = 'Conservative (Tight Support)';
       effectiveSlAtrMult = Math.max(1.0, slAtrMultiple * 0.72);
       entryRef = Math.min(demandZoneLow * 1.01, keySupportPrice * 1.015);
       tp1Pct = 25;
       tp2Pct = clamp(Math.max(30, resistanceUpsideFromPricePct * 0.9), 30, 38);
     } else if (strategyPreset === 'aggressive') {
-      presetLabel = 'Agresif Breakout (ATR Lebar)';
+      presetLabel = 'Aggressive Breakout (Wide ATR)';
       effectiveSlAtrMult = slAtrMultiple * 1.35;
       entryRef = isNearDemand ? price : demandZoneHigh;
       tp1Pct = clamp(Math.max(28, atrPct * 3.4), 28, 36);
       tp2Pct = clamp(Math.max(tp1Pct + 12, atrPct * 5.2, resistanceUpsideFromPricePct), 45, 50);
     } else if (strategyPreset === 'oversold_rebound') {
-      presetLabel = 'Rebound Oversold (RSI < 30)';
+      presetLabel = 'Oversold Rebound (RSI < 30)';
       effectiveSlAtrMult = Math.max(1.15, slAtrMultiple * 0.85);
       entryRef = isOversold || touchedSupport ? price : demandMid;
       tp1Pct = clamp(Math.max(25, atrPct * 2.5), 25, 30);
@@ -443,13 +443,13 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
 
     const entryAction =
       isOverbought
-        ? 'HINDARI / TUNGGU KONFIRMASI'
+        ? 'AVOID / WAIT CONFIRMATION'
         : aiAnalysis?.entryAction ??
           (isNearDemand || isOversold
-            ? 'ENTRY SEKARANG (DEKAT DEMAND)'
+            ? 'ENTER NOW (NEAR DEMAND)'
             : price < demandZoneLow * 0.96
-            ? 'HINDARI / TUNGGU KONFIRMASI'
-            : 'TUNGGU RETEST DEMAND');
+            ? 'AVOID / WAIT CONFIRMATION'
+            : 'WAIT FOR DEMAND RETEST');
 
     const demandConfidencePct = aiAnalysis?.demandConfidencePct ?? (isNearDemand ? 78 : 66);
     const meetsTechnicalSyarat = (isOversold || isNearDemand || touchedSupport) && !isOverbought;
@@ -512,14 +512,14 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
       entryTriggerNote:
         aiAnalysis?.entryTriggerNote ??
         (isNearDemand || isOversold
-          ? 'Harga berada di area probabilitas tinggi (Oversold/At Support). Eksekusi entry bertahap saat muncul candle pantulan dengan volume beli.'
-          : `Pasang limit/tunggu retest ke zona demand ${formatPrice(demandZoneLow)} – ${formatPrice(demandZoneHigh)} agar risiko Stop-Loss tetap tipis.`),
+          ? 'Price is inside a high-probability zone (Oversold/At Support). Scale in gradually when a bounce candle forms with buy volume.'
+          : `Set a limit order or wait for a retest into the ${formatPrice(demandZoneLow)} – ${formatPrice(demandZoneHigh)} demand zone to keep Stop-Loss risk tight.`),
       atrStopRationale:
         aiAnalysis?.atrStopRationale ??
-        `Preset ${presetLabel}: SL ${actualSlAtrMultiple.toFixed(1)}x ATR (${formatPrice(atr)} / ${atrPct.toFixed(1)}%) di bawah Support historis ${formatPrice(keySupportPrice)}.`,
+        `Preset ${presetLabel}: SL ${actualSlAtrMultiple.toFixed(1)}x ATR (${formatPrice(atr)} / ${atrPct.toFixed(1)}%) below historical support at ${formatPrice(keySupportPrice)}.`,
       tpRangeRationale:
         aiAnalysis?.tpRangeRationale ??
-        `Preset ${presetLabel}: TP1 +${tp1Pct.toFixed(1)}% & TP2 +${tp2Pct.toFixed(1)}% mengacu Resistance historis ${formatPrice(keyResistancePrice)} (band 25%–50%).`,
+        `Preset ${presetLabel}: TP1 +${tp1Pct.toFixed(1)}% & TP2 +${tp2Pct.toFixed(1)}% anchored to historical resistance at ${formatPrice(keyResistancePrice)} (25%–50% band).`,
       engine: aiAnalysis?.engine ?? 'quantitative-demand-engine',
     };
   }, [atrMetrics, candles, pivotLevels, aiAnalysis, effectiveSol, strategyPreset, buyPressurePct, directRoute?.optimalLiquidityUsd]);
@@ -565,9 +565,9 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
   if (!smartPlan) return null;
 
   const actionToneClasses =
-    smartPlan.entryAction === 'ENTRY SEKARANG (DEKAT DEMAND)'
+    smartPlan.entryAction === 'ENTER NOW (NEAR DEMAND)'
       ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-      : smartPlan.entryAction === 'TUNGGU RETEST DEMAND'
+      : smartPlan.entryAction === 'WAIT FOR DEMAND RETEST'
       ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
       : 'border-red-500/40 bg-red-500/15 text-red-300';
 
@@ -583,7 +583,7 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
 
   return (
     <section
-      aria-label={`Smart Entry Assistant AI & ATR untuk ${symbol}`}
+      aria-label={`Smart Entry Assistant AI & ATR for ${symbol}`}
       className="rounded-xl border border-slate-800 bg-[#090D16] p-4 space-y-4"
     >
       {/* Header */}
@@ -599,11 +599,11 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
             </span>
           </div>
           <p className="text-[11px] text-slate-400">
-            Deteksi zona Demand &amp; Support otomatis oleh AI, Stop-Loss dinamis berbasis volatilitas pasar{' '}
+            Automated AI Demand &amp; Support zone detection, dynamic Stop-Loss calibrated to market volatility{' '}
             <strong className="font-mono text-slate-200">
               ATR(14) = {formatPrice(smartPlan.atr)} ({smartPlan.atrPct.toFixed(1)}% · Vol {smartPlan.volatilityRegime})
             </strong>
-            , serta target profit terukur <strong className="font-mono text-emerald-300">25% – 50%</strong>.
+            , with measured profit targets of <strong className="font-mono text-emerald-300">25% – 50%</strong>.
           </p>
         </div>
 
@@ -625,9 +625,9 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
               className="w-full sm:w-auto max-w-full min-w-0 truncate rounded-lg border border-sky-500/40 bg-[#0F1623] px-2.5 py-1.5 font-mono text-[11px] font-medium text-sky-200 focus:border-sky-400 focus:outline-none"
             >
               <option value="balanced">Balanced AI (ATR 1.5x · TP 25%-50%)</option>
-              <option value="conservative">Konservatif (Support Ketat · TP 25%-38%)</option>
-              <option value="aggressive">Agresif Breakout (ATR 2.0x · TP 30%-50%)</option>
-              <option value="oversold_rebound">Rebound Oversold (RSI &lt; 30 · Demand)</option>
+              <option value="conservative">Conservative (Tight Support · TP 25%-38%)</option>
+              <option value="aggressive">Aggressive Breakout (ATR 2.0x · TP 30%-50%)</option>
+              <option value="oversold_rebound">Oversold Rebound (RSI &lt; 30 · Demand)</option>
             </select>
           </div>
           <span
@@ -658,7 +658,7 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
             }`}
           >
             {showOnChart ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-            <span>Garis AI di Chart: {showOnChart ? 'ON' : 'OFF'}</span>
+            <span>AI Chart Lines: {showOnChart ? 'ON' : 'OFF'}</span>
           </button>
           <button
             type="button"
@@ -667,7 +667,7 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0F1623] px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:border-sky-500/40 hover:text-sky-300 disabled:opacity-50 transition-colors"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${aiLoading ? 'animate-spin' : ''}`} />
-            <span>{aiLoading ? 'Memindai AI...' : 'Scan Demand AI'}</span>
+            <span>{aiLoading ? 'Scanning AI...' : 'Scan AI Demand'}</span>
           </button>
         </div>
       </div>
@@ -680,8 +680,8 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
             <span>{smartPlan.demandRead}</span>
           </div>
           <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-            Support Historis: <strong className="text-cyan-300">{formatPrice(smartPlan.keySupportPrice)}</strong> · Resistance:{' '}
-            <strong className="text-emerald-300">{formatPrice(smartPlan.keyResistancePrice)}</strong> · Keyakinan AI:{' '}
+            Historical Support: <strong className="text-cyan-300">{formatPrice(smartPlan.keySupportPrice)}</strong> · Resistance:{' '}
+            <strong className="text-emerald-300">{formatPrice(smartPlan.keyResistancePrice)}</strong> · AI Confidence:{' '}
             <strong className="text-slate-100">{smartPlan.demandConfidencePct}%</strong>
           </span>
         </div>
@@ -711,7 +711,7 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
             >
               {smartPlan.isNearDemand || smartPlan.touchedSupport
                 ? `At Support/Demand (<=2%) ✓`
-                : `Jarak Support: +${smartPlan.distanceToSupportPct.toFixed(1)}%`}
+                : `Support Distance: +${smartPlan.distanceToSupportPct.toFixed(1)}%`}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -733,13 +733,13 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
                 ? '(Oversold <30 ✓)'
                 : smartPlan.isOverbought
                 ? '(Overbought >70)'
-                : '(Netral)'}
+                : '(Neutral)'}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
             <Target className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
             <span className="text-emerald-300 tabular-nums">
-              R:R TP2: <strong>1:{smartPlan.rrTp2.toFixed(1)}</strong> · Beli {buyPressurePct.toFixed(0)}%
+              R:R TP2: <strong>1:{smartPlan.rrTp2.toFixed(1)}</strong> · Buy {buyPressurePct.toFixed(0)}%
             </span>
           </div>
         </div>
@@ -747,7 +747,7 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
         {/* Non-Whale Technical Entry Qualification Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-800/80 bg-[#090D16] px-2.5 py-2 text-[11px]">
           <span className="text-slate-300">
-            Syarat Entry Cerdas (Teknis + Demand, Bukan Hanya Whale):{' '}
+            Smart Entry Criteria (Technical + Demand, Not Just Whales):{' '}
             <strong
               className={
                 smartPlan.isOverbought
@@ -758,28 +758,28 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
               }
             >
               {smartPlan.isOverbought
-                ? 'OVERBOUGHT (RSI > 70) — AREA TAKE PROFIT, HINDARI ENTRY ATAS'
+                ? 'OVERBOUGHT (RSI > 70) — TAKE-PROFIT ZONE, AVOID CHASING HIGH'
                 : smartPlan.meetsTechnicalSyarat
                 ? `${
                     smartPlan.isOversold && (smartPlan.isNearDemand || smartPlan.touchedSupport)
-                      ? 'TERPENUHI (Oversold <30 + At Support/Demand <=2%)'
+                      ? 'MET (Oversold <30 + At Support/Demand <=2%)'
                       : smartPlan.isOversold
-                      ? 'TERPENUHI (Oversold RSI <30)'
-                      : 'TERPENUHI (At Support/Demand <=2%)'
+                      ? 'MET (Oversold RSI <30)'
+                      : 'MET (At Support/Demand <=2%)'
                   }`
-                : 'BELUM OVERSOLD (<30) / SUPPORT (<=2%) — PASANG RE-TEST ALERT'}
+                : 'NOT OVERSOLD (<30) / AT SUPPORT (<=2%) — SET RE-TEST ALERT'}
             </strong>
           </span>
           {savedAlert?.isRetestSupport && savedAlert.retestSupportPrice && (
             <span className="font-mono text-[10px] text-cyan-300 tabular-nums">
-              Re-test Support Aktif: {formatPrice(savedAlert.retestSupportPrice)}
+              Active Support Re-test: {formatPrice(savedAlert.retestSupportPrice)}
             </span>
           )}
         </div>
 
         {aiError && (
           <p className="text-[11px] text-amber-300">
-            Catatan AI: {aiError} (menggunakan baseline Demand Engine + ATR).
+            AI Note: {aiError} (using Demand Engine + ATR baseline).
           </p>
         )}
       </div>
@@ -794,19 +794,19 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
             {formatPrice(smartPlan.demandZoneLow)} – {formatPrice(smartPlan.demandZoneHigh)}
           </p>
           <p className="font-mono text-[11px] text-sky-300 tabular-nums">
-            Entry ideal: {formatPrice(smartPlan.entryRef)}
+            Ideal entry: {formatPrice(smartPlan.entryRef)}
           </p>
         </div>
 
         <div className="rounded-lg border border-cyan-500/30 bg-[#0F1623] p-3 space-y-1">
           <span className="block font-mono text-[10px] uppercase tracking-wider text-cyan-400">
-            2. Support Kunci AI
+            2. AI Key Support
           </span>
           <p className="font-mono text-sm font-bold text-cyan-200 tabular-nums">
             {formatPrice(smartPlan.keySupportPrice)}
           </p>
           <p className="text-[11px] text-slate-400 tabular-nums">
-            Spot live: {formatPrice(smartPlan.price)}
+            Live spot: {formatPrice(smartPlan.price)}
           </p>
         </div>
 
@@ -824,7 +824,7 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
 
         <div className="rounded-lg border border-emerald-500/30 bg-[#0F1623] p-3 space-y-1">
           <span className="block font-mono text-[10px] uppercase tracking-wider text-emerald-400">
-            4. TP1 (Jual 50%)
+            4. TP1 (Sell 50%)
           </span>
           <p className="font-mono text-sm font-bold text-emerald-300 tabular-nums">
             {formatPrice(smartPlan.tp1)}
@@ -836,7 +836,7 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
 
         <div className="rounded-lg border border-emerald-500/40 bg-[#0F1623] p-3 space-y-1">
           <span className="block font-mono text-[10px] uppercase tracking-wider text-emerald-300">
-            5. TP2 (Target Max 50%)
+            5. TP2 (Max Target 50%)
           </span>
           <p className="font-mono text-sm font-bold text-emerald-200 tabular-nums">
             {formatPrice(smartPlan.tp2)}
@@ -876,8 +876,8 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
           </span>
           <span className="text-cyan-300">
             {smartPlan.expectancy.tradesForDaily25
-              ? `Target ≥+25%/hari: ~${smartPlan.expectancy.tradesForDaily25} transaksi EV+`
-              : 'EV Negatif — tunggu retest demand lebih dalam'}
+              ? `Target ≥+25%/day: ~${smartPlan.expectancy.tradesForDaily25} EV+ trades`
+              : 'Negative EV — wait for a deeper demand retest'}
           </span>
         </div>
       </div>
@@ -886,13 +886,13 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
       <div className="grid grid-cols-1 gap-2 md:grid-cols-2 text-[11px]">
         <div className="rounded-lg border border-slate-800 bg-[#0F1623] px-3 py-2 text-slate-300">
           <span className="font-mono text-[10px] uppercase tracking-wider text-red-400 block mb-0.5">
-            Kalibrasi Stop-Loss ATR
+            ATR Stop-Loss Calibration
           </span>
           {smartPlan.atrStopRationale}
         </div>
         <div className="rounded-lg border border-slate-800 bg-[#0F1623] px-3 py-2 text-slate-300">
           <span className="font-mono text-[10px] uppercase tracking-wider text-emerald-400 block mb-0.5">
-            Target Profit 25% – 50%
+            Profit Targets 25% – 50%
           </span>
           {smartPlan.tpRangeRationale}
         </div>
@@ -903,9 +903,9 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
         <div className="flex items-center gap-2 text-slate-300">
           <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
           <span>
-            Simulasi <strong className="font-mono text-slate-100">{effectiveSol} SOL</strong>: Risiko SL{' '}
+            Simulation <strong className="font-mono text-slate-100">{effectiveSol} SOL</strong>: SL Risk{' '}
             <strong className="font-mono text-red-400">-{smartPlan.riskSol.toFixed(4)} SOL</strong> vs
-            Estimasi Profit 50/50 TP1–TP2{' '}
+            Est. 50/50 TP1–TP2 Profit{' '}
             <strong className="font-mono text-emerald-400">
               +{smartPlan.blendedRewardSol.toFixed(4)} SOL (+{smartPlan.blendedRewardPct.toFixed(1)}%)
             </strong>
@@ -924,22 +924,22 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
                   const res = await onSaveRetestAlert(smartPlan.price);
                   if (res && !res.telegramActive) {
                     setRetestFeedback(
-                      `Level support ${formatPrice(
+                      `Support level ${formatPrice(
                         smartPlan.price
-                      )} disimpan untuk Re-test Alert. Aktifkan Chat ID di tab Notifikasi agar push Telegram terkirim saat pullback.`
+                      )} saved for Re-test Alert. Enable Chat ID in the Alerts tab for Telegram push notifications on pullback.`
                     );
                   } else {
                     setRetestFeedback(
-                      `Re-test Alert aktif di support ${formatPrice(
+                      `Re-test Alert active at support ${formatPrice(
                         smartPlan.price
-                      )} — notifikasi Telegram & dashboard siap jika harga pullback ke zona ini.`
+                      )} — Telegram & dashboard alerts ready if price pulls back into this zone.`
                     );
                   }
                 } catch (err) {
                   setRetestFeedback(
                     err instanceof Error
                       ? err.message
-                      : 'Gagal menyimpan Re-test Alert ke server.'
+                      : 'Failed to save Re-test Alert to server.'
                   );
                 } finally {
                   setRetestSaving(false);
@@ -954,7 +954,7 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
               <Bell className="h-3.5 w-3.5 text-cyan-400" />
               <span>
                 {retestSaving
-                  ? 'Menyimpan Support...'
+                  ? 'Saving Support...'
                   : savedAlert?.isRetestSupport && savedAlert.retestSupportPrice
                   ? `Re-test Alert (${formatPrice(savedAlert.retestSupportPrice)})`
                   : 'Re-test Alert'}
@@ -968,7 +968,7 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 font-medium text-slate-200 hover:border-amber-500/40 hover:text-amber-300 transition-colors"
             >
               <Bell className="h-3.5 w-3.5 text-amber-400" />
-              <span>Pasang Alert SL &amp; TP (25%-50%)</span>
+              <span>Set SL &amp; TP Alerts (25%-50%)</span>
             </button>
           )}
           <a

@@ -64,7 +64,7 @@ interface FactorBreakdown {
   label: string;
   weightPct: number;
   riskScore: number;
-  statusLabel: 'Risiko Rendah' | 'Risiko Sedang' | 'Risiko Tinggi';
+  statusLabel: 'Low Risk' | 'Medium Risk' | 'High Risk';
   headlineMetric: string;
   findings: string[];
 }
@@ -75,7 +75,7 @@ function clampScore(value: number): number {
 }
 
 function getRiskTier(riskScore: number): {
-  label: 'Risiko Rendah' | 'Risiko Sedang' | 'Risiko Tinggi';
+  label: 'Low Risk' | 'Medium Risk' | 'High Risk';
   textClass: string;
   barClass: string;
   borderClass: string;
@@ -83,7 +83,7 @@ function getRiskTier(riskScore: number): {
 } {
   if (riskScore <= 34) {
     return {
-      label: 'Risiko Rendah',
+      label: 'Low Risk',
       textClass: 'text-[#2DE2B1]',
       barClass: 'bg-[#2DE2B1]',
       borderClass: 'border-[#2DE2B1]/35',
@@ -92,7 +92,7 @@ function getRiskTier(riskScore: number): {
   }
   if (riskScore <= 64) {
     return {
-      label: 'Risiko Sedang',
+      label: 'Medium Risk',
       textClass: 'text-amber-300',
       barClass: 'bg-amber-400',
       borderClass: 'border-amber-500/35',
@@ -100,7 +100,7 @@ function getRiskTier(riskScore: number): {
     };
   }
   return {
-    label: 'Risiko Tinggi',
+    label: 'High Risk',
     textClass: 'text-rose-400',
     barClass: 'bg-rose-500',
     borderClass: 'border-rose-500/40',
@@ -109,13 +109,13 @@ function getRiskTier(riskScore: number): {
 }
 
 function formatAgeText(pairCreatedAt?: number): string {
-  if (!pairCreatedAt || !Number.isFinite(pairCreatedAt)) return 'Usia pool belum tercatat';
+  if (!pairCreatedAt || !Number.isFinite(pairCreatedAt)) return 'Pool age not recorded';
   const diffMin = Math.max(1, Math.round((Date.now() - pairCreatedAt) / 60_000));
-  if (diffMin < 60) return `${diffMin} menit`;
+  if (diffMin < 60) return `${diffMin}m`;
   const hours = Math.floor(diffMin / 60);
-  if (hours < 24) return `${hours} jam`;
+  if (hours < 24) return `${hours}h`;
   const days = Math.floor(hours / 24);
-  return `${days} hari`;
+  return `${days}d`;
 }
 
 export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> = ({
@@ -226,7 +226,7 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
       } catch (err) {
         if (!signal.aborted) {
           setAuditError(
-            err instanceof Error ? err.message : 'Sebagian data audit on-chain tidak tersedia.'
+            err instanceof Error ? err.message : 'Some on-chain audit data is unavailable.'
           );
         }
       } finally {
@@ -254,36 +254,36 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
     const liqFindings: string[] = [];
     if (liq < 10_000) {
       liqRisk = 88;
-      liqFindings.push(`Likuiditas sangat tipis (${formatCompactUsd(liq)}), slippage mudah ekstrem.`);
+      liqFindings.push(`Very thin liquidity (${formatCompactUsd(liq)}), extreme slippage likely.`);
     } else if (liq < 30_000) {
       liqRisk = 66;
-      liqFindings.push(`Likuiditas rendah (${formatCompactUsd(liq)}), rentan guncangan order besar.`);
+      liqFindings.push(`Low liquidity (${formatCompactUsd(liq)}), vulnerable to large-order impact.`);
     } else if (liq < 100_000) {
       liqRisk = 40;
-      liqFindings.push(`Likuiditas moderat (${formatCompactUsd(liq)}), cukup untuk ukuran posisi wajar.`);
+      liqFindings.push(`Moderate liquidity (${formatCompactUsd(liq)}), sufficient for standard position sizes.`);
     } else if (liq < 500_000) {
       liqRisk = 22;
-      liqFindings.push(`Likuiditas solid (${formatCompactUsd(liq)}) mendukung keluar-masuk lebih stabil.`);
+      liqFindings.push(`Solid liquidity (${formatCompactUsd(liq)}) supports more stable entries and exits.`);
     } else {
       liqRisk = 12;
-      liqFindings.push(`Likuiditas dalam (${formatCompactUsd(liq)}) meredam risiko manipulasi tipis.`);
+      liqFindings.push(`Deep liquidity (${formatCompactUsd(liq)}) dampens thin-book manipulation risk.`);
     }
 
     if (mcapToLiq > 25) {
       liqRisk += 14;
-      liqFindings.push(`Rasio MCap/Likuiditas tinggi (${mcapToLiq.toFixed(1)}x), cadangan LP relatif tipis.`);
+      liqFindings.push(`High MCap/Liquidity ratio (${mcapToLiq.toFixed(1)}x), LP depth is relatively thin.`);
     } else if (mcapToLiq > 10) {
       liqRisk += 6;
-      liqFindings.push(`Rasio MCap/Likuiditas ${mcapToLiq.toFixed(1)}x perlu diperhatikan saat exit.`);
+      liqFindings.push(`MCap/Liquidity ratio of ${mcapToLiq.toFixed(1)}x requires attention on exit.`);
     } else if (mcapToLiq > 0) {
-      liqFindings.push(`Rasio MCap/Likuiditas sehat (${mcapToLiq.toFixed(1)}x).`);
+      liqFindings.push(`Healthy MCap/Liquidity ratio (${mcapToLiq.toFixed(1)}x).`);
     }
 
     if (liq > 0 && turnover < 0.25) {
       liqRisk += 5;
-      liqFindings.push(`Perputaran volume 24j rendah (${turnover.toFixed(2)}x LP).`);
+      liqFindings.push(`Low 24h volume turnover (${turnover.toFixed(2)}x LP).`);
     } else if (turnover >= 1.5) {
-      liqFindings.push(`Perputaran volume 24j aktif (${turnover.toFixed(1)}x LP).`);
+      liqFindings.push(`Active 24h volume turnover (${turnover.toFixed(1)}x LP).`);
     }
     liqRisk = clampScore(liqRisk);
 
@@ -298,40 +298,40 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
 
     if (mintRenounced === false) {
       rugRisk += 36;
-      rugFindings.push('Mint Authority masih aktif — suplai token dapat dicetak ulang oleh pemegang otoritas.');
+      rugFindings.push('Mint Authority is still active — supply can be minted by the authority holder.');
     } else if (mintRenounced === true) {
-      rugFindings.push('Mint Authority dilepas/nonaktif (tidak bisa mint token baru).');
+      rugFindings.push('Mint Authority is renounced/disabled (no new tokens can be minted).');
     }
 
     if (freezeDisabled === false) {
       rugRisk += 28;
-      rugFindings.push('Freeze Authority aktif — alamat holder berpotensi dibekukan.');
+      rugFindings.push('Freeze Authority is active — holder accounts could potentially be frozen.');
     } else if (freezeDisabled === true) {
-      rugFindings.push('Freeze Authority nonaktif (saldo holder tidak bisa dibekukan).');
+      rugFindings.push('Freeze Authority is disabled (holder balances cannot be frozen).');
     }
 
     if (antiRugCandidate?.devDumpDetected) {
       rugRisk += 32;
       rugFindings.push(
         antiRugCandidate.dumpWarningReason ||
-          'Terdeteksi pola dev/whale dump signifikan pada transaksi terbaru.'
+          'Significant dev/whale dump pattern detected in recent transactions.'
       );
     }
 
     if (token.buyRatio1h < 38) {
       rugRisk += 15;
-      rugFindings.push(`Tekanan jual 1j dominan (${(100 - token.buyRatio1h).toFixed(0)}% sell vs ${token.buyRatio1h.toFixed(0)}% buy).`);
+      rugFindings.push(`1h sell pressure is dominant (${(100 - token.buyRatio1h).toFixed(0)}% sell vs ${token.buyRatio1h.toFixed(0)}% buy).`);
     } else {
-      rugFindings.push(`Aliran beli 1j ${token.buyRatio1h.toFixed(0)}% dengan rasio lonjakan ${token.volumeSpikeRatio.toFixed(1)}x.`);
+      rugFindings.push(`1h buy flow at ${token.buyRatio1h.toFixed(0)}% with ${token.volumeSpikeRatio.toFixed(1)}x volume spike ratio.`);
     }
 
     if (token.pairCreatedAt) {
       const ageHours = (Date.now() - token.pairCreatedAt) / 3_600_000;
       if (ageHours < 6) {
         rugRisk += 14;
-        rugFindings.push(`Pool masih sangat baru (${formatAgeText(token.pairCreatedAt)}), historis rug belum teruji lama.`);
+        rugFindings.push(`Pool is very new (${formatAgeText(token.pairCreatedAt)}), rug history is not yet battle-tested.`);
       } else {
-        rugFindings.push(`Umur pool tercatat ${formatAgeText(token.pairCreatedAt)}.`);
+        rugFindings.push(`Pool age recorded at ${formatAgeText(token.pairCreatedAt)}.`);
       }
     }
 
@@ -374,32 +374,32 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
     if (top10Pct !== null && Number.isFinite(top10Pct)) {
       if (top10Pct >= 55) {
         concentrationRisk = 86;
-        concFindings.push(`Konsentrasi tinggi: top holder/whale menguasai ~${top10Pct.toFixed(1)}% suplai/MCap.`);
+        concFindings.push(`High concentration: top holders/whales control ~${top10Pct.toFixed(1)}% of supply/MCap.`);
       } else if (top10Pct >= 35) {
         concentrationRisk = 58;
-        concFindings.push(`Konsentrasi sedang-tinggi (~${top10Pct.toFixed(1)}% dipegang dompet besar).`);
+        concFindings.push(`Moderate-high concentration (~${top10Pct.toFixed(1)}% held by large wallets).`);
       } else if (top10Pct >= 20) {
         concentrationRisk = 34;
-        concFindings.push(`Distribusi cukup seimbang (~${top10Pct.toFixed(1)}% pada dompet teratas).`);
+        concFindings.push(`Balanced distribution (~${top10Pct.toFixed(1)}% in top wallets).`);
       } else {
         concentrationRisk = 16;
-        concFindings.push(`Distribusi holder sehat (~${top10Pct.toFixed(1)}% pada dompet teratas).`);
+        concFindings.push(`Healthy holder distribution (~${top10Pct.toFixed(1)}% in top wallets).`);
       }
     } else if (whales.length >= 3) {
       concentrationRisk = 36;
-      concFindings.push(`${whales.length} dompet whale aktif terlacak di pool ini.`);
+      concFindings.push(`${whales.length} active whale wallets tracked in this pool.`);
     } else if (whales.length > 0) {
       concentrationRisk = 44;
-      concFindings.push(`${whales.length} dompet besar terlacak dengan total nilai ${formatCompactUsd(totalTrackedWhaleUsd)}.`);
+      concFindings.push(`${whales.length} large wallets tracked holding ${formatCompactUsd(totalTrackedWhaleUsd)} total.`);
     } else {
       concentrationRisk = 48;
-      concFindings.push('Data distribusi top-10 holder on-chain terbatas; pantau ukuran transaksi masuk.');
+      concFindings.push('On-chain top-10 holder distribution data is limited; monitor incoming trade sizes.');
     }
 
     const whaleWithBiggestHold = whales[0];
     if (whaleWithBiggestHold && whaleWithBiggestHold.holdingUsd > 0) {
       concFindings.push(
-        `Holder teratas ${shortenAddress(whaleWithBiggestHold.walletAddress, 4)} memegang ${formatCompactUsd(whaleWithBiggestHold.holdingUsd)}.`
+        `Top holder ${shortenAddress(whaleWithBiggestHold.walletAddress, 4)} holds ${formatCompactUsd(whaleWithBiggestHold.holdingUsd)}.`
       );
     }
     concentrationRisk = clampScore(concentrationRisk);
@@ -413,7 +413,7 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
     const factors: FactorBreakdown[] = [
       {
         key: 'liquidity',
-        label: 'Likuiditas & Kedalaman Pool',
+        label: 'Liquidity & Pool Depth',
         weightPct: 35,
         riskScore: liqRisk,
         statusLabel: getRiskTier(liqRisk).label,
@@ -422,27 +422,27 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
       },
       {
         key: 'rugpull',
-        label: 'Riwayat Rugpull & Otoritas Kontrak',
+        label: 'Rugpull History & Contract Authority',
         weightPct: 40,
         riskScore: rugRisk,
         statusLabel: getRiskTier(rugRisk).label,
         headlineMetric:
           mintRenounced === false
-            ? 'Mint Aktif'
+            ? 'Mint Active'
             : freezeDisabled === false
-            ? 'Freeze Aktif'
+            ? 'Freeze Active'
             : antiRugCandidate?.devDumpDetected
-            ? 'Dump Terdeteksi'
-            : 'Kontrak Bersih',
+            ? 'Dump Detected'
+            : 'Clean Contract',
         findings: rugFindings.slice(0, 3),
       },
       {
         key: 'concentration',
-        label: 'Konsentrasi Holder & Whale',
+        label: 'Holder & Whale Concentration',
         weightPct: 25,
         riskScore: concentrationRisk,
         statusLabel: getRiskTier(concentrationRisk).label,
-        headlineMetric: top10Pct !== null ? `${top10Pct.toFixed(1)}% Top` : `${whales.length} Whale`,
+        headlineMetric: top10Pct !== null ? `${top10Pct.toFixed(1)}% Top` : `${whales.length} Whales`,
         findings: concFindings.slice(0, 3),
       },
     ];
@@ -506,7 +506,7 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
                   id="risk-modal-title"
                   className="font-display text-base sm:text-lg font-bold text-slate-50 truncate"
                 >
-                  Penilaian Risiko · {token.symbol}
+                  Risk Assessment · {token.symbol}
                 </h2>
                 <span className="font-mono text-[11px] text-slate-400">
                   {chainMeta.label} · {token.dexId}
@@ -515,7 +515,7 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
               <p className="font-mono text-[11px] text-slate-400 truncate tabular-nums">
                 {token.name} · {shortenAddress(token.mint, 6)} · {formatPrice(token.priceUsd)} (
                 <span className={token.priceChange1h >= 0 ? 'text-[#2DE2B1]' : 'text-rose-400'}>
-                  {formatSignedPct(token.priceChange1h)} 1j
+                  {formatSignedPct(token.priceChange1h)} 1h
                 </span>
                 )
               </p>
@@ -527,16 +527,16 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
               type="button"
               onClick={() => setRefreshTick((prev) => prev + 1)}
               disabled={loadingAudit}
-              title="Segarkan audit risiko on-chain"
+              title="Refresh on-chain risk audit"
               className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loadingAudit ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">Audit Ulang</span>
+              <span className="hidden sm:inline">Re-Audit</span>
             </button>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Tutup penilaian risiko"
+              aria-label="Close risk assessment"
               className="rounded-md border border-slate-700 bg-slate-800/70 p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white"
             >
               <X className="h-4 w-4" />
@@ -560,7 +560,7 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1">
                 <p className="text-xs font-medium text-slate-400">
-                  Skor Risiko Komposit (Likuiditas 35% · Rugpull &amp; Kontrak 40% · Konsentrasi 25%)
+                  Composite Risk Score (Liquidity 35% · Rugpull &amp; Contract 40% · Concentration 25%)
                 </p>
                 <div className="flex flex-wrap items-baseline gap-3">
                   <span
@@ -582,14 +582,14 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
                     <span>{assessment.tier.label}</span>
                   </span>
                   <span className="font-mono text-xs text-slate-400 tabular-nums">
-                    Keamanan {assessment.safetyEquivalentScore}/100
+                    Safety {assessment.safetyEquivalentScore}/100
                   </span>
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-4 border-t border-slate-800 pt-3 sm:border-t-0 sm:pt-0 font-mono text-xs tabular-nums">
                 <div>
-                  <span className="block text-[11px] text-slate-400">Likuiditas</span>
+                  <span className="block text-[11px] text-slate-400">Liquidity</span>
                   <strong className="text-slate-100">{formatCompactUsd(assessment.liq)}</strong>
                 </div>
                 <div>
@@ -599,9 +599,9 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
                   </strong>
                 </div>
                 <div>
-                  <span className="block text-[11px] text-slate-400">Top Holder</span>
+                  <span className="block text-[11px] text-slate-400">Top Holders</span>
                   <strong className="text-slate-100">
-                    {assessment.top10Pct !== null ? `${assessment.top10Pct.toFixed(1)}%` : `${whales.length} Whale`}
+                    {assessment.top10Pct !== null ? `${assessment.top10Pct.toFixed(1)}%` : `${whales.length} Whales`}
                   </strong>
                 </div>
               </div>
@@ -616,9 +616,9 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
                 />
               </div>
               <div className="flex justify-between font-mono text-[10px] text-slate-500 tabular-nums">
-                <span>0 · Sangat Aman</span>
-                <span>35 · Waspada</span>
-                <span>65+ · Risiko Tinggi</span>
+                <span>0 · Very Safe</span>
+                <span>35 · Caution</span>
+                <span>65+ · High Risk</span>
               </div>
             </div>
           </div>
@@ -645,7 +645,7 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
                         <span className="truncate">{factor.label}</span>
                       </div>
                       <p className="font-mono text-[11px] text-slate-400 tabular-nums">
-                        Bobot {factor.weightPct}% · {factor.headlineMetric}
+                        Weight {factor.weightPct}% · {factor.headlineMetric}
                       </p>
                     </div>
                     <div className="text-right shrink-0 font-mono tabular-nums">
@@ -694,10 +694,10 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
                   }
                 >
                   {loadingAudit && assessment.mintRenounced === null
-                    ? 'Memeriksa...'
+                    ? 'Checking...'
                     : assessment.mintRenounced === false
-                    ? 'Masih Aktif'
-                    : 'Dilepas / Aman'}
+                    ? 'Still Active'
+                    : 'Renounced / Safe'}
                 </strong>
               </span>
               <span className="text-slate-700" aria-hidden="true">
@@ -716,10 +716,10 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
                   }
                 >
                   {loadingAudit && assessment.freezeDisabled === null
-                    ? 'Memeriksa...'
+                    ? 'Checking...'
                     : assessment.freezeDisabled === false
-                    ? 'Aktif (Waspada)'
-                    : 'Nonaktif / Aman'}
+                    ? 'Active (Caution)'
+                    : 'Disabled / Safe'}
                 </strong>
               </span>
             </div>
@@ -730,7 +730,7 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 font-mono text-[11px] text-sky-300 hover:text-sky-200 whitespace-nowrap"
             >
-              <span>Cek di {explorerLabel}</span>
+              <span>Check on {explorerLabel}</span>
               <ExternalLink className="h-3 w-3" />
             </a>
           </div>
@@ -739,20 +739,20 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
           <div className="rounded-xl border border-slate-800 bg-[#0B1220] overflow-hidden">
             <div className="flex items-center justify-between border-b border-slate-800 px-3.5 py-2.5">
               <h3 className="text-xs font-semibold text-slate-100">
-                Konsentrasi Dompet Teratas &amp; Whale Pool
+                Top Wallet &amp; Pool Whale Concentration
               </h3>
               <span className="font-mono text-[11px] text-slate-400 tabular-nums">
                 {loadingAudit && whales.length === 0
-                  ? 'Memindai holder...'
-                  : `${whales.length} dompet terlacak`}
+                  ? 'Scanning holders...'
+                  : `${whales.length} tracked wallets`}
               </span>
             </div>
 
             {whales.length === 0 ? (
               <div className="px-4 py-5 text-center text-xs text-slate-400">
                 {loadingAudit
-                  ? 'Mengambil data top whale dan konsentrasi holder on-chain...'
-                  : 'Belum ada snapshot top holder khusus yang tercatat di pool ini.'}
+                  ? 'Fetching top whale data and on-chain holder concentration...'
+                  : 'No dedicated top holder snapshot recorded for this pool yet.'}
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -760,9 +760,9 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
                   <thead>
                     <tr className="border-b border-slate-800 text-[11px] font-medium text-slate-400">
                       <th className="px-3.5 py-2">Wallet</th>
-                      <th className="px-3 py-2 text-right">Nilai Hold</th>
-                      <th className="px-3 py-2 text-right">Est. Porsi MCap</th>
-                      <th className="px-3 py-2 text-right">Avg Beli / PnL</th>
+                      <th className="px-3 py-2 text-right">Holding Value</th>
+                      <th className="px-3 py-2 text-right">Est. MCap Share</th>
+                      <th className="px-3 py-2 text-right">Avg Buy / PnL</th>
                       <th className="px-3.5 py-2 text-right">Explorer</th>
                     </tr>
                   </thead>
@@ -805,7 +805,7 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
                               </span>
                             ) : (
                               <span className="text-slate-500">
-                                Beli {formatCompactUsd(w.totalBoughtUsd)}
+                                Buy {formatCompactUsd(w.totalBoughtUsd)}
                               </span>
                             )}
                           </td>
@@ -819,7 +819,7 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 text-sky-300 hover:text-sky-200"
                             >
-                              <span>Lihat</span>
+                              <span>View</span>
                               <ExternalLink className="h-3 w-3" />
                             </a>
                           </td>
@@ -846,7 +846,7 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
               }`}
             >
               <Bookmark className="h-3.5 w-3.5" fill={isWatched ? 'currentColor' : 'none'} />
-              <span>{isWatched ? 'Di Watchlist' : 'Watchlist'}</span>
+              <span>{isWatched ? 'In Watchlist' : 'Watchlist'}</span>
             </button>
             <button
               type="button"
@@ -857,7 +857,7 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors whitespace-nowrap shrink-0"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              <span>Analisa Sentimen</span>
+              <span>Sentiment Analysis</span>
             </button>
           </div>
 
@@ -871,7 +871,7 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
               className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/25 transition-colors whitespace-nowrap shrink-0"
             >
               <BarChart2 className="h-3.5 w-3.5" />
-              <span>Buka Chart</span>
+              <span>Open Chart</span>
             </button>
             <a
               href={tradeUrl}
@@ -879,7 +879,7 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#2DE2B1]/45 bg-[#2DE2B1]/15 px-3.5 py-1.5 text-xs font-semibold text-[#2DE2B1] hover:bg-[#2DE2B1]/25 transition-colors whitespace-nowrap shrink-0"
             >
-              <span>Beli / Swap ({dexLabel})</span>
+              <span>Buy / Swap ({dexLabel})</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
           </div>

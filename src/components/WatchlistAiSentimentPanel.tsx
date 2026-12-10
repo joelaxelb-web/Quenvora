@@ -138,11 +138,11 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
           error?: string;
         };
         if (!res.ok) {
-          throw new Error(json.error || 'Gagal memuat AI Sentiment Insights watchlist.');
+          throw new Error(json.error || 'Failed to load watchlist AI Sentiment Insights.');
         }
         setInsights(json);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Gagal memuat AI Sentiment Insights watchlist.');
+        setError(err instanceof Error ? err.message : 'Failed to load watchlist AI Sentiment Insights.');
       } finally {
         setLoading(false);
       }
@@ -166,7 +166,7 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
 
   const quickSuggestTokens = useMemo(() => tokens.slice(0, 4), [tokens]);
 
-  const getBiasBadgeClass = (bias: 'Bullish' | 'Bearish' | 'Netral') => {
+  const getBiasBadgeClass = (bias: 'Bullish' | 'Bearish' | 'Neutral') => {
     if (bias === 'Bullish') {
       return 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300';
     }
@@ -178,7 +178,7 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
 
   return (
     <section
-      aria-label="AI Sentiment Insights Watchlist dari X dan Media Kripto"
+      aria-label="Watchlist AI Sentiment Insights from X and Crypto Media"
       className="rounded-xl border border-slate-800 bg-[#0F1623] p-4 sm:p-5 space-y-4"
     >
       {/* Header Strip */}
@@ -187,7 +187,7 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
           <div className="flex flex-wrap items-center gap-2">
             <Sparkles className="h-4 w-4 text-cyan-400 shrink-0" />
             <h2 className="font-display text-sm sm:text-base font-bold text-slate-50">
-              AI Sentiment Insights · Watchlist (X &amp; Media Kripto)
+              AI Sentiment Insights · Watchlist (X &amp; Crypto Media)
             </h2>
             {insights && !insights.empty && (
               <span
@@ -207,9 +207,9 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
             )}
           </div>
           <p className="text-xs text-slate-400">
-            Ringkasan sentimen pasar berbasis AI untuk koin di Watchlist Anda, memadukan diskusi real-time{' '}
-            <strong className="text-slate-200">X (Twitter)</strong> dan{' '}
-            <strong className="text-slate-200">media berita kripto</strong>.
+            AI-powered market sentiment summary for coins on your Watchlist, combining real-time{' '}
+            <strong className="text-slate-200">X (Twitter)</strong> discussions and{' '}
+            <strong className="text-slate-200">crypto news media</strong>.
           </p>
         </div>
 
@@ -229,7 +229,7 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
               className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>Segarkan AI Insights</span>
+              <span>Refresh AI Insights</span>
             </button>
           )}
         </div>
@@ -242,7 +242,7 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
             <div className="flex items-start gap-2 text-xs text-slate-300 min-w-0">
               <Bookmark className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
               <span className="min-w-0">
-                Watchlist Anda masih kosong. Tandai koin dari tabel scanner di bawah atau klik cepat koin aktif untuk mulai analisa AI dari X &amp; media kripto:
+                Your watchlist is empty. Star coins from the scanner table below or quick-select active coins to run X &amp; crypto media AI analysis:
               </span>
             </div>
           </div>
@@ -258,7 +258,7 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
                     className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0F1623] px-2.5 sm:px-3 py-1.5 font-mono text-[11px] sm:text-xs text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors"
                   >
                     <Bookmark className="h-3 w-3 text-amber-400 shrink-0" />
-                    <span className="truncate">Pantau &amp; Analisa AI · {tok.symbol}</span>
+                    <span className="truncate">Watch &amp; Analyze AI · {tok.symbol}</span>
                     <span className="text-[10px] text-slate-400 shrink-0">({chainMeta.shortLabel})</span>
                   </button>
                 );
@@ -268,7 +268,7 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
         </div>
       ) : watchlistTokens.length === 0 ? (
         <div className="rounded-lg border border-slate-800 bg-[#090D16] px-4 py-3 text-xs text-slate-400">
-          Memuat metadata koin watchlist ({watchlistMints.length} alamat tersimpan) dari feed pasar...
+          Loading watchlist coin metadata ({watchlistMints.length} saved addresses) from live market feed...
         </div>
       ) : (
         <>
@@ -277,8 +277,8 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
             <div className="rounded-lg border border-slate-800 bg-[#090D16] px-3.5 py-2.5 text-xs text-slate-200 leading-relaxed flex flex-wrap items-center justify-between gap-2">
               <span>{insights.marketSummary}</span>
               <span className="font-mono text-[10px] text-slate-500 tabular-nums shrink-0">
-                {insights.coinsAnalyzed} koin watchlist ·{' '}
-                {new Date(insights.updatedAt).toLocaleTimeString('id-ID')}
+                {insights.coinsAnalyzed} watchlist coins ·{' '}
+                {new Date(insights.updatedAt).toLocaleTimeString('en-US')}
               </span>
             </div>
           )}
@@ -297,7 +297,7 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
                 onClick={() => void fetchInsights(true)}
                 className="rounded border border-red-400/40 px-2.5 py-1 text-[11px] font-medium hover:bg-red-500/20"
               >
-                Coba Lagi
+                Retry
               </button>
             </div>
           )}
@@ -422,7 +422,7 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-[11px] font-medium text-slate-300 hover:text-white whitespace-nowrap shrink-0"
                             >
-                              <span>Berita</span>
+                              <span>News</span>
                               <ExternalLink className="h-2.5 w-2.5" />
                             </a>
                           )}
@@ -431,11 +431,11 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
                         <button
                           type="button"
                           onClick={() => onToggleWatchlist(item.mint)}
-                          title="Hapus dari Watchlist"
+                          title="Remove from Watchlist"
                           className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10px] text-amber-300 hover:bg-amber-500/10 whitespace-nowrap shrink-0"
                         >
                           <Bookmark className="h-3 w-3 fill-amber-400 text-amber-400" />
-                          <span>Tersimpan</span>
+                          <span>Saved</span>
                         </button>
                       </div>
                     </article>
@@ -448,7 +448,7 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
           {/* Grounding Sources Strip */}
           {insights && insights.groundingSources.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-2.5 text-[11px]">
-              <span className="text-slate-400 shrink-0">Sumber Grounding X &amp; Media:</span>
+              <span className="text-slate-400 shrink-0">X &amp; Media Grounding Sources:</span>
               {insights.groundingSources.slice(0, 5).map((src, idx) => (
                 <a
                   key={`${src.url}-${idx}`}

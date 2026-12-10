@@ -79,7 +79,7 @@ function getNodeFillStroke(node: WhaleClusterGraphNode): {
     return {
       fill: '#0F1623',
       stroke: node.clusterColor,
-      badgeText: node.role === 'funding_source' ? 'SUMBER DANA' : 'KLASTER SAMA',
+      badgeText: node.role === 'funding_source' ? 'FUND SOURCE' : 'SAME CLUSTER',
     };
   }
   switch (node.role) {
@@ -92,7 +92,7 @@ function getNodeFillStroke(node: WhaleClusterGraphNode): {
     case 'vault_or_child':
       return { fill: '#0F1623', stroke: '#818cf8', badgeText: 'VAULT / CHILD' };
     case 'shared_cluster_member':
-      return { fill: '#0F1623', stroke: '#22d3ee', badgeText: 'KLASTER' };
+      return { fill: '#0F1623', stroke: '#22d3ee', badgeText: 'CLUSTER' };
     default:
       return {
         fill: node.isTarget ? '#0c1d2e' : '#0F1623',
@@ -212,7 +212,7 @@ function convertTraceToGraph(
           {
             clusterId: 'trace-cluster-1',
             funderAddress: trace.address,
-            funderLabel: 'Klaster Wallet Terinvestigasi',
+            funderLabel: 'Investigated Wallet Cluster',
             clusterKind: 'direct_transfer_ring',
             confidencePct: trace.confidencePct,
             memberAddresses,
@@ -241,7 +241,7 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
   followedAddresses,
   onSelectTraceAddress,
   onFollowAddress,
-  title = 'Peta Keterhubungan Wallet & Cluster Pendanaan',
+  title = 'Wallet Relationship & Funding Cluster Map',
   subtitle,
 }) => {
   const normalized = useMemo(() => {
@@ -450,11 +450,11 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
             <Network className="h-4 w-4 text-cyan-400 shrink-0" />
             <h5 className="font-display text-sm font-semibold text-slate-100">{title}</h5>
             <span className="rounded border border-slate-700 bg-slate-800/80 px-1.5 py-0.5 font-mono text-[10px] text-slate-300 tabular-nums">
-              {normalized.nodes.length} Node · {normalized.edges.length} Jalur
+              {normalized.nodes.length} Nodes · {normalized.edges.length} Edges
             </span>
             {privateClusterCount > 0 && (
               <span className="rounded border border-cyan-500/45 bg-cyan-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-200 tabular-nums">
-                {privateClusterCount} Klaster Sumber Dana Sama
+                {privateClusterCount} Shared Funding Clusters
               </span>
             )}
           </div>
@@ -467,7 +467,7 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
           <button
             type="button"
             onClick={() => setZoom((z) => Math.min(2.2, Number((z + 0.25).toFixed(2))))}
-            title="Perbesar Grafik"
+            title="Zoom In"
             className="rounded border border-slate-700 bg-[#090D16] p-1.5 text-slate-300 hover:border-slate-600 hover:text-white"
           >
             <ZoomIn className="h-3.5 w-3.5" />
@@ -475,7 +475,7 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
           <button
             type="button"
             onClick={() => setZoom((z) => Math.max(0.65, Number((z - 0.25).toFixed(2))))}
-            title="Perkecil Grafik"
+            title="Zoom Out"
             className="rounded border border-slate-700 bg-[#090D16] p-1.5 text-slate-300 hover:border-slate-600 hover:text-white"
           >
             <ZoomOut className="h-3.5 w-3.5" />
@@ -487,7 +487,7 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
               setPan({ x: 0, y: 0 });
               setDragOverrides({});
             }}
-            title="Reset Posisi & Zoom"
+            title="Reset Position & Zoom"
             className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#090D16] px-2 py-1 text-[11px] text-slate-300 hover:border-slate-600 hover:text-white"
           >
             <RotateCcw className="h-3 w-3" />
@@ -503,19 +503,19 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
           <div className="pointer-events-none absolute left-3 top-2.5 flex flex-wrap items-center gap-3 text-[10px] font-mono text-slate-500">
             <span className="inline-flex items-center gap-1">
               <span className="h-2 w-3 rounded-sm bg-cyan-400 inline-block" />
-              Sumber Dana Sama (1 Entitas)
+              Shared Funder (1 Entity)
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="h-2 w-3 rounded-sm bg-emerald-400 inline-block" />
-              Pendanaan Gas
+              Gas Funding
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="h-2 w-3 rounded-sm bg-indigo-400 inline-block" />
-              Sweep Aset / Child
+              Asset Sweep / Child
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="h-2 w-3 rounded-sm bg-yellow-400 inline-block" />
-              Arus CEX
+              CEX Flow
             </span>
           </div>
 
@@ -652,8 +652,8 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
                   fontWeight="600"
                 >
                   {box.cluster.clusterKind === 'same_cex_funder'
-                    ? `Sumber CEX Sama · ${box.cluster.memberAddresses.length} wallet`
-                    : `Entitas Sama · ${box.cluster.memberAddresses.length} wallet (${box.cluster.confidencePct}%)`}
+                    ? `Same CEX Source · ${box.cluster.memberAddresses.length} wallets`
+                    : `Same Entity · ${box.cluster.memberAddresses.length} wallets (${box.cluster.confidencePct}%)`}
                 </text>
               </g>
             ))}
@@ -834,7 +834,7 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
           </svg>
 
           <div className="flex items-center justify-between border-t border-slate-800/80 px-3 py-1.5 text-[10px] text-slate-500">
-            <span>Klik node untuk detail · Drag node atau kanvas untuk mengatur posisi</span>
+            <span>Click a node for details · Drag nodes or canvas to reposition</span>
             <span className="font-mono tabular-nums">Zoom {Math.round(zoom * 100)}%</span>
           </div>
         </div>
@@ -846,7 +846,7 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-cyan-400">
-                    Inspektor Node Terpilih
+                    Selected Node Inspector
                   </p>
                   <p className="mt-0.5 font-mono text-xs font-bold text-slate-100 break-all">
                     {selectedNode.address}
@@ -885,13 +885,13 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
                       ? `${selectedNode.netUsd >= 0 ? '+' : '-'}${formatCompactUsd(
                           Math.abs(selectedNode.netUsd)
                         )}`
-                      : 'Sumber / Relasi'}
+                      : 'Source / Relation'}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block text-[10px]">Koneksi Graf</span>
+                  <span className="text-slate-500 block text-[10px]">Graph Links</span>
                   <span className="text-slate-200 font-semibold">
-                    {selectedNodeEdges.length} jalur · {selectedNode.txCount ?? 0} tx
+                    {selectedNodeEdges.length} links · {selectedNode.txCount ?? 0} tx
                   </span>
                 </div>
               </div>
@@ -900,7 +900,7 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
               {selectedNodeEdges.length > 0 && (
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-medium text-slate-400">
-                    Keterhubungan Langsung ({selectedNodeEdges.length}):
+                    Direct Connections ({selectedNodeEdges.length}):
                   </p>
                   <div className="max-h-36 overflow-y-auto space-y-1.5 pr-0.5">
                     {selectedNodeEdges.map((ed) => {
@@ -931,7 +931,7 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
                                 href={ed.sampleTxExplorerUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                title="Buka bukti transaksi"
+                                title="View transaction proof"
                                 className="text-slate-400 hover:text-white"
                               >
                                 <ArrowUpRight className="h-3 w-3" />
@@ -956,7 +956,7 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
                     className="inline-flex items-center gap-1 rounded border border-cyan-500/45 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-medium text-cyan-200 hover:bg-cyan-500/25 whitespace-nowrap shrink-0"
                   >
                     <GitBranch className="h-3 w-3" />
-                    <span>Telusuri Hop</span>
+                    <span>Trace Hops</span>
                   </button>
                 )}
                 {onFollowAddress && (
@@ -973,7 +973,7 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
                   >
                     <Plus className="h-3 w-3" />
                     <span>
-                      {followedAddresses?.has(selectedNode.address) ? 'Terpantau ✓' : 'Follow'}
+                      {followedAddresses?.has(selectedNode.address) ? 'Following ✓' : 'Follow'}
                     </span>
                   </button>
                 )}
@@ -989,7 +989,7 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
               </div>
             </div>
           ) : (
-            <p className="text-xs text-slate-400">Klik node di grafik untuk melihat detail koneksi.</p>
+            <p className="text-xs text-slate-400">Click a node in the graph to inspect connection details.</p>
           )}
 
           {/* Shared-Funding Clusters Detected Summary */}
@@ -997,7 +997,7 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
             <div className="border-t border-slate-800 pt-3 space-y-2">
               <p className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
                 <ShieldAlert className="h-3.5 w-3.5 text-cyan-400" />
-                <span>Klaster Pendanaan Terdeteksi ({normalized.clusters.length})</span>
+                <span>Detected Funding Clusters ({normalized.clusters.length})</span>
               </p>
               <div className="space-y-1.5 max-h-40 overflow-y-auto">
                 {normalized.clusters.map((cl) => (
@@ -1016,7 +1016,7 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
                         {cl.funderLabel}
                       </span>
                       <span className="font-mono text-[10px] text-slate-400 tabular-nums">
-                        {cl.confidencePct}% · {cl.memberAddresses.length} wallet
+                        {cl.confidencePct}% · {cl.memberAddresses.length} wallets
                       </span>
                     </div>
                     <p className="text-[10px] text-slate-400 leading-relaxed">
@@ -1027,7 +1027,7 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
                       onClick={() => setSelectedNodeId(cl.funderAddress)}
                       className="font-mono text-[10px] text-cyan-400 hover:underline"
                     >
-                      Fokus Funder {shortenAddress(cl.funderAddress, 5)} →
+                      Focus Funder {shortenAddress(cl.funderAddress, 5)} →
                     </button>
                   </div>
                 ))}

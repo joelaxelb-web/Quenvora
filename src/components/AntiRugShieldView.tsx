@@ -109,9 +109,9 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
   const filteredCandidates = useMemo(() => {
     return candidates.filter((c) => {
       if (dismissedMintSet.has(c.mint)) return false;
-      if (filter === 'safe') return c.rugRiskLevel === 'Aman / Rendah' && !c.devDumpDetected;
+      if (filter === 'safe') return c.rugRiskLevel === 'Safe / Low' && !c.devDumpDetected;
       if (filter === 'whale_repeat') return c.repeatProfitWhaleCount >= 1 && !c.devDumpDetected;
-      if (filter === 'danger') return c.rugRiskLevel === 'Risiko Tinggi / Dump' || c.devDumpDetected;
+      if (filter === 'danger') return c.rugRiskLevel === 'High Risk / Dump' || c.devDumpDetected;
       return true;
     });
   }, [candidates, dismissedMintSet, filter]);
@@ -130,10 +130,10 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
 
   const summary = useMemo(() => {
     const safeCount = candidates.filter(
-      (c) => c.rugRiskLevel === 'Aman / Rendah' && !c.devDumpDetected
+      (c) => c.rugRiskLevel === 'Safe / Low' && !c.devDumpDetected
     ).length;
     const dumpBlockedCount = candidates.filter(
-      (c) => c.devDumpDetected || c.rugRiskLevel === 'Risiko Tinggi / Dump'
+      (c) => c.devDumpDetected || c.rugRiskLevel === 'High Risk / Dump'
     ).length;
     const repeatWhaleSignals = candidates.filter(
       (c) => c.repeatProfitWhaleCount >= 1 && !c.devDumpDetected
@@ -160,7 +160,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
       const res = await fetch(`/api/solana/antirug-inspect/${encodeURIComponent(trimmed)}`);
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || 'Gagal mengaudit alamat mint token.');
+        throw new Error(err.error || 'Failed to audit token mint address.');
       }
       const data = (await res.json()) as { candidate: AntiRugAuditCandidate };
       onInspectedCandidate(data.candidate);
@@ -168,7 +168,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
       setFilter('all');
       setMintQuery('');
     } catch (err) {
-      setInspectError(err instanceof Error ? err.message : 'Gagal memeriksa keamanan mint token.');
+      setInspectError(err instanceof Error ? err.message : 'Failed to inspect token mint security.');
     } finally {
       setInspecting(false);
     }
@@ -278,7 +278,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
         });
         if (!res.ok) {
           const err = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(err.error || 'Gagal memuat ringkasan eksekutif AI.');
+          throw new Error(err.error || 'Failed to load AI executive summary.');
         }
         const data = (await res.json()) as AntiRugExecutiveSummary;
         setExecutiveSummaries((prev) => ({
@@ -289,7 +289,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
         const message =
           err instanceof Error
             ? err.message
-            : 'Gagal menghasilkan ringkasan eksekutif AI.';
+            : 'Failed to generate AI executive summary.';
         setAiErrorByMint((prev) => ({
           ...prev,
           [cand.mint]: message,
@@ -348,42 +348,42 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
       {/* 4-Column Anti-Rug & +12% Safe Trade KPI Strip */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-          <p className="text-xs text-slate-400">Koin Lolos Filter Aman</p>
+          <p className="text-xs text-slate-400">Safe Filter Passed</p>
           <p className="mt-1.5 font-mono text-2xl font-semibold text-emerald-400 tabular-nums">
             {summary.safeCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Mint &amp; Freeze nonaktif · Bebas dump
+            Mint &amp; Freeze disabled · No dev dump
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-          <p className="text-xs text-slate-400">Sinyal Whale Beli Berulang</p>
+          <p className="text-xs text-slate-400">Whale Repeat Buy Signals</p>
           <p className="mt-1.5 font-mono text-2xl font-semibold text-amber-400 tabular-nums">
             {summary.repeatWhaleSignals}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Track record bagus · Auto-notif aktif
+            Verified track record · Auto-alerts active
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-          <p className="text-xs text-slate-400">Rata-rata Tekanan Beli</p>
+          <p className="text-xs text-slate-400">Avg. Buy Pressure</p>
           <p className="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
             {summary.avgBuyPressure.toFixed(1)}%
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Gabungan order flow &amp; transaksi 1j
+            Combined order flow &amp; 1h transactions
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-          <p className="text-xs text-slate-400">Risiko Rug / Dump Tercegah</p>
+          <p className="text-xs text-slate-400">Rug / Dump Risks Blocked</p>
           <p className="mt-1.5 font-mono text-2xl font-semibold text-red-400 tabular-nums">
             {summary.dumpBlockedCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Expectancy EV+ · TP +25% s/d +50% (Min +25%/hari)
+            Positive EV · TP +25% to +50% (Min +25%/day)
           </p>
         </div>
       </div>
@@ -405,10 +405,10 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
                 <h2 className="font-display text-base font-semibold text-slate-100">
-                  Periksa Tekanan Beli/Jual &amp; Anti-Rug
+                  Buy/Sell Pressure &amp; Anti-Rug Audit
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Saring koin aman &amp; ber-EV positif untuk target profit +25% s/d +50%
+                  Filter safe, positive-EV tokens for +25% to +50% profit targets
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:shrink-0">
@@ -424,7 +424,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                     }`}
                   >
                     <EyeOff className="h-3.5 w-3.5 shrink-0" />
-                    <span>Disembunyikan ({dismissedCoins.length})</span>
+                    <span>Hidden ({dismissedCoins.length})</span>
                   </button>
                 )}
                 <button
@@ -433,7 +433,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                  Pindai
+                  Scan
                 </button>
               </div>
             </div>
@@ -446,7 +446,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                   type="text"
                   value={mintQuery}
                   onChange={(e) => setMintQuery(e.target.value)}
-                  placeholder="Tempel mint token Solana untuk cek anti-rug..."
+                  placeholder="Paste token mint address for anti-rug audit..."
                   className="w-full rounded-lg border border-slate-700 bg-[#090D16] py-2 pl-8 pr-3 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
                 />
               </div>
@@ -455,7 +455,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                 disabled={inspecting || !mintQuery.trim()}
                 className="rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
               >
-                {inspecting ? 'Cek...' : 'Audit Mint'}
+                {inspecting ? 'Checking...' : 'Audit Mint'}
               </button>
             </form>
 
@@ -467,10 +467,10 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
             <div className="inline-flex w-full items-center gap-1 rounded-lg border border-slate-800/80 bg-[#090D16] p-1 overflow-x-auto">
               {(
                 [
-                  { id: 'all', label: 'Semua' },
-                  { id: 'safe', label: 'Aman' },
+                  { id: 'all', label: 'All' },
+                  { id: 'safe', label: 'Safe' },
                   { id: 'whale_repeat', label: 'Whale Repeat' },
-                  { id: 'danger', label: 'Waspada Dump' },
+                  { id: 'danger', label: 'Dump Warning' },
                 ] as const
               ).map((t) => (
                 <button
@@ -513,7 +513,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
               ))
             ) : filteredCandidates.length === 0 ? (
               <div className="px-4 py-12 text-center text-xs text-slate-400">
-                Belum ada koin yang sesuai filter ini. Pilih tab &ldquo;Semua&rdquo; atau tempel alamat mint token di atas untuk audit langsung.
+                No tokens match this filter yet. Select &ldquo;All&rdquo; or paste a token mint address above to run a direct audit.
               </div>
             ) : (
               filteredCandidates.map((item, idx) => {
@@ -547,14 +547,14 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                             </span>
                             <span
                               className={`inline-flex items-center gap-1 text-[11px] font-medium ${
-                                item.rugRiskLevel === 'Aman / Rendah'
+                                item.rugRiskLevel === 'Safe / Low'
                                   ? 'text-emerald-400'
-                                  : item.rugRiskLevel === 'Waspada'
+                                  : item.rugRiskLevel === 'Caution'
                                   ? 'text-amber-400'
                                   : 'text-red-400'
                               }`}
                             >
-                              {item.rugRiskLevel === 'Aman / Rendah' ? (
+                              {item.rugRiskLevel === 'Safe / Low' ? (
                                 <ShieldCheck className="h-3 w-3" />
                               ) : (
                                 <ShieldAlert className="h-3 w-3" />
@@ -563,7 +563,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                             </span>
                           </div>
                           <p className="font-mono text-[11px] text-slate-400 tabular-nums">
-                            Skor Aman {item.rugSafetyScore}/100 · Liq {formatCompactUsd(item.liquidityUsd)}
+                            Safety {item.rugSafetyScore}/100 · Liq {formatCompactUsd(item.liquidityUsd)}
                           </p>
                         </div>
                       </div>
@@ -594,19 +594,19 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
                         <span className="text-emerald-400">
-                          Tekanan Beli {item.buyPressurePct.toFixed(0)}%
+                          Buy Pressure {item.buyPressurePct.toFixed(0)}%
                         </span>
                         <span className="text-slate-400">
                           {item.repeatProfitWhaleCount > 0 ? (
                             <strong className="text-amber-300">
-                              {item.repeatProfitWhaleCount} Whale Beli Berulang
+                              {item.repeatProfitWhaleCount} Repeat-Buy Whales
                             </strong>
                           ) : (
-                            `${item.activeTradersCount} trader aktif`
+                            `${item.activeTradersCount} active traders`
                           )}
                         </span>
                         <span className="text-red-400">
-                          Jual {item.sellPressurePct.toFixed(0)}%
+                          Sell {item.sellPressurePct.toFixed(0)}%
                         </span>
                       </div>
                       <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-red-500/30">
@@ -624,9 +624,9 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
 
           {updatedAt && (
             <div className="border-t border-slate-800/80 px-4 py-2.5 text-[11px] text-slate-500 flex items-center justify-between">
-              <span>Audit on-chain via Solana RPC &amp; GeckoTerminal</span>
+              <span>On-chain audit via Solana RPC &amp; GeckoTerminal</span>
               <span className="font-mono tabular-nums">
-                {new Date(updatedAt).toLocaleTimeString('id-ID')}
+                {new Date(updatedAt).toLocaleTimeString('en-US')}
               </span>
             </div>
           )}
@@ -646,14 +646,14 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                       </h3>
                       <span
                         className={`inline-flex items-center gap-1 text-xs font-semibold ${
-                          activeCandidate.rugRiskLevel === 'Aman / Rendah'
+                          activeCandidate.rugRiskLevel === 'Safe / Low'
                             ? 'text-emerald-400'
-                            : activeCandidate.rugRiskLevel === 'Waspada'
+                            : activeCandidate.rugRiskLevel === 'Caution'
                             ? 'text-amber-400'
                             : 'text-red-400'
                         }`}
                       >
-                        {activeCandidate.rugRiskLevel === 'Aman / Rendah' ? (
+                        {activeCandidate.rugRiskLevel === 'Safe / Low' ? (
                           <ShieldCheck className="h-4 w-4" />
                         ) : (
                           <ShieldAlert className="h-4 w-4" />
@@ -662,13 +662,13 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                       </span>
                     </div>
                     <p className="font-mono text-xs text-slate-400 tabular-nums mt-0.5">
-                      Harga {formatPrice(activeCandidate.priceUsd)} (
+                      Price {formatPrice(activeCandidate.priceUsd)} (
                       <span
                         className={
                           activeCandidate.priceChange1h >= 0 ? 'text-emerald-400' : 'text-red-400'
                         }
                       >
-                        {formatSignedPct(activeCandidate.priceChange1h)} 1j
+                        {formatSignedPct(activeCandidate.priceChange1h)} 1h
                       </span>
                       ) · MCap {formatCompactUsd(activeCandidate.marketCap)} · Liq{' '}
                       {formatCompactUsd(activeCandidate.liquidityUsd)}
@@ -682,14 +682,14 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                       className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors"
                     >
                       <BarChart2 className="h-3.5 w-3.5" />
-                      Buka Chart &amp; Sentimen
+                      Open Chart &amp; Sentiment
                     </button>
                     <button
                       type="button"
                       onClick={() => onAddWatchlist(activeCandidate.mint)}
                       className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
                     >
-                      {watchlistMints.includes(activeCandidate.mint) ? 'Di Watchlist' : '+ Watchlist'}
+                      {watchlistMints.includes(activeCandidate.mint) ? 'In Watchlist' : '+ Watchlist'}
                     </button>
                     {onDismissCoin && (
                       <button
@@ -699,14 +699,14 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                             mint: activeCandidate.mint,
                             symbol: activeCandidate.symbol,
                             name: activeCandidate.name,
-                            reason: 'Disembunyikan dari Anti-Rug Shield',
+                            reason: 'Hidden from Anti-Rug Shield',
                           })
                         }
-                        title={`Jangan munculkan lagi ${activeCandidate.symbol} di saran entry`}
+                        title={`Stop showing ${activeCandidate.symbol} in entry suggestions`}
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-amber-500/45 hover:text-amber-200 transition-colors whitespace-nowrap shrink-0"
                       >
                         <EyeOff className="h-3.5 w-3.5 shrink-0" />
-                        <span>Jangan Munculkan</span>
+                        <span>Hide Token</span>
                       </button>
                     )}
                   </div>
@@ -721,32 +721,32 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
                     <div>
                       <p className="font-semibold text-red-300">
-                        Peringatan Penjualan Masif / Indikasi Dump Terdeteksi
+                        Massive Sell-Off / Dump Indication Detected
                       </p>
                       <p className="mt-0.5">{activeCandidate.dumpWarningReason}</p>
                     </div>
                   </div>
                 )}
 
-                {/* Panel Ringkasan Eksekutif AI (Anti-RugShield) */}
+                {/* AI Executive Security Summary Panel (Anti-RugShield) */}
                 <section
-                  aria-label="Ringkasan Eksekutif Keamanan Token AI"
+                  aria-label="AI Token Security Executive Summary"
                   className="rounded-lg border border-cyan-500/30 bg-[#090D16] p-4 space-y-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5">
                     <div className="flex items-center gap-2">
                       <Sparkles className="h-4 w-4 text-cyan-400 shrink-0" />
                       <h4 className="font-display text-xs font-bold uppercase tracking-wider text-slate-100">
-                        Ringkasan Eksekutif Keamanan AI · {activeCandidate.symbol}
+                        AI Security Executive Summary · {activeCandidate.symbol}
                       </h4>
                     </div>
                     <div className="flex items-center gap-2">
                       {activeAiSummary && (
                         <span
                           className={`font-mono text-[11px] font-semibold ${
-                            activeAiSummary.verdictBadge === 'LAYAK ENTRY (EV POSITIF)'
+                            activeAiSummary.verdictBadge === 'ENTRY READY (POSITIVE EV)'
                               ? 'text-emerald-400'
-                              : activeAiSummary.verdictBadge === 'PANTAU KETAT'
+                              : activeAiSummary.verdictBadge === 'WATCH CLOSELY'
                               ? 'text-amber-300'
                               : 'text-red-400'
                           }`}
@@ -761,7 +761,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                         className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-cyan-500/40 hover:text-cyan-200 disabled:opacity-50 transition-colors whitespace-nowrap"
                       >
                         <RefreshCw className={`h-3 w-3 ${isAiLoading ? 'animate-spin' : ''}`} />
-                        <span>{isAiLoading ? 'Menganalisis...' : 'Analisis Ulang AI'}</span>
+                        <span>{isAiLoading ? 'Analyzing...' : 'Re-analyze AI'}</span>
                       </button>
                     </div>
                   </div>
@@ -786,7 +786,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                         onClick={() => void fetchAiExecutiveSummary(activeCandidate, true)}
                         className="rounded border border-red-400/40 bg-red-500/20 px-2.5 py-1 text-[11px] font-semibold text-red-100 hover:bg-red-500/30 whitespace-nowrap"
                       >
-                        Coba Lagi AI
+                        Retry AI
                       </button>
                     </div>
                   ) : activeAiSummary ? (
@@ -798,7 +798,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 text-[11px]">
                         <div className="rounded-md border border-slate-800/90 bg-[#0F1623] p-2.5 space-y-0.5">
                           <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                            Kepemilikan &amp; Otoritas
+                            Ownership &amp; Authorities
                           </p>
                           <p className="text-slate-200 leading-relaxed">
                             {activeAiSummary.authorityVerdict}
@@ -807,7 +807,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
 
                         <div className="rounded-md border border-slate-800/90 bg-[#0F1623] p-2.5 space-y-0.5">
                           <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                            Likuiditas &amp; Dompet Pengembang
+                            Liquidity &amp; Dev Wallets
                           </p>
                           <p className="text-slate-200 leading-relaxed">
                             {activeAiSummary.liquidityAndDevRisk}
@@ -816,7 +816,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
 
                         <div className="rounded-md border border-slate-800/90 bg-[#0F1623] p-2.5 space-y-0.5">
                           <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                            Arus Whale &amp; Tekanan Order
+                            Whale Flow &amp; Order Pressure
                           </p>
                           <p className="text-slate-200 leading-relaxed">
                             {activeAiSummary.whaleAndFlowVerdict}
@@ -825,7 +825,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
 
                         <div className="rounded-md border border-slate-800/90 bg-[#0F1623] p-2.5 space-y-0.5">
                           <p className="font-mono text-[10px] uppercase tracking-wider text-emerald-400">
-                            Rekomendasi Eksekusi &amp; EV
+                            Execution &amp; EV Recommendation
                           </p>
                           <p className="text-emerald-200 leading-relaxed">
                             {activeAiSummary.actionableAdvice}
@@ -836,9 +836,9 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-500">
                         <span>Model: {activeAiSummary.model}</span>
                         <span>
-                          Dianalisis:{' '}
-                          {new Date(activeAiSummary.analyzedAt).toLocaleTimeString('id-ID')}
-                          {activeAiSummary.cached ? ' · Cache' : ''}
+                          Analyzed:{' '}
+                          {new Date(activeAiSummary.analyzedAt).toLocaleTimeString('en-US')}
+                          {activeAiSummary.cached ? ' · Cached' : ''}
                         </span>
                       </div>
                     </div>
@@ -849,10 +849,10 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                 <div className="rounded-lg border border-slate-800 bg-[#090D16] p-4 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="font-semibold text-slate-200">
-                      Meteran Tekanan Beli vs Tekanan Jual (Real-Time)
+                      Buy vs Sell Pressure Meter (Real-Time)
                     </span>
                     <span className="font-mono tabular-nums text-slate-300">
-                      Net Flow Terbaru:{' '}
+                      Recent Net Flow:{' '}
                       <strong
                         className={
                           activeCandidate.netFlowRecentUsd >= 0
@@ -877,14 +877,14 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
 
                   <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs tabular-nums">
                     <span className="text-emerald-400">
-                      Beli: {activeCandidate.buyPressurePct.toFixed(1)}% ({activeCandidate.txns1hBuys} tx 1j)
+                      Buy: {activeCandidate.buyPressurePct.toFixed(1)}% ({activeCandidate.txns1hBuys} tx 1h)
                     </span>
                     <span className="inline-flex items-center gap-1 text-slate-300">
                       <Users className="h-3.5 w-3.5 text-slate-400" />
-                      {activeCandidate.uniqueBuyersCount} pembeli aktif · {activeCandidate.activeTradersCount} total trader
+                      {activeCandidate.uniqueBuyersCount} active buyers · {activeCandidate.activeTradersCount} total traders
                     </span>
                     <span className="text-red-400">
-                      Jual: {activeCandidate.sellPressurePct.toFixed(1)}% ({activeCandidate.txns1hSells} tx 1j)
+                      Sell: {activeCandidate.sellPressurePct.toFixed(1)}% ({activeCandidate.txns1hSells} tx 1h)
                     </span>
                   </div>
                 </div>
@@ -903,7 +903,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                       ) : (
                         <AlertTriangle className="h-3.5 w-3.5" />
                       )}
-                      {activeCandidate.mintAuthorityRenounced ? 'Nonaktif (Aman)' : 'Masih Aktif'}
+                      {activeCandidate.mintAuthorityRenounced ? 'Disabled (Safe)' : 'Still Active'}
                     </p>
                   </div>
 
@@ -919,27 +919,27 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                       ) : (
                         <AlertTriangle className="h-3.5 w-3.5" />
                       )}
-                      {activeCandidate.freezeAuthorityDisabled ? 'Nonaktif (Aman)' : 'Masih Aktif'}
+                      {activeCandidate.freezeAuthorityDisabled ? 'Disabled (Safe)' : 'Still Active'}
                     </p>
                   </div>
 
                   <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3">
-                    <p className="text-slate-400">Top 10 Holder</p>
+                    <p className="text-slate-400">Top 10 Holders</p>
                     <p className="mt-1 font-mono font-semibold text-slate-100 tabular-nums">
                       {activeCandidate.top10HoldersPct !== null
-                        ? `${activeCandidate.top10HoldersPct}% suplai`
-                        : 'Terdistribusi'}
+                        ? `${activeCandidate.top10HoldersPct}% supply`
+                        : 'Distributed'}
                     </p>
                   </div>
 
                   <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3">
-                    <p className="text-slate-400">Status Dump Dev</p>
+                    <p className="text-slate-400">Dev Dump Status</p>
                     <p
                       className={`mt-1 font-semibold ${
                         activeCandidate.devDumpDetected ? 'text-red-400' : 'text-emerald-400'
                       }`}
                     >
-                      {activeCandidate.devDumpDetected ? 'Terdeteksi Dump' : 'Bersih / Normal'}
+                      {activeCandidate.devDumpDetected ? 'Dump Detected' : 'Clean / Normal'}
                     </p>
                   </div>
                 </div>
@@ -950,15 +950,15 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                     <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
                       <TrendingUp className="h-4 w-4 text-emerald-400" />
                       <span>
-                        Kalkulator Expectancy{' '}
+                        Expectancy Calculator{' '}
                         <span className="font-mono text-cyan-300">
                           E = (Pw × W) − (Pl × L) − C
                         </span>{' '}
-                        · Target Profit +25% s/d +50%
+                        · Profit Target +25% to +50%
                       </span>
                     </div>
                     <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-                      Saldo Wallet: {walletSolBalance.toFixed(3)} SOL
+                      Wallet Balance: {walletSolBalance.toFixed(3)} SOL
                     </span>
                   </div>
 
@@ -985,15 +985,15 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2 text-slate-400">
                         <span>
-                          PF {activeExpectancy.profitFactor.toFixed(2)}x · Biaya+Slippage{' '}
+                          PF {activeExpectancy.profitFactor.toFixed(2)}x · Fees+Slippage{' '}
                           {activeExpectancy.cPct.toFixed(2)}%
                         </span>
                         <span className="text-cyan-300">
                           {activeExpectancy.tradesForDaily25
-                            ? `Target ≥+25%/hari: ~${activeExpectancy.tradesForDaily25} setup EV+ (${
+                            ? `Daily Goal ≥+25%/day: ~${activeExpectancy.tradesForDaily25} EV+ setups (${
                                 activeExpectancy.projectedDaily2TradesPct >= 0 ? '+' : ''
-                              }${activeExpectancy.projectedDaily2TradesPct.toFixed(1)}% per 2 trade)`
-                            : 'Expectancy negatif — tunda entry'}
+                              }${activeExpectancy.projectedDaily2TradesPct.toFixed(1)}% per 2 trades)`
+                            : 'Negative expectancy — hold entry'}
                         </span>
                       </div>
                     </div>
@@ -1005,7 +1005,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                         htmlFor="antirug-sol-size"
                         className="block font-sans text-[11px] text-slate-400 mb-1"
                       >
-                        Modal (SOL)
+                        Size (SOL)
                       </label>
                       <input
                         id="antirug-sol-size"
@@ -1023,7 +1023,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                         {formatPrice(tp25Price || activeCandidate.priceUsd * 1.25)}
                       </p>
                       <p className="text-[11px] text-slate-400">
-                        {entryUsd > 0 ? `+${formatCompactUsd(profit25Usd)}` : 'Target dasar'}
+                        {entryUsd > 0 ? `+${formatCompactUsd(profit25Usd)}` : 'Base target'}
                       </p>
                     </div>
                     <div className="rounded-md border border-slate-800 bg-[#0F1623] px-3 py-2">
@@ -1032,7 +1032,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                         {formatPrice(tp50Price || activeCandidate.priceUsd * 1.5)}
                       </p>
                       <p className="text-[11px] text-slate-400">
-                        {entryUsd > 0 ? `+${formatCompactUsd(profit50Usd)}` : 'Batas atas'}
+                        {entryUsd > 0 ? `+${formatCompactUsd(profit50Usd)}` : 'Upper bound'}
                       </p>
                     </div>
                     <div className="rounded-md border border-slate-800 bg-[#0F1623] px-3 py-2">
@@ -1041,7 +1041,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                         {formatPrice(slDynamicPrice || activeCandidate.stopLoss6PriceUsd)}
                       </p>
                       <p className="text-[11px] text-slate-400">
-                        {entryUsd > 0 ? `-${formatCompactUsd(maxRiskUsd)}` : 'Jaga EV+'}
+                        {entryUsd > 0 ? `-${formatCompactUsd(maxRiskUsd)}` : 'Keep EV+'}
                       </p>
                     </div>
                     <div className="flex flex-col justify-center gap-1.5">
@@ -1086,21 +1086,21 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-5 py-4">
                   <div>
                     <h4 className="font-display text-sm font-semibold text-slate-100">
-                      Whale Track Record Bagus di Pool {activeCandidate.symbol}
+                      Strong Track-Record Whales in {activeCandidate.symbol} Pool
                     </h4>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      Diverifikasi lewat saldo on-chain Solana RPC &amp; frekuensi pembelian berulang tanpa dump
+                      Verified via on-chain Solana RPC balances &amp; repeat accumulation without dumps
                     </p>
                   </div>
                   <span className="font-mono text-xs text-amber-300 tabular-nums">
-                    {activeCandidate.repeatProfitWhaleCount} whale beli berulang
+                    {activeCandidate.repeatProfitWhaleCount} repeat-buying whales
                   </span>
                 </div>
 
                 <div className="divide-y divide-slate-800/70">
                   {activeCandidate.qualifiedWhales.length === 0 ? (
                     <div className="px-5 py-8 text-center text-xs text-slate-400">
-                      Belum ada wallet whale berulang yang terdeteksi di jendela transaksi terbaru pada koin ini.
+                      No repeat-buying whale wallets detected in the latest transaction window for this token yet.
                     </div>
                   ) : (
                     activeCandidate.qualifiedWhales.map((whale) => {
@@ -1121,9 +1121,9 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                               <span className="text-slate-700" aria-hidden="true">·</span>
                               <span
                                 className={`font-semibold ${
-                                  whale.trackRecordLabel === 'Smart Money Terverifikasi'
+                                  whale.trackRecordLabel === 'Verified Smart Money'
                                     ? 'text-emerald-400'
-                                    : whale.trackRecordLabel === 'Whale Aktif'
+                                    : whale.trackRecordLabel === 'Active Whale'
                                     ? 'text-amber-300'
                                     : 'text-slate-300'
                                 }`}
@@ -1145,24 +1145,24 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                                 className="h-3 w-3"
                                 fill={isFollowed ? 'currentColor' : 'none'}
                               />
-                              {isFollowed ? 'Diikuti' : 'Ikuti Whale'}
+                              {isFollowed ? 'Following' : 'Follow Whale'}
                             </button>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-x-5 gap-y-1 font-mono text-xs tabular-nums text-slate-300">
                             <span>
-                              Aktivitas:{' '}
-                              <strong className="text-emerald-400">{whale.buyCount}x Beli</strong> /{' '}
-                              <strong className="text-red-400">{whale.sellCount}x Jual</strong>
+                              Activity:{' '}
+                              <strong className="text-emerald-400">{whale.buyCount}x Buys</strong> /{' '}
+                              <strong className="text-red-400">{whale.sellCount}x Sells</strong>
                             </span>
                             <span>
-                              Net Beli:{' '}
+                              Net Buy:{' '}
                               <strong className="text-emerald-400">
                                 +{formatCompactUsd(Math.max(0, whale.netBuyUsd))}
                               </strong>
                             </span>
                             <span>
-                              Portofolio On-Chain:{' '}
+                              On-Chain Portfolio:{' '}
                               <strong className="text-slate-100">
                                 {whale.portfolioValueUsd > 0
                                   ? formatCompactUsd(whale.portfolioValueUsd)
@@ -1171,7 +1171,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                             </span>
                             {whale.topHoldings.length > 0 && (
                               <span className="font-sans text-slate-400">
-                                Aset Utama: <strong className="text-slate-200">{whale.topHoldings.join(', ')}</strong>
+                                Top Holdings: <strong className="text-slate-200">{whale.topHoldings.join(', ')}</strong>
                               </span>
                             )}
                           </div>
@@ -1184,7 +1184,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
             </>
           ) : (
             <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-10 text-center text-xs text-slate-400">
-              Pilih koin dari daftar di kiri atau tempel alamat mint token untuk memeriksa tekanan beli/jual, proteksi rugpull, serta jejak whale track record bagus.
+              Select a token from the left list or paste a token mint address to inspect buy/sell pressure, anti-rug protection, and high track-record whale footprints.
             </div>
           )}
         </div>

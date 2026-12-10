@@ -1,6 +1,6 @@
 {
   "name": "Quenvora",
-  "description": "Analisa altcoin multi-chain real-time, sentimen pasar AI, radar aktivitas whale, swing Fibonacci, dan autentikasi wallet Phantom serta EVM.",
+  "description": "Real-time multi-chain altcoin analytics, AI market sentiment, whale activity radar, Fibonacci swing setups, and Phantom plus EVM wallet authentication.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

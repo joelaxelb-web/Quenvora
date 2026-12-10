@@ -154,7 +154,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
   >({});
   const [expandedPositions, setExpandedPositions] = useState<Record<string, boolean>>({});
   const [positionFilterByWallet, setPositionFilterByWallet] = useState<
-    Record<string, 'all' | 'untung' | 'rugi'>
+    Record<string, 'all' | 'profit' | 'loss'>
   >({});
 
   const inFlightRef = useRef(false);
@@ -190,7 +190,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
           error?: string;
         };
         if (!res.ok) {
-          throw new Error(json.error || 'Gagal membaca posisi PnL whale.');
+          throw new Error(json.error || 'Failed to read whale PnL positions.');
         }
         setPositionsByWallet((prev) => ({
           ...prev,
@@ -205,7 +205,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
           ...prev,
           [walletAddress]: {
             loading: false,
-            error: err instanceof Error ? err.message : 'Gagal memuat posisi PnL whale.',
+            error: err instanceof Error ? err.message : 'Failed to load whale PnL positions.',
             data: prev[walletAddress]?.data ?? null,
           },
         }));
@@ -349,7 +349,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
       setShowQuickMeta(false);
       await fetchFollowActivity(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menambahkan wallet whale.');
+      setError(err instanceof Error ? err.message : 'Failed to add whale wallet.');
     } finally {
       setAdding(false);
     }
@@ -390,7 +390,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
       });
       setEditingWhaleId(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan catatan & tag whale.');
+      setError(err instanceof Error ? err.message : 'Failed to save whale notes & tags.');
     } finally {
       setSavingEdit(false);
     }
@@ -403,7 +403,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
       if (onSaveFollowedWhales) {
         const result = await onSaveFollowedWhales();
         setSavedNotice(
-          `Tersimpan (${result.savedCount} Whale) · ${new Date(result.savedAt).toLocaleTimeString('id-ID')}`
+          `Saved (${result.savedCount} Whales) · ${new Date(result.savedAt).toLocaleTimeString('en-US')}`
         );
       } else {
         const res = await fetch('/api/whales/follow/save', {
@@ -414,16 +414,16 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
           },
           body: JSON.stringify({ whales: followedWhales }),
         });
-        if (!res.ok) throw new Error('Gagal menyimpan daftar whale.');
+        if (!res.ok) throw new Error('Failed to save whale list.');
         const data = (await res.json()) as { savedCount?: number; savedAt?: string };
         setSavedNotice(
-          `Tersimpan (${data.savedCount ?? followedWhales.length} Whale) · ${new Date(
+          `Saved (${data.savedCount ?? followedWhales.length} Whales) · ${new Date(
             data.savedAt ?? Date.now()
-          ).toLocaleTimeString('id-ID')}`
+          ).toLocaleTimeString('en-US')}`
         );
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan daftar whale.');
+      setError(err instanceof Error ? err.message : 'Failed to save whale list.');
     } finally {
       setSavingVault(false);
     }
@@ -444,7 +444,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-    setSavedNotice(`Backup JSON diekspor (${followedWhales.length} Whale)`);
+    setSavedNotice(`JSON backup exported (${followedWhales.length} Whales)`);
   };
 
   const parseWhaleImportPayload = (
@@ -473,12 +473,12 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
     try {
       const items = parseWhaleImportPayload(rawText);
       if (items.length === 0) {
-        throw new Error('Tidak ditemukan alamat wallet Solana/EVM atau JSON backup yang valid.');
+        throw new Error('No valid Solana/EVM wallet addresses or JSON backup found.');
       }
       if (onImportFollowedWhales) {
         const res = await onImportFollowedWhales(items);
         setSavedNotice(
-          `Dipulihkan +${res.importedCount} Whale (Total: ${res.totalCount} Whale)`
+          `Restored +${res.importedCount} Whales (Total: ${res.totalCount} Whales)`
         );
       } else {
         const res = await fetch('/api/whales/follow/import', {
@@ -494,15 +494,15 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
           totalCount?: number;
           error?: string;
         };
-        if (!res.ok) throw new Error(data.error || 'Gagal memulihkan daftar whale.');
+        if (!res.ok) throw new Error(data.error || 'Failed to restore whale list.');
         setSavedNotice(
-          `Dipulihkan +${data.importedCount ?? items.length} Whale (Total: ${data.totalCount ?? items.length} Whale)`
+          `Restored +${data.importedCount ?? items.length} Whales (Total: ${data.totalCount ?? items.length} Whales)`
         );
       }
       setImportRawInput('');
       setShowImportBox(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memulihkan daftar whale.');
+      setError(err instanceof Error ? err.message : 'Failed to restore whale list.');
     } finally {
       setImportingVault(false);
     }
@@ -533,7 +533,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
           <div className="flex flex-wrap items-center gap-2.5">
             <Activity className="h-4 w-4 text-emerald-400 shrink-0" />
             <h3 className="font-display text-base font-semibold text-slate-100">
-              WhaleWatcherList · Daftar Wallet Whale Terpantau ({followedWhales.length})
+              WhaleWatcherList · Monitored Whale Wallets ({followedWhales.length})
             </h3>
             {savedNotice && (
               <span className="font-mono text-[11px] font-medium text-emerald-400">
@@ -542,7 +542,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
             )}
           </div>
           <p className="mt-0.5 text-xs text-slate-400">
-            Daftar whale tersimpan otomatis lintas login &amp; logout. Setiap aktivitas <span className="text-emerald-300 font-medium">BELI KOIN</span> atau <span className="text-red-300 font-medium">JUAL KOIN</span> langsung tercatat lengkap dengan tag perilaku &amp; backup JSON.
+            Your whale list stays saved across sessions. Every <span className="text-emerald-300 font-medium">BUY</span> or <span className="text-red-300 font-medium">SELL</span> transaction is logged with behavioral tags &amp; JSON backup.
           </p>
         </div>
 
@@ -554,7 +554,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
             className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50 transition-colors whitespace-nowrap"
           >
             <BookmarkCheck className="h-3.5 w-3.5" />
-            <span>{savingVault ? 'Menyimpan...' : 'Simpan Daftar Whale'}</span>
+            <span>{savingVault ? 'Saving...' : 'Save Whale List'}</span>
           </button>
 
           {followedWhales.length > 0 && (
@@ -564,7 +564,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap"
             >
               <Download className="h-3.5 w-3.5" />
-              <span>Ekspor JSON</span>
+              <span>Export JSON</span>
             </button>
           )}
 
@@ -578,7 +578,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
             }`}
           >
             <Upload className="h-3.5 w-3.5" />
-            <span>Pulihkan / Impor</span>
+            <span>Restore / Import</span>
           </button>
 
           {followedWhales.length > 0 && (
@@ -589,7 +589,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loadingActivity ? 'animate-spin' : ''}`} />
-              <span>Cek Transaksi Live RPC</span>
+              <span>Check Live RPC</span>
             </button>
           )}
         </div>
@@ -606,7 +606,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
               <span className="font-semibold text-emerald-300">
-                Pemilik Terkonfirmasi (Terisolasi Privat):
+                Verified Owner (Privately Isolated):
               </span>
               <span
                 title={ownerWalletAddress}
@@ -622,20 +622,20 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
               )}
             </div>
             <span className="font-mono text-[10px] text-emerald-300/85 shrink-0">
-              {followedWhales.length} whale terkunci eksklusif pada wallet login Anda
+              {followedWhales.length} whales locked exclusively to your connected wallet
             </span>
           </>
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <Wallet className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-              <span className="font-semibold text-amber-300">Mode Draft Lokal (Belum Login Wallet)</span>
+              <span className="font-semibold text-amber-300">Local Draft Mode (No Wallet Connected)</span>
               <span className="text-slate-400">
-                · Hubungkan wallet agar daftar whale tersimpan &amp; terikat privat ke akun Anda.
+                · Connect a wallet to save &amp; bind your whale list privately to your account.
               </span>
             </div>
             <span className="font-mono text-[10px] text-amber-300/80 shrink-0">
-              Draft terpisah dari akun wallet login
+              Draft separated from logged-in wallet accounts
             </span>
           </>
         )}
@@ -645,7 +645,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
         <div className="border-b border-slate-800 bg-[#0B111E] px-5 py-3.5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold text-slate-200">
-              Pulihkan / Impor Daftar Wallet Whale (JSON Backup atau Alamat Solana / EVM)
+              Restore / Import Whale Watchlist (JSON Backup or Solana / EVM Addresses)
             </span>
             <div className="flex items-center gap-2">
               <input
@@ -662,12 +662,12 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-medium text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50"
               >
                 <Upload className="h-3 w-3" />
-                <span>Pilih File Backup (.json)</span>
+                <span>Choose Backup File (.json)</span>
               </button>
               <button
                 type="button"
                 onClick={() => setShowImportBox(false)}
-                aria-label="Tutup panel impor"
+                aria-label="Close import panel"
                 className="rounded p-1 text-slate-400 hover:text-white"
               >
                 <X className="h-3.5 w-3.5" />
@@ -678,7 +678,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
             rows={3}
             value={importRawInput}
             onChange={(e) => setImportRawInput(e.target.value)}
-            placeholder="Tempel isi file JSON ekspor Quenvora atau daftar alamat wallet Solana/EVM (0x...) dipisahkan baris baru / koma..."
+            placeholder="Paste Quenvora JSON export contents or Solana/EVM wallet addresses (0x...) separated by newlines or commas..."
             className="w-full rounded-lg border border-slate-700 bg-[#090D16] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
           />
           <div className="flex justify-end">
@@ -689,7 +689,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
               className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-40 transition-colors"
             >
               <Check className="h-3.5 w-3.5" />
-              <span>{importingVault ? 'Memulihkan...' : 'Pulihkan Daftar Whale'}</span>
+              <span>{importingVault ? 'Restoring...' : 'Restore Whale List'}</span>
             </button>
           </div>
         </div>
@@ -705,12 +705,12 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
             type="text"
             value={walletInput}
             onChange={(e) => setWalletInput(e.target.value)}
-            placeholder="Tempel alamat wallet whale (Solana Base58 atau EVM 0x...)..."
+            placeholder="Paste whale wallet address (Solana Base58 or EVM 0x...)..."
             className="flex-1 min-w-0 max-w-full rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
           />
           {isValidEvmAddress(walletInput) && (
             <select
-              aria-label="Pilih chain wallet EVM"
+              aria-label="Select EVM wallet chain"
               value={chainInput}
               onChange={(e) => setChainInput(e.target.value)}
               className="w-full sm:w-auto max-w-full min-w-0 rounded-lg border border-cyan-500/40 bg-[#0F1623] px-2.5 py-1.5 font-mono text-xs text-cyan-200 focus:border-cyan-400 focus:outline-none"
@@ -726,7 +726,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
             type="text"
             value={labelInput}
             onChange={(e) => setLabelInput(e.target.value)}
-            placeholder="Label (opsional, misal: Smart Whale A)"
+            placeholder="Label (optional, e.g. Smart Whale A)"
             className="sm:w-52 rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
           />
           <button
@@ -739,7 +739,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
             }`}
           >
             <Tag className="h-3.5 w-3.5" />
-            <span>Tag &amp; Catatan</span>
+            <span>Tags &amp; Notes</span>
           </button>
           <button
             type="submit"
@@ -747,14 +747,14 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
             className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>{adding ? 'Menambahkan...' : 'Follow Wallet'}</span>
+            <span>{adding ? 'Adding...' : 'Follow Wallet'}</span>
           </button>
         </div>
 
         {showQuickMeta && (
           <div className="rounded-lg border border-slate-800 bg-[#0F1623] p-3 space-y-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-medium text-slate-400 mr-1">Tag Perilaku:</span>
+              <span className="text-[11px] font-medium text-slate-400 mr-1">Behavior Tags:</span>
               {WHALE_BEHAVIOR_TAG_PRESETS.map((preset) => {
                 const selected = quickTags.some((t) => t.toLowerCase() === preset.toLowerCase());
                 return (
@@ -777,7 +777,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
               type="text"
               value={quickNotes}
               onChange={(e) => setQuickNotes(e.target.value.slice(0, 280))}
-              placeholder="Catatan kustom perilaku whale (misal: Sering sniper coin low liq lalu TP cepat +40%)"
+              placeholder="Custom whale behavior notes (e.g. Often snipes low-liq coins and takes quick +40% TP)"
               className="w-full rounded-lg border border-slate-700 bg-[#090D16] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
             />
           </div>
@@ -795,7 +795,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
         <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-800/80 bg-[#0B111E] px-5 py-2.5">
           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 mr-1">
             <Tag className="h-3 w-3 text-cyan-400" />
-            Filter Perilaku:
+            Behavior Filter:
           </span>
           <button
             type="button"
@@ -806,7 +806,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                 : 'border-slate-700 bg-[#0F1623] text-slate-400 hover:text-slate-200'
             }`}
           >
-            Semua ({followedWhales.length})
+            All ({followedWhales.length})
           </button>
           {allAssignedTags.map((tag) => {
             const count = followedWhales.filter((fw) =>
@@ -837,15 +837,15 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
           <div className="px-5 py-10 text-center space-y-1.5">
             <Wallet className="mx-auto h-5 w-5 text-slate-500" />
             <p className="text-xs font-medium text-slate-300">
-              Belum Ada Wallet Whale dalam Daftar Pemantauan
+              No Whale Wallets in Your Watchlist Yet
             </p>
             <p className="text-xs text-slate-500">
-              Klik &ldquo;Follow Whale&rdquo; pada WhaleLeaderboard di atas atau tempel alamat wallet whale pada kolom di atas untuk melacak koin apa yang sedang dibeli/dijual serta menyimpan tag &amp; catatan kustom Anda.
+              Click &ldquo;Follow Whale&rdquo; in WhaleLeaderboard above or paste a whale wallet address in the field above to track live buys/sells and save custom tags &amp; notes.
             </p>
           </div>
         ) : filteredFollowedWhales.length === 0 ? (
           <div className="px-5 py-8 text-center text-xs text-slate-400">
-            Tidak ada whale yang memiliki tag &ldquo;{selectedTagFilter}&rdquo;.
+            No whales have the &ldquo;{selectedTagFilter}&rdquo; tag.
           </div>
         ) : (
           filteredFollowedWhales.map((fw) => {
@@ -864,10 +864,10 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                         className={`inline-flex items-center gap-1 font-semibold ${
                           fw.active ? 'text-emerald-400' : 'text-slate-500'
                         }`}
-                        title={fw.active ? 'Pemantauan Aktif 24/7' : 'Pemantauan Dijeda'}
+                        title={fw.active ? '24/7 Monitoring Active' : 'Monitoring Paused'}
                       >
                         <Activity className="h-3.5 w-3.5 shrink-0" />
-                        <span>{fw.active ? 'Active' : 'Dijeda'}</span>
+                        <span>{fw.active ? 'Active' : 'Paused'}</span>
                       </span>
                       <span
                         className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${fwChainMeta.badgeClass}`}
@@ -884,7 +884,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                         <>
                           <span className="text-slate-600" aria-hidden="true">·</span>
                           <span className="font-mono text-[11px] text-sky-400">
-                            Telegram 24/7 Aktif
+                            Telegram 24/7 Active
                           </span>
                         </>
                       )}
@@ -892,7 +892,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                         <>
                           <span className="text-slate-600" aria-hidden="true">·</span>
                           <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-                            Cek {new Date(fw.lastCheckedAt).toLocaleTimeString('id-ID')}
+                            Checked {new Date(fw.lastCheckedAt).toLocaleTimeString('en-US')}
                           </span>
                         </>
                       )}
@@ -900,10 +900,10 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                         <>
                           <span className="text-slate-600" aria-hidden="true">·</span>
                           <span
-                            title={`Disimpan privat untuk pemilik ${fw.ownerWalletAddress}`}
+                            title={`Saved privately for owner ${fw.ownerWalletAddress}`}
                             className="font-mono text-[10px] text-emerald-400/90"
                           >
-                            Milik {shortenAddress(fw.ownerWalletAddress, 4)}
+                            Owner {shortenAddress(fw.ownerWalletAddress, 4)}
                           </span>
                         </>
                       )}
@@ -921,7 +921,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                         ))}
                         {fw.notes && (
                           <span className="text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-500/25 rounded px-2 py-0.5">
-                            Catatan: {fw.notes}
+                            Note: {fw.notes}
                           </span>
                         )}
                       </div>
@@ -929,8 +929,8 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
 
                     <p className="font-mono text-xs text-slate-300 truncate">
                       {fw.lastActivitySummary
-                        ? `Aktivitas terbaru: ${fw.lastActivitySummary}`
-                        : `Memantau transaksi beli/jual koin berikutnya di ${fwChainMeta.label}...`}
+                        ? `Latest activity: ${fw.lastActivitySummary}`
+                        : `Monitoring upcoming token buys/sells on ${fwChainMeta.label}...`}
                     </p>
                   </div>
 
@@ -955,7 +955,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                     >
                       <BarChart2 className="h-3 w-3" />
                       <span>
-                        {expandedPositions[fw.walletAddress] ? 'Tutup PnL (%)' : 'Posisi & PnL (%)'}
+                        {expandedPositions[fw.walletAddress] ? 'Close PnL (%)' : 'Positions & PnL (%)'}
                       </span>
                     </button>
 
@@ -969,7 +969,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                       }`}
                     >
                       <Edit3 className="h-3 w-3" />
-                      <span>{isEditing ? 'Tutup Editor' : 'Tag & Catatan'}</span>
+                      <span>{isEditing ? 'Close Editor' : 'Tags & Notes'}</span>
                     </button>
 
                     <a
@@ -991,8 +991,8 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                       }
                       title={
                         fw.autoTelegramNotify
-                          ? 'Notifikasi Telegram Aktif (klik untuk matikan)'
-                          : 'Notifikasi Telegram Nonaktif (klik untuk aktifkan)'
+                          ? 'Telegram Alerts Active (click to disable)'
+                          : 'Telegram Alerts Off (click to enable)'
                       }
                       className={`rounded-md border p-1.5 transition-colors ${
                         fw.autoTelegramNotify
@@ -1010,7 +1010,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                     <button
                       type="button"
                       onClick={() => void onPatchFollowedWhale(fw.id, { active: !fw.active })}
-                      title={fw.active ? 'Jeda Pemantauan' : 'Aktifkan Pemantauan'}
+                      title={fw.active ? 'Pause Monitoring' : 'Resume Monitoring'}
                       className="rounded-md border border-slate-700 bg-slate-800 p-1.5 text-slate-300 hover:text-white transition-colors"
                     >
                       {fw.active ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
@@ -1019,12 +1019,12 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                     <button
                       type="button"
                       onClick={() => void onDeleteFollowedWhale(fw.id)}
-                      title="Hapus Wallet dari Daftar Pemantauan"
-                      aria-label={`Hapus ${fw.label} dari daftar pantau`}
+                      title="Remove Wallet from Watchlist"
+                      aria-label={`Remove ${fw.label} from watchlist`}
                       className="inline-flex items-center gap-1 rounded-md border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-[11px] font-medium text-red-300 hover:bg-red-500/20 transition-colors"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      <span>Hapus</span>
+                      <span>Remove</span>
                     </button>
                   </div>
                 </div>
@@ -1042,7 +1042,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                     return (
                       <div className="rounded-lg border border-slate-800 bg-[#090D16] px-3.5 py-2.5 text-[11px] font-mono text-slate-400 flex items-center gap-2">
                         <RefreshCw className="h-3 w-3 animate-spin text-emerald-400" />
-                        <span>Menghitung posisi koin yang di-hold &amp; persentase untung/rugi whale...</span>
+                        <span>Calculating held token positions &amp; whale profit/loss %...</span>
                       </div>
                     );
                   }
@@ -1056,7 +1056,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                           onClick={() => void fetchWhalePositions(fw.walletAddress, true, fw.chainId)}
                           className="font-medium underline hover:text-white shrink-0"
                         >
-                          Coba Lagi
+                          Retry
                         </button>
                       </div>
                     );
@@ -1066,8 +1066,8 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
 
                   const allPositions = posData.positions ?? [];
                   const visiblePositions = allPositions.filter((p) => {
-                    if (posFilter === 'untung') return p.status === 'untung';
-                    if (posFilter === 'rugi') return p.status === 'rugi';
+                    if (posFilter === 'profit') return p.status === 'profit';
+                    if (posFilter === 'loss') return p.status === 'loss';
                     return true;
                   });
                   const previewPositions = allPositions.slice(0, 3);
@@ -1077,15 +1077,15 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2 text-xs">
                           <span className="font-semibold text-slate-200">
-                            Posisi Koin Whale ({allPositions.length})
+                            Whale Token Positions ({allPositions.length})
                           </span>
                           <span className="text-slate-600" aria-hidden="true">·</span>
                           <span className="font-mono text-[11px] text-emerald-400 tabular-nums font-semibold">
-                            {posData.winningCount} Untung
+                            {posData.winningCount} Profit
                           </span>
                           <span className="text-slate-600" aria-hidden="true">·</span>
                           <span className="font-mono text-[11px] text-red-400 tabular-nums font-semibold">
-                            {posData.losingCount} Rugi
+                            {posData.losingCount} Loss
                           </span>
                           <span className="text-slate-600" aria-hidden="true">·</span>
                           <span
@@ -1106,7 +1106,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                             className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-[11px] text-slate-300 hover:text-white disabled:opacity-50"
                           >
                             <RefreshCw className={`h-3 w-3 ${posState?.loading ? 'animate-spin' : ''}`} />
-                            <span>Segarkan PnL</span>
+                            <span>Refresh PnL</span>
                           </button>
                           {allPositions.length > 0 && (
                             <button
@@ -1120,8 +1120,8 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                               className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:text-white"
                             >
                               {isExpanded
-                                ? 'Ringkas'
-                                : `Semua Koin (${allPositions.length})`}
+                                ? 'Collapse'
+                                : `All Tokens (${allPositions.length})`}
                             </button>
                           )}
                         </div>
@@ -1129,15 +1129,15 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
 
                       {allPositions.length === 0 ? (
                         <p className="text-[11px] text-slate-500">
-                          Belum ada posisi token non-SOL aktif atau riwayat swap token terbaru pada wallet ini.
+                          No active non-native token positions or recent swap history on this wallet yet.
                         </p>
                       ) : !isExpanded ? (
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                           {previewPositions.map((pos, idx) => {
                             const pct = getEffectivePositionPct(pos);
                             const pnlUsd = getEffectivePositionUsd(pos);
-                            const isWin = pos.status === 'untung';
-                            const isLoss = pos.status === 'rugi';
+                            const isWin = pos.status === 'profit';
+                            const isLoss = pos.status === 'loss';
                             return (
                               <div
                                 key={`${pos.mint.toLowerCase()}-${idx}`}
@@ -1156,10 +1156,10 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                                     </span>
                                     <span className="text-[10px] text-slate-500">
                                       {pos.holdingStatus === 'exited'
-                                        ? 'Exit'
+                                        ? 'Exited'
                                         : pos.holdingStatus === 'partial_tp'
-                                        ? 'TP Sebagian'
-                                        : 'Hold'}
+                                        ? 'Partial TP'
+                                        : 'Holding'}
                                     </span>
                                   </div>
                                   <p className="text-[10px] text-slate-400">
@@ -1185,7 +1185,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                                       <TrendingDown className="h-3 w-3 shrink-0" />
                                     ) : null}
                                     <span>
-                                      {isWin ? 'UNTUNG ' : isLoss ? 'RUGI ' : ''}
+                                      {isWin ? 'PROFIT ' : isLoss ? 'LOSS ' : ''}
                                       {pct !== null ? formatSignedPct(pct) : '—'}
                                     </span>
                                   </span>
@@ -1210,9 +1210,9 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                             <div className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-[#0F1623] p-0.5 font-mono text-[10px]">
                               {(
                                 [
-                                  { id: 'all', label: `Semua (${allPositions.length})` },
-                                  { id: 'untung', label: `Untung (${posData.winningCount})` },
-                                  { id: 'rugi', label: `Rugi (${posData.losingCount})` },
+                                  { id: 'all', label: `All (${allPositions.length})` },
+                                  { id: 'profit', label: `Profit (${posData.winningCount})` },
+                                  { id: 'loss', label: `Loss (${posData.losingCount})` },
                                 ] as const
                               ).map((tab) => (
                                 <button
@@ -1235,10 +1235,10 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                               ))}
                             </div>
                             <span className="font-mono text-[10px] text-slate-500">
-                              Dipindai {posData.scannedTxCount} tx terbaru ·{' '}
+                              Scanned {posData.scannedTxCount} recent txs ·{' '}
                               {isValidEvmAddress(fw.walletAddress)
                                 ? fwChainMeta.label
-                                : `Saldo ${posData.solBalance.toFixed(2)} SOL`}
+                                : `Balance ${posData.solBalance.toFixed(2)} SOL`}
                             </span>
                           </div>
 
@@ -1246,8 +1246,8 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                             {visiblePositions.map((pos, idx) => {
                               const pct = getEffectivePositionPct(pos);
                               const pnlUsd = getEffectivePositionUsd(pos);
-                              const isWin = pos.status === 'untung';
-                              const isLoss = pos.status === 'rugi';
+                              const isWin = pos.status === 'profit';
+                              const isLoss = pos.status === 'loss';
                               return (
                                 <div
                                   key={`${pos.mint.toLowerCase()}-${idx}`}
@@ -1272,30 +1272,30 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                                         }`}
                                       >
                                         {pos.holdingStatus === 'holding'
-                                          ? 'Masih Hold'
+                                          ? 'Still Holding'
                                           : pos.holdingStatus === 'partial_tp'
-                                          ? 'Sebagian TP'
-                                          : 'Sudah Exit'}
+                                          ? 'Partial TP'
+                                          : 'Exited'}
                                       </span>
                                       <span className="text-slate-600" aria-hidden="true">·</span>
                                       <span className="font-mono text-[10px] text-slate-500">
                                         {pos.pnlBasisSource === 'onchain_cost_basis'
                                           ? 'Basis: On-Chain Entry'
-                                          : 'Basis: Est. 24j'}
+                                          : 'Basis: Est. 24h'}
                                       </span>
                                     </div>
                                     <p className="font-mono text-[11px] text-slate-400 tabular-nums">
                                       {pos.avgBuyPriceUsd
-                                        ? `Avg Beli ${formatPrice(pos.avgBuyPriceUsd)} -> Spot ${formatPrice(
+                                        ? `Avg Buy ${formatPrice(pos.avgBuyPriceUsd)} -> Spot ${formatPrice(
                                             pos.currentPriceUsd
                                           )}`
-                                        : `Harga Spot ${formatPrice(pos.currentPriceUsd)}`}
+                                        : `Spot Price ${formatPrice(pos.currentPriceUsd)}`}
                                       {' · '}
                                       {pos.currentHoldingTokens > 0
                                         ? `Hold ${pos.currentHoldingTokens.toLocaleString('en-US', {
                                             maximumFractionDigits: 2,
                                           })} (${formatCompactUsd(pos.currentHoldingValueUsd)})`
-                                        : `Total Jual ${formatCompactUsd(pos.totalSoldUsd)}`}
+                                        : `Total Sold ${formatCompactUsd(pos.totalSoldUsd)}`}
                                     </p>
                                   </div>
 
@@ -1316,7 +1316,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                                           <TrendingDown className="h-3.5 w-3.5 shrink-0" />
                                         ) : null}
                                         <span>
-                                          {isWin ? 'UNTUNG ' : isLoss ? 'RUGI ' : 'IMPAS '}
+                                          {isWin ? 'PROFIT ' : isLoss ? 'LOSS ' : 'EVEN '}
                                           {pct !== null ? formatSignedPct(pct) : '—'}
                                         </span>
                                       </p>
@@ -1340,7 +1340,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                                         onClick={() => onInspectMint(pos.mint)}
                                         className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[10px] font-medium text-cyan-300 hover:border-cyan-500/50 whitespace-nowrap"
                                       >
-                                        Cek Koin
+                                        Check Token
                                       </button>
                                     )}
                                   </div>
@@ -1359,19 +1359,19 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div className="space-y-1">
                         <label className="block text-[11px] font-medium text-slate-400">
-                          Nama / Label Wallet
+                          Wallet Name / Label
                         </label>
                         <input
                           type="text"
                           value={editLabel}
                           onChange={(e) => setEditLabel(e.target.value)}
-                          placeholder="Label whale..."
+                          placeholder="Whale label..."
                           className="w-full rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-1.5 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
                         />
                       </div>
                       <div className="space-y-1">
                         <label className="block text-[11px] font-medium text-slate-400">
-                          Tambah Tag Perilaku Kustom
+                          Add Custom Behavior Tag
                         </label>
                         <div className="flex gap-1.5">
                           <input
@@ -1384,7 +1384,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                                 handleAddCustomEditTag();
                               }
                             }}
-                            placeholder="Misal: Sniper Pumpfun"
+                            placeholder="e.g. Pumpfun Sniper"
                             className="flex-1 rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-1.5 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
                           />
                           <button
@@ -1400,7 +1400,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
 
                     <div className="space-y-1.5">
                       <span className="block text-[11px] font-medium text-slate-400">
-                        Pilih Preset Perilaku Whale (maks 8 tag):
+                        Select Whale Behavior Presets (max 8 tags):
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {WHALE_BEHAVIOR_TAG_PRESETS.map((preset) => {
@@ -1426,7 +1426,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
 
                       {editTags.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                          <span className="text-[10px] text-slate-500">Tag aktif:</span>
+                          <span className="text-[10px] text-slate-500">Active tags:</span>
                           {editTags.map((tag) => (
                             <span
                               key={tag}
@@ -1435,7 +1435,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                               {tag}
                               <button
                                 type="button"
-                                aria-label={`Hapus tag ${tag}`}
+                                aria-label={`Remove tag ${tag}`}
                                 onClick={() =>
                                   setEditTags((prev) => prev.filter((t) => t !== tag))
                                 }
@@ -1451,13 +1451,13 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
 
                     <div className="space-y-1">
                       <label className="block text-[11px] font-medium text-slate-400">
-                        Catatan Kustom Whale
+                        Custom Whale Notes
                       </label>
                       <textarea
                         rows={2}
                         value={editNotes}
                         onChange={(e) => setEditNotes(e.target.value.slice(0, 280))}
-                        placeholder="Catat gaya trading whale ini (misal: Selalu avg-in di support, hold 2-4 hari sebelum take profit)..."
+                        placeholder="Record this whale's trading style (e.g. Always scales in at support, holds 2-4 days before taking profit)..."
                         className="w-full rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
                       />
                     </div>
@@ -1468,7 +1468,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                         onClick={() => setEditingWhaleId(null)}
                         className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white"
                       >
-                        Batal
+                        Cancel
                       </button>
                       <button
                         type="button"
@@ -1477,7 +1477,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                         className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
                       >
                         <Check className="h-3.5 w-3.5" />
-                        <span>{savingEdit ? 'Menyimpan...' : 'Simpan Catatan & Tag'}</span>
+                        <span>{savingEdit ? 'Saving...' : 'Save Notes & Tags'}</span>
                       </button>
                     </div>
                   </div>
@@ -1494,20 +1494,20 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h4 className="text-xs font-semibold text-slate-200">
-                Log Aktivitas Beli &amp; Jual Koin dari Whale yang Diikuti ({filteredActivities.length})
+                Followed Whale Buy &amp; Sell Activity Log ({filteredActivities.length})
               </h4>
               <p className="text-[11px] text-slate-500">
-                Notifikasi real-time aktif setiap kali whale membeli atau menjual koin —{' '}
-                <span className="text-red-300 font-medium">peringatan JUAL diprioritaskan</span> agar Anda bisa ikut keluar atau menghindari entry berbahaya.
+                Real-time notifications whenever a whale buys or sells —{' '}
+                <span className="text-red-300 font-medium">SELL alerts are prioritized</span> so you can exit or avoid risky entries.
               </p>
             </div>
 
             <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#0F1623] p-1">
               {(
                 [
-                  { id: 'all', label: 'Semua' },
-                  { id: 'buy', label: 'Beli Koin' },
-                  { id: 'sell', label: 'Peringatan Jual' },
+                  { id: 'all', label: 'All' },
+                  { id: 'buy', label: 'Token Buys' },
+                  { id: 'sell', label: 'Sell Alerts' },
                 ] as const
               ).map((tab) => (
                 <button
@@ -1529,8 +1529,8 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
           {filteredActivities.length === 0 ? (
             <p className="text-xs text-slate-500">
               {loadingActivity
-                ? 'Memeriksa transaksi terbaru wallet whale dari Solana RPC...'
-                : 'Belum ada transaksi beli/jual koin tercatat untuk filter ini. Klik "Cek Transaksi Live RPC" atau tunggu tick monitor otomatis.'}
+                ? 'Checking latest whale wallet transactions via RPC...'
+                : 'No token buy/sell transactions recorded for this filter yet. Click "Check Live RPC" or wait for the automatic monitor tick.'}
             </p>
           ) : (
             <div className="divide-y divide-slate-800/80 rounded-lg border border-slate-800/90 bg-[#0F1623]">
@@ -1568,7 +1568,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                               : 'text-slate-300'
                           }`}
                         >
-                          {isSell ? `PERINGATAN JUAL · ${act.actionLabel}` : act.actionLabel}
+                          {isSell ? `SELL ALERT · ${act.actionLabel}` : act.actionLabel}
                         </span>
                         <span className="text-slate-600" aria-hidden="true">·</span>
                         <span className="font-medium text-slate-200">{act.walletLabel}</span>
@@ -1579,7 +1579,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                       </div>
                       {isSell && (
                         <p className="text-[11px] text-red-300/90">
-                          Whale sedang menjual — waspada tekanan turun, tunda entry atau evaluasi ambil profit agar tetap aman.
+                          Whale is selling — watch for downward pressure, delay entry or evaluate taking profit to stay protected.
                         </p>
                       )}
                     </div>
@@ -1597,7 +1597,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                         </span>
                       )}
                       <span className="text-slate-500">
-                        {new Date(act.timestamp).toLocaleTimeString('id-ID')}
+                        {new Date(act.timestamp).toLocaleTimeString('en-US')}
                       </span>
                       <a
                         href={act.explorerUrl || buildChainExplorerTxUrl(act.signature, act.chainId)}

@@ -106,7 +106,7 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
         );
         if (!res.ok) {
           const err = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(err.error || 'Gagal memuat WhaleLeaderboard.');
+          throw new Error(err.error || 'Failed to load WhaleLeaderboard.');
         }
         const data = (await res.json()) as WhaleLeaderboardResponse;
         setLeaderboard(data.leaderboard ?? []);
@@ -115,7 +115,7 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
         setError(null);
       } catch (err) {
         if (showSpin) {
-          setError(err instanceof Error ? err.message : 'Gagal memuat peringkat whale.');
+          setError(err instanceof Error ? err.message : 'Failed to load whale rankings.');
         }
       } finally {
         inFlightRef.current = false;
@@ -171,7 +171,7 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
 
   return (
     <section
-      aria-label="WhaleLeaderboard Peringkat Volume dan Win-Rate"
+      aria-label="WhaleLeaderboard Volume and Win-Rate Rankings"
       className="rounded-xl border border-slate-800 bg-[#0F1623] overflow-hidden"
     >
       {/* Header & Sort Controls */}
@@ -180,11 +180,11 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
           <div className="flex items-center gap-2">
             <Award className="h-4 w-4 text-amber-400 shrink-0" />
             <h2 className="font-display text-base font-semibold text-slate-100">
-              WhaleLeaderboard · Peringkat Volume &amp; Win-Rate Smart Money
+              WhaleLeaderboard · Smart Money Volume &amp; Win-Rate Rankings
             </h2>
           </div>
           <p className="mt-0.5 text-xs text-slate-400">
-            Peringkat wallet whale berdasarkan volume trading on-chain &amp; estimasi win-rate beserta insight koin yang sedang diakumulasi
+            Top whale wallets ranked by on-chain trading volume and estimated win rate, plus assets currently being accumulated
           </p>
         </div>
 
@@ -200,7 +200,7 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
             }`}
           >
             {smartMoneyOnly && <Check className="h-3.5 w-3.5 text-emerald-400" />}
-            <span>Smart Money (&gt;70% WR &amp; PNL 30H +)</span>
+            <span>Smart Money (&gt;70% WR &amp; 30D PNL +)</span>
           </button>
 
           <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
@@ -213,7 +213,7 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Volume Trading
+              Trading Volume
             </button>
             <button
               type="button"
@@ -235,7 +235,7 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Perbarui</span>
+            <span>Refresh</span>
           </button>
         </div>
       </div>
@@ -252,12 +252,12 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
           <div className="flex items-center gap-2">
             <TrendingUp className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
             <h3 className="text-xs font-semibold text-slate-200">
-              Insight Aset Sedang Diakumulasi Whale Papan Atas
+              Top Whale Accumulation Asset Insights
             </h3>
           </div>
           {updatedAt && (
             <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-              Sinkron {new Date(updatedAt).toLocaleTimeString('id-ID')}
+              Synced {new Date(updatedAt).toLocaleTimeString('en-US')}
             </span>
           )}
         </div>
@@ -270,7 +270,7 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
           </div>
         ) : topAssets.length === 0 ? (
           <p className="text-xs text-slate-500">
-            Belum ada konsensus akumulasi aset lintas whale papan atas pada jendela terbaru.
+            No consensus asset accumulation across top whales in the latest window yet.
           </p>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -301,7 +301,7 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
                   <p className="font-mono text-[11px] text-slate-400 tabular-nums truncate">
                     {formatPrice(asset.priceUsd)} (
                     <span className={asset.priceChange1h >= 0 ? 'text-emerald-400' : 'text-red-400'}>
-                      {formatSignedPct(asset.priceChange1h)} 1j
+                      {formatSignedPct(asset.priceChange1h)} 1h
                     </span>
                     ) · Net +{formatCompactUsd(asset.totalNetBuyUsd)}
                   </p>
@@ -321,7 +321,7 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
                         chainId: asset.chainId,
                       })
                     }
-                    title={`Buka chart ${asset.symbol}`}
+                    title={`Open ${asset.symbol} chart`}
                     className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:border-emerald-500/50 hover:text-emerald-300 transition-colors"
                   >
                     <BarChart2 className="h-3 w-3" />
@@ -330,7 +330,7 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
                   <button
                     type="button"
                     onClick={() => onAddWatchlist(asset.mint)}
-                    title={`Tambah ${asset.symbol} ke Watchlist`}
+                    title={`Add ${asset.symbol} to Watchlist`}
                     className="rounded border border-slate-700 bg-slate-800/70 px-2 py-1 text-[11px] font-medium text-slate-300 hover:text-white transition-colors"
                   >
                     + Watch
@@ -348,13 +348,13 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
         <table className="w-full border-collapse text-left">
           <thead>
             <tr className="border-b border-slate-800 text-[11px] font-medium text-slate-400">
-              <th className="py-3 pl-5 pr-2">Peringkat</th>
-              <th className="px-2 py-3">Wallet Whale</th>
-              <th className="px-2 py-3 text-right">Volume Trading</th>
-              <th className="px-2 py-3 text-right">Win-Rate &amp; PNL 30H</th>
-              <th className="px-2 py-3 text-right">Nilai Porto</th>
-              <th className="px-2 py-3">Aset Diakumulasi</th>
-              <th className="py-3 pl-2 pr-5 text-right">Follow (Web &amp; Tele)</th>
+              <th className="py-3 pl-5 pr-2">Rank</th>
+              <th className="px-2 py-3">Whale Wallet</th>
+              <th className="px-2 py-3 text-right">Trading Volume</th>
+              <th className="px-2 py-3 text-right">Win-Rate &amp; 30D PNL</th>
+              <th className="px-2 py-3 text-right">Portfolio Value</th>
+              <th className="px-2 py-3">Accumulated Assets</th>
+              <th className="py-3 pl-2 pr-5 text-right">Follow (Web &amp; TG)</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/70 text-xs">
@@ -371,8 +371,8 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
                 <td colSpan={7} className="px-5 py-10 text-center text-xs text-slate-400 space-y-2">
                   <p>
                     {smartMoneyOnly
-                      ? 'Belum ada whale pada peringkat saat ini yang memenuhi syarat Win-Rate > 70% dan PNL 30 hari positif.'
-                      : 'Belum ada data transaksi whale teragregasi untuk menyusun peringkat saat ini.'}
+                      ? 'No whales in the current ranking meet the >70% Win-Rate and positive 30-day PNL criteria.'
+                      : 'No aggregated whale transaction data is available for ranking right now.'}
                   </p>
                   {smartMoneyOnly && (
                     <button
@@ -380,7 +380,7 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
                       onClick={() => setSmartMoneyOnly(false)}
                       className="inline-flex items-center rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white"
                     >
-                      Tampilkan Semua Whale
+                      Show All Whales
                     </button>
                   )}
                 </td>
@@ -437,7 +437,7 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
                           <button
                             type="button"
                             onClick={() => void handleCopy(entry.walletAddress)}
-                            title="Salin alamat wallet"
+                            title="Copy wallet address"
                             className="text-slate-500 hover:text-slate-200"
                           >
                             {copiedWallet === entry.walletAddress ? (
@@ -453,14 +453,14 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
                             )}
                             target="_blank"
                             rel="noreferrer"
-                            title={`Lihat di ${explorerLabel}`}
+                            title={`View on ${explorerLabel}`}
                             className="text-slate-500 hover:text-white"
                           >
                             <ExternalLink className="h-3 w-3" />
                           </a>
                         </div>
                         <p className="text-[11px] text-slate-400">
-                          {entry.trackRecordLabel} · Skor {entry.trackRecordScore}/100
+                          {entry.trackRecordLabel} · Score {entry.trackRecordScore}/100
                         </p>
                       </div>
                     </td>
@@ -470,7 +470,7 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
                         {formatCompactUsd(entry.totalTradingVolumeUsd)}
                       </p>
                       <p className="text-[11px] text-slate-400">
-                        {entry.buyTradesCount}B / {entry.sellTradesCount}J · Net{' '}
+                        {entry.buyTradesCount}B / {entry.sellTradesCount}S · Net{' '}
                         <span className={entry.netBuyUsd >= 0 ? 'text-emerald-400' : 'text-red-400'}>
                           {entry.netBuyUsd >= 0 ? '+' : '-'}
                           {formatCompactUsd(Math.abs(entry.netBuyUsd))}
@@ -485,7 +485,7 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
                           (entry.pnl30dUsd ?? 0) >= 0 ? 'text-emerald-300' : 'text-red-400'
                         }`}
                       >
-                        30H:{' '}
+                        30D:{' '}
                         {(entry.pnl30dUsd ?? 0) >= 0 ? '+' : '-'}
                         {formatCompactUsd(Math.abs(entry.pnl30dUsd ?? 0))} (
                         {(entry.pnl30dPct ?? entry.estimatedRoiPct) >= 0 ? '+' : ''}
@@ -506,7 +506,7 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
 
                     <td className="px-2 py-3">
                       {entry.accumulatingAssets.length === 0 ? (
-                        <span className="text-[11px] text-slate-500">Rotasi cepat</span>
+                        <span className="text-[11px] text-slate-500">Fast rotation</span>
                       ) : (
                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11px]">
                           {entry.accumulatingAssets.slice(0, 3).map((asset, aIdx) => (
@@ -550,9 +550,9 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
                         <UserPlus className="h-3.5 w-3.5" />
                         <span>
                           {isFollowingThis
-                            ? 'Menyimpan...'
+                            ? 'Saving...'
                             : isFollowed
-                            ? 'Diikuti (Tele) ✓'
+                            ? 'Following (TG) ✓'
                             : 'Follow Whale'}
                         </span>
                       </button>

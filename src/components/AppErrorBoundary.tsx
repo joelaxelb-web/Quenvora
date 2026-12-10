@@ -23,7 +23,7 @@ export class AppErrorBoundary extends React.Component<
   static getDerivedStateFromError(error: Error): AppErrorBoundaryState {
     return {
       hasError: true,
-      errorMessage: error?.message || 'Terjadi kesalahan saat merender tampilan.',
+      errorMessage: error?.message || 'An unexpected error occurred while rendering the interface.',
       reloading: false,
     };
   }
@@ -37,7 +37,7 @@ export class AppErrorBoundary extends React.Component<
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
               <div className="space-y-1">
                 <h1 className="font-display text-base font-bold text-slate-100">
-                  Terjadi Kesalahan Tampilan
+                  Interface Error
                 </h1>
                 <p className="text-xs leading-relaxed text-slate-400">
                   {this.state.errorMessage}
@@ -54,7 +54,7 @@ export class AppErrorBoundary extends React.Component<
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-80 transition-colors"
             >
               <RefreshCw className={`h-4 w-4 ${this.state.reloading ? 'animate-spin' : ''}`} />
-              <span>{this.state.reloading ? 'Memuat Ulang...' : 'Muat Ulang Aplikasi'}</span>
+              <span>{this.state.reloading ? 'Reloading...' : 'Reload Application'}</span>
             </button>
           </div>
         </div>

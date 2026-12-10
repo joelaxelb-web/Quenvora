@@ -470,7 +470,7 @@ export const HolidayCalendarControls: React.FC<HolidayCalendarControlsProps> = R
         <button
           type="button"
           onClick={onOpenCalendar}
-          title="Lihat kalender resmi hari besar & jadwal tema otomatis"
+          title="View official holiday calendar & automatic theme schedule"
           className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
             isNatalActive
               ? 'qv-snow-cap-sm border-amber-300/45 bg-[#091815]/90 text-amber-100 hover:border-amber-300'
@@ -478,11 +478,11 @@ export const HolidayCalendarControls: React.FC<HolidayCalendarControlsProps> = R
           }`}
         >
           <Calendar className="h-3.5 w-3.5 text-amber-300 shrink-0" />
-          <span>Kalender Event</span>
+          <span>Event Calendar</span>
           {activeEvent ? (
             <span className="text-slate-400">· {activeEvent.name.split(' ')[0]}</span>
           ) : nextEvent && daysUntilNext !== null ? (
-            <span className="text-slate-400 tabular-nums">· H-{daysUntilNext}</span>
+            <span className="text-slate-400 tabular-nums">· D-{daysUntilNext}</span>
           ) : null}
         </button>
 
@@ -495,8 +495,8 @@ export const HolidayCalendarControls: React.FC<HolidayCalendarControlsProps> = R
             }
             title={
               preference === 'standard'
-                ? `Kembalikan desain otomatis ${activeEvent.name}`
-                : 'Nonaktifkan dekorasi hari raya dan gunakan desain standar website'
+                ? `Restore automatic ${activeEvent.name} theme`
+                : 'Disable holiday decorations and use standard website design'
             }
             className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
               preference === 'standard'
@@ -507,12 +507,12 @@ export const HolidayCalendarControls: React.FC<HolidayCalendarControlsProps> = R
             {preference === 'standard' ? (
               <>
                 <Sparkles className="h-3.5 w-3.5 text-amber-300 shrink-0" />
-                <span>Aktifkan Tema {activeEvent.name.replace(/\s+\d{4}$/, '')}</span>
+                <span>Enable {activeEvent.name.replace(/\s+\d{4}$/, '')} Theme</span>
               </>
             ) : (
               <>
                 <Monitor className="h-3.5 w-3.5 text-slate-300 shrink-0" />
-                <span>Mode Standar</span>
+                <span>Standard Mode</span>
               </>
             )}
           </button>
@@ -536,11 +536,11 @@ export const HolidayCalendarControls: React.FC<HolidayCalendarControlsProps> = R
             <span>
               {isNatalActive
                 ? ambientEnabled
-                  ? 'Salju Aktif'
-                  : 'Salju Mati'
+                  ? 'Snow On'
+                  : 'Snow Off'
                 : ambientEnabled
-                ? 'Efek Aktif'
-                : 'Efek Mati'}
+                ? 'Effects On'
+                : 'Effects Off'}
             </span>
           </button>
         )}
@@ -562,33 +562,33 @@ function getEventBadgeStyle(themeId: HolidayEventThemeId): {
         cellBg: 'bg-red-500/20 border-red-400/45 text-red-100',
         dotColor: 'bg-red-400',
         badgeClass: 'text-red-300',
-        label: 'Natal',
+        label: 'Christmas',
       };
     case 'tahun_baru':
       return {
         cellBg: 'bg-amber-500/20 border-amber-400/45 text-amber-100',
         dotColor: 'bg-amber-400',
         badgeClass: 'text-amber-300',
-        label: 'Tahun Baru',
+        label: 'New Year',
       };
     case 'imlek':
       return {
         cellBg: 'bg-rose-500/20 border-amber-400/45 text-amber-100',
         dotColor: 'bg-amber-300',
         badgeClass: 'text-rose-300',
-        label: 'Imlek',
+        label: 'Lunar NY',
       };
     case 'idul_fitri':
       return {
         cellBg: 'bg-emerald-500/20 border-emerald-400/45 text-emerald-100',
         dotColor: 'bg-emerald-400',
         badgeClass: 'text-emerald-300',
-        label: 'Idul Fitri',
+        label: 'Eid al-Fitr',
       };
   }
 }
 
-const WEEKDAY_HEADERS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+const WEEKDAY_HEADERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export const HolidayCalendarModal: React.FC<{
   open: boolean;
@@ -603,7 +603,7 @@ export const HolidayCalendarModal: React.FC<{
   const multiCalToday = useMemo(() => formatMultiCalendarToday(now), [now]);
 
   const monthTitle = useMemo(() => {
-    return new Date(viewYear, viewMonth, 1).toLocaleDateString('id-ID', {
+    return new Date(viewYear, viewMonth, 1).toLocaleDateString('en-US', {
       month: 'long',
       year: 'numeric',
     });
@@ -678,7 +678,7 @@ export const HolidayCalendarModal: React.FC<{
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Kalender Resmi Hari Besar Quenvora"
+      aria-label="Official Quenvora Holiday Calendar"
       className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
       onClick={onClose}
     >
@@ -692,17 +692,17 @@ export const HolidayCalendarModal: React.FC<{
             <div className="flex items-center gap-2">
               <Calendar className="h-4 w-4 text-amber-300 shrink-0" />
               <h2 className="font-display text-base sm:text-lg font-bold text-slate-50">
-                Kalender Resmi Hari Besar &amp; Tema Otomatis
+                Official Holiday Calendar &amp; Auto Theme
               </h2>
             </div>
             <p className="text-xs text-slate-400">
-              Sistem otomatis mengganti nuansa website mengikuti kalender Masehi, Lunar (Imlek), dan Hijriah (Idul Fitri), lalu kembali ke mode standar di luar periode acara.
+              Automatically adapts the site ambiance to Gregorian, Lunar, and Hijri calendars, and reverts to standard mode outside event windows.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup kalender event"
+            aria-label="Close event calendar"
             className="rounded-lg border border-slate-700 bg-[#090D16] p-1.5 text-slate-300 hover:text-white shrink-0"
           >
             <X className="h-4 w-4" />
@@ -712,15 +712,15 @@ export const HolidayCalendarModal: React.FC<{
         {/* Live Multi-Calendar Readout */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-1">
-            <p className="text-[11px] text-slate-400">Kalender Masehi Hari Ini</p>
+            <p className="text-[11px] text-slate-400">Today (Gregorian)</p>
             <p className="font-mono text-xs font-semibold text-slate-100">{multiCalToday.gregorian}</p>
           </div>
           <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-1">
-            <p className="text-[11px] text-slate-400">Kalender Hijriah Resmi</p>
+            <p className="text-[11px] text-slate-400">Official Hijri Calendar</p>
             <p className="font-mono text-xs font-semibold text-emerald-300">{multiCalToday.hijri}</p>
           </div>
           <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-1">
-            <p className="text-[11px] text-slate-400">Kalender Lunar (Imlek)</p>
+            <p className="text-[11px] text-slate-400">Lunar Calendar</p>
             <p className="font-mono text-xs font-semibold text-amber-300">{multiCalToday.lunar}</p>
           </div>
         </div>
@@ -731,18 +731,18 @@ export const HolidayCalendarModal: React.FC<{
             <p className="font-semibold text-slate-100">
               {resolution.activeEvent
                 ? resolution.preference === 'standard'
-                  ? `Mode Standar Dipilih Manual (Event Kalender: ${resolution.activeEvent.name})`
-                  : `Tema Otomatis Aktif: ${resolution.activeEvent.name}`
-                : 'Mode Standar Otomatis (Di Luar Jadwal Hari Besar)'}
+                  ? `Manual Standard Mode Active (Calendar Event: ${resolution.activeEvent.name})`
+                  : `Auto Theme Active: ${resolution.activeEvent.name}`
+                : 'Auto Standard Mode (Outside Holiday Windows)'}
             </p>
             <p className="text-slate-400">
               {resolution.activeEvent
-                ? `Periode aktif ${formatIndonesianDateKey(resolution.activeEvent.startDateKey)} s/d ${formatIndonesianDateKey(resolution.activeEvent.endDateKey)}.`
+                ? `Active window: ${formatIndonesianDateKey(resolution.activeEvent.startDateKey)} – ${formatIndonesianDateKey(resolution.activeEvent.endDateKey)}.`
                 : resolution.nextEvent
-                ? `Event berikutnya: ${resolution.nextEvent.name} mulai ${formatIndonesianDateKey(
+                ? `Next event: ${resolution.nextEvent.name} starts ${formatIndonesianDateKey(
                     resolution.nextEvent.startDateKey
-                  )} (${resolution.daysUntilNext} hari lagi).`
-                : 'Semua event mengikuti tanggal resmi.'}
+                  )} (${resolution.daysUntilNext} days away).`
+                : 'All events follow official calendar dates.'}
             </p>
           </div>
 
@@ -755,8 +755,8 @@ export const HolidayCalendarModal: React.FC<{
               className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 hover:bg-slate-700 transition-colors whitespace-nowrap"
             >
               {resolution.preference === 'standard'
-                ? 'Aktifkan Kembali Tema Event'
-                : 'Gunakan Desain Standar'}
+                ? 'Re-enable Event Theme'
+                : 'Use Standard Design'}
             </button>
           )}
         </div>
@@ -771,7 +771,7 @@ export const HolidayCalendarModal: React.FC<{
               <button
                 type="button"
                 onClick={() => shiftMonth(-1)}
-                aria-label="Bulan sebelumnya"
+                aria-label="Previous month"
                 className="rounded border border-slate-700 bg-[#0F1623] p-1.5 text-slate-300 hover:text-white"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
@@ -781,12 +781,12 @@ export const HolidayCalendarModal: React.FC<{
                 onClick={resetToToday}
                 className="rounded border border-slate-700 bg-[#0F1623] px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:text-white"
               >
-                Hari Ini
+                Today
               </button>
               <button
                 type="button"
                 onClick={() => shiftMonth(1)}
-                aria-label="Bulan berikutnya"
+                aria-label="Next month"
                 className="rounded border border-slate-700 bg-[#0F1623] p-1.5 text-slate-300 hover:text-white"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
@@ -814,7 +814,7 @@ export const HolidayCalendarModal: React.FC<{
                   title={
                     cell.event
                       ? `${cell.dayNum}: ${cell.event.name} (${cell.event.ruleSummary})`
-                      : `${cell.dateKey}: Desain Standar`
+                      : `${cell.dateKey}: Standard Design`
                   }
                   className={`relative flex h-10 flex-col items-center justify-center rounded-md border transition-colors ${
                     badge
@@ -854,7 +854,7 @@ export const HolidayCalendarModal: React.FC<{
             </div>
           ) : (
             <p className="border-t border-slate-800 pt-2.5 text-[11px] text-slate-400">
-              Tidak ada jadwal hari besar pada bulan ini — website otomatis menampilkan desain standar.
+              No holiday events scheduled this month — the website stays in standard design mode.
             </p>
           )}
         </div>
@@ -862,7 +862,7 @@ export const HolidayCalendarModal: React.FC<{
         {/* Full Official Schedule List for Selected Year */}
         <div className="space-y-2.5">
           <h3 className="font-display text-xs font-semibold text-slate-200">
-            Jadwal Otomatis Hari Besar Resmi Tahun {viewYear}
+            Official Auto-Theme Holiday Schedule ({viewYear})
           </h3>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {scheduleYearEvents.map((ev) => {
@@ -879,15 +879,15 @@ export const HolidayCalendarModal: React.FC<{
                   <div className="flex items-center justify-between gap-2">
                     <span className={`text-xs font-semibold ${st.badgeClass}`}>{ev.name}</span>
                     <span className="font-mono text-[10px] text-slate-300">
-                      {isCurrentlyActive ? 'Aktif Sekarang' : isPast ? 'Selesai' : 'Terjadwal'}
+                      {isCurrentlyActive ? 'Active Now' : isPast ? 'Completed' : 'Scheduled'}
                     </span>
                   </div>
                   <p className="font-mono text-[11px] text-slate-200 tabular-nums">
-                    Tema Aktif: {formatIndonesianDateKey(ev.startDateKey)} s/d{' '}
+                    Active Theme: {formatIndonesianDateKey(ev.startDateKey)} –{' '}
                     {formatIndonesianDateKey(ev.endDateKey)}
                   </p>
                   <p className="text-[11px] text-slate-400">
-                    Hari-H: {formatIndonesianDateKey(ev.eventDateKey)} · {ev.calendarBasis}
+                    Event Day: {formatIndonesianDateKey(ev.eventDateKey)} · {ev.calendarBasis}
                   </p>
                 </div>
               );

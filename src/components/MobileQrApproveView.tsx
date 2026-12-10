@@ -114,7 +114,7 @@ const MOBILE_WALLET_CHOICES: Array<{
   },
   {
     id: 'universal',
-    label: 'Lainnya (Trust / Coinbase)',
+    label: 'Other (Trust / Coinbase)',
     shortTag: 'Universal',
     defaultFamily: 'evm',
     accentClass: 'border-[#2DE2B1]/60 bg-[#2DE2B1]/15 text-emerald-100',
@@ -140,7 +140,7 @@ const HINT_DISPLAY_NAMES: Record<string, string> = {
   coinbase: 'Coinbase Wallet',
   trust: 'Trust Wallet',
   solflare: 'Solflare',
-  universal: 'Wallet Lainnya',
+  universal: 'Other Wallet',
 };
 
 export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
@@ -270,7 +270,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
     }
 
     setHandshakeStatus('checking');
-    setHandshakeDetail(`Menjalankan jabat tangan integritas penyedia ${HINT_DISPLAY_NAMES[selectedWallet] || selectedWallet}...`);
+    setHandshakeDetail(`Running provider integrity handshake for ${HINT_DISPLAY_NAMES[selectedWallet] || selectedWallet}...`);
 
     const timer = window.setTimeout(() => {
       try {
@@ -293,7 +293,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
 
         if (!isSafeProtocol || !isAllowedHost || !hasSessionBinding) {
           setHandshakeStatus('error');
-          setHandshakeDetail('Validasi integritas penyedia atau pengikatan sesi gagal.');
+          setHandshakeDetail('Provider integrity or session binding validation failed.');
           return;
         }
 
@@ -305,11 +305,11 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
             : 'EIP-712 + Ed25519';
         setHandshakeStatus('verified');
         setHandshakeDetail(
-          `${HINT_DISPLAY_NAMES[selectedWallet] || selectedWallet} terverifikasi (${sigProtocol} · 0 gas)`
+          `${HINT_DISPLAY_NAMES[selectedWallet] || selectedWallet} verified (${sigProtocol} · 0 gas)`
         );
       } catch {
         setHandshakeStatus('error');
-        setHandshakeDetail('Format tautan penyedia tidak valid.');
+        setHandshakeDetail('Invalid provider link format.');
       }
     }, 240);
 
@@ -410,7 +410,14 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
         let serverExpired = false;
         const pub = await fetchQrAuthSessionPublic(sessionId).catch((err) => {
           const msg = err instanceof Error ? err.message.toLowerCase() : '';
-          if (msg.includes('404') || msg.includes('410') || msg.includes('tidak ditemukan') || msg.includes('kedaluwarsa')) {
+          if (
+            msg.includes('404') ||
+            msg.includes('410') ||
+            msg.includes('not found') ||
+            msg.includes('expired') ||
+            msg.includes('tidak ditemukan') ||
+            msg.includes('kedaluwarsa')
+          ) {
             serverExpired = true;
           }
           return null;
@@ -418,13 +425,13 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
         if (!active) return;
         if (serverExpired) {
           setSessionStatus('expired');
-          setError('Sesi QR tidak ditemukan atau sudah kedaluwarsa. Muat ulang kode QR di layar Desktop Anda.');
+          setError('QR session not found or has expired. Refresh the QR code on your Desktop screen.');
           return;
         }
         if (pub) {
           if (pub.status === 'expired') {
             setSessionStatus('expired');
-            setError('Sesi QR telah kedaluwarsa. Muat ulang QR baru pada layar Desktop Anda.');
+            setError('QR session has expired. Generate a new QR code on your Desktop screen.');
             return;
           }
           if (pub.status === 'completed') {
@@ -480,7 +487,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
         setCompletedResult(result);
         setSessionStatus('completed');
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Gagal menandatangani login QR Solana.');
+        setError(err instanceof Error ? err.message : 'Failed to sign Solana QR login.');
       } finally {
         setBusyLabel(null);
         setStepText(null);
@@ -506,7 +513,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
         setCompletedResult(result);
         setSessionStatus('completed');
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Gagal menandatangani login QR EVM.');
+        setError(err instanceof Error ? err.message : 'Failed to sign EVM QR login.');
       } finally {
         setBusyLabel(null);
         setStepText(null);
@@ -744,10 +751,10 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
               </div>
               <div className="min-w-0">
                 <h1 className="font-display text-base font-bold text-[#F2F6FC]">
-                  {hintedWalletName ? `Konfirmasi QR · ${hintedWalletName}` : 'Konfirmasi QR Login'}
+                  {hintedWalletName ? `QR Confirmation · ${hintedWalletName}` : 'QR Login Confirmation'}
                 </h1>
                 <p className="text-[11px] font-mono text-slate-400 truncate">
-                  Quenvora · Sesi #{sessionId.slice(0, 8)}
+                  Quenvora · Session #{sessionId.slice(0, 8)}
                 </p>
               </div>
             </div>
@@ -761,14 +768,14 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
             <div className="rounded-lg border border-red-500/35 bg-red-500/10 p-4 space-y-3">
               <div className="flex items-start gap-2.5 text-xs text-red-200">
                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-400" />
-                <p>{error || 'Sesi QR sudah kedaluwarsa. Muat ulang kode QR di Desktop.'}</p>
+                <p>{error || 'QR session has expired. Refresh the QR code on Desktop.'}</p>
               </div>
               <button
                 type="button"
                 onClick={() => onProceedToDashboard()}
                 className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
               >
-                Kembali ke Beranda Quenvora
+                Back to Quenvora Home
               </button>
             </div>
           ) : completedResult || sessionStatus === 'completed' ? (
@@ -776,20 +783,20 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
               <div className="rounded-xl border border-emerald-500/45 bg-emerald-500/10 p-4 space-y-2.5">
                 <div className="flex items-center gap-2 text-emerald-300 font-semibold text-sm">
                   <CheckCircle2 className="h-5 w-5 shrink-0" />
-                  <span>Berhasil! Website di Chrome Anda Otomatis Login</span>
+                  <span>Success! Your Desktop Browser Logged In Automatically</span>
                 </div>
                 {completedResult ? (
                   <p className="text-xs text-slate-200 leading-relaxed">
-                    Alamat{' '}
+                    Address{' '}
                     <span className="font-mono font-semibold text-emerald-200">
                       {shortenAddress(completedResult.address, 6)}
                     </span>{' '}
                     ({completedResult.provider.toUpperCase()} · {completedResult.walletChain.toUpperCase()})
-                    sudah terverifikasi. Halaman Quenvora di Google Chrome Anda otomatis langsung masuk — Anda boleh menutup jendela wallet ini sekarang.
+                    is verified. Your Quenvora desktop session is now signed in — you may close this wallet tab.
                   </p>
                 ) : (
                   <p className="text-xs text-slate-200 leading-relaxed">
-                    Sesi QR ini telah terverifikasi dan aktif di browser Desktop Anda. Anda boleh menutup layar ini.
+                    This QR session is verified and active on your Desktop browser. You may close this screen.
                   </p>
                 )}
               </div>
@@ -797,7 +804,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
               {completedResult && (
                 <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-2">
                   <p className="text-[11px] font-semibold text-slate-300">
-                    Kode Bukti QR (Jika memakai GitHub Pages statis tanpa server):
+                    QR Proof Code (For static serverless deployments):
                   </p>
                   <div className="flex items-center gap-2">
                     <code className="flex-1 truncate rounded border border-slate-700 bg-[#0F1623] px-2.5 py-1.5 font-mono text-[10px] text-[#2DE2B1]">
@@ -809,7 +816,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                       className="inline-flex items-center gap-1 rounded border border-[#2DE2B1]/40 bg-[#2DE2B1]/15 px-2.5 py-1.5 text-[11px] font-semibold text-[#2DE2B1] shrink-0"
                     >
                       {copiedProof ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                      <span>{copiedProof ? 'Disalin' : 'Salin'}</span>
+                      <span>{copiedProof ? 'Copied' : 'Copy'}</span>
                     </button>
                   </div>
                 </div>
@@ -826,7 +833,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                   }
                   className="btn-primary w-full inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-bold"
                 >
-                  <span>Masuk Langsung ke Dashboard di HP Ini</span>
+                  <span>Proceed Directly to Mobile Dashboard</span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
               )}
@@ -847,14 +854,14 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                 </div>
               )}
 
-              {/* Konfirmasi Keamanan Wallet (Read-Only Guarantee) */}
+              {/* Wallet Security Confirmation (Read-Only Guarantee) */}
               <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1.5">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
                   <Lock className="h-3.5 w-3.5 shrink-0" />
-                  <span>Konfirmasi Keamanan Wallet · Read-Only Auth</span>
+                  <span>Wallet Security Confirmation · Read-Only Auth</span>
                 </div>
                 <p className="text-[11px] text-slate-200 leading-relaxed">
-                  Domain terverifikasi: <span className="font-mono text-emerald-200">{currentDomainHost}</span>. Tanda tangan login ini hanya membuktikan kepemilikan alamat — <strong className="text-white">0 biaya gas, 0 transfer aset, 0 izin approval token</strong>, dan data sesi terisolasi privat.
+                  Verified domain: <span className="font-mono text-emerald-200">{currentDomainHost}</span>. This login signature only proves address ownership — <strong className="text-white">0 gas fees, 0 asset transfers, 0 token approvals</strong>, and private isolated session storage.
                 </p>
               </div>
 
@@ -865,7 +872,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                     htmlFor="mobile-qr-wallet-select"
                     className="text-xs font-semibold text-[#F2F6FC]"
                   >
-                    Pilih Wallet untuk QR / Sign:
+                    Select Wallet for QR / Sign:
                   </label>
                   {selectedWallet && (
                     <button
@@ -873,7 +880,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                       onClick={() => handleWalletChoiceChange('')}
                       className="text-[11px] text-slate-400 hover:text-[#2DE2B1]"
                     >
-                      Reset Pilihan
+                      Reset Selection
                     </button>
                   )}
                 </div>
@@ -885,7 +892,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                   onChange={(e) => handleWalletChoiceChange(e.target.value as DirectQrWalletId | '')}
                   className="w-full rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-2 text-xs font-medium text-[#F2F6FC] focus:border-[#2DE2B1] focus:outline-none"
                 >
-                  <option value="">— Pilih Wallet (Phantom / Solflare / OKX / Lainnya) —</option>
+                  <option value="">— Select Wallet (Phantom / Solflare / OKX / Other) —</option>
                   {MOBILE_WALLET_CHOICES.map((w) => (
                     <option key={w.id} value={w.id}>
                       {w.label} ({w.shortTag})
@@ -901,10 +908,10 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                     className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/12 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/20 transition-colors"
                   >
                     <ShieldCheck className="h-3.5 w-3.5 text-[#2DE2B1]" />
-                    <span>Audit Keamanan Lulus</span>
+                    <span>Security Audit Passed</span>
                   </button>
                   <span className="font-mono text-[10px] text-slate-400">
-                    Khusus HP · Klik untuk detail
+                    Mobile · Tap for details
                   </span>
                 </div>
 
@@ -938,7 +945,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                 {/* Dynamic Wallet-Specific QR Code with Fade-In / Slide-Up Animation */}
                 {!selectedWallet ? (
                   <div className="rounded-lg border border-dashed border-slate-700 bg-[#0F1623]/70 px-3 py-4 text-center text-[11px] text-slate-400">
-                    Pilih salah satu wallet di atas terlebih dahulu untuk memunculkan kode QR khusus wallet tersebut.
+                    Select one of the wallets above first to generate a wallet-specific QR code.
                   </div>
                 ) : (
                   <div
@@ -947,7 +954,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-[#F2F6FC]">
-                        QR Dinamis · {hintedWalletName}
+                        Dynamic QR · {hintedWalletName}
                       </span>
                       <div className="flex items-center gap-1">
                         <button
@@ -970,7 +977,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                               : 'border-slate-700 text-slate-400'
                           }`}
                         >
-                          Kamera
+                          Camera
                         </button>
                       </div>
                     </div>
@@ -1003,7 +1010,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                       >
                         <div className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-emerald-300">
                           <CheckCircle2 className="h-3.5 w-3.5 text-[#2DE2B1] shrink-0" />
-                          <span>Saluran Aman Terjalin</span>
+                          <span>Secure Channel Established</span>
                         </div>
                         <p className="font-mono text-[10px] text-emerald-100/85">
                           {handshakeDetail}
@@ -1026,7 +1033,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                           className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/12 px-3 py-1.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/20 transition-colors"
                         >
                           <Download className="h-3.5 w-3.5" />
-                          <span>Unduh QR (PNG)</span>
+                          <span>Download QR (PNG)</span>
                         </button>
                       </div>
                     )}
@@ -1045,8 +1052,8 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                   <Wallet className="h-4 w-4 shrink-0" />
                   <span>
                     {busyLabel !== null
-                      ? `Meminta Tanda Tangan ${hintedWalletName}...`
-                      : `Hubungkan & Sign dengan ${hintedWalletName}`}
+                      ? `Requesting ${hintedWalletName} Signature...`
+                      : `Connect & Sign with ${hintedWalletName}`}
                   </span>
                 </button>
               )}
@@ -1058,12 +1065,12 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                     <Smartphone className="h-4 w-4 text-[#2DE2B1] shrink-0" />
                     <span>
                       {hintedWalletName
-                        ? `Buka Halaman Ini di Aplikasi ${hintedWalletName}:`
-                        : 'Buka di Aplikasi Wallet (Auto-Sign):'}
+                        ? `Open This Page in ${hintedWalletName} App:`
+                        : 'Open in Wallet App (Auto-Sign):'}
                     </span>
                   </p>
                   <p className="text-[11px] text-slate-300 leading-relaxed">
-                    Browser biasa belum menyuntikkan provider wallet. Ketuk tombol wallet di bawah untuk langsung membuka halaman Sign di dalam app wallet Anda:
+                    Your standard browser does not inject a wallet provider. Tap a wallet button below to open this Sign page inside your wallet app:
                   </p>
                   <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                     {deepLinks.map((dl) => (
@@ -1078,7 +1085,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                         }`}
                       >
                         <span className="truncate">
-                          {dl.id === hintLower ? `Buka ${dl.name}` : dl.name}
+                          {dl.id === hintLower ? `Open ${dl.name}` : dl.name}
                         </span>
                         <ExternalLink className="h-3.5 w-3.5 text-[#2DE2B1] shrink-0" />
                       </a>
@@ -1122,7 +1129,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
               {family === 'solana' ? (
                 <div className="space-y-2">
                   <p className="text-[11px] font-medium text-slate-300">
-                    Pilih Wallet Solana di HP:
+                    Select Mobile Solana Wallet:
                   </p>
                   <div className="grid grid-cols-1 gap-2">
                     {(
@@ -1142,7 +1149,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                       >
                         <span className="inline-flex items-center gap-2">
                           <Wallet className="h-4 w-4 text-[#2DE2B1]" />
-                          <span>{busyLabel === `sol:${w.id}` ? 'Menghubungkan & Sign...' : w.label}</span>
+                          <span>{busyLabel === `sol:${w.id}` ? 'Connecting & Signing...' : w.label}</span>
                         </span>
                         <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
                       </button>
@@ -1152,7 +1159,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
               ) : (
                 <div className="space-y-3">
                   <div className="space-y-1.5">
-                    <p className="text-[11px] font-medium text-slate-300">Chain EVM Tujuan:</p>
+                    <p className="text-[11px] font-medium text-slate-300">Target EVM Chain:</p>
                     <div className="flex flex-wrap gap-1.5">
                       {EVM_CHAINS.map((c) => (
                         <button
@@ -1178,7 +1185,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                         { id: 'phantom', label: 'Phantom EVM' },
                         { id: 'coinbase', label: 'Coinbase Wallet' },
                         { id: 'bitget', label: 'Bitget Wallet EVM' },
-                        { id: 'evm', label: 'Wallet EVM Lainnya (Trust / Rainbow)' },
+                        { id: 'evm', label: 'Other EVM Wallet (Trust / Rainbow)' },
                       ] as Array<{ id: EvmWalletType; label: string }>
                     ).map((w) => (
                       <button
@@ -1190,7 +1197,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                       >
                         <span className="inline-flex items-center gap-2">
                           <Wallet className="h-4 w-4 text-cyan-300" />
-                          <span>{busyLabel === `evm:${w.id}` ? 'Menghubungkan & Sign...' : w.label}</span>
+                          <span>{busyLabel === `evm:${w.id}` ? 'Connecting & Signing...' : w.label}</span>
                         </span>
                         <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
                       </button>
@@ -1203,7 +1210,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                 <div className="border-t border-white/[0.08] pt-3.5 space-y-2">
                   <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
                     <Smartphone className="h-3.5 w-3.5 text-[#7C5CFF]" />
-                    <span>Ganti ke Aplikasi Wallet Lain:</span>
+                    <span>Switch to Another Wallet App:</span>
                   </p>
                   <div className="grid grid-cols-2 gap-1.5">
                     {deepLinks.map((dl) => (
@@ -1249,7 +1256,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
                     id="qr-security-audit-title"
                     className="font-display text-sm font-bold text-white"
                   >
-                    Audit Keamanan Lulus · Autentikasi QR
+                    Security Audit Passed · QR Authentication
                   </h2>
                   <p className="font-mono text-[11px] text-emerald-300">
                     Domain: {currentDomainHost}
@@ -1258,7 +1265,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
               </div>
               <button
                 type="button"
-                aria-label="Tutup modal audit keamanan"
+                aria-label="Close security audit modal"
                 onClick={() => setAuditModalOpen(false)}
                 className="rounded-lg border border-slate-700 p-1.5 text-slate-400 hover:text-white"
               >
@@ -1269,26 +1276,26 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
             <div className="space-y-3 text-xs text-slate-200 leading-relaxed">
               <div className="rounded-lg border border-white/[0.08] bg-[#090D16] p-3 space-y-1">
                 <p className="font-semibold text-[#2DE2B1]">
-                  1. Penegakan Tanda Tangan EIP-712 &amp; Ed25519
+                  1. EIP-712 &amp; Ed25519 Signature Enforcement
                 </p>
                 <p className="text-slate-300">
-                  EVM memakai kontrak terstruktur <span className="font-mono text-white">EIP-712 AuthorizeLogin</span> terikat pada domain aktif &amp; chainId live; Solana memakai tanda tangan kriptografis <span className="font-mono text-white">Ed25519</span>.
+                  EVM uses structured <span className="font-mono text-white">EIP-712 AuthorizeLogin</span> contracts bound to the active domain &amp; live chainId; Solana uses cryptographic <span className="font-mono text-white">Ed25519</span> signatures.
                 </p>
               </div>
               <div className="rounded-lg border border-white/[0.08] bg-[#090D16] p-3 space-y-1">
                 <p className="font-semibold text-cyan-300">
-                  2. Nonce Sekali Pakai &amp; Isolasi Perangkat
+                  2. Single-Use Nonce &amp; Device Isolation
                 </p>
                 <p className="text-slate-300">
-                  Setiap sesi QR memakai tantangan acak sekali pakai yang hangus dalam 5 menit sehingga bukti tanda tangan tidak dapat diputar ulang (anti-replay).
+                  Every QR session uses a one-time random challenge that expires in 5 minutes so signatures can never be replayed (anti-replay).
                 </p>
               </div>
               <div className="rounded-lg border border-white/[0.08] bg-[#090D16] p-3 space-y-1">
                 <p className="font-semibold text-emerald-300">
-                  3. Izin Read-Only Ketat (Tanpa Pemindahan Dana)
+                  3. Strict Read-Only Permissions (No Fund Movement)
                 </p>
                 <p className="text-slate-300">
-                  Hanya mengizinkan pembacaan alamat/saldo &amp; permintaan transaksi eksplisit. Nol <span className="font-mono">eth_sign</span> buta, nol ERC-20 <span className="font-mono">approve</span>, nol biaya gas, dan dana tidak pernah berpindah tanpa izin Anda.
+                  Only permits address/balance reading &amp; explicit user-approved signing. Zero blind <span className="font-mono">eth_sign</span>, zero ERC-20 <span className="font-mono">approve</span>, zero gas fees, and funds never move without your consent.
                 </p>
               </div>
             </div>
@@ -1298,7 +1305,7 @@ export const MobileQrApproveView: React.FC<MobileQrApproveViewProps> = ({
               onClick={() => setAuditModalOpen(false)}
               className="btn-primary w-full rounded-xl py-2.5 text-xs font-bold"
             >
-              Mengerti &amp; Tutup
+              Understood &amp; Close
             </button>
           </div>
         </div>

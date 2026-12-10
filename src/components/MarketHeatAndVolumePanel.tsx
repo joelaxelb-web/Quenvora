@@ -71,8 +71,8 @@ function normalizeDexVenueLabel(dexId: string): {
     return { key: 'aerodrome', label: 'Aerodrome', color: '#3b82f6' };
   }
   return {
-    key: d || 'lainnya',
-    label: dexId ? dexId.slice(0, 12) : 'DEX Lain',
+    key: d || 'other',
+    label: dexId ? dexId.slice(0, 12) : 'Other DEX',
     color: '#64748b',
   };
 }
@@ -131,8 +131,8 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
         )
       )
     );
-    const sentiment: 'Bullish' | 'Bearish' | 'Netral' =
-      rawScore >= 56 ? 'Bullish' : rawScore <= 44 ? 'Bearish' : 'Netral';
+    const sentiment: 'Bullish' | 'Bearish' | 'Neutral' =
+      rawScore >= 56 ? 'Bullish' : rawScore <= 44 ? 'Bearish' : 'Neutral';
 
     return {
       totalVol1h,
@@ -179,12 +179,12 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
         });
         if (!res.ok) {
           const errJson = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(errJson.error || 'Gagal memuat indikator Market Heat.');
+          throw new Error(errJson.error || 'Failed to load Market Heat indicator.');
         }
         const data = (await res.json()) as MarketHeatResponse;
         setHeatData(data);
       } catch (err) {
-        setHeatError(err instanceof Error ? err.message : 'Gagal menghitung AI Market Heat.');
+        setHeatError(err instanceof Error ? err.message : 'Failed to compute AI Market Heat.');
       } finally {
         setHeatLoading(false);
       }
@@ -356,7 +356,7 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
 
   return (
     <section
-      aria-label="Indikator Market Heat AI dan Perbandingan Volume Antar Chain"
+      aria-label="AI Market Heat Indicator and Cross-Chain Volume Comparison"
       className="grid grid-cols-1 gap-4 xl:grid-cols-12"
     >
       {/* Left: AI Market Heat 1H Indicator */}
@@ -365,16 +365,16 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
           <div className="min-w-0 space-y-0.5">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
               <Flame className={`h-4 w-4 shrink-0 ${sentimentTone.text}`} />
-              <span>AI Market Heat · Sentimen Volume 1 Jam Terakhir</span>
+              <span>AI Market Heat · 1H Volume Sentiment</span>
             </div>
             <p className="text-[11px] text-slate-400">
               {heatData?.marketHeatHeadline ??
-                `Agresi order beli vs jual di ${getPumpFunChainMeta(activeChain).label}`}
+                `Buy vs sell order aggression on ${getPumpFunChainMeta(activeChain).label}`}
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <span className="font-mono text-[10px] text-slate-400">
-              {heatData?.engine === 'gemini-ai' ? 'Gemini AI' : 'Kuantitatif 1J'}
+              {heatData?.engine === 'gemini-ai' ? 'Gemini AI' : 'Quant 1H'}
             </span>
             <button
               type="button"
@@ -383,7 +383,7 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
               className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#090D16] px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-cyan-500/40 hover:text-cyan-200 disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`h-3 w-3 ${heatLoading ? 'animate-spin' : ''}`} />
-              <span>Analisa Ulang</span>
+              <span>Re-analyze</span>
             </button>
           </div>
         </div>
@@ -392,7 +392,7 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
           {/* Dominant Sentiment & Heat Gauge */}
           <div className={`sm:col-span-5 rounded-lg border p-3 ${sentimentTone.border} ${sentimentTone.bg}`}>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-slate-300">Sentimen Dominan</span>
+              <span className="text-[11px] font-medium text-slate-300">Dominant Sentiment</span>
               {effectiveSentiment === 'Bullish' ? (
                 <TrendingUp className="h-4 w-4 text-emerald-400" />
               ) : effectiveSentiment === 'Bearish' ? (
@@ -417,7 +417,7 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
             </div>
             <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-slate-400 tabular-nums">
               <span>Bearish 0</span>
-              <span>Netral 50</span>
+              <span>Neutral 50</span>
               <span>Bullish 100</span>
             </div>
           </div>
@@ -425,19 +425,19 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
           {/* 1H Flow Breakdown Metrics */}
           <div className="sm:col-span-7 grid grid-cols-2 gap-2.5">
             <div className="rounded-lg border border-slate-800 bg-[#090D16] p-2.5">
-              <p className="text-[10px] text-slate-400">Volume 1 Jam Terakhir</p>
+              <p className="text-[10px] text-slate-400">1H Volume</p>
               <p className="mt-0.5 font-mono text-sm font-semibold text-slate-100 tabular-nums">
                 {formatCompactUsd(effectiveVol1h)}
               </p>
               <p className="mt-0.5 font-mono text-[10px] text-slate-400 tabular-nums">
-                Δ Tertimbang:{' '}
+                Weighted Δ:{' '}
                 <span className={effectiveWeightedChg >= 0 ? 'text-emerald-400' : 'text-red-400'}>
                   {formatSignedPct(effectiveWeightedChg)}
                 </span>
               </p>
             </div>
             <div className="rounded-lg border border-slate-800 bg-[#090D16] p-2.5">
-              <p className="text-[10px] text-slate-400">Dominasi Order Flow 1J</p>
+              <p className="text-[10px] text-slate-400">1H Order Flow Bias</p>
               <p
                 className={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${
                   effectiveBuyPct >= 52
@@ -447,19 +447,19 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
                     : 'text-amber-300'
                 }`}
               >
-                {effectiveBuyPct.toFixed(1)}% Beli
+                {effectiveBuyPct.toFixed(1)}% Buy
               </p>
               <p className="mt-0.5 font-mono text-[10px] text-slate-400 tabular-nums">
-                {effectiveBuys.toLocaleString('en-US')}B / {effectiveSells.toLocaleString('en-US')}J tx
+                {effectiveBuys.toLocaleString('en-US')}B / {effectiveSells.toLocaleString('en-US')}S tx
               </p>
             </div>
             <div className="col-span-2 rounded-lg border border-slate-800 bg-[#090D16] px-2.5 py-2 space-y-1.5">
               <div className="flex items-center justify-between font-mono text-[10px] tabular-nums">
                 <span className="text-emerald-300">
-                  Beli {effectiveBuyPct.toFixed(1)}% ({formatCompactUsd(heatData?.buyVolume1hEstUsd ?? local1hMetrics.buyVol1h)})
+                  Buy {effectiveBuyPct.toFixed(1)}% ({formatCompactUsd(heatData?.buyVolume1hEstUsd ?? local1hMetrics.buyVol1h)})
                 </span>
                 <span className="text-red-300">
-                  Jual {(100 - effectiveBuyPct).toFixed(1)}% ({formatCompactUsd(heatData?.sellVolume1hEstUsd ?? local1hMetrics.sellVol1h)})
+                  Sell {(100 - effectiveBuyPct).toFixed(1)}% ({formatCompactUsd(heatData?.sellVolume1hEstUsd ?? local1hMetrics.sellVol1h)})
                 </span>
               </div>
               <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-red-500/70">
@@ -481,16 +481,16 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
                 ? heatError
                 : heatData?.aiNarrative ??
                   (loading
-                    ? 'Mengumpulkan arus transaksi 1 jam terakhir dari DEX...'
-                    : `Volume 1 jam tercatat ${formatCompactUsd(effectiveVol1h)} dengan rasio beli ${effectiveBuyPct.toFixed(
+                    ? 'Collecting 1-hour transaction flow from DEX pools...'
+                    : `1H volume recorded at ${formatCompactUsd(effectiveVol1h)} with ${effectiveBuyPct.toFixed(
                         1
-                      )}%.`)}
+                      )}% buy ratio.`)}
             </p>
           </div>
 
           {heatData?.topHeatDrivers && heatData.topHeatDrivers.length > 0 && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-800/80 pt-2 font-mono text-[11px] tabular-nums">
-              <span className="text-slate-500">Penggerak 1J:</span>
+              <span className="text-slate-500">1H Drivers:</span>
               {heatData.topHeatDrivers.map((drv, idx) => {
                 const matched = tokens.find(
                   (t) =>
@@ -523,10 +523,10 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
           <div className="min-w-0 space-y-0.5">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
               <BarChart3 className="h-4 w-4 shrink-0 text-cyan-400" />
-              <span>Perbandingan Volume Transaksi DEX &amp; Chain</span>
+              <span>DEX &amp; Cross-Chain Volume Comparison</span>
             </div>
             <p className="text-[11px] text-slate-400">
-              Pump.fun vs Raydium serta distribusi volume antar rantai secara real-time
+              Pump.fun vs Raydium and real-time volume distribution across chains
             </p>
           </div>
           <div className="inline-flex items-center rounded-lg border border-slate-800 bg-[#090D16] p-0.5 shrink-0">
@@ -550,7 +550,7 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Antar Chain ({chainComparison.length})
+              Cross-Chain ({chainComparison.length})
             </button>
           </div>
         </div>
@@ -562,13 +562,13 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
               <p className="text-[10px] text-emerald-400 font-semibold">Pump.fun</p>
               <p className="text-xs font-semibold text-slate-100">
                 {formatCompactUsd(dexComparison.pumpRow.volume1hUsd)}{' '}
-                <span className="text-[10px] font-normal text-slate-400">1J</span>
+                <span className="text-[10px] font-normal text-slate-400">1H</span>
               </p>
             </div>
             <div className="text-right">
-              <p className="text-[10px] text-slate-400">24J: {formatCompactUsd(dexComparison.pumpRow.volume24hUsd)}</p>
+              <p className="text-[10px] text-slate-400">24H: {formatCompactUsd(dexComparison.pumpRow.volume24hUsd)}</p>
               <p className="text-[10px] text-slate-500">
-                {dexComparison.pumpRow.txCount1h.toLocaleString('en-US')} tx · {dexComparison.pumpRow.pairCount} pair
+                {dexComparison.pumpRow.txCount1h.toLocaleString('en-US')} tx · {dexComparison.pumpRow.pairCount} pairs
               </p>
             </div>
           </div>
@@ -578,13 +578,13 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
               <p className="text-[10px] text-sky-400 font-semibold">Raydium</p>
               <p className="text-xs font-semibold text-slate-100">
                 {formatCompactUsd(dexComparison.raydiumRow.volume1hUsd)}{' '}
-                <span className="text-[10px] font-normal text-slate-400">1J</span>
+                <span className="text-[10px] font-normal text-slate-400">1H</span>
               </p>
             </div>
             <div className="text-right">
-              <p className="text-[10px] text-slate-400">24J: {formatCompactUsd(dexComparison.raydiumRow.volume24hUsd)}</p>
+              <p className="text-[10px] text-slate-400">24H: {formatCompactUsd(dexComparison.raydiumRow.volume24hUsd)}</p>
               <p className="text-[10px] text-slate-500">
-                {dexComparison.raydiumRow.txCount1h.toLocaleString('en-US')} tx · {dexComparison.raydiumRow.pairCount} pair
+                {dexComparison.raydiumRow.txCount1h.toLocaleString('en-US')} tx · {dexComparison.raydiumRow.pairCount} pairs
               </p>
             </div>
           </div>
@@ -594,7 +594,7 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
         <div className="h-[175px] w-full">
           {chartData.length === 0 ? (
             <div className="flex h-full items-center justify-center rounded-lg border border-slate-800/80 bg-[#090D16] text-xs text-slate-400">
-              Menunggu data volume transaksi lintas chain...
+              Waiting for cross-chain transaction volume data...
             </div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
@@ -624,7 +624,7 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
                   }}
                   formatter={(value, name) => [
                     formatCompactUsd(Number(value ?? 0) || 0),
-                    name === 'volume1hUsd' ? 'Volume 1 Jam' : 'Volume 24 Jam',
+                    name === 'volume1hUsd' ? '1H Volume' : '24H Volume',
                   ]}
                   labelFormatter={(label, payload) => {
                     const first = payload?.[0] as
@@ -633,14 +633,14 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
                     const row = first?.payload;
                     const labelStr = String(label ?? '');
                     if (!row) return labelStr;
-                    return `${labelStr} · ${row.pairCount ?? 0} pair · ${(row.txCount1h ?? 0).toLocaleString(
+                    return `${labelStr} · ${row.pairCount ?? 0} pairs · ${(row.txCount1h ?? 0).toLocaleString(
                       'en-US'
-                    )} tx (1J)`;
+                    )} tx (1H)`;
                   }}
                 />
                 <Legend
                   wrapperStyle={{ fontSize: '11px', color: '#cbd5e1' }}
-                  formatter={(val) => (val === 'volume1hUsd' ? 'Volume 1 Jam' : 'Volume 24 Jam')}
+                  formatter={(val) => (val === 'volume1hUsd' ? '1H Volume' : '24H Volume')}
                 />
                 <Bar
                   dataKey="volume1hUsd"

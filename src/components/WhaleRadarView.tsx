@@ -243,7 +243,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
       );
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || 'Gagal memindai aktivitas whale multi-chain.');
+        throw new Error(err.error || 'Failed to scan multi-chain whale activity.');
       }
       const data = (await res.json()) as {
         candidates: Whale2xCandidate[];
@@ -258,7 +258,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
       });
     } catch (err) {
       if (showSpinner) {
-        setError(err instanceof Error ? err.message : 'Gagal memuat radar whale.');
+        setError(err instanceof Error ? err.message : 'Failed to load whale radar.');
       }
     } finally {
       inFlightRef.current = false;
@@ -402,13 +402,13 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || 'Gagal memetakan graf pendanaan antar wallet.');
+        throw new Error(err.error || 'Failed to map cross-wallet funding graph.');
       }
       const data = (await res.json()) as WhaleFundingClusterGraphResponse;
       setPoolFundingGraph(data);
     } catch (err) {
       setFundingGraphError(
-        err instanceof Error ? err.message : 'Gagal memuat peta cluster pendanaan.'
+        err instanceof Error ? err.message : 'Failed to load funding cluster graph.'
       );
     } finally {
       setLoadingFundingGraph(false);
@@ -459,27 +459,27 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || 'Gagal menjalankan analisa AI Whale 2x.');
+        throw new Error(err.error || 'Failed to run AI Whale 2x analysis.');
       }
       const data = (await res.json()) as Partial<Whale2xAnalysisResult>;
       setAiResult({
         mint: data.mint || activeCandidate.mint,
         symbol: data.symbol || activeCandidate.symbol,
         verdict:
-          data.verdict === 'Akumulasi Kuat 2x' || data.verdict === 'Waspada Distribusi'
+          data.verdict === 'Strong 2x Accumulation' || data.verdict === 'Distribution Warning'
             ? data.verdict
-            : 'Pantau Konfirmasi',
-        thesis2x: data.thesis2x || 'Menunggu konfirmasi likuiditas dan akumulasi lanjutan.',
-        whaleBehaviorRead: data.whaleBehaviorRead || 'Memantau pola transaksi wallet whale pool.',
-        chartStructureRead: data.chartStructureRead || 'Struktur harga dipantau dari candle OHLCV.',
-        invalidationLevel: data.invalidationLevel || 'Batas stop-loss di bawah support terdekat.',
+            : 'Watch Confirmation',
+        thesis2x: data.thesis2x || 'Waiting for liquidity confirmation and continued accumulation.',
+        whaleBehaviorRead: data.whaleBehaviorRead || 'Monitoring pool whale wallet transaction patterns.',
+        chartStructureRead: data.chartStructureRead || 'Price structure monitored from OHLCV candles.',
+        invalidationLevel: data.invalidationLevel || 'Stop-loss level below nearest support.',
         riskFactors: Array.isArray(data.riskFactors)
           ? data.riskFactors.map((r) => String(r)).filter(Boolean)
-          : ['Pantau perubahan likuiditas dan aksi jual wallet besar.'],
+          : ['Monitor liquidity shifts and large-wallet sell activity.'],
         analyzedAt: data.analyzedAt || new Date().toISOString(),
       });
     } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Gagal menganalisa aktivitas whale.');
+      setAiError(err instanceof Error ? err.message : 'Failed to analyze whale activity.');
     } finally {
       setAnalyzingAi(false);
     }
@@ -510,7 +510,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
           walletSettled.status === 'fulfilled'
             ? ((await walletSettled.value.json().catch(() => ({}))) as { error?: string })
             : {};
-        throw new Error(err.error || 'Gagal membaca portofolio whale.');
+        throw new Error(err.error || 'Failed to read whale portfolio.');
       }
 
       const data = (await walletSettled.value.json()) as Omit<
@@ -531,7 +531,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
       }
     } catch (err) {
       setInspectError(
-        err instanceof Error ? err.message : 'Gagal memeriksa portofolio on-chain whale.'
+        err instanceof Error ? err.message : 'Failed to inspect on-chain whale portfolio.'
       );
     } finally {
       setInspectingAddress(null);
@@ -566,7 +566,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
       );
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || 'Gagal menelusuri cluster & owner wallet.');
+        throw new Error(err.error || 'Failed to trace wallet cluster & owner.');
       }
       const traceData = (await res.json()) as WhaleWalletClusterTraceResponse;
       setClusterTrace(traceData);
@@ -580,7 +580,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
       }
     } catch (err) {
       setClusterTraceError(
-        err instanceof Error ? err.message : 'Gagal menelusuri jaringan wallet on-chain.'
+        err instanceof Error ? err.message : 'Failed to trace on-chain wallet network.'
       );
     } finally {
       setTracingAddress(null);
@@ -630,10 +630,10 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
   };
 
   const renderNetFlowStatusTone = (status: TokenNetFlowTimeframeMetric['status']) => {
-    if (status === 'Akumulasi Kuat') return 'text-emerald-400';
-    if (status === 'Akumulasi') return 'text-emerald-300';
-    if (status === 'Distribusi Kuat') return 'text-red-400';
-    if (status === 'Distribusi') return 'text-red-300';
+    if (status === 'Strong Accumulation') return 'text-emerald-400';
+    if (status === 'Accumulation') return 'text-emerald-300';
+    if (status === 'Strong Distribution') return 'text-red-400';
+    if (status === 'Distribution') return 'text-red-300';
     return 'text-slate-300';
   };
 
@@ -703,27 +703,27 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
       {/* 4-Column Whale Radar KPI Strip */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-          <p className="text-xs text-slate-400">Koin Belum Bagger Terpantau</p>
+          <p className="text-xs text-slate-400">Pre-Bagger Coins Tracked</p>
           <p className="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
             {summary.preBaggerCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Kenaikan 24j &lt; 65% · Siap ekspansi
+            24h gain &lt; 65% · Ready for expansion
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-          <p className="text-xs text-slate-400">Wallet Akumulasi Rutin</p>
+          <p className="text-xs text-slate-400">Recurring Accumulator Wallets</p>
           <p className="mt-1.5 font-mono text-2xl font-semibold text-emerald-400 tabular-nums">
             {summary.routineTotal}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Wallet dengan &ge;2x beli &amp; net flow positif
+            Wallets with &ge;2 buys &amp; positive net flow
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-          <p className="text-xs text-slate-400">Net Flow Whale Terdeteksi</p>
+          <p className="text-xs text-slate-400">Detected Whale Net Flow</p>
           <p
             className={`mt-1.5 font-mono text-2xl font-semibold tabular-nums ${
               summary.totalNetFlow >= 0 ? 'text-emerald-400' : 'text-red-400'
@@ -733,17 +733,17 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
             {formatCompactUsd(Math.abs(summary.totalNetFlow))}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Selisih transaksi beli vs jual besar
+            Large buy vs sell volume delta
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-          <p className="text-xs text-slate-400">Kandidat Skor 2x Tinggi (&ge;70)</p>
+          <p className="text-xs text-slate-400">High 2x Score Candidates (&ge;70)</p>
           <p className="mt-1.5 font-mono text-2xl font-semibold text-amber-400 tabular-nums">
             {summary.high2xCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Target ekspansi 2.0x (+100%)
+            2.0x expansion target (+100%)
           </p>
         </div>
       </div>
@@ -761,10 +761,10 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#0F1623] px-5 py-3.5">
         <div className="space-y-0.5">
           <p className="text-xs font-semibold text-slate-200">
-            Deteksi Whale Canggih Multi-Chain Pump.fun
+            Advanced Multi-Chain Pump.fun Whale Detection
           </p>
           <p className="text-[11px] text-slate-400">
-            Pantau whale accumulation, leaderboard 30H, dan early entry aman di seluruh jaringan Pump.fun
+            Track whale accumulation, 30D leaderboards, and safe early entries across all Pump.fun networks
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -781,7 +781,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                     : 'border-slate-700 bg-[#090D16] text-slate-400 hover:border-slate-600 hover:text-slate-200'
                 }`}
               >
-                {chain.id === 'all' ? 'Semua Chain' : `${chain.label} (${chain.shortLabel})`}
+                {chain.id === 'all' ? 'All Chains' : `${chain.label} (${chain.shortLabel})`}
               </button>
             );
           })}
@@ -792,10 +792,10 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
       <div className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-[#0F1623] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-display text-sm font-semibold text-slate-100">
-            Filter Fokus Smart Money (Win-Rate &gt; 70% &amp; PNL 30 Hari Positif)
+            Smart Money Focus Filter (Win-Rate &gt; 70% &amp; Positive 30D PNL)
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
-            Saring seluruh Radar Whale &amp; WhaleLeaderboard agar hanya menampilkan wallet whale yang terbukti profit dalam 30 hari terakhir.
+            Filter the entire Whale Radar &amp; WhaleLeaderboard to show only whale wallets with proven 30-day profitability.
           </p>
         </div>
         <button
@@ -811,8 +811,8 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
           {smartMoneyOnly && <Check className="h-3.5 w-3.5 text-emerald-400" />}
           <span>
             {smartMoneyOnly
-              ? 'Filter Aktif: Smart Money (>70% WR & PNL 30H +)'
-              : 'Aktifkan Filter Smart Money (>70% WR & PNL +)'}
+              ? 'Filter Active: Smart Money (>70% WR & +30D PNL)'
+              : 'Enable Smart Money Filter (>70% WR & +PNL)'}
           </span>
         </button>
       </div>
@@ -890,10 +890,10 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="font-display text-base font-semibold text-slate-100">
-                  Radar Whale · Koin Belum Bagger (2x)
+                  Whale Radar · Pre-Bagger Coins (2x)
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Menyaring koin yang belum naik 2x dengan jejak pembelian berulang wallet besar
+                  Filters coins that have not 2x&apos;d yet with recurring large-wallet buy footprints
                 </p>
               </div>
               <button
@@ -902,7 +902,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 shrink-0"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                Pindai
+                Scan
               </button>
             </div>
 
@@ -910,10 +910,10 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
               <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800/80 bg-[#090D16] p-1 overflow-x-auto">
                 {(
                   [
-                    { id: 'all', label: 'Semua' },
-                    { id: 'routine', label: 'Whale Rutin' },
-                    { id: 'discount', label: 'Fase Awal' },
-                    { id: 'high_2x', label: 'Skor >= 70' },
+                    { id: 'all', label: 'All' },
+                    { id: 'routine', label: 'Recurring Whales' },
+                    { id: 'discount', label: 'Early Phase' },
+                    { id: 'high_2x', label: 'Score >= 70' },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -944,11 +944,11 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                     }`}
                   >
                     <EyeOff className="h-3 w-3 shrink-0" />
-                    <span>Disembunyikan ({dismissedCoins.length})</span>
+                    <span>Hidden ({dismissedCoins.length})</span>
                   </button>
                 )}
                 <select
-                  aria-label="Batas Market Cap"
+                  aria-label="Market Cap Limit"
                   value={maxMcap}
                   onChange={(e) => setMaxMcap(Number(e.target.value))}
                   className="max-w-full min-w-0 rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
@@ -987,8 +987,8 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
               <div className="px-4 py-12 text-center text-xs text-slate-400 space-y-2.5">
                 <p>
                   {smartMoneyOnly
-                    ? 'Tidak ada koin pre-bagger saat ini yang memiliki whale dengan Win-Rate > 70% dan PNL 30 hari positif.'
-                    : 'Belum ada koin yang cocok dengan filter radar whale saat ini. Coba pilih tab "Semua" atau naikkan batas Market Cap.'}
+                    ? 'No pre-bagger coins currently have whales with Win-Rate > 70% and positive 30D PNL.'
+                    : 'No coins match the current whale radar filter. Try selecting "All" or increasing the Market Cap limit.'}
                 </p>
                 {smartMoneyOnly && (
                   <button
@@ -996,7 +996,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                     onClick={() => setSmartMoneyOnly(false)}
                     className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white"
                   >
-                    Reset Filter Smart Money
+                    Reset Smart Money Filter
                   </button>
                 )}
               </div>
@@ -1048,26 +1048,26 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
 
                       <div className="text-right font-mono tabular-nums shrink-0">
                         <p className="text-xs font-semibold text-slate-100">
-                          Skor 2x: {item.upside2xScore}/100
+                          2x Score: {item.upside2xScore}/100
                         </p>
                         <p className="text-[11px] text-emerald-400">
-                          Target 2x: {formatPrice(item.target2xPriceUsd)}
+                          2x Target: {formatPrice(item.target2xPriceUsd)}
                         </p>
                       </div>
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-slate-300">
                       <span>
-                        Harga {formatPrice(item.priceUsd)} (
+                        Price {formatPrice(item.priceUsd)} (
                         <span className={item.priceChange24h >= 0 ? 'text-emerald-400' : 'text-red-400'}>
-                          {formatSignedPct(item.priceChange24h)} 24j
+                          {formatSignedPct(item.priceChange24h)} 24h
                         </span>
                         )
                       </span>
                       <span>
-                        Whale Rutin:{' '}
+                        Recurring Whales:{' '}
                         <strong className={item.routineWhaleCount > 0 ? 'text-amber-400' : 'text-slate-400'}>
-                          {item.routineWhaleCount} wallet
+                          {item.routineWhaleCount} wallets
                         </strong>{' '}
                         · Net{' '}
                         <strong className={item.totalWhaleNetBuyUsd >= 0 ? 'text-emerald-400' : 'text-red-400'}>
@@ -1082,20 +1082,20 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                         <span>
                           Net Flow:{' '}
                           <span className={renderNetFlowStatusTone(item.netFlowTimeframes.h1.status)}>
-                            1J {item.netFlowTimeframes.h1.netFlowScore}/100
+                            1H {item.netFlowTimeframes.h1.netFlowScore}/100
                           </span>{' '}
                           ·{' '}
                           <span className={renderNetFlowStatusTone(item.netFlowTimeframes.h24.status)}>
-                            24J {item.netFlowTimeframes.h24.netFlowScore}/100
+                            24H {item.netFlowTimeframes.h24.netFlowScore}/100
                           </span>{' '}
                           ·{' '}
                           <span className={renderNetFlowStatusTone(item.netFlowTimeframes.d7.status)}>
-                            7H {item.netFlowTimeframes.d7.netFlowScore}/100
+                            7D {item.netFlowTimeframes.d7.netFlowScore}/100
                           </span>
                         </span>
                         {item.noiseStats && item.noiseStats.noiseEvents > 0 && (
                           <span className="text-slate-500">
-                            {item.noiseStats.noiseEvents} noise disaring
+                            {item.noiseStats.noiseEvents} noise filtered
                           </span>
                         )}
                       </div>
@@ -1108,9 +1108,9 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
 
           {updatedAt && (
             <div className="border-t border-slate-800/80 px-4 py-2.5 text-[11px] text-slate-500 flex items-center justify-between">
-              <span>Sumber transaksi: GeckoTerminal &amp; DexScreener Multi-Chain</span>
+              <span>Transaction sources: GeckoTerminal &amp; DexScreener Multi-Chain</span>
               <span className="font-mono tabular-nums">
-                {new Date(updatedAt).toLocaleTimeString('id-ID')}
+                {new Date(updatedAt).toLocaleTimeString('en-US')}
               </span>
             </div>
           )}
@@ -1137,7 +1137,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                       </span>
                     </div>
                     <p className="font-mono text-xs text-slate-400 tabular-nums">
-                      Harga {formatPrice(activeCandidate.priceUsd)} &rarr; Target 2x{' '}
+                      Price {formatPrice(activeCandidate.priceUsd)} &rarr; 2x Target{' '}
                       <span className="text-emerald-400 font-semibold">
                         {formatPrice(activeCandidate.target2xPriceUsd)}
                       </span>{' '}
@@ -1152,7 +1152,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white transition-colors"
                     >
                       <BarChart2 className="h-3.5 w-3.5" />
-                      Perbesar Chart
+                      Expand Chart
                     </button>
                     <button
                       type="button"
@@ -1169,14 +1169,14 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                             mint: activeCandidate.mint,
                             symbol: activeCandidate.symbol,
                             name: activeCandidate.name,
-                            reason: 'Disembunyikan dari Radar Whale 2x',
+                            reason: 'Hidden from Whale Radar 2x',
                           })
                         }
-                        title={`Jangan munculkan lagi ${activeCandidate.symbol} di saran entry`}
+                        title={`Stop showing ${activeCandidate.symbol} in entry suggestions`}
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-amber-500/45 hover:text-amber-200 transition-colors whitespace-nowrap shrink-0"
                       >
                         <EyeOff className="h-3.5 w-3.5 shrink-0" />
-                        <span>Jangan Munculkan</span>
+                        <span>Hide Coin</span>
                       </button>
                     )}
                     <button
@@ -1190,7 +1190,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                       ) : (
                         <Sparkles className="h-3.5 w-3.5" />
                       )}
-                      <span>{analyzingAi ? 'Menganalisa...' : 'Analisa Whale & Peluang 2x'}</span>
+                      <span>{analyzingAi ? 'Analyzing...' : 'Analyze Whale & 2x Upside'}</span>
                     </button>
                   </div>
                 </div>
@@ -1224,14 +1224,14 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                     <div className="flex items-center gap-2">
                       <TrendingUp className="h-4 w-4 text-emerald-400" />
                       <h4 className="font-display text-sm font-semibold text-slate-100">
-                        Verdict AI Peluang 2x · {aiResult.symbol}
+                        AI 2x Upside Verdict · {aiResult.symbol}
                       </h4>
                     </div>
                     <span
                       className={`font-display text-sm font-bold ${
-                        aiResult.verdict === 'Akumulasi Kuat 2x'
+                        aiResult.verdict === 'Strong 2x Accumulation'
                           ? 'text-emerald-400'
-                          : aiResult.verdict === 'Pantau Konfirmasi'
+                          : aiResult.verdict === 'Watch Confirmation'
                           ? 'text-amber-400'
                           : 'text-red-400'
                       }`}
@@ -1244,11 +1244,11 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-1">
-                      <p className="font-semibold text-slate-300">Perilaku Wallet Whale</p>
+                      <p className="font-semibold text-slate-300">Whale Wallet Behavior</p>
                       <p className="leading-relaxed text-slate-400">{aiResult.whaleBehaviorRead}</p>
                     </div>
                     <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-1">
-                      <p className="font-semibold text-slate-300">Pembacaan Struktur Chart</p>
+                      <p className="font-semibold text-slate-300">Chart Structure Read</p>
                       <p className="leading-relaxed text-slate-400">{aiResult.chartStructureRead}</p>
                     </div>
                   </div>
@@ -1256,7 +1256,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                   <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 space-y-1">
                     <p className="inline-flex items-center gap-1.5 font-semibold text-amber-300">
                       <AlertTriangle className="h-3.5 w-3.5" />
-                      Batas Invalidasi Skenario 2x
+                      2x Scenario Invalidation Level
                     </p>
                     <p className="text-slate-300 leading-relaxed">{aiResult.invalidationLevel}</p>
                   </div>
@@ -1272,21 +1272,21 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                 </div>
               )}
 
-              {/* Multi-Timeframe Net Flow Score Panel (1 Jam / 24 Jam / 7 Hari) */}
+              {/* Multi-Timeframe Net Flow Score Panel (1H / 24H / 7D) */}
               {activeCandidate.netFlowTimeframes && (
                 <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h4 className="font-display text-sm font-semibold text-slate-100">
-                        Skor Net Flow {activeCandidate.symbol} (Akumulasi vs Distribusi)
+                        {activeCandidate.symbol} Net Flow Score (Accumulation vs Distribution)
                       </h4>
                       <p className="text-xs text-slate-400 mt-0.5">
-                        Mengukur dominasi beli/jual asli pada jendela 1 jam, 24 jam, dan 7 hari (transfer internal, bridge &amp; router DEX dipisahkan).
+                        Measures authentic buy/sell dominance across 1h, 24h, and 7d windows (internal transfers, bridges &amp; DEX routers separated).
                       </p>
                     </div>
                     {activeCandidate.noiseStats && (
                       <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-                        {activeCandidate.noiseStats.realTradeEvents} trade asli · {activeCandidate.noiseStats.noiseEvents} noise disaring
+                        {activeCandidate.noiseStats.realTradeEvents} real trades · {activeCandidate.noiseStats.noiseEvents} noise filtered
                       </span>
                     )}
                   </div>
@@ -1342,10 +1342,10 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                             </div>
                             <div className="flex items-center justify-between font-mono text-[10px] text-slate-400 tabular-nums">
                               <span className="text-emerald-400">
-                                Beli {tf.buySharePct}% ({formatCompactUsd(tf.buyUsd)})
+                                Buy {tf.buySharePct}% ({formatCompactUsd(tf.buyUsd)})
                               </span>
                               <span className="text-red-400">
-                                Jual {100 - tf.buySharePct}% ({formatCompactUsd(tf.sellUsd)})
+                                Sell {100 - tf.buySharePct}% ({formatCompactUsd(tf.sellUsd)})
                               </span>
                             </div>
                           </div>
@@ -1355,7 +1355,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                             {typeof tf.noiseExcludedCount === 'number' && tf.noiseExcludedCount > 0
                               ? ` · ${tf.noiseExcludedCount} noise (${formatCompactUsd(
                                   tf.noiseExcludedUsd ?? 0
-                                )}) dikecualikan`
+                                )}) excluded`
                               : ''}
                           </p>
                         </div>
@@ -1371,14 +1371,14 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <h4 className="font-display text-sm font-semibold text-slate-100">
-                        Wallet Whale &amp; Entitas Terdeteksi · {activeCandidate.symbol}
+                        Detected Whale Wallets &amp; Entities · {activeCandidate.symbol}
                       </h4>
                       <p className="text-xs text-slate-400 mt-0.5">
-                        Dilengkapi label entitas, arah aliran exchange, % volume &amp; supply, histori profitabilitas, filter noise, serta pelacakan cluster pemilik yang sama.
+                        Includes entity labels, exchange flow direction, % of volume &amp; supply, profit history, noise filtering, and shared-owner cluster tracing.
                       </p>
                     </div>
                     <span className="font-mono text-xs text-slate-400 tabular-nums shrink-0">
-                      {activeCandidate.whaleBuyCount} beli asli · {activeCandidate.whaleSellCount} jual asli
+                      {activeCandidate.whaleBuyCount} real buys · {activeCandidate.whaleSellCount} real sells
                     </span>
                   </div>
 
@@ -1398,16 +1398,16 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                         <Filter className="h-3 w-3" />
                         <span>
                           {hideNoiseEvents
-                            ? `Filter Noise Aktif (${
+                            ? `Noise Filter Active (${
                                 activeCandidate.noiseStats?.noiseEvents ?? 0
-                              } Transfer/Bridge/DEX Disaring)`
-                            : 'Tampilkan Semua (Termasuk Noise)'}
+                              } Transfers/Bridges/DEX Filtered)`
+                            : 'Show All (Include Noise)'}
                         </span>
                       </button>
 
                       {(
                         [
-                          { id: 'all', label: 'Semua Tag' },
+                          { id: 'all', label: 'All Tags' },
                           { id: 'smart_money', label: 'Smart Money' },
                           { id: 'dex_trader', label: 'DEX Trader' },
                           { id: 'bridge_user', label: 'Bridge User' },
@@ -1445,15 +1445,15 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                         }`}
                       >
                         <Network className="h-3 w-3" />
-                        <span>{showFundingGraphPanel ? 'Node Graph Aktif' : 'Buka Node Graph'}</span>
+                        <span>{showFundingGraphPanel ? 'Node Graph Active' : 'Open Node Graph'}</span>
                       </button>
                     </div>
 
                     {activeCandidate.noiseStats && activeCandidate.noiseStats.noiseEvents > 0 && (
                       <p className="font-mono text-[10px] text-slate-500 tabular-nums">
-                        Noise: {activeCandidate.noiseStats.internalTransferCount} transfer internal ·{' '}
-                        {activeCandidate.noiseStats.bridgeCount} bridge ·{' '}
-                        {activeCandidate.noiseStats.dexContractCount} kontrak DEX
+                        Noise: {activeCandidate.noiseStats.internalTransferCount} internal transfers ·{' '}
+                        {activeCandidate.noiseStats.bridgeCount} bridges ·{' '}
+                        {activeCandidate.noiseStats.dexContractCount} DEX contracts
                       </p>
                     )}
                   </div>
@@ -1478,7 +1478,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                         type="text"
                         value={manualTraceInput}
                         onChange={(e) => setManualTraceInput(e.target.value)}
-                        placeholder="Telusuri alamat wallet Solana/EVM apa saja (cek apakah hanya wallet swap/bridge & cari owner aslinya)..."
+                        placeholder="Trace any Solana/EVM wallet address (check if it is a swap/bridge proxy & find the real owner)..."
                         className="w-full bg-transparent font-mono text-xs text-slate-100 placeholder:font-sans placeholder:text-slate-500 focus:outline-none"
                       />
                     </div>
@@ -1488,7 +1488,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                       className="inline-flex items-center justify-center gap-1.5 rounded-md border border-cyan-500/50 bg-cyan-500/15 px-3 py-1.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50 shrink-0"
                     >
                       <GitBranch className="h-3 w-3" />
-                      <span>{tracingAddress ? 'Menelusuri...' : 'Telusuri Cluster Owner'}</span>
+                      <span>{tracingAddress ? 'Tracing...' : 'Trace Owner Cluster'}</span>
                     </button>
                   </form>
                 </div>
@@ -1500,7 +1500,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                       <div className="flex items-center gap-2 text-xs text-slate-300">
                         <Network className="h-3.5 w-3.5 text-cyan-400" />
                         <span className="font-semibold text-slate-100">
-                          Visual Cluster Detection · Korelasi Sumber Pendanaan Pool {activeCandidate.symbol}
+                          Visual Cluster Detection · {activeCandidate.symbol} Pool Funding Source Correlation
                         </span>
                       </div>
                       <button
@@ -1510,7 +1510,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                         className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#0F1623] px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-cyan-500/45 hover:text-cyan-200 disabled:opacity-50"
                       >
                         <RefreshCw className={`h-3 w-3 ${loadingFundingGraph ? 'animate-spin' : ''}`} />
-                        <span>{loadingFundingGraph ? 'Memindai Pendanaan...' : 'Pindai Ulang Cluster'}</span>
+                        <span>{loadingFundingGraph ? 'Scanning Funding...' : 'Rescan Cluster'}</span>
                       </button>
                     </div>
 
@@ -1522,7 +1522,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
 
                     {loadingFundingGraph && !poolFundingGraph ? (
                       <div className="flex h-48 items-center justify-center rounded-xl border border-slate-800 bg-[#090D16] text-xs text-slate-400">
-                        Memetakan sumber pendanaan (funding) &amp; keterhubungan antar wallet whale di {activeCandidate.symbol}...
+                        Mapping funding sources &amp; wallet connections in {activeCandidate.symbol}...
                       </div>
                     ) : (
                       poolFundingGraph && (
@@ -1543,7 +1543,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                               autoTelegramNotify: true,
                             })
                           }
-                          title={`Graf Keterhubungan Wallet · ${activeCandidate.symbol}`}
+                          title={`Wallet Relationship Graph · ${activeCandidate.symbol}`}
                         />
                       )
                     )}
@@ -1555,10 +1555,10 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                     <div className="px-5 py-8 text-center text-xs text-slate-400 space-y-2.5">
                       <p>
                         {smartMoneyOnly
-                          ? 'Tidak ada wallet pada pool ini yang memenuhi kriteria Win-Rate > 70% dan PNL 30 hari positif.'
+                          ? 'No wallets in this pool meet the Win-Rate > 70% and positive 30D PNL criteria.'
                           : activeCandidate.topWhales.length > 0
-                          ? 'Semua transaksi pada kategori filter saat ini terklasifikasi sebagai noise (transfer internal/bridge/kontrak DEX) atau di luar filter entitas.'
-                          : 'Belum ada transaksi besar teragregasi pada jendela waktu terbaru di pool ini.'}
+                          ? 'All transactions in the current filter are classified as noise (internal transfers/bridges/DEX contracts) or outside the entity filter.'
+                          : 'No aggregated large transactions detected in the latest window for this pool.'}
                       </p>
                       {activeCandidate.topWhales.length > 0 && (
                         <button
@@ -1569,7 +1569,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                           }}
                           className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 text-[11px] font-medium text-slate-200 hover:text-white"
                         >
-                          Tampilkan Semua Entitas &amp; Noise ({activeCandidate.topWhales.length})
+                          Show All Entities &amp; Noise ({activeCandidate.topWhales.length})
                         </button>
                       )}
                     </div>
@@ -1631,16 +1631,16 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                               ) : (
                                 <Copy className="h-3 w-3" />
                               )}
-                              <span>{copiedWallet === whale.walletAddress ? 'Disalin' : 'Salin'}</span>
+                              <span>{copiedWallet === whale.walletAddress ? 'Copied' : 'Copy'}</span>
                             </button>
                             <span className="text-slate-700" aria-hidden="true">·</span>
                             {whale.isRoutineAccumulator ? (
                               <span className="text-[11px] font-semibold text-emerald-400">
-                                Akumulasi Rutin ({whale.buyCount}x Beli)
+                                Recurring Accumulator ({whale.buyCount}x Buys)
                               </span>
                             ) : (
                               <span className="text-[11px] text-slate-400">
-                                {whale.buyCount}x Beli / {whale.sellCount}x Jual
+                                {whale.buyCount}x Buys / {whale.sellCount}x Sells
                               </span>
                             )}
                           </div>
@@ -1661,8 +1661,8 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                               <GitBranch className="h-3 w-3" />
                               <span>
                                 {tracingAddress === whale.walletAddress
-                                  ? 'Melacak...'
-                                  : 'Telusuri Cluster & Owner'}
+                                  ? 'Tracing...'
+                                  : 'Trace Cluster & Owner'}
                               </span>
                             </button>
                             <button
@@ -1679,8 +1679,8 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                               <Eye className="h-3 w-3" />
                               <span>
                                 {inspectingAddress === whale.walletAddress
-                                  ? 'Membaca RPC...'
-                                  : 'Cek Portofolio'}
+                                  ? 'Reading RPC...'
+                                  : 'Check Portfolio'}
                               </span>
                             </button>
                             <button
@@ -1712,7 +1712,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                               className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20 transition-colors"
                             >
                               <span>
-                                {followedProfile ? 'Terpantau ✓' : '+ Follow'}
+                                {followedProfile ? 'Following ✓' : '+ Follow'}
                               </span>
                             </button>
                             <a
@@ -1745,29 +1745,29 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                                   : 'text-slate-300'
                               }`}
                             >
-                              Arah: {whale.flowDirection}
+                              Flow: {whale.flowDirection}
                             </span>
                           )}
                           {typeof whale.pctOfDailyVolume === 'number' && (
                             <span className="font-mono tabular-nums text-slate-400">
-                              · Porsi Vol 24J:{' '}
+                              · 24H Vol Share:{' '}
                               <strong className="text-slate-200">{whale.pctOfDailyVolume}%</strong>
                             </span>
                           )}
                           {typeof whale.pctOfSupply === 'number' && (
                             <span className="font-mono tabular-nums text-slate-400">
-                              · Estimasi Supply/MCap:{' '}
+                              · Est. Supply/MCap:{' '}
                               <strong className="text-slate-200">{whale.pctOfSupply}%</strong>
                             </span>
                           )}
                           {whale.historicalVerdict && (
                             <span className="text-slate-400">
-                              · Histori Wallet:{' '}
+                              · Wallet History:{' '}
                               <strong
                                 className={
-                                  whale.historicalVerdict === 'Biasanya Untung'
+                                  whale.historicalVerdict === 'Usually Profitable'
                                     ? 'text-emerald-400'
-                                    : whale.historicalVerdict === 'Sering Rugi'
+                                    : whale.historicalVerdict === 'Often Unprofitable'
                                     ? 'text-red-400'
                                     : 'text-amber-300'
                                 }
@@ -1778,12 +1778,12 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                           )}
                           {typeof whale.noiseTxCount === 'number' && whale.noiseTxCount > 0 && (
                             <span className="font-mono text-[10px] text-slate-500">
-                              · {whale.noiseTxCount} order noise terdeteksi
+                              · {whale.noiseTxCount} noise orders detected
                             </span>
                           )}
                           {whale.smartContractInteractions && whale.smartContractInteractions.length > 0 && (
                             <span className="font-mono text-[10px] text-cyan-300/90">
-                              · Kontrak On-Chain:{' '}
+                              · On-Chain Contracts:{' '}
                               {whale.smartContractInteractions
                                 .slice(0, 3)
                                 .map((c) => `${c.name} (${c.callCount}x)`)
@@ -1806,7 +1806,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                               ))}
                               {followedProfile.notes && (
                                 <span className="rounded border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-200/90">
-                                  Catatan: {followedProfile.notes}
+                                  Notes: {followedProfile.notes}
                                 </span>
                               )}
                             </div>
@@ -1816,7 +1816,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                           <div className="rounded-lg border border-cyan-500/35 bg-[#090D16] p-3 space-y-2.5">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="text-[11px] font-medium text-slate-400 mr-1">
-                                Tag Perilaku:
+                                Behavior Tags:
                               </span>
                               {WHALE_BEHAVIOR_TAG_PRESETS.map((preset) => {
                                 const selected = draftNoteTags.some(
@@ -1851,7 +1851,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                                     setDraftCustomTag('');
                                   }
                                 }}
-                                placeholder="Tag kustom (Enter)..."
+                                placeholder="Custom tag (Enter)..."
                                 className="w-44 rounded border border-slate-700 bg-[#0F1623] px-2.5 py-1 text-[11px] text-slate-100 focus:border-cyan-500 focus:outline-none"
                               />
                               {draftNoteTags.map((t) => (
@@ -1876,7 +1876,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                                 type="text"
                                 value={draftNoteText}
                                 onChange={(e) => setDraftNoteText(e.target.value.slice(0, 280))}
-                                placeholder="Catatan kustom (misal: Entry cepat saat breakout, rutin scalp +30%)..."
+                                placeholder="Custom note (e.g. Fast breakout entry, regular +30% scalper)..."
                                 className="flex-1 rounded border border-slate-700 bg-[#0F1623] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
                               />
                               <div className="flex items-center gap-1.5 shrink-0">
@@ -1885,7 +1885,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                                   onClick={() => setEditingNoteWallet(null)}
                                   className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-[11px] text-slate-300 hover:text-white"
                                 >
-                                  Batal
+                                  Cancel
                                 </button>
                                 <button
                                   type="button"
@@ -1902,10 +1902,10 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                                   <Check className="h-3 w-3" />
                                   <span>
                                     {savingNoteWallet
-                                      ? 'Menyimpan...'
+                                      ? 'Saving...'
                                       : followedProfile
-                                      ? 'Simpan Catatan'
-                                      : 'Simpan & Follow'}
+                                      ? 'Save Notes'
+                                      : 'Save & Follow'}
                                   </span>
                                 </button>
                               </div>
@@ -1915,19 +1915,19 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
 
                         <div className="flex flex-wrap items-center gap-x-5 gap-y-1 font-mono text-xs tabular-nums text-slate-300">
                           <span>
-                            Total Beli:{' '}
+                            Total Bought:{' '}
                             <strong className="text-emerald-400">
                               {formatCompactUsd(whale.totalBuyUsd)}
                             </strong>
                           </span>
                           <span>
-                            Total Jual:{' '}
+                            Total Sold:{' '}
                             <strong className="text-red-400">
                               {formatCompactUsd(whale.totalSellUsd)}
                             </strong>
                           </span>
                           <span>
-                            Net Akumulasi:{' '}
+                            Net Accumulation:{' '}
                             <strong
                               className={whale.netBuyUsd >= 0 ? 'text-emerald-400' : 'text-red-400'}
                             >
@@ -1936,7 +1936,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                             </strong>
                           </span>
                           <span>
-                            Rata-rata/Order:{' '}
+                            Avg/Order:{' '}
                             <strong className="text-slate-200">
                               {formatCompactUsd(whale.avgBuyUsd)}
                             </strong>
@@ -1955,7 +1955,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                           )}
                           {typeof whale.pnl30dUsd === 'number' && (
                             <span>
-                              PNL 30H:{' '}
+                              30D PNL:{' '}
                               <strong
                                 className={
                                   whale.pnl30dUsd > 0 ? 'text-emerald-400' : 'text-red-400'
@@ -1975,7 +1975,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                         {displayedRecentTrades.length > 0 && (
                           <div className="space-y-1 pt-0.5">
                             <p className="text-[11px] font-medium text-slate-400">
-                              Verifikasi Transaksi On-Chain ({whaleExplorerLabel}):
+                              Verify On-Chain Transactions ({whaleExplorerLabel}):
                             </p>
                             <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono tabular-nums">
                               {displayedRecentTrades.map((tr) => {
@@ -1995,7 +1995,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                                     title={
                                       tr.noiseReason ||
                                       tr.flowDirection ||
-                                      `Buka bukti transaksi di ${whaleExplorerLabel}`
+                                      `View transaction proof on ${whaleExplorerLabel}`
                                     }
                                     className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 transition-colors hover:brightness-125 ${
                                       tr.isNoise
@@ -2009,8 +2009,8 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                                       {tr.isNoise
                                         ? tr.categoryLabel || 'Noise'
                                         : tr.kind === 'buy'
-                                        ? 'Beli'
-                                        : 'Jual'}{' '}
+                                        ? 'Buy'
+                                        : 'Sell'}{' '}
                                       {formatCompactUsd(tr.usdValue)}
                                     </span>
                                     {typeof tr.pctOfDailyVolume === 'number' &&
@@ -2049,7 +2049,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                         <div className="flex flex-wrap items-center gap-2">
                           <GitBranch className="h-4 w-4 text-cyan-400" />
                           <h5 className="font-display text-sm font-bold text-slate-100">
-                            Investigasi Mendalam Wallet &amp; Cluster Owner On-Chain
+                            Deep On-Chain Wallet &amp; Owner Cluster Investigation
                           </h5>
                           <span
                             className={`rounded border px-2 py-0.5 text-[10px] font-semibold ${
@@ -2069,10 +2069,10 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                           <span>{shortenAddress(clusterTrace.address, 6)}</span>
                           <span>· {clusterTrace.entityLabel}</span>
                           <span>
-                            · Saldo {clusterTrace.nativeBalance.toFixed(3)} {clusterTrace.nativeSymbol}
+                            · Balance {clusterTrace.nativeBalance.toFixed(3)} {clusterTrace.nativeSymbol}
                           </span>
                           <span>
-                            · Portofolio {formatCompactUsd(clusterTrace.portfolioValueUsd)}
+                            · Portfolio {formatCompactUsd(clusterTrace.portfolioValueUsd)}
                           </span>
                           <span>· {clusterTrace.historicalSummary}</span>
                           <a
@@ -2108,7 +2108,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                             className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] text-slate-200 hover:text-white"
                           >
                             <ArrowLeft className="h-3 w-3" />
-                            <span>Kembali</span>
+                            <span>Back</span>
                           </button>
                         )}
                         <button
@@ -2119,7 +2119,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                           }}
                           className="text-xs text-slate-400 hover:text-white"
                         >
-                          Tutup Cluster
+                          Close Cluster
                         </button>
                       </div>
                     </div>
@@ -2131,21 +2131,21 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                       </p>
                       <p className="text-[11px] text-slate-400">{clusterTrace.ownerClusterSummary}</p>
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 font-mono text-[11px] tabular-nums text-slate-300">
-                        <span>Dipindai: {clusterTrace.scannedTxCount} tx</span>
+                        <span>Scanned: {clusterTrace.scannedTxCount} tx</span>
                         <span className="text-emerald-400">
-                          Beli/Jual Asli: {clusterTrace.realBuySellTxCount} tx
+                          Real Buys/Sells: {clusterTrace.realBuySellTxCount} tx
                         </span>
                         <span className="text-amber-300">
-                          Swap Transit / Bridge: {clusterTrace.swapOrBridgePassThroughCount} tx
+                          Transit Swap / Bridge: {clusterTrace.swapOrBridgePassThroughCount} tx
                         </span>
                         <span className="text-slate-400">
-                          Transfer Gas / Internal: {clusterTrace.internalTransferCount} tx
+                          Gas / Internal Transfers: {clusterTrace.internalTransferCount} tx
                         </span>
-                        <span className="text-slate-500">Sumber: {clusterTrace.dataSource}</span>
+                        <span className="text-slate-500">Source: {clusterTrace.dataSource}</span>
                       </div>
                       {clusterTrace.autoBehaviorTags && clusterTrace.autoBehaviorTags.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                          <span className="text-[10px] text-slate-400">Auto-Label On-Chain:</span>
+                          <span className="text-[10px] text-slate-400">On-Chain Auto-Labels:</span>
                           {clusterTrace.autoBehaviorTags.map((tag) => (
                             <span
                               key={tag}
@@ -2183,7 +2183,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                           autoTelegramNotify: true,
                         })
                       }
-                      title={`Peta Koneksi Wallet ${shortenAddress(clusterTrace.address, 5)}`}
+                      title={`Wallet Connection Map ${shortenAddress(clusterTrace.address, 5)}`}
                       subtitle={clusterTrace.ownerClusterSummary}
                     />
 
@@ -2192,7 +2192,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                       <div className="flex flex-col gap-2.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-3.5 sm:flex-row sm:items-center sm:justify-between">
                         <div className="space-y-0.5 min-w-0">
                           <p className="text-xs font-semibold text-emerald-300">
-                            Wallet Utama / Owner Asli Terduga ({clusterTrace.primaryRealOwnerWallet.confidencePct}% Keyakinan)
+                            Suspected Primary / Real Owner Wallet ({clusterTrace.primaryRealOwnerWallet.confidencePct}% Confidence)
                           </p>
                           <p className="font-mono text-xs text-slate-100 truncate">
                             {clusterTrace.primaryRealOwnerWallet.address}
@@ -2217,21 +2217,21 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                             className="inline-flex items-center gap-1 rounded border border-cyan-500/50 bg-[#090D16] px-2.5 py-1 text-[11px] font-medium text-cyan-200 hover:bg-slate-800"
                           >
                             <GitBranch className="h-3 w-3" />
-                            <span>Telusuri Wallet Asli</span>
+                            <span>Trace Real Wallet</span>
                           </button>
                           <button
                             type="button"
                             onClick={() =>
                               void onFollowWhale({
                                 walletAddress: clusterTrace.primaryRealOwnerWallet!.address,
-                                label: `Owner Asli ${activeCandidate?.symbol || ''}`.trim(),
+                                label: `Real Owner ${activeCandidate?.symbol || ''}`.trim(),
                                 chainId: clusterTrace.chainId,
                                 autoTelegramNotify: true,
                               })
                             }
                             className="inline-flex items-center gap-1 rounded bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-emerald-400"
                           >
-                            <span>+ Follow Wallet Asli</span>
+                            <span>+ Follow Real Wallet</span>
                           </button>
                           <a
                             href={clusterTrace.primaryRealOwnerWallet.explorerUrl}
@@ -2250,16 +2250,16 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <p className="text-xs font-semibold text-slate-200">
-                          Wallet Terhubung dalam Jaringan ({clusterTrace.linkedWallets.length})
+                          Connected Network Wallets ({clusterTrace.linkedWallets.length})
                         </p>
                         <span className="text-[11px] text-slate-500">
-                          Klik &ldquo;Telusuri Lanjut&rdquo; untuk melacak hop berikutnya
+                          Click &ldquo;Trace Further&rdquo; to track the next hop
                         </span>
                       </div>
 
                       {clusterTrace.linkedWallets.length === 0 ? (
                         <div className="rounded-lg border border-slate-800 bg-[#0F1623] p-4 text-xs text-slate-400">
-                          Tidak ditemukan wallet penerima sweep, sumber gas, atau sibling yang dominan pada {clusterTrace.scannedTxCount} transaksi terbaru.
+                          No dominant sweep recipient, gas source, or sibling wallets found across the latest {clusterTrace.scannedTxCount} transactions.
                         </div>
                       ) : (
                         <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
@@ -2300,17 +2300,17 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                                 <div className="text-[11px] text-slate-300 space-y-0.5">
                                   <p>
                                     <strong className="text-slate-100">{lw.relationshipLabel}</strong>{' '}
-                                    · Peran: {lw.inferredRoleLabel}
+                                    · Role: {lw.inferredRoleLabel}
                                   </p>
                                   <p className="text-slate-400 leading-relaxed">{lw.evidenceSummary}</p>
                                   <p className="font-mono text-[10px] text-slate-400 tabular-nums">
-                                    {lw.transferCount}x interaksi · {lw.totalSolOrNativeMoved}{' '}
+                                    {lw.transferCount}x interactions · {lw.totalSolOrNativeMoved}{' '}
                                     {lw.nativeSymbol} (~{formatCompactUsd(lw.totalUsdMovedEst)})
                                     {lw.realBuySellCount > 0
-                                      ? ` · ${lw.realBuySellCount}x swap DEX`
+                                      ? ` · ${lw.realBuySellCount}x DEX swaps`
                                       : ''}
                                     {lw.nativeBalance > 0
-                                      ? ` · Saldo ${lw.nativeBalance.toFixed(2)} ${lw.nativeSymbol}`
+                                      ? ` · Balance ${lw.nativeBalance.toFixed(2)} ${lw.nativeSymbol}`
                                       : ''}
                                   </p>
                                 </div>
@@ -2329,7 +2329,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                                     className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-medium text-cyan-200 hover:bg-cyan-500/20"
                                   >
                                     <GitBranch className="h-3 w-3" />
-                                    <span>Telusuri Lanjut ↗</span>
+                                    <span>Trace Further ↗</span>
                                   </button>
                                   <button
                                     type="button"
@@ -2343,7 +2343,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                                     }
                                     className="rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300 hover:bg-emerald-500/20"
                                   >
-                                    {isFollowedLw ? 'Terpantau ✓' : '+ Follow'}
+                                    {isFollowedLw ? 'Following ✓' : '+ Follow'}
                                   </button>
                                   <a
                                     href={lw.explorerUrl}
@@ -2361,7 +2361,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                                       rel="noreferrer"
                                       className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400 hover:text-white"
                                     >
-                                      <span>Bukti Tx</span>
+                                      <span>Tx Proof</span>
                                       <ArrowUpRight className="h-2.5 w-2.5" />
                                     </a>
                                   )}
@@ -2378,14 +2378,14 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <p className="text-xs font-semibold text-slate-200">
-                            Histori Transaksi Terverifikasi ({clusterTrace.recentTransactions.length})
+                            Verified Transaction History ({clusterTrace.recentTransactions.length})
                           </p>
                           <div className="inline-flex items-center gap-1 rounded border border-slate-800 bg-[#0F1623] p-0.5 text-[10px]">
                             {(
                               [
-                                { id: 'all', label: 'Semua' },
-                                { id: 'real', label: 'Beli/Jual Asli' },
-                                { id: 'noise', label: 'Transfer & Bridge (Noise)' },
+                                { id: 'all', label: 'All' },
+                                { id: 'real', label: 'Real Buys/Sells' },
+                                { id: 'noise', label: 'Transfers & Bridges (Noise)' },
                               ] as const
                             ).map((t) => (
                               <button
@@ -2437,7 +2437,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                                   </div>
                                   <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-slate-400">
                                     <span>
-                                      {new Date(tx.timestamp).toLocaleString('id-ID', {
+                                      {new Date(tx.timestamp).toLocaleString('en-US', {
                                         day: '2-digit',
                                         month: 'short',
                                         hour: '2-digit',
@@ -2456,7 +2456,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                                         }
                                         className="text-cyan-300 hover:underline"
                                       >
-                                        Lawan: {tx.counterpartyLabel || shortenAddress(tx.counterpartyAddress, 4)}
+                                        Counterparty: {tx.counterpartyLabel || shortenAddress(tx.counterpartyAddress, 4)}
                                       </button>
                                     )}
                                   </div>
@@ -2500,23 +2500,23 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="space-y-0.5">
                         <p className="text-xs font-semibold text-emerald-400">
-                          Inspeksi Portofolio &amp; PnL (%) On-Chain Whale
+                          On-Chain Whale Portfolio &amp; PnL (%) Inspection
                         </p>
                         <p className="font-mono text-xs text-slate-300 tabular-nums">
                           {shortenAddress(inspectedWhale.address, 6)} ·{' '}
                           {isValidEvmAddress(inspectedWhale.address)
                             ? `EVM (${getPumpFunChainMeta(activeCandidate?.chainId, inspectedWhale.address).label})`
-                            : `Saldo ${inspectedWhale.solBalance.toFixed(2)} SOL`}{' '}
+                            : `Balance ${inspectedWhale.solBalance.toFixed(2)} SOL`}{' '}
                           · Total {formatCompactUsd(inspectedWhale.totalUsdValue)}
                           {inspectedPositions && (
                             <>
                               {' · '}
                               <span className="text-emerald-400 font-semibold">
-                                {inspectedPositions.winningCount} Untung
+                                {inspectedPositions.winningCount} Profit
                               </span>
                               {' / '}
                               <span className="text-red-400 font-semibold">
-                                {inspectedPositions.losingCount} Rugi
+                                {inspectedPositions.losingCount} Loss
                               </span>
                               {' · '}
                               <span
@@ -2541,7 +2541,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                         }}
                         className="text-xs text-slate-400 hover:text-white"
                       >
-                        Tutup Inspeksi
+                        Close Inspection
                       </button>
                     </div>
 
@@ -2563,8 +2563,8 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                               pos.holdingStatus === 'exited'
                                 ? pos.totalPnlUsd
                                 : pos.unrealizedPnlUsd;
-                            const isWin = pos.status === 'untung';
-                            const isLoss = pos.status === 'rugi';
+                            const isWin = pos.status === 'profit';
+                            const isLoss = pos.status === 'loss';
                             const isFocused = pos.mint === activeCandidate?.mint;
                             return (
                               <div
@@ -2588,7 +2588,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                                       {pos.holdingStatus === 'holding'
                                         ? 'Hold'
                                         : pos.holdingStatus === 'partial_tp'
-                                        ? 'TP Sebagian'
+                                        ? 'Partial TP'
                                         : 'Exit'}
                                     </span>
                                   </div>
@@ -2607,7 +2607,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                                       <TrendingDown className="h-3 w-3" />
                                     ) : null}
                                     <span>
-                                      {isWin ? 'UNTUNG ' : isLoss ? 'RUGI ' : ''}
+                                      {isWin ? 'PROFIT ' : isLoss ? 'LOSS ' : ''}
                                       {pct !== null ? formatSignedPct(pct) : '—'}
                                     </span>
                                   </span>
@@ -2616,7 +2616,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                                   <span>
                                     {pos.currentHoldingValueUsd > 0
                                       ? `Hold ${formatCompactUsd(pos.currentHoldingValueUsd)}`
-                                      : `Jual ${formatCompactUsd(pos.totalSoldUsd)}`}
+                                      : `Sold ${formatCompactUsd(pos.totalSoldUsd)}`}
                                   </span>
                                   <span
                                     className={
@@ -2637,7 +2637,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                                         pos.currentPriceUsd
                                       )}`
                                     : `Spot ${formatPrice(pos.currentPriceUsd)}`}{' '}
-                                  · {pos.pnlBasisSource === 'onchain_cost_basis' ? 'On-Chain' : 'Est. 24j'}
+                                  · {pos.pnlBasisSource === 'onchain_cost_basis' ? 'On-Chain' : 'Est. 24h'}
                                 </p>
                               </div>
                             );
@@ -2657,7 +2657,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                               </span>
                             </div>
                             <p className="text-[11px] text-slate-400 mt-0.5">
-                              {t.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} token
+                              {t.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} tokens
                             </p>
                           </div>
                         ))}
@@ -2669,7 +2669,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
             </>
           ) : (
             <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-10 text-center text-xs text-slate-400">
-              Pilih salah satu koin dari daftar di kiri untuk melihat chart interaktif, wallet whale yang sedang rutin akumulasi, serta analisa peluang 2x.
+              Select a coin from the list on the left to view the interactive chart, recurring whale accumulation wallets, and 2x upside analysis.
             </div>
           )}
         </div>

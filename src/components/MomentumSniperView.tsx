@@ -127,7 +127,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
       );
       if (!res.ok) {
         const errData = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errData.error || 'Gagal memindai peluang snipe multi-chain.');
+        throw new Error(errData.error || 'Failed to scan multi-chain snipe opportunities.');
       }
       const data = (await res.json()) as {
         candidates: SnipeCandidate[];
@@ -142,7 +142,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
       });
     } catch (err) {
       if (showSpinner) {
-        setError(err instanceof Error ? err.message : 'Gagal memuat scanner snipe.');
+        setError(err instanceof Error ? err.message : 'Failed to load snipe scanner.');
       }
     } finally {
       inFlightRef.current = false;
@@ -179,7 +179,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
   const filteredCandidates = useMemo(() => {
     return candidates.filter((c) => {
       if (dismissedMintSet.has(c.mint)) return false;
-      if (filterTab === 'early') return c.snipePhase === 'Breakout Awal' || (c.priceChange1h > 0 && c.priceChange1h <= 55 && c.snipeScore >= 60);
+      if (filterTab === 'early') return c.snipePhase === 'Early Breakout' || (c.priceChange1h > 0 && c.priceChange1h <= 55 && c.snipeScore >= 60);
       if (filterTab === 'high_score') return c.snipeScore >= 65;
       if (filterTab === 'spike') return c.volumeSpikeRatio >= 2.0;
       return true;
@@ -217,7 +217,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
       .then(async (res) => {
         if (!res.ok) {
           const err = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(err.error || 'Audit mint gagal');
+          throw new Error(err.error || 'Mint audit failed');
         }
         return (await res.json()) as MintSecurityAudit;
       })
@@ -227,7 +227,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
       .catch((err) => {
         if (!cancelled) {
           setAuditError(
-            err instanceof Error ? err.message : 'Gagal membaca otoritas mint on-chain.'
+            err instanceof Error ? err.message : 'Failed to read on-chain mint authority.'
           );
         }
       })
@@ -242,7 +242,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
 
   const summaryStats = useMemo(() => {
     const breakoutCount = candidates.filter(
-      (c) => c.snipePhase === 'Breakout Awal' || c.snipePhase === 'Momentum Aktif'
+      (c) => c.snipePhase === 'Early Breakout' || c.snipePhase === 'Active Momentum'
     ).length;
     const topBuyRatio =
       candidates.length > 0 ? Math.max(...candidates.map((c) => c.buyRatio5m)) : 0;
@@ -266,13 +266,13 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || 'Gagal menjalankan evaluasi AI.');
+        throw new Error(err.error || 'Failed to run AI evaluation.');
       }
       const data = (await res.json()) as SnipeAnalysisResult;
       setSnipeAnalysis(data);
     } catch (err) {
       setSnipeAnalysisError(
-        err instanceof Error ? err.message : 'Gagal menganalisa kelayakan snipe.'
+        err instanceof Error ? err.message : 'Failed to analyze snipe feasibility.'
       );
     } finally {
       setAnalyzingSnipe(false);
@@ -382,49 +382,49 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
       {/* 4-Column Snipe Strategy KPI Strip */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-          <p className="text-xs text-slate-400">Setup Breakout Aktif</p>
+          <p className="text-xs text-slate-400">Active Breakout Setups</p>
           <p className="mt-1.5 font-mono text-2xl font-semibold text-emerald-400 tabular-nums">
             {summaryStats.breakoutCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Dari {candidates.length} token Solana tersaring
+            Out of {candidates.length} filtered tokens
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-          <p className="text-xs text-slate-400">Tekanan Beli 5m Tertinggi</p>
+          <p className="text-xs text-slate-400">Peak 5m Buy Pressure</p>
           <p className="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
             {summaryStats.topBuyRatio.toFixed(1)}%
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Rasio transaksi beli vs jual 5 menit
+            5-minute buy vs. sell transaction ratio
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-          <p className="text-xs text-slate-400">Akselerasi Volume Puncak</p>
+          <p className="text-xs text-slate-400">Peak Volume Acceleration</p>
           <p className="mt-1.5 font-mono text-2xl font-semibold text-amber-400 tabular-nums">
             {summaryStats.topSpike.toFixed(1)}x
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Kecepatan volume 5m dibanding rata-rata 1j
+            5m volume velocity vs. 1h average
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-          <p className="text-xs text-slate-400">Target Profit &amp; Gate EV+</p>
+          <p className="text-xs text-slate-400">Profit Target &amp; EV+ Gate</p>
           <p className="mt-1.5 font-mono text-2xl font-semibold text-emerald-400 tabular-nums">
             +25% – +{sniperTargetPct}%
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            {sniperEvStats.evPassedCount}/{filteredCandidates.length} lolos E &gt; 0% (SL -{sniperSlPct}%)
+            {sniperEvStats.evPassedCount}/{filteredCandidates.length} passed E &gt; 0% (SL -{sniperSlPct}%)
           </p>
         </div>
       </div>
 
       {/* Expectancy Profit Validation Module for Sniper Signals (25%–50% Target) */}
       <section
-        aria-label="Modul Validasi Expectancy Sniper"
+        aria-label="Sniper Expectancy Validation Module"
         className="rounded-xl border border-cyan-500/25 bg-[#0F1623] p-4 space-y-3"
       >
         <div className="flex flex-col gap-2.5 border-b border-slate-800 pb-3 xl:flex-row xl:items-center xl:justify-between">
@@ -432,11 +432,11 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
             <div className="flex items-center gap-2">
               <Calculator className="h-4 w-4 text-cyan-400 shrink-0" />
               <h2 className="font-display text-sm font-semibold text-slate-100">
-                Validasi Expectancy Sniper · E = (Pw × W) − (Pl × L) − C (Target 25%–50%)
+                Sniper Expectancy Validation · E = (Pw × W) − (Pl × L) − C (25%–50% Target)
               </h2>
             </div>
             <p className="mt-0.5 text-xs text-slate-400">
-              Notifikasi lonjakan volume &amp; sniper hanya diteruskan jika target TP berada di rentang 25%–50% dan Expectancy E &gt; 0% setelah biaya DEX/slippage.
+              Volume spike &amp; sniper alerts only pass when TP is within 25%–50% and Expectancy E &gt; 0% net of DEX fees and slippage.
             </p>
           </div>
 
@@ -498,8 +498,8 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
               <p className="font-sans text-[11px] text-slate-400">
                 PF {activeNotificationGate.profitFactor.toFixed(2)}x ·{' '}
                 {activeNotificationGate.tradesForDaily25
-                  ? `Estimasi ~${activeNotificationGate.tradesForDaily25} setup EV+ untuk +25%/hari`
-                  : 'Expectancy negatif — tidak memenuhi syarat +25%/hari'}
+                  ? `Est. ~${activeNotificationGate.tradesForDaily25} EV+ setups for +25%/day`
+                  : 'Negative expectancy — does not qualify for +25%/day'}
               </p>
             </div>
 
@@ -511,13 +511,13 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
               }`}
             >
               {activeNotificationGate.isValid
-                ? 'NOTIFIKASI SNIPER AKTIF (E > 0) ✓'
-                : 'NOTIFIKASI DITAHAN (E <= 0)'}
+                ? 'SNIPER ALERTS ACTIVE (E > 0) ✓'
+                : 'ALERTS HELD (E <= 0)'}
             </span>
           </div>
         ) : (
           <p className="text-xs text-slate-500">
-            Pilih kandidat token di bawah untuk menghitung validasi Expectancy E = (Pw × W) − (Pl × L) − C.
+            Select a token candidate below to calculate Expectancy E = (Pw × W) − (Pl × L) − C.
           </p>
         )}
       </section>
@@ -539,10 +539,10 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-base font-semibold text-slate-100">
-                  Pemindai Momentum Snipe (+50% Target) · {activeChainMeta.label}
+                  Momentum Snipe Scanner (+50% Target) · {activeChainMeta.label}
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Menyaring token Pump.fun terbaru (Solana, Elysium &amp; multi-chain) berdasarkan lonjakan volume awal, dominasi beli 5m, dan ruang market cap
+                  Filters emerging Pump.fun tokens (Solana, Elysium &amp; multi-chain) by early volume surge, 5m buy dominance, and market cap headroom
                 </p>
               </div>
               <button
@@ -551,7 +551,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                <span>Pindai Ulang</span>
+                <span>Rescan</span>
               </button>
             </div>
 
@@ -573,7 +573,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                         : 'border-slate-800 bg-[#090D16] text-slate-400 hover:border-slate-700 hover:text-slate-200'
                     }`}
                   >
-                    {chain.id === 'all' ? 'Semua Chain' : `${chain.shortLabel} · ${chain.label}`}
+                    {chain.id === 'all' ? 'All Chains' : `${chain.shortLabel} · ${chain.label}`}
                   </button>
                 );
               })}
@@ -584,9 +584,9 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
               <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800/80 bg-[#090D16] p-1 overflow-x-auto">
                 {(
                   [
-                    { id: 'all', label: 'Semua' },
-                    { id: 'early', label: 'Breakout Awal' },
-                    { id: 'high_score', label: 'Skor >= 65' },
+                    { id: 'all', label: 'All' },
+                    { id: 'early', label: 'Early Breakout' },
+                    { id: 'high_score', label: 'Score >= 65' },
                     { id: 'spike', label: 'Vol >= 2.0x' },
                   ] as const
                 ).map((tab) => (
@@ -619,11 +619,11 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                     }`}
                   >
                     <EyeOff className="h-3.5 w-3.5 shrink-0" />
-                    <span>Disembunyikan ({dismissedCoins.length})</span>
+                    <span>Hidden ({dismissedCoins.length})</span>
                   </button>
                 )}
                 <select
-                  aria-label="Batas Maksimal Market Cap"
+                  aria-label="Maximum Market Cap"
                   value={maxMcap}
                   onChange={(e) => setMaxMcap(Number(e.target.value))}
                   className="max-w-full min-w-0 rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
@@ -631,11 +631,11 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                   <option value={5_000_000}>MCap &lt; $5M</option>
                   <option value={25_000_000}>MCap &lt; $25M</option>
                   <option value={100_000_000}>MCap &lt; $100M</option>
-                  <option value={0}>Semua MCap</option>
+                  <option value={0}>All MCaps</option>
                 </select>
 
                 <select
-                  aria-label="Likuiditas Minimum"
+                  aria-label="Minimum Liquidity"
                   value={minLiquidity}
                   onChange={(e) => setMinLiquidity(Number(e.target.value))}
                   className="max-w-full min-w-0 rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
@@ -668,12 +668,12 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr className="border-b border-slate-800 text-[11px] font-medium text-slate-400">
-                  <th className="py-2.5 pl-4 pr-2">Kandidat / MCap</th>
-                  <th className="px-2 py-2.5 text-right">Harga &rarr; +50%</th>
-                  <th className="px-2 py-2.5 text-right">5m / 1j</th>
-                  <th className="px-2 py-2.5 text-right">Vol 5m / Rasio</th>
-                  <th className="px-2 py-2.5 text-right">Beli 5m</th>
-                  <th className="py-2.5 pl-2 pr-4 text-right">Skor / Fase</th>
+                  <th className="py-2.5 pl-4 pr-2">Candidate / MCap</th>
+                  <th className="px-2 py-2.5 text-right">Price &rarr; +50%</th>
+                  <th className="px-2 py-2.5 text-right">5m / 1h</th>
+                  <th className="px-2 py-2.5 text-right">5m Vol / Ratio</th>
+                  <th className="px-2 py-2.5 text-right">5m Buy</th>
+                  <th className="py-2.5 pl-2 pr-4 text-right">Score / Phase</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70 text-xs">
@@ -688,18 +688,18 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                 ) : filteredCandidates.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-4 py-12 text-center text-sm text-slate-400">
-                      Tidak ada kandidat snipe yang memenuhi filter saat ini. Coba naikkan batas Market Cap atau turunkan filter likuiditas.
+                      No snipe candidates match the current filters. Try raising the Market Cap limit or lowering the minimum liquidity filter.
                     </td>
                   </tr>
                 ) : (
                   filteredCandidates.map((item, idx) => {
                     const isSelected = activeCandidate?.mint === item.mint;
                     const phaseColor =
-                      item.snipePhase === 'Breakout Awal'
+                      item.snipePhase === 'Early Breakout'
                         ? 'text-emerald-400'
-                        : item.snipePhase === 'Momentum Aktif'
+                        : item.snipePhase === 'Active Momentum'
                         ? 'text-amber-400'
-                        : item.snipePhase === 'Sudah Ekstensi'
+                        : item.snipePhase === 'Overextended'
                         ? 'text-red-400'
                         : 'text-slate-400';
                     const rowEv =
@@ -780,7 +780,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                               item.priceChange1h >= 0 ? 'text-emerald-400/80' : 'text-red-400/80'
                             }`}
                           >
-                            {formatSignedPct(item.priceChange1h)} 1j
+                            {formatSignedPct(item.priceChange1h)} 1h
                           </div>
                         </td>
 
@@ -808,7 +808,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                             {item.buyRatio5m.toFixed(0)}%
                           </span>
                           <div className="text-[11px] text-slate-500">
-                            {item.txns5mBuys}B/{item.txns5mSells}J
+                            {item.txns5mBuys}B/{item.txns5mSells}S
                           </div>
                         </td>
 
@@ -825,7 +825,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                             }`}
                           >
                             E={rowEv.expectedPct >= 0 ? '+' : ''}
-                            {rowEv.expectedPct.toFixed(1)}% · {rowEv.expectedPct > 0 ? 'EV+ ✓' : 'Ditahan'}
+                            {rowEv.expectedPct.toFixed(1)}% · {rowEv.expectedPct > 0 ? 'EV+ ✓' : 'Held'}
                           </div>
                         </td>
                       </tr>
@@ -838,9 +838,9 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
 
           {updatedAt && (
             <div className="border-t border-slate-800/80 px-4 py-2.5 text-[11px] text-slate-500 flex items-center justify-between">
-              <span>Pemindaian otomatis · Data DexScreener Multi-Chain Pump.fun ({activeChainMeta.label})</span>
+              <span>Auto-scanning · Multi-Chain Pump.fun Data via DexScreener ({activeChainMeta.label})</span>
               <span className="font-mono tabular-nums">
-                {new Date(updatedAt).toLocaleTimeString('id-ID')}
+                {new Date(updatedAt).toLocaleTimeString('en-US')}
               </span>
             </div>
           )}
@@ -881,7 +881,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                       ) : (
                         <Copy className="h-3 w-3" />
                       )}
-                      <span>{copiedMint ? 'Disalin' : 'Salin Mint'}</span>
+                      <span>{copiedMint ? 'Copied' : 'Copy Mint'}</span>
                     </button>
                   </div>
                 </div>
@@ -893,7 +893,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                     className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-emerald-300 hover:border-emerald-500/50 transition-colors whitespace-nowrap"
                   >
                     <BarChart2 className="h-3 w-3" />
-                    <span>Chart Candle</span>
+                    <span>Candle Chart</span>
                   </button>
                   <button
                     type="button"
@@ -904,7 +904,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                         : 'border-slate-700 bg-slate-800/80 text-slate-300 hover:text-white'
                     }`}
                   >
-                    {watchlistMints.includes(activeCandidate.mint) ? 'Dipantau' : '+ Watchlist'}
+                    {watchlistMints.includes(activeCandidate.mint) ? 'Watching' : '+ Watchlist'}
                   </button>
                   {onDismissCoin && (
                     <button
@@ -914,14 +914,14 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                           mint: activeCandidate.mint,
                           symbol: activeCandidate.symbol,
                           name: activeCandidate.name,
-                          reason: 'Disembunyikan dari Momentum Sniper',
+                          reason: 'Dismissed from Momentum Sniper',
                         })
                       }
-                      title={`Jangan munculkan lagi ${activeCandidate.symbol}`}
+                      title={`Hide ${activeCandidate.symbol}`}
                       className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-amber-500/45 hover:text-amber-200 transition-colors whitespace-nowrap"
                     >
                       <EyeOff className="h-3 w-3 shrink-0" />
-                      <span>Jangan Munculkan</span>
+                      <span>Hide Coin</span>
                     </button>
                   )}
                   <a
@@ -940,7 +940,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
               <div className="space-y-3">
                 <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3">
                   <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-400">
-                    <span>Skor Kuantitatif: {activeCandidate.snipeScore}/100</span>
+                    <span>Quantitative Score: {activeCandidate.snipeScore}/100</span>
                     <span className="font-mono text-emerald-400 tabular-nums">
                       Target +50%: {formatPrice(activeCandidate.target50PriceUsd)}
                     </span>
@@ -956,7 +956,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
 
                 {activeCandidate.snipeReasons.length > 0 && (
                   <div className="space-y-1.5 text-xs">
-                    <p className="font-medium text-slate-300">Pemicu Sinyal Momentum:</p>
+                    <p className="font-medium text-slate-300">Momentum Signal Triggers:</p>
                     <div className="flex flex-wrap gap-x-3 gap-y-1 text-slate-400">
                       {activeCandidate.snipeReasons.map((reason, idx) => (
                         <span key={idx} className="inline-flex items-center gap-1">
@@ -974,10 +974,10 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200">
                     <ShieldCheck className="h-4 w-4 text-emerald-400" />
-                    Audit Keamanan Kontrak Mint (Mainnet RPC)
+                    Mint Contract Security Audit (Mainnet RPC)
                   </span>
                   {auditing && (
-                    <span className="text-[11px] text-slate-400">Memeriksa...</span>
+                    <span className="text-[11px] text-slate-400">Checking...</span>
                   )}
                 </div>
 
@@ -998,7 +998,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                           <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
                         )}
                         <span>
-                          {audit.mintAuthorityRenounced ? 'Renounced (Aman)' : 'Aktif (Risiko Cetak)'}
+                          {audit.mintAuthorityRenounced ? 'Renounced (Safe)' : 'Active (Mint Risk)'}
                         </span>
                       </p>
                     </div>
@@ -1016,13 +1016,13 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                         )}
                         <span>
-                          {audit.freezeAuthorityDisabled ? 'Nonaktif (Aman)' : 'Aktif (Risiko Freeze)'}
+                          {audit.freezeAuthorityDisabled ? 'Disabled (Safe)' : 'Active (Freeze Risk)'}
                         </span>
                       </p>
                     </div>
 
                     <div className="col-span-2 flex items-center justify-between border-t border-slate-800/80 pt-2 font-mono text-[11px] text-slate-400 tabular-nums">
-                      <span>Suplai: {audit.supplyUi.toLocaleString('en-US', { maximumFractionDigits: 0 })}</span>
+                      <span>Supply: {audit.supplyUi.toLocaleString('en-US', { maximumFractionDigits: 0 })}</span>
                       <span>Program: {audit.tokenProgram}</span>
                     </div>
                   </div>
@@ -1034,10 +1034,10 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200">
                     <Calculator className="h-4 w-4 text-emerald-400" />
-                    Kalkulator Eksekusi Target +50%
+                    +50% Target Execution Calculator
                   </span>
                   <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-                    Saldo: {walletSolBalance.toFixed(3)} SOL
+                    Balance: {walletSolBalance.toFixed(3)} SOL
                   </span>
                 </div>
 
@@ -1047,7 +1047,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                       type="number"
                       min="0"
                       step="0.1"
-                      aria-label="Modal SOL untuk snipe"
+                      aria-label="SOL capital for snipe"
                       value={solAmountInput}
                       onChange={(e) => setSolAmountInput(e.target.value)}
                       className="w-full rounded-md border border-slate-700 bg-[#0F1623] py-1.5 pl-3 pr-12 font-mono text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
@@ -1070,7 +1070,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
 
                 <div className="grid grid-cols-2 gap-2.5 text-xs font-mono tabular-nums pt-1">
                   <div>
-                    <p className="font-sans text-[11px] text-slate-500">Modal / Estimasi Token</p>
+                    <p className="font-sans text-[11px] text-slate-500">Capital / Est. Tokens</p>
                     <p className="text-slate-100">
                       ${capitalUsd.toFixed(2)} · {estTokens >= 1000 ? `${(estTokens / 1000).toFixed(1)}K` : estTokens.toFixed(2)} {activeCandidate.symbol}
                     </p>
@@ -1082,15 +1082,15 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                     </p>
                   </div>
                   <div>
-                    <p className="font-sans text-[11px] text-slate-500">Batas Stop-Loss (-{activeSlPct}%)</p>
+                    <p className="font-sans text-[11px] text-slate-500">Stop-Loss (-{activeSlPct}%)</p>
                     <p className="text-red-400">
                       {formatPrice(stopLossPrice)} (-${stopLossRiskUsd.toFixed(2)})
                     </p>
                   </div>
                   <div>
-                    <p className="font-sans text-[11px] text-slate-500">Estimasi Dampak Pool</p>
+                    <p className="font-sans text-[11px] text-slate-500">Est. Pool Impact</p>
                     <p className={estPoolImpactPct > 2 ? 'text-amber-400 font-semibold' : 'text-slate-200'}>
-                      ~{estPoolImpactPct.toFixed(2)}% {estPoolImpactPct > 2 ? '(Tipis)' : '(Aman)'}
+                      ~{estPoolImpactPct.toFixed(2)}% {estPoolImpactPct > 2 ? '(Thin)' : '(Safe)'}
                     </p>
                   </div>
                 </div>
@@ -1108,11 +1108,11 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-2 font-sans text-[10px]">
                       <span className="text-cyan-300">
                         {activeNotificationGate.tradesForDaily25
-                          ? `Target ≥+25%/hari: ~${activeNotificationGate.tradesForDaily25} setup EV+ · ${activeExpectancy.evGrade}`
+                          ? `Target ≥+25%/day: ~${activeNotificationGate.tradesForDaily25} EV+ setups · ${activeExpectancy.evGrade}`
                           : activeExpectancy.evGrade}
                       </span>
                       <span className={activeNotificationGate.isValid ? 'font-semibold text-emerald-300' : 'font-semibold text-red-300'}>
-                        {activeNotificationGate.isValid ? 'NOTIFIKASI EV+ AKTIF ✓' : 'NOTIFIKASI DITAHAN'}
+                        {activeNotificationGate.isValid ? 'EV+ ALERTS ACTIVE ✓' : 'ALERTS HELD'}
                       </span>
                     </div>
                   </div>
@@ -1142,7 +1142,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                         className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors whitespace-nowrap"
                       >
                         <Target className="h-3.5 w-3.5" />
-                        <span>Beli via {dexLabel}</span>
+                        <span>Buy via {dexLabel}</span>
                         <ArrowUpRight className="h-3.5 w-3.5" />
                       </a>
                       <a
@@ -1151,7 +1151,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                         rel="noopener noreferrer"
                         className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-3 py-2.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 transition-colors whitespace-nowrap"
                       >
-                        <span>{candidateChain === 'solana' ? 'Pump.fun (SOL)' : 'Pump.fun Lintas Chain'}</span>
+                        <span>{candidateChain === 'solana' ? 'Pump.fun (SOL)' : 'Pump.fun Cross-Chain'}</span>
                         <ArrowUpRight className="h-3.5 w-3.5" />
                       </a>
                     </div>
@@ -1170,7 +1170,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                     <Sparkles className="h-3.5 w-3.5" />
                   )}
                   <span>
-                    {analyzingSnipe ? 'Mengevaluasi Peluang +50%...' : 'Evaluasi Peluang Naik +50% (AI)'}
+                    {analyzingSnipe ? 'Evaluating +50% Setup...' : 'Evaluate +50% Upside Setup (AI)'}
                   </span>
                 </button>
               </div>
@@ -1185,12 +1185,12 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
               {snipeAnalysis && (
                 <div className="rounded-lg border border-slate-800 bg-[#090D16] p-4 space-y-3 text-xs">
                   <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-                    <span className="font-semibold text-slate-300">Verdict AI (+50% Setup)</span>
+                    <span className="font-semibold text-slate-300">AI Verdict (+50% Setup)</span>
                     <span
                       className={`font-display text-sm font-bold ${
-                        snipeAnalysis.verdict === 'Layak Snipe'
+                        snipeAnalysis.verdict === 'Snipe Ready'
                           ? 'text-emerald-400'
-                          : snipeAnalysis.verdict === 'Tunggu Koreksi'
+                          : snipeAnalysis.verdict === 'Wait for Pullback'
                           ? 'text-amber-400'
                           : 'text-red-400'
                       }`}
@@ -1201,15 +1201,15 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                   <p className="leading-relaxed text-slate-200">{snipeAnalysis.feasibility50Pct}</p>
                   <div className="space-y-1.5 text-slate-400">
                     <p>
-                      <span className="font-semibold text-slate-300">Pendekatan Entry: </span>
+                      <span className="font-semibold text-slate-300">Entry Approach: </span>
                       {snipeAnalysis.entryZone}
                     </p>
                     <p>
-                      <span className="font-semibold text-slate-300">Pendorong Target +50%: </span>
+                      <span className="font-semibold text-slate-300">+50% Target Driver: </span>
                       {snipeAnalysis.target50Reason}
                     </p>
                     <p>
-                      <span className="font-semibold text-slate-300">Batas Invalidasi: </span>
+                      <span className="font-semibold text-slate-300">Invalidation Level: </span>
                       {snipeAnalysis.invalidationLevel}
                     </p>
                   </div>
@@ -1223,7 +1223,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
             </div>
           ) : (
             <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-8 text-center text-xs text-slate-400">
-              Pilih kandidat altcoin dari tabel pemindai untuk mengaudit keamanan kontrak mint dan menghitung eksekusi target +50%.
+              Select an altcoin candidate from the scanner table to audit its mint contract security and calculate +50% target execution.
             </div>
           )}
         </div>

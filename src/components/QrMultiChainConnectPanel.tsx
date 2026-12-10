@@ -44,7 +44,7 @@ interface QrMultiChainConnectPanelProps {
 }
 
 const QR_ALL_CHAINS = [
-  { id: 'all', label: 'Semua Multi-Chain', family: 'multi' as const },
+  { id: 'all', label: 'All Multi-Chain', family: 'multi' as const },
   { id: 'solana', label: 'Solana', family: 'solana' as const },
   { id: 'ethereum', label: 'Ethereum', family: 'evm' as const },
   { id: 'base', label: 'Base', family: 'evm' as const },
@@ -83,7 +83,7 @@ const WALLET_QR_CONFIGS: QrWalletConfig[] = [
     accentBorder: 'border-cyan-400/50',
     accentBg: 'bg-cyan-500/12',
     accentText: 'text-cyan-200',
-    scannerTip: 'Buka aplikasi OKX Wallet → ketuk ikon Scan QR di kanan atas → arahkan ke kode QR.',
+    scannerTip: 'Open the OKX Wallet app → tap the Scan QR icon in the top-right → point at the QR code.',
   },
   {
     id: 'phantom',
@@ -95,7 +95,7 @@ const WALLET_QR_CONFIGS: QrWalletConfig[] = [
     accentBorder: 'border-violet-400/50',
     accentBg: 'bg-violet-500/12',
     accentText: 'text-violet-200',
-    scannerTip: 'Buka aplikasi Phantom → ketuk ikon Browser / Scan QR → arahkan ke kode QR.',
+    scannerTip: 'Open the Phantom app → tap Browser / Scan QR → point at the QR code.',
   },
   {
     id: 'metamask',
@@ -107,7 +107,7 @@ const WALLET_QR_CONFIGS: QrWalletConfig[] = [
     accentBorder: 'border-amber-400/50',
     accentBg: 'bg-amber-500/12',
     accentText: 'text-amber-200',
-    scannerTip: 'Buka aplikasi MetaMask → ketuk ikon Scan QR di pojok kanan atas → arahkan ke kode QR.',
+    scannerTip: 'Open the MetaMask app → tap the Scan QR icon in the top-right corner → point at the QR code.',
   },
   {
     id: 'bitget',
@@ -119,7 +119,7 @@ const WALLET_QR_CONFIGS: QrWalletConfig[] = [
     accentBorder: 'border-teal-400/50',
     accentBg: 'bg-teal-500/12',
     accentText: 'text-teal-200',
-    scannerTip: 'Buka Bitget Wallet → ketuk ikon Scan di pojok kanan atas → arahkan ke kode QR.',
+    scannerTip: 'Open Bitget Wallet → tap the Scan icon in the top-right corner → point at the QR code.',
   },
   {
     id: 'coinbase',
@@ -131,7 +131,7 @@ const WALLET_QR_CONFIGS: QrWalletConfig[] = [
     accentBorder: 'border-blue-400/50',
     accentBg: 'bg-blue-500/12',
     accentText: 'text-blue-200',
-    scannerTip: 'Buka Coinbase Wallet → ketuk ikon Scan QR → arahkan ke kode QR.',
+    scannerTip: 'Open Coinbase Wallet → tap the Scan QR icon → point at the QR code.',
   },
   {
     id: 'trust',
@@ -143,7 +143,7 @@ const WALLET_QR_CONFIGS: QrWalletConfig[] = [
     accentBorder: 'border-sky-400/50',
     accentBg: 'bg-sky-500/12',
     accentText: 'text-sky-200',
-    scannerTip: 'Buka Trust Wallet → ketuk ikon Scan di kanan atas → arahkan ke kode QR.',
+    scannerTip: 'Open Trust Wallet → tap the Scan icon in the top-right → point at the QR code.',
   },
   {
     id: 'solflare',
@@ -155,7 +155,7 @@ const WALLET_QR_CONFIGS: QrWalletConfig[] = [
     accentBorder: 'border-yellow-400/50',
     accentBg: 'bg-yellow-500/12',
     accentText: 'text-yellow-200',
-    scannerTip: 'Buka aplikasi Solflare → buka tab Browser / Scan QR → arahkan ke kode QR.',
+    scannerTip: 'Open the Solflare app → open the Browser / Scan QR tab → point at the QR code.',
   },
 ];
 
@@ -217,7 +217,7 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
         setRemainingSec(Math.max(0, Math.round((created.expiresAt - Date.now()) / 1000)));
       } catch (err) {
         if (sessionRequestIdRef.current !== reqId) return;
-        setError(err instanceof Error ? err.message : 'Gagal membuat kode QR wallet.');
+        setError(err instanceof Error ? err.message : 'Failed to generate wallet QR code.');
         setStatus('expired');
       }
     },
@@ -271,13 +271,13 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
       .then((pngUrl) => {
         if (!active) return;
         if (!pngUrl.startsWith('data:image/png;base64,')) {
-          throw new Error('Output QR tidak valid.');
+          throw new Error('Invalid QR image output.');
         }
         setQrDataUrl(pngUrl);
       })
       .catch((err) => {
         if (!active) return;
-        setError(err instanceof Error ? err.message : 'Gagal merender gambar QR.');
+        setError(err instanceof Error ? err.message : 'Failed to render QR image.');
       });
     return () => {
       active = false;
@@ -424,7 +424,7 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
       );
       if (!res.ok) {
         const errJson = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errJson.error || 'Gagal menyimpan sesi bukti QR.');
+        throw new Error(errJson.error || 'Failed to save QR proof session.');
       }
       const polled = await pollQrAuthSession(session.sessionId, session.pollSecret).catch(() => null);
       completionFiredRef.current = true;
@@ -441,7 +441,7 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
         profile: polled?.profile,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Kode bukti QR tidak valid.');
+      setError(err instanceof Error ? err.message : 'Invalid QR proof code.');
     } finally {
       setVerifyingProof(false);
     }
@@ -461,10 +461,10 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
           </div>
           <div>
             <h3 className="font-display text-sm sm:text-base font-semibold text-[#F2F6FC]">
-              Langkah 1 — Pilih Aplikasi Wallet HP untuk Scan QR
+              Step 1 — Choose Mobile Wallet App to Scan QR
             </h3>
             <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
-              <strong className="text-[#2DE2B1]">Khusus untuk scan dari HP</strong> (di laptop tetap gunakan Ekstensi Chrome). Pilih wallet HP yang ingin Anda pakai (misalnya <strong className="text-cyan-200">OKX Wallet</strong>, <strong className="text-violet-200">Phantom</strong>, atau <strong className="text-amber-200">MetaMask</strong>) — QR dapat langsung di-scan atau diunduh sebagai PNG.
+              <strong className="text-[#2DE2B1]">For mobile QR scanning</strong> (on desktop/laptop, use Chrome extensions). Pick the mobile wallet you want to use (e.g. <strong className="text-cyan-200">OKX Wallet</strong>, <strong className="text-violet-200">Phantom</strong>, or <strong className="text-amber-200">MetaMask</strong>) — scan the QR directly or download as PNG.
             </p>
           </div>
         </div>
@@ -494,7 +494,7 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
               </div>
 
               <div className="flex items-center justify-between pt-2 border-t border-white/[0.06] text-[11px] font-medium text-[#2DE2B1]">
-                <span>Buat QR {wallet.label}</span>
+                <span>Generate {wallet.label} QR</span>
                 <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
               </div>
             </button>
@@ -504,7 +504,7 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
         <div className="rounded-lg border border-white/[0.06] bg-[#0F1623] px-3.5 py-2.5 text-[11px] text-slate-400 flex items-start gap-2">
           <ShieldCheck className="h-4 w-4 text-[#2DE2B1] shrink-0 mt-0.5" />
           <span>
-            Setiap kode QR hanya berlaku 5 menit untuk satu wallet pilihan Anda. Setelah di-scan dan di-Sign di HP, halaman Chrome ini otomatis langsung login tanpa biaya gas.
+            Each QR code is valid for 5 minutes for your selected wallet only. Once scanned and signed on your phone, this browser session logs in automatically with zero gas fees.
           </span>
         </div>
       </div>
@@ -522,12 +522,12 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0F1623] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-[#2DE2B1]/50 hover:text-white shrink-0"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Ganti Wallet</span>
+            <span>Switch Wallet</span>
           </button>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="font-display text-sm font-semibold text-[#F2F6FC]">
-                QR Khusus {selectedWalletMeta.label}
+                Dedicated {selectedWalletMeta.label} QR
               </h3>
               <span
                 className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${selectedWalletMeta.accentBorder} ${selectedWalletMeta.accentBg} ${selectedWalletMeta.accentText}`}
@@ -543,7 +543,7 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
 
         <div className="flex items-center gap-2 shrink-0">
           <select
-            aria-label="Pilih wallet QR"
+            aria-label="Choose QR wallet"
             value={selectedWalletMeta.id}
             onChange={(e) => {
               const found = WALLET_QR_CONFIGS.find((w) => w.id === e.target.value);
@@ -564,7 +564,7 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-[#2DE2B1]/50 hover:text-white disabled:opacity-50 shrink-0"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${status === 'loading' ? 'animate-spin' : ''}`} />
-            <span>Buat QR Baru</span>
+            <span>New QR</span>
           </button>
         </div>
       </div>
@@ -572,7 +572,7 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
       {/* Scan Mode Toggle: Wallet Built-in Scanner vs Phone Camera */}
       <div className="space-y-1.5">
         <p className="text-[11px] font-medium text-slate-300">
-          Cara Scan yang Anda Pakai di HP:
+          How are you scanning from your phone?
         </p>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <button
@@ -587,10 +587,10 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
             <ScanLine className="h-4 w-4 text-[#2DE2B1] shrink-0" />
             <div className="min-w-0">
               <span className="font-semibold block truncate">
-                Scan dari Dalam App {selectedWalletMeta.label}
+                Scan Inside {selectedWalletMeta.label} App
               </span>
               <span className="text-[10px] text-slate-400 block truncate">
-                Rekomendasi jika pakai tombol Scan di {selectedWalletMeta.label}
+                Recommended when using the Scan button inside {selectedWalletMeta.label}
               </span>
             </div>
           </button>
@@ -607,10 +607,10 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
             <Smartphone className="h-4 w-4 text-violet-300 shrink-0" />
             <div className="min-w-0">
               <span className="font-semibold block truncate">
-                Scan dari Kamera HP Biasa
+                Scan with Phone Camera
               </span>
               <span className="text-[10px] text-slate-400 block truncate">
-                Universal link untuk membuka app {selectedWalletMeta.label}
+                Universal link to open the {selectedWalletMeta.label} app
               </span>
             </div>
           </button>
@@ -621,7 +621,7 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
       {allowedChainsForWallet.length > 1 && (
         <div className="space-y-1.5">
           <p className="text-[11px] font-medium text-slate-300">
-            Target Jaringan ({selectedWalletMeta.label}):
+            Target Network ({selectedWalletMeta.label}):
           </p>
           <div className="flex flex-wrap gap-1.5">
             {allowedChainsForWallet.map((c) => {
@@ -650,7 +650,7 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
         <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 flex items-start gap-2 text-[11px] text-amber-100 leading-relaxed">
           <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
           <p>
-            Anda membuka preview privat developer (<span className="font-mono">ais-dev</span>) yang terkunci akun Google. Untuk scan QR dari HP, buka URL aplikasi publik / Shared App URL agar aplikasi wallet di HP dapat mengakses halaman Sign tanpa terhalang login Google.
+            You are viewing a private developer preview (<span className="font-mono">ais-dev</span>) behind Google login. To scan the QR from mobile, open the public Shared App URL so your mobile wallet can reach the signing page without Google auth barriers.
           </p>
         </div>
       )}
@@ -659,7 +659,7 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
         <div className="rounded-lg border border-cyan-500/35 bg-cyan-500/10 p-3 flex items-start gap-2 text-[11px] text-cyan-100 leading-relaxed">
           <AlertCircle className="h-4 w-4 text-cyan-300 shrink-0 mt-0.5" />
           <p>
-            Mode hosting statis (GitHub Pages) aktif: setelah Sign di <strong className="text-white">{selectedWalletMeta.label}</strong> HP, ketuk <strong className="text-white">Salin Kode Bukti</strong> lalu tempel di kolom <span className="font-mono text-[#2DE2B1]">QVSIG1</span> di bawah untuk login ke browser ini (untuk sync 0-klik otomatis antar perangkat, jalankan melalui server Quenvora).
+            Static hosting mode (GitHub Pages) active: after signing in <strong className="text-white">{selectedWalletMeta.label}</strong> on mobile, tap <strong className="text-white">Copy Proof Code</strong> and paste it into the <span className="font-mono text-[#2DE2B1]">QVSIG1</span> field below to sign in (for automatic 0-click cross-device sync, run via the Quenvora server).
           </p>
         </div>
       )}
@@ -682,19 +682,19 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
               <div className="flex flex-col items-center gap-2 text-[#0B1220]">
                 <RefreshCw className="h-6 w-6 animate-spin text-[#7C5CFF]" />
                 <span className="text-[11px] font-semibold">
-                  Membuat QR {selectedWalletMeta.label}...
+                  Generating {selectedWalletMeta.label} QR...
                 </span>
               </div>
             ) : status === 'expired' ? (
               <div className="flex flex-col items-center gap-2 text-center px-3 text-[#0B1220]">
                 <Clock className="h-6 w-6 text-amber-600" />
-                <span className="text-xs font-bold">QR Kedaluwarsa</span>
+                <span className="text-xs font-bold">QR Expired</span>
                 <button
                   type="button"
                   onClick={() => void generateQrForWallet(selectedWalletMeta.id, targetChain)}
                   className="rounded-md bg-[#0B1220] px-3 py-1.5 text-[11px] font-semibold text-[#F2F6FC]"
                 >
-                  Muat Ulang QR
+                  Reload QR
                 </button>
               </div>
             ) : qrDataUrl ? (
@@ -708,7 +708,7 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
 
           <div className="flex flex-wrap items-center justify-center gap-2 font-mono text-[11px] text-slate-400 tabular-nums">
             <Clock className="h-3.5 w-3.5 text-[#2DE2B1]" />
-            <span>Berlaku: {status === 'expired' ? '0:00' : countdownText}</span>
+            <span>Expires: {status === 'expired' ? '0:00' : countdownText}</span>
             <span>·</span>
             <button
               type="button"
@@ -716,7 +716,7 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
               className="inline-flex items-center gap-1 text-[#2DE2B1] hover:underline"
             >
               {copiedUrl ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-              <span>{copiedUrl ? 'Link Disalin' : 'Salin Link'}</span>
+              <span>{copiedUrl ? 'Link Copied' : 'Copy Link'}</span>
             </button>
             {qrDataUrl && (
               <>
@@ -727,7 +727,7 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
                   className="inline-flex items-center gap-1 text-cyan-300 hover:underline"
                 >
                   <Download className="h-3 w-3" />
-                  <span>Unduh QR (PNG)</span>
+                  <span>Download QR (PNG)</span>
                 </button>
               </>
             )}
@@ -760,12 +760,12 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
             )}
             <span className="font-medium">
               {status === 'completed'
-                ? `Tanda tangan ${selectedWalletMeta.label} terverifikasi! Website ini otomatis masuk...`
+                ? `${selectedWalletMeta.label} signature verified! Signing you in automatically...`
                 : status === 'scanned'
-                ? `${selectedWalletMeta.label} di HP terbaca! Setujui popup Sign di HP Anda...`
+                ? `${selectedWalletMeta.label} detected on mobile! Approve the Sign prompt on your phone...`
                 : status === 'expired'
-                ? 'Sesi QR berakhir. Tekan Buat QR Baru untuk menghasilkan tantangan baru.'
-                : `Menunggu scan QR dengan ${selectedWalletMeta.label}...`}
+                ? 'QR session expired. Click New QR to generate a fresh challenge.'
+                : `Waiting for QR scan with ${selectedWalletMeta.label}...`}
             </span>
           </div>
 
@@ -773,20 +773,20 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
             <li>
               {scanMode === 'wallet_scanner' ? (
                 <>
-                  Buka aplikasi <span className="font-semibold text-[#2DE2B1]">{selectedWalletMeta.label}</span> di HP, ketuk ikon <span className="font-semibold text-white">Scan QR</span>, lalu arahkan ke kode QR di samping.
+                  Open the <span className="font-semibold text-[#2DE2B1]">{selectedWalletMeta.label}</span> app on your phone, tap <span className="font-semibold text-white">Scan QR</span>, and point at the QR code.
                 </>
               ) : (
                 <>
-                  Scan kode QR di samping dengan <span className="font-semibold text-white">Kamera HP</span> — otomatis membuka aplikasi <span className="font-semibold text-[#2DE2B1]">{selectedWalletMeta.label}</span>.
+                  Scan the QR code with your <span className="font-semibold text-white">Phone Camera</span> — automatically opens <span className="font-semibold text-[#2DE2B1]">{selectedWalletMeta.label}</span>.
                 </>
               )}
             </li>
             <li>
-              Popup <span className="font-mono text-[#2DE2B1]">QuenvoraSignLogin</span> muncul di {selectedWalletMeta.label} — ketuk <span className="font-semibold text-white">Sign / Konfirmasi</span> (gratis tanpa biaya gas).
+              A <span className="font-mono text-[#2DE2B1]">QuenvoraSignLogin</span> prompt appears in {selectedWalletMeta.label} — tap <span className="font-semibold text-white">Sign / Confirm</span> (free, zero gas fees).
             </li>
             <li>
-              Setelah disetujui di HP, halaman Quenvora di browser ini{' '}
-              <span className="font-semibold text-emerald-300">otomatis langsung masuk</span>.
+              Once approved on your phone, this Quenvora browser session{' '}
+              <span className="font-semibold text-emerald-300">signs in automatically</span>.
             </li>
           </ol>
 
@@ -800,8 +800,8 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
               <KeyRound className="h-3 w-3" />
               <span>
                 {showProofInput
-                  ? 'Tutup Input Kode Bukti QR'
-                  : 'Pakai GitHub Pages lintas-perangkat? Tempel Kode Bukti (QVSIG1) di sini'}
+                  ? 'Hide QR Proof Code Input'
+                  : 'Using GitHub Pages cross-device? Paste Proof Code (QVSIG1) here'}
               </span>
             </button>
 
@@ -811,7 +811,7 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
                   type="text"
                   value={proofCodeInput}
                   onChange={(e) => setProofCodeInput(e.target.value)}
-                  placeholder="Tempel kode QVSIG1... dari layar HP Anda"
+                  placeholder="Paste QVSIG1... code from your phone screen"
                   spellCheck={false}
                   autoComplete="off"
                   className="flex-1 rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-1.5 font-mono text-[11px] text-slate-100 placeholder:text-slate-600 focus:border-[#2DE2B1] focus:outline-none"
@@ -821,7 +821,7 @@ export const QrMultiChainConnectPanel: React.FC<QrMultiChainConnectPanelProps> =
                   disabled={verifyingProof || !proofCodeInput.trim().startsWith('QVSIG1.')}
                   className="btn-primary rounded-lg px-3.5 py-1.5 text-xs font-semibold disabled:opacity-40 whitespace-nowrap shrink-0"
                 >
-                  {verifyingProof ? 'Memverifikasi...' : 'Verifikasi & Masuk'}
+                  {verifyingProof ? 'Verifying...' : 'Verify & Sign In'}
                 </button>
               </form>
             )}

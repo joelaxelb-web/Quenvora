@@ -104,8 +104,8 @@ function bytesToBase64(bytes: Uint8Array): string {
 }
 
 /**
- * Pembangun pesan standar lintas jaringan CAIP-122 (Sign-In With X / SIWx)
- * untuk Quenvora dengan domain binding dan batas waktu anti-replay 5 menit.
+ * Cross-chain CAIP-122 (Sign-In With X / SIWx) standard message builder
+ * for Quenvora with domain binding and a 5-minute anti-replay expiration window.
  */
 export function buatPesanSIWx({
   chainName,
@@ -148,7 +148,7 @@ export function buatPesanSIWx({
 }
 
 /**
- * Mem-parsing pesan CAIP-122 SIWx untuk validasi struktur dan masa berlaku.
+ * Parses a CAIP-122 SIWx message to validate structure and expiration.
  */
 export function parseSiwxMessage(rawMessage: string): ParsedSiwxMessage | null {
   if (typeof rawMessage !== 'string' || !rawMessage.trim()) return null;
@@ -201,8 +201,8 @@ export function parseSiwxMessage(rawMessage: string): ParsedSiwxMessage | null {
 }
 
 /**
- * Login CAIP-122 SIWx non-custodial untuk semua Wallet EVM (MetaMask, Rabby, Trust, OKX, Coinbase)
- * menggunakan provider terisolasi hasil deteksi EIP-6963.
+ * Non-custodial CAIP-122 SIWx login for all EVM wallets (MetaMask, Rabby, Trust, OKX, Coinbase)
+ * using isolated EIP-6963 discovered providers.
  */
 export async function loginEVMWallet(
   provider: Eip1193SafeProvider,
@@ -220,7 +220,7 @@ export async function loginEVMWallet(
   const accounts = (await provider.request({ method: 'eth_requestAccounts' })) as string[];
   const address = Array.isArray(accounts) ? accounts[0]?.trim() || '' : '';
   if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
-    throw new Error('Alamat wallet EVM tidak valid atau belum aktif.');
+    throw new Error('EVM wallet address is invalid or not active.');
   }
 
   const chainIdRaw = String(await provider.request({ method: 'eth_chainId' }));
@@ -251,7 +251,7 @@ export async function loginEVMWallet(
   }
 
   if (!/^0x[0-9a-fA-F]{130,}$/.test(signature)) {
-    throw new Error('Wallet EVM tidak mengembalikan signature kriptografis yang valid.');
+    throw new Error('EVM wallet did not return a valid cryptographic signature.');
   }
 
   return {
@@ -267,7 +267,7 @@ export async function loginEVMWallet(
 }
 
 /**
- * Login CAIP-122 SIWx non-custodial untuk Wallet Solana (Phantom, Solflare, Backpack, Bitget, OKX).
+ * Non-custodial CAIP-122 SIWx login for Solana wallets (Phantom, Solflare, Backpack, Bitget, OKX).
  */
 export async function loginSolanaWallet(
   solanaProvider: SolanaSignProviderLike,
@@ -287,11 +287,11 @@ export async function loginSolanaWallet(
   const pk = (resp && typeof resp === 'object' ? resp.publicKey : undefined) ?? solanaProvider.publicKey;
   const address = pk ? pk.toString().trim() : '';
   if (!address) {
-    throw new Error('Public key Solana tidak ditemukan dari wallet.');
+    throw new Error('Solana public key was not returned by the wallet.');
   }
 
   if (typeof solanaProvider.signMessage !== 'function') {
-    throw new Error('Wallet Solana tidak mendukung signMessage.');
+    throw new Error('Solana wallet does not support signMessage.');
   }
 
   const { message, nonce, issuedAt, expirationTime } = buatPesanSIWx({
@@ -313,7 +313,7 @@ export async function loginSolanaWallet(
 
   const sigBytes = extractRawSignatureBytes(signed);
   if (!sigBytes || sigBytes.length !== 64) {
-    throw new Error('Wallet Solana tidak mengembalikan tanda tangan Ed25519 64-byte yang valid.');
+    throw new Error('Solana wallet did not return a valid 64-byte Ed25519 signature.');
   }
 
   return {

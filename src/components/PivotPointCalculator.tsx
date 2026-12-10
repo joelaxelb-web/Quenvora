@@ -54,7 +54,7 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
   const [method, setMethod] = useState<PivotMethod>('classic');
   const [dailyCandles, setDailyCandles] = useState<OhlcvCandle[]>([]);
   const [loadingDaily, setLoadingDaily] = useState(false);
-  const [sourceLabel, setSourceLabel] = useState('Memuat OHLC harian...');
+  const [sourceLabel, setSourceLabel] = useState('Loading daily OHLC...');
   const [isCustomEdited, setIsCustomEdited] = useState(false);
 
   const [highInput, setHighInput] = useState('');
@@ -135,7 +135,7 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
     return [
       {
         code: 'R3',
-        role: 'Resistance Ekstrem (Take Profit 3)',
+        role: 'Extreme Resistance (Take Profit 3)',
         price: pivotLevels.r3,
         tone: 'resistance' as const,
         colorClass: 'text-red-400',
@@ -143,7 +143,7 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
       },
       {
         code: 'R2',
-        role: 'Resistance Sekunder (Take Profit 2)',
+        role: 'Secondary Resistance (Take Profit 2)',
         price: pivotLevels.r2,
         tone: 'resistance' as const,
         colorClass: 'text-red-300',
@@ -151,7 +151,7 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
       },
       {
         code: 'R1',
-        role: 'Resistance Terdekat (Target Exit 1)',
+        role: 'Nearest Resistance (Exit Target 1)',
         price: pivotLevels.r1,
         tone: 'resistance' as const,
         colorClass: 'text-rose-300',
@@ -159,7 +159,7 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
       },
       {
         code: 'PP',
-        role: 'Pivot Point Harian (Garis Keseimbangan)',
+        role: 'Daily Pivot Point (Equilibrium Line)',
         price: pivotLevels.p,
         tone: 'pivot' as const,
         colorClass: 'text-amber-300',
@@ -167,7 +167,7 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
       },
       {
         code: 'S1',
-        role: 'Support Terdekat (Zona Entry Ideal)',
+        role: 'Nearest Support (Ideal Entry Zone)',
         price: pivotLevels.s1,
         tone: 'support' as const,
         colorClass: 'text-emerald-300',
@@ -175,7 +175,7 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
       },
       {
         code: 'S2',
-        role: 'Support Sekunder (DCA / Re-entry)',
+        role: 'Secondary Support (DCA / Re-entry)',
         price: pivotLevels.s2,
         tone: 'support' as const,
         colorClass: 'text-emerald-400',
@@ -183,7 +183,7 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
       },
       {
         code: 'S3',
-        role: 'Support Kuat / Batas Invalidation',
+        role: 'Major Support / Invalidation Level',
         price: pivotLevels.s3,
         tone: 'support' as const,
         colorClass: 'text-teal-300',
@@ -195,7 +195,7 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
   const tradeGuidance = useMemo(() => {
     if (!pivotLevels || currentPrice <= 0) return null;
     const isAbovePivot = currentPrice >= pivotLevels.p;
-    const bias = isAbovePivot ? 'Bullish (Di Atas PP)' : 'Bearish / Diskon (Di Bawah PP)';
+    const bias = isAbovePivot ? 'Bullish (Above PP)' : 'Bearish / Discount (Below PP)';
 
     // Find nearest support below current price & nearest resistance above current price
     const supportsBelow = [pivotLevels.s1, pivotLevels.s2, pivotLevels.s3, pivotLevels.p].filter(
@@ -225,7 +225,7 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
 
   return (
     <section
-      aria-label={`Kalkulator Pivot Point Harian ${symbol}`}
+      aria-label={`Daily Pivot Point Calculator ${symbol}`}
       className="rounded-xl border border-slate-800 bg-[#090D16] p-4 space-y-4"
     >
       {/* Header & Controls */}
@@ -234,11 +234,11 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <Calculator className="h-4 w-4 text-amber-400 shrink-0" />
             <h4 className="font-display text-xs font-bold uppercase tracking-wider text-slate-100">
-              Kalkulator Pivot Point Harian · {symbol}
+              Daily Pivot Point Calculator · {symbol}
             </h4>
           </div>
           <p className="text-[11px] text-slate-400">
-            Sumber: <span className="text-slate-300">{isCustomEdited ? 'Input Manual Kustom' : sourceLabel}</span> · Level Support &amp; Resistance otomatis untuk titik entry &amp; exit presisi.
+            Source: <span className="text-slate-300">{isCustomEdited ? 'Custom Manual Input' : sourceLabel}</span> · Automatic Support &amp; Resistance levels for precise entries &amp; exits.
           </p>
         </div>
 
@@ -271,14 +271,14 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
             }`}
           >
             {showOnChart ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-            <span>{showOnChart ? 'Garis Pivot di Chart: ON' : 'Tampilkan di Chart'}</span>
+            <span>{showOnChart ? 'Pivot Lines on Chart: ON' : 'Show on Chart'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => void syncFromDaily(true)}
             disabled={loadingDaily}
-            title="Sinkronkan ulang dari candle harian 1D"
+            title="Re-sync from 1D daily candle"
             className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#0F1623] px-2.5 py-1.5 text-[11px] font-medium text-slate-300 hover:text-white disabled:opacity-50"
           >
             {isCustomEdited ? (
@@ -286,7 +286,7 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
             ) : (
               <RefreshCw className={`h-3 w-3 ${loadingDaily ? 'animate-spin' : ''}`} />
             )}
-            <span>{isCustomEdited ? 'Reset Harian' : 'Sync 1D'}</span>
+            <span>{isCustomEdited ? 'Reset Daily' : 'Sync 1D'}</span>
           </button>
         </div>
       </div>
@@ -295,7 +295,7 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="space-y-1">
           <label htmlFor="pivot-high" className="block text-[11px] text-slate-400">
-            High Harian (USD)
+            Daily High (USD)
           </label>
           <input
             id="pivot-high"
@@ -313,7 +313,7 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
 
         <div className="space-y-1">
           <label htmlFor="pivot-low" className="block text-[11px] text-slate-400">
-            Low Harian (USD)
+            Daily Low (USD)
           </label>
           <input
             id="pivot-low"
@@ -331,7 +331,7 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
 
         <div className="space-y-1">
           <label htmlFor="pivot-close" className="block text-[11px] text-slate-400">
-            Close Harian (USD)
+            Daily Close (USD)
           </label>
           <input
             id="pivot-close"
@@ -353,7 +353,7 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4 rounded-lg border border-slate-800 bg-[#0F1623] p-3 text-xs">
           <div>
             <span className="block text-[10px] uppercase tracking-wider text-slate-500">
-              Posisi Harga vs PP
+              Price vs PP Position
             </span>
             <span
               className={`font-semibold ${
@@ -365,7 +365,7 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
           </div>
           <div>
             <span className="block text-[10px] uppercase tracking-wider text-slate-500">
-              Support Entry Terdekat
+              Nearest Entry Support
             </span>
             <span className="font-mono font-semibold text-emerald-300 tabular-nums">
               {formatPrice(tradeGuidance.nearestSupport)}
@@ -373,7 +373,7 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
           </div>
           <div>
             <span className="block text-[10px] uppercase tracking-wider text-slate-500">
-              Resistance Exit Terdekat
+              Nearest Exit Resistance
             </span>
             <span className="font-mono font-semibold text-red-300 tabular-nums">
               {formatPrice(tradeGuidance.nearestResistance)}
@@ -381,7 +381,7 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
           </div>
           <div>
             <span className="block text-[10px] uppercase tracking-wider text-slate-500">
-              Estimasi Risk / Reward
+              Estimated Risk / Reward
             </span>
             <span className="font-mono font-semibold text-sky-300 tabular-nums">
               {tradeGuidance.rrRatio !== null
@@ -399,9 +399,9 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
             <thead>
               <tr className="border-b border-slate-800 text-[10px] uppercase tracking-wider text-slate-400">
                 <th className="px-3 py-2">Level</th>
-                <th className="px-3 py-2">Harga Target</th>
-                <th className="px-3 py-2 text-right">Jarak vs Harga Live</th>
-                <th className="px-3 py-2">Fungsi Entry / Exit</th>
+                <th className="px-3 py-2">Target Price</th>
+                <th className="px-3 py-2 text-right">Distance vs Live</th>
+                <th className="px-3 py-2">Entry / Exit Role</th>
                 {onApplyAlertLevel && <th className="px-3 py-2 text-right">Alert</th>}
               </tr>
             </thead>
@@ -455,7 +455,7 @@ export const PivotPointCalculator: React.FC<PivotPointCalculatorProps> = ({
         </div>
       ) : (
         <div className="rounded-lg border border-slate-800 bg-[#0F1623] p-4 text-center text-xs text-slate-400">
-          Masukkan nilai High, Low, dan Close harian yang valid (&gt; 0) untuk menghitung level Pivot Point.
+          Enter valid daily High, Low, and Close values (&gt; 0) to calculate Pivot Point levels.
         </div>
       )}
     </section>

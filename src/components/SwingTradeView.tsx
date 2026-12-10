@@ -312,7 +312,7 @@ function computeAbcWavePoints(
       position: 'belowBar',
       color: '#facc15',
       shape: 'circle',
-      text: `Antre Entry ${formatSwingPrice(entryPrice)}`,
+      text: `Queue Entry ${formatSwingPrice(entryPrice)}`,
     });
   }
 
@@ -984,7 +984,7 @@ const SwingFibStochChart: React.FC<{
         ? [
             {
               id: 'f382',
-              label: 'Pullback Awal',
+              label: 'Initial Pullback',
               ratio: '0.382',
               price: candidate.fib.fib382,
               dotColor: '#38bdf8',
@@ -1019,7 +1019,7 @@ const SwingFibStochChart: React.FC<{
         : []),
       {
         id: 'entry',
-        label: 'Titik Entry',
+        label: 'Entry Point',
         ratio: 'BUY',
         price: entryPrice,
         dotColor: '#10b981',
@@ -1030,7 +1030,7 @@ const SwingFibStochChart: React.FC<{
         ? [
             {
               id: 'f786',
-              label: 'Batas Aman',
+              label: 'Safe Floor',
               ratio: '0.786',
               price: candidate.fib.fib786,
               dotColor: '#f97316',
@@ -1133,7 +1133,7 @@ const SwingFibStochChart: React.FC<{
           <div className="lg:col-span-3 flex flex-col justify-between gap-2 rounded-lg border border-slate-800 bg-[#0F1623] p-2.5">
             <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
               <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-200">
-                Level Fibonacci &amp; Harga
+                Fibonacci &amp; Price Levels
               </span>
               <span className="font-mono text-[10px] text-cyan-300 tabular-nums">
                 {formatSwingPrice(candidate.priceUsd)}
@@ -1194,12 +1194,12 @@ const SwingFibStochChart: React.FC<{
       {/* Row 3: Clean Legend Flex Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/70 bg-[#0F1623] px-3 py-1.5 text-[11px] font-mono text-slate-400">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-slate-100">─ Gelombang A→B→C</span>
+          <span className="text-slate-100">─ A→B→C Wave</span>
           <span className="text-emerald-400 font-semibold">─ Entry ({formatSwingPrice(entryPrice)})</span>
           {fibVisibility.f618 && <span className="text-yellow-400">─ Fib 0.618</span>}
           {fibVisibility.f786 && <span className="text-orange-400">- - Fib 0.786</span>}
-          <span className="text-purple-300">■ Zona Target C</span>
-          <span className="text-red-400">─ SL Merah</span>
+          <span className="text-purple-300">■ Target C Zone</span>
+          <span className="text-red-400">─ Red SL</span>
           <span className="text-sky-400">─ EMA50</span>
           {showRsiOverlay && <span className="text-purple-300">─ Overlay RSI(14)</span>}
           {showAutoTrendlines && swingTrendSummary.resistance && (
@@ -1237,9 +1237,9 @@ interface SwingChartModalProps {
 }
 
 const MTF_OVERLAY_META = [
-  { tfKey: 'h4' as const, label: '4H' as const, desc: '4 Jam', color: '#38bdf8' },
-  { tfKey: 'd1' as const, label: '1D' as const, desc: '1 Hari', color: '#facc15' },
-  { tfKey: 'w1' as const, label: '1W' as const, desc: '1 Minggu', color: '#c084fc' },
+  { tfKey: 'h4' as const, label: '4H' as const, desc: '4 Hours', color: '#38bdf8' },
+  { tfKey: 'd1' as const, label: '1D' as const, desc: '1 Day', color: '#facc15' },
+  { tfKey: 'w1' as const, label: '1W' as const, desc: '1 Week', color: '#c084fc' },
 ];
 
 const SwingChartModal: React.FC<SwingChartModalProps> = ({
@@ -1280,13 +1280,13 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
           error?: string;
         };
         if (!res.ok) {
-          throw new Error(json.error || 'Gagal memuat overlay Fibonacci multi-timeframe.');
+          throw new Error(json.error || 'Failed to load multi-timeframe Fibonacci overlay.');
         }
         if (!cancelled) setMtfData(json);
       } catch (err) {
         if (!cancelled) {
           setMtfError(
-            err instanceof Error ? err.message : 'Gagal memuat data Fibonacci 4H/1D/1W.'
+            err instanceof Error ? err.message : 'Failed to load 4H/1D/1W Fibonacci data.'
           );
         }
       } finally {
@@ -1362,7 +1362,7 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
     {
       key: 'f382',
       ratioLabel: '0.382',
-      name: 'Pullback Awal',
+      name: 'Initial Pullback',
       price: candidate.fib.fib382,
       colorClass: 'text-sky-300',
       dotClass: 'bg-sky-400',
@@ -1387,7 +1387,7 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
     {
       key: 'f786',
       ratioLabel: '0.786',
-      name: 'Batas Aman Entry',
+      name: 'Safe Entry Floor',
       price: candidate.fib.fib786,
       colorClass: 'text-orange-300',
       dotClass: 'bg-orange-400',
@@ -1411,7 +1411,7 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
       }}
       role="dialog"
       aria-modal="true"
-      aria-label={`Chart Modal Fibonacci ${candidate.symbol}`}
+      aria-label={`Fibonacci Chart Modal ${candidate.symbol}`}
     >
       <div className="token-chart-modal swing-chart-modal w-full max-w-6xl rounded-xl border border-slate-700/90 bg-[#0F1623] shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
         {/* Modal Header */}
@@ -1427,7 +1427,7 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
               {liveSyncing && (
                 <span className="inline-flex items-center gap-1 font-mono text-[10px] text-cyan-300">
                   <RefreshCw className="h-3 w-3 animate-spin" />
-                  Sinkronisasi...
+                  Syncing...
                 </span>
               )}
               <span
@@ -1445,7 +1445,7 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
             </div>
             <p className="font-mono text-xs text-slate-400 tabular-nums">
               Spot: <strong className="text-slate-100">{formatSwingPrice(candidate.priceUsd)}</strong>
-              {' · '}24J:{' '}
+              {' · '}24h:{' '}
               <span className={candidate.priceChange24h >= 0 ? 'text-emerald-400' : 'text-red-400'}>
                 {formatSignedPct(candidate.priceChange24h)}
               </span>
@@ -1485,7 +1485,7 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Tutup Chart Modal"
+              aria-label="Close Chart Modal"
               className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-[#0F1623] p-1.5 text-slate-300 hover:border-red-500/40 hover:text-white"
             >
               <X className="h-4 w-4" />
@@ -1499,7 +1499,7 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#090D16] px-3 py-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-medium text-slate-400 mr-1">
-                Overlay Garis Fibonacci:
+                Fibonacci Line Overlays:
               </span>
               <button
                 type="button"
@@ -1510,7 +1510,7 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
                     : 'border-slate-700 bg-[#0F1623] text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Semua (0.382–0.786)
+                All (0.382–0.786)
               </button>
               {(
                 [
@@ -1557,7 +1557,7 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
               ))}
             </div>
             <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-              Zona Entry Ideal: <strong className="text-yellow-300">0.618–0.786</strong>
+              Ideal Entry Zone: <strong className="text-yellow-300">0.618–0.786</strong>
             </span>
           </div>
 
@@ -1566,7 +1566,7 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-200 mr-1">
                 <Layers className="h-3.5 w-3.5 text-cyan-400" />
-                <span>Overlay Fibonacci Multi-Timeframe:</span>
+                <span>Multi-Timeframe Fibonacci Overlay:</span>
               </span>
               {MTF_OVERLAY_META.map((meta) => {
                 const enabled = mtfToggles[meta.tfKey];
@@ -1611,12 +1611,12 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
             </div>
             <span className="font-mono text-[11px] text-slate-400">
               {mtfLoading
-                ? 'Memuat level 4H/1D/1W...'
+                ? 'Loading 4H/1D/1W levels...'
                 : mtfError
                 ? mtfError
                 : mtfData?.confluenceZones.length
-                ? `${mtfData.confluenceZones.length} zona konfluensi support terdeteksi`
-                : 'Aktifkan switch untuk membandingkan support TF tinggi'}
+                ? `${mtfData.confluenceZones.length} support confluence zones detected`
+                : 'Enable toggles to compare higher-TF support levels'}
             </span>
           </div>
 
@@ -1636,7 +1636,7 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
                   onChange={(e) => setShowRsiOverlay(e.target.checked)}
                   className="h-3.5 w-3.5 rounded border-slate-600 bg-[#090D16] accent-purple-400"
                 />
-                <span>Overlay RSI (14) di Chart Harga</span>
+                <span>Overlay RSI (14) on Price Chart</span>
               </label>
 
               <label
@@ -1652,11 +1652,11 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
                   onChange={(e) => setShowAutoTrendlines(e.target.checked)}
                   className="h-3.5 w-3.5 rounded border-slate-600 bg-[#090D16] accent-emerald-400"
                 />
-                <span>Auto Trendline (High/Low Jangka Pendek)</span>
+                <span>Auto Trendline (Short-Term High/Low)</span>
               </label>
             </div>
             <span className="font-mono text-[11px] text-slate-400">
-              Garis Merah: Resistance High · Garis Hijau: Support Low
+              Red Line: Resistance High · Green Line: Support Low
             </span>
           </div>
 
@@ -1680,7 +1680,7 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between border-b border-slate-800 pb-2">
                   <span className="text-xs font-semibold text-slate-100">
-                    Validasi Zona Fibonacci
+                    Fibonacci Zone Validation
                   </span>
                   <span
                     className={`font-mono text-[11px] font-semibold ${
@@ -1696,7 +1696,7 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
                 {/* Vertical Progress Bar inside Swing High -> Low */}
                 <div className="space-y-1">
                   <div className="flex items-center justify-between font-mono text-[10px] text-slate-400 tabular-nums">
-                    <span>Posisi Harga di Retracement</span>
+                    <span>Price Position in Retracement</span>
                     <span className="text-slate-200 font-semibold">
                       {(currentRetracementRatio * 100).toFixed(1)}%
                     </span>
@@ -1706,7 +1706,7 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
                     <div
                       className="absolute top-0 bottom-0 bg-emerald-500/35 border-x border-emerald-400/70"
                       style={{ left: '61.8%', width: '16.8%' }}
-                      title="Zona Entry Aman 0.618 - 0.786"
+                      title="Safe Entry Zone 0.618 - 0.786"
                     />
                     <div
                       className="absolute top-0 bottom-0 w-1 bg-white shadow"
@@ -1769,7 +1769,7 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
               {/* Execution Plan Summary inside Modal */}
               <div className="rounded-lg border border-slate-800 bg-[#0F1623] p-2.5 space-y-1.5 font-mono text-[11px] tabular-nums">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Entry Swing Aman</span>
+                  <span className="text-slate-400">Safe Swing Entry</span>
                   <span className="text-emerald-300 font-semibold">
                     {formatSwingPrice(candidate.safeEntryZoneLow)} –{' '}
                     {formatSwingPrice(candidate.safeEntryZoneHigh)}
@@ -1795,15 +1795,15 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
                 <div className="rounded-lg border border-cyan-500/25 bg-[#0F1623] p-2.5 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-semibold text-cyan-200">
-                      Konfluensi Support 4H · 1D · 1W
+                      Support Confluence 4H · 1D · 1W
                     </span>
                     <span className="font-mono text-[10px] text-slate-400">
-                      {mtfData.confluenceZones.length} zona
+                      {mtfData.confluenceZones.length} zones
                     </span>
                   </div>
                   {mtfData.confluenceZones.length === 0 ? (
                     <p className="text-[11px] text-slate-400">
-                      Level Fibonacci 4H, 1D, dan 1W tersebar cukup lebar; gunakan 0.618 masing-masing timeframe sebagai batas bertahap.
+                      4H, 1D, and 1W Fibonacci levels are widely spread; use each timeframe&apos;s 0.618 as staged support targets.
                     </p>
                   ) : (
                     <div className="space-y-1.5 max-h-32 overflow-y-auto pr-0.5">
@@ -2066,7 +2066,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
         const res = await fetch(`/api/swing-trade/scanner?${params.toString()}`);
         if (!res.ok) {
           const errJson = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(errJson.error || 'Gagal memuat screener Swing Trade.');
+          throw new Error(errJson.error || 'Failed to load Swing Trade screener.');
         }
         const data = (await res.json()) as SwingTradeScannerResponse;
         setScannerData(data);
@@ -2093,7 +2093,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
           }
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Gagal memuat screener Swing Trade.');
+        setError(err instanceof Error ? err.message : 'Failed to load Swing Trade screener.');
       } finally {
         setLoading(false);
       }
@@ -2240,13 +2240,13 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
         });
         if (!res.ok) {
           const errJson = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(errJson.error || 'Gagal memuat headline berita support/oversold.');
+          throw new Error(errJson.error || 'Failed to load support/oversold news headlines.');
         }
         const data = (await res.json()) as SwingSupportNewsFeedResponse;
         setSupportNewsData(data);
       } catch (err) {
         setSupportNewsError(
-          err instanceof Error ? err.message : 'Gagal memuat berita X & kripto.'
+          err instanceof Error ? err.message : 'Failed to load X & crypto news.'
         );
       } finally {
         setSupportNewsLoading(false);
@@ -2293,12 +2293,12 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
         });
         if (!res.ok) {
           const errJson = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(errJson.error || 'Gagal memuat berita & sentimen X.');
+          throw new Error(errJson.error || 'Failed to load X news & sentiment.');
         }
         const data = (await res.json()) as SwingCoinSentimentResponse;
         setSentimentData(data);
       } catch (err) {
-        setSentimentError(err instanceof Error ? err.message : 'Gagal memuat berita & sentimen X.');
+        setSentimentError(err instanceof Error ? err.message : 'Failed to load X news & sentiment.');
       } finally {
         setSentimentLoading(false);
       }
@@ -2340,12 +2340,12 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
         error?: string;
       };
       if (!res.ok) {
-        throw new Error(json.error || 'Gagal menjalankan analisa AI Top-Down (1D → 1m).');
+        throw new Error(json.error || 'Failed to run Top-Down AI analysis (1D → 1m).');
       }
       setGpAiData(json);
     } catch (err) {
       setGpAiError(
-        err instanceof Error ? err.message : 'Gagal menjalankan analisa AI Top-Down (1D → 1m).'
+        err instanceof Error ? err.message : 'Failed to run Top-Down AI analysis (1D → 1m).'
       );
     } finally {
       setGpAiLoading(false);
@@ -2378,7 +2378,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
       };
       const cleanedSym = merged.symbol.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (!cleanedSym) {
-        setBtError('Masukkan simbol koin yang valid (mis. HYPE, SUI, SOL, BTC, ONDO).');
+        setBtError('Enter a valid coin symbol (e.g. HYPE, SUI, SOL, BTC, ONDO).');
         return;
       }
       merged.symbol = cleanedSym;
@@ -2394,12 +2394,12 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
           error?: string;
         };
         if (!res.ok) {
-          throw new Error(json.error || 'Gagal menjalankan simulasi backtest 30 hari.');
+          throw new Error(json.error || 'Failed to run 30-day backtest simulation.');
         }
         setBtResult(json);
       } catch (err) {
         setBtError(
-          err instanceof Error ? err.message : 'Gagal menjalankan simulasi backtest 30 hari.'
+          err instanceof Error ? err.message : 'Failed to run 30-day backtest simulation.'
         );
       } finally {
         setBtLoading(false);
@@ -2456,13 +2456,13 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
         type: 'ok',
         text:
           nextMaster && nextNotify
-            ? `Alert Telegram Swing aktif (${swingTgTimeframe.toUpperCase()} · Fib 0.618–0.786 + Stoch <= ${swingTgStochMax} / RSI <= ${swingTgRsiMax}). Server memantau otomatis 24/7.`
-            : 'Konfigurasi Telegram Swing tersimpan (status alert Swing dijeda).',
+            ? `Swing Telegram alert active (${swingTgTimeframe.toUpperCase()} · Fib 0.618–0.786 + Stoch <= ${swingTgStochMax} / RSI <= ${swingTgRsiMax}). Server monitors automatically 24/7.`
+            : 'Swing Telegram configuration saved (Swing alert status paused).',
       });
     } catch (err) {
       setSwingTgFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal menyimpan pengaturan Telegram Swing.',
+        text: err instanceof Error ? err.message : 'Failed to save Swing Telegram settings.',
       });
     } finally {
       setSwingTgSaving(false);
@@ -2481,12 +2481,12 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
       }
       setSwingTgFeedback({
         type: 'ok',
-        text: `${chats.length} chat ditemukan. Pilih chat untuk mengisi Chat ID.`,
+        text: `${chats.length} chats found. Select a chat to fill the Chat ID.`,
       });
     } catch (err) {
       setSwingTgFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal mendeteksi Chat ID Telegram.',
+        text: err instanceof Error ? err.message : 'Failed to detect Telegram Chat IDs.',
       });
     } finally {
       setSwingTgDetecting(false);
@@ -2498,7 +2498,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
     if (!targetChat) {
       setSwingTgFeedback({
         type: 'err',
-        text: 'Masukkan Chat ID Telegram atau klik Deteksi Chat ID terlebih dahulu.',
+        text: 'Enter a Telegram Chat ID or click Detect Chat ID first.',
       });
       return;
     }
@@ -2538,17 +2538,17 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        throw new Error(json.error || 'Gagal mengirim pesan tes Swing Telegram.');
+        throw new Error(json.error || 'Failed to send Swing Telegram test message.');
       }
       await onRefreshTelegramStatus?.();
       setSwingTgFeedback({
         type: 'ok',
-        text: `Tes alert Swing Fib 0.618–0.786 + Oversold terkirim ke Chat ID ${targetChat}.`,
+        text: `Test alert for Swing Fib 0.618–0.786 + Oversold sent to Chat ID ${targetChat}.`,
       });
     } catch (err) {
       setSwingTgFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal mengirim pesan tes Swing Telegram.',
+        text: err instanceof Error ? err.message : 'Failed to send Swing Telegram test message.',
       });
     } finally {
       setSwingTgTesting(false);
@@ -2571,13 +2571,13 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
           <div className="space-y-1 w-full min-w-0 xl:flex-1">
             <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-100">
               <Target className="h-4 w-4 text-emerald-400 shrink-0" />
-              <span>Swing Trade Jangka Menengah &amp; Panjang · Semua Koin Terverifikasi ≥1 Platform</span>
+              <span>Medium &amp; Long-Term Swing Trade · All Coins Verified ≥1 Platform</span>
               <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-cyan-300">
-                Terpisah dari Trade Harian 25%–50%
+                Separate from 25%–50% Daily Trade
               </span>
             </div>
             <p className="text-xs text-slate-400 max-w-3xl">
-              Memindai semua koin yang terverifikasi minimal di 1 platform (<strong className="text-slate-200">Hyperliquid, CoinGecko, CEX, DexScreener Verified</strong> — termasuk <strong className="text-slate-200">HYPE, SUI, SOL, BTC, ONDO, MONTRA, FLOAT, STONK</strong>) lalu difilter berdasarkan <strong className="text-cyan-300">Fibonacci 0.618–0.786</strong> &amp; <strong className="text-emerald-300">Stochastic/RSI Oversold</strong>.
+              Scans all coins verified on at least 1 platform (<strong className="text-slate-200">Hyperliquid, CoinGecko, CEX, DexScreener Verified</strong> — including <strong className="text-slate-200">HYPE, SUI, SOL, BTC, ONDO, MONTRA, FLOAT, STONK</strong>) then filters by <strong className="text-cyan-300">Fibonacci 0.618–0.786</strong> &amp; <strong className="text-emerald-300">Stochastic/RSI Oversold</strong>.
             </p>
           </div>
 
@@ -2607,14 +2607,14 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090D16] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-500/40 hover:text-cyan-200 disabled:opacity-50 whitespace-nowrap shrink-0"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                  <span>Segarkan Chart</span>
+                  <span>Refresh Chart</span>
                 </button>
               </>
             )}
           </div>
         </div>
 
-        {/* Swing Sub-Tabs: Screener & Chart | Backtest Simulator 30 Hari | Notifikasi Telegram Swing */}
+        {/* Swing Sub-Tabs: Screener & Chart | 30-Day Backtest Simulator | Swing Telegram Alerts */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-800 bg-[#090D16] p-1">
             <button
@@ -2627,7 +2627,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
               }`}
             >
               <Target className="h-3.5 w-3.5" />
-              <span>Screener &amp; Chart Fib ({scannerData?.fib618To786OversoldCount ?? 0} Siap)</span>
+              <span>Screener &amp; Fib Chart ({scannerData?.fib618To786OversoldCount ?? 0} Ready)</span>
             </button>
             <button
               type="button"
@@ -2639,7 +2639,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
               }`}
             >
               <FlaskConical className="h-3.5 w-3.5" />
-              <span>Backtest Simulator (30 Hari)</span>
+              <span>Backtest Simulator (30 Days)</span>
             </button>
             <button
               type="button"
@@ -2652,25 +2652,25 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
             >
               <Send className="h-3.5 w-3.5" />
               <span>
-                Notifikasi Telegram Swing{' '}
+                Swing Telegram Alerts{' '}
                 {telegramStatus?.subscription.enabled &&
                 telegramStatus?.subscription.notifySwingFibOversold
-                  ? '(Aktif)'
-                  : '(Atur)'}
+                  ? '(Active)'
+                  : '(Setup)'}
               </span>
             </button>
           </div>
 
           <span className="font-mono text-[11px] text-slate-500 tabular-nums">
             {subTab === 'screener' && scannerData?.updatedAt
-              ? `Live Exchange OHLCV · ${new Date(scannerData.updatedAt).toLocaleTimeString('id-ID')}`
+              ? `Live Exchange OHLCV · ${new Date(scannerData.updatedAt).toLocaleTimeString('en-US')}`
               : subTab === 'backtest' && btResult
-              ? `${btResult.sourceExchange} · ${btResult.candlesTested} candle (${btResult.daysTested} hari)`
+              ? `${btResult.sourceExchange} · ${btResult.candlesTested} candles (${btResult.daysTested} days)`
               : subTab === 'telegram'
               ? telegramStatus?.botConfigured
-                ? `Bot ${telegramStatus.botUsername ? `@${telegramStatus.botUsername}` : 'Siap'} · Push 24/7`
-                : 'Perlu TELEGRAM_BOT_TOKEN di Secrets'
-              : 'Menghubungkan ke feed OHLCV...'}
+                ? `Bot ${telegramStatus.botUsername ? `@${telegramStatus.botUsername}` : 'Ready'} · 24/7 Push`
+                : 'Requires TELEGRAM_BOT_TOKEN in Secrets'
+              : 'Connecting to OHLCV feed...'}
           </span>
         </div>
 
@@ -2679,7 +2679,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
             {/* Summary Metrics & Quick Priority + Verified Gem Chips */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-medium text-slate-400 mr-1">Koin Fokus &amp; Verified:</span>
+                <span className="text-[11px] font-medium text-slate-400 mr-1">Focus &amp; Verified Coins:</span>
                 {[...PRIORITY_COINS, ...VERIFIED_GEM_CHIPS].map((sym) => {
                   const matched = candidates.find((c) => c.symbol === sym);
                   const isSelected = selectedCandidate?.symbol === sym;
@@ -2731,7 +2731,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                     type="text"
                     value={searchInput}
                     onChange={(e) => setSearchInput(e.target.value)}
-                    placeholder="Cari simbol/mint (mis. MONTRA, FLOAT, STONK)..."
+                    placeholder="Search symbol/mint (e.g. MONTRA, FLOAT, STONK)..."
                     className="w-full sm:w-64 rounded-lg border border-slate-800 bg-[#090D16] pl-8 pr-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500/50 focus:outline-none"
                   />
                 </div>
@@ -2739,7 +2739,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   type="submit"
                   className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/25 whitespace-nowrap shrink-0"
                 >
-                  Scan Simbol
+                  Scan Symbol
                 </button>
               </form>
             </div>
@@ -2757,7 +2757,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                         : 'border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    Semua Verified ≥1 Platform ({candidates.length})
+                    All Verified ≥1 Platform ({candidates.length})
                   </button>
                   <button
                     type="button"
@@ -2768,7 +2768,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                         : 'border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    Entry Aman: Fib 0.618–0.786 + Oversold ({scannerData?.fib618To786OversoldCount ?? 0})
+                    Safe Entry: Fib 0.618–0.786 + Oversold ({scannerData?.fib618To786OversoldCount ?? 0})
                   </button>
                   <button
                     type="button"
@@ -2790,13 +2790,13 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                         : 'border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    Pullback &amp; Trend Utuh ({scannerData?.pullbackIntactCount ?? 0})
+                    Pullback &amp; Intact Trend ({scannerData?.pullbackIntactCount ?? 0})
                   </button>
                 </div>
 
                 {typeof scannerData?.verifiedUniverseCount === 'number' && (
                   <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-                    {candidates.length}/{scannerData.verifiedUniverseCount} Koin Verified ≥1 Platform Aktif
+                    {candidates.length}/{scannerData.verifiedUniverseCount} Active Verified ≥1 Platform Coins
                   </span>
                 )}
               </div>
@@ -2807,7 +2807,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   <span className="text-[11px] font-medium text-slate-400 mr-1">Filter Platform:</span>
                   {(
                     [
-                      { id: 'all', label: 'Semua Platform (≥1 Verified)' },
+                      { id: 'all', label: 'All Platforms (≥1 Verified)' },
                       { id: 'cex_hl', label: 'CEX / Hyperliquid' },
                       { id: 'coingecko', label: 'CoinGecko Verified' },
                       { id: 'dex_verified', label: 'DexScreener / On-Chain' },
@@ -2830,7 +2830,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
 
                 <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
                   <label htmlFor="swing-sort-mode" className="text-[11px] text-slate-400">
-                    Urutkan:
+                    Sort:
                   </label>
                   <select
                     id="swing-sort-mode"
@@ -2838,9 +2838,9 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                     onChange={(e) => setSortMode(e.target.value as SwingSortMode)}
                     className="w-full sm:w-auto max-w-full min-w-0 rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-[11px] font-medium text-slate-200 focus:border-cyan-500/50 focus:outline-none"
                   >
-                    <option value="score">Skor Swing Tertinggi</option>
-                    <option value="oversold">Paling Oversold (Stoch %K)</option>
-                    <option value="volume">Volume 24J Terbesar</option>
+                    <option value="score">Highest Swing Score</option>
+                    <option value="oversold">Most Oversold (Stoch %K)</option>
+                    <option value="volume">Largest 24h Volume</option>
                     <option value="platforms">Multi-Platform Verified</option>
                   </select>
                 </div>
@@ -2861,21 +2861,21 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
         <>
           {/* Golden Pocket Reversal Alert Detector (Fib 0.618 Bounce vs Massive Sell Breakdown / Fakeout) */}
           <section
-            aria-label="Detektor Alert Golden Pocket 0.618 dan Lonjakan Volume"
+            aria-label="Golden Pocket 0.618 and Volume Surge Alert Detector"
             className="rounded-xl border border-yellow-500/35 bg-[#0F1623] p-4 space-y-3"
           >
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div className="space-y-0.5 w-full min-w-0 lg:flex-1">
                 <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-100">
                   <Zap className="h-4 w-4 text-yellow-400 shrink-0" />
-                  <span>Detektor Golden Pocket (Fib 0.618 + Lonjakan Volume)</span>
+                  <span>Golden Pocket Detector (Fib 0.618 + Volume Surge)</span>
                   <span className="rounded border border-yellow-500/40 bg-yellow-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-yellow-200 tabular-nums">
-                    {goldenPocketAlerts.length} Sinyal Terdeteksi
+                    {goldenPocketAlerts.length} Signals Detected
                   </span>
                 </div>
                 <p className="text-xs text-slate-400">
-                  Memantau pantulan persis di <strong className="text-yellow-300">Fibonacci 0.618</strong> dengan lonjakan volume, sekaligus membedakan bounce sehat vs{' '}
-                  <strong className="text-amber-300">volume sell masif (potensi patah trend atau fakeout)</strong> lewat analisa AI bertahap <strong className="text-cyan-300">1D → 4H → 30m → 15m → 5m → 1m</strong>.
+                  Monitors bounces directly at <strong className="text-yellow-300">Fibonacci 0.618</strong> with volume surges, distinguishing healthy bounces vs{' '}
+                  <strong className="text-amber-300">massive sell volume (trend break or fakeout risk)</strong> via staged AI analysis <strong className="text-cyan-300">1D → 4H → 30m → 15m → 5m → 1m</strong>.
                 </p>
               </div>
               {selectedCandidate && (
@@ -2888,8 +2888,8 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   <Cpu className={`h-3.5 w-3.5 ${gpAiLoading ? 'animate-spin' : ''}`} />
                   <span>
                     {gpAiLoading
-                      ? `Menganalisa ${selectedCandidate.symbol}...`
-                      : `Analisa AI Top-Down ${selectedCandidate.symbol} (1D → 1m)`}
+                      ? `Analyzing ${selectedCandidate.symbol}...`
+                      : `Top-Down AI Analysis ${selectedCandidate.symbol} (1D → 1m)`}
                   </span>
                 </button>
               )}
@@ -2897,7 +2897,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
 
             {goldenPocketAlerts.length === 0 ? (
               <div className="rounded-lg border border-slate-800 bg-[#090D16] px-3.5 py-2.5 text-xs text-slate-400">
-                Belum ada koin yang memantul persis di area 0.618 dengan lonjakan volume ekstrem pada timeframe {timeframe.toUpperCase()} saat ini. Anda tetap dapat mengklik <strong className="text-cyan-300">Analisa AI Top-Down (1D → 1m)</strong> untuk memeriksa struktur fakeout vs breakdown pada koin terpilih.
+                No coins are currently bouncing directly inside the 0.618 zone with an extreme volume surge on the {timeframe.toUpperCase()} timeframe. You can still click <strong className="text-cyan-300">Top-Down AI Analysis (1D → 1m)</strong> to inspect fakeout vs breakdown structure on the selected coin.
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -2926,7 +2926,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                                   : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
                               }`}
                             >
-                              {isMassiveSell ? 'SELL MASIF / FAKEOUT WATCH' : 'GOLDEN POCKET BOUNCE'}
+                              {isMassiveSell ? 'MASSIVE SELL / FAKEOUT WATCH' : 'GOLDEN POCKET BOUNCE'}
                             </span>
                           </div>
                           <p className="mt-0.5 font-mono text-[11px] text-slate-400 tabular-nums">
@@ -2940,11 +2940,11 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] text-slate-400 tabular-nums">
-                        <span>Jarak 0.618: {gp.distanceTo0618Pct.toFixed(2)}%</span>
+                        <span>0.618 Dist: {gp.distanceTo0618Pct.toFixed(2)}%</span>
                         <span className={gp.sellVolumePct >= 58 ? 'text-amber-300 font-semibold' : 'text-emerald-300'}>
                           Sell Vol: {gp.sellVolumePct.toFixed(0)}%
                         </span>
-                        <span>{gp.bounceConfirmed ? 'Bounce Terkonfirmasi' : 'Uji Reaksi 0.618'}</span>
+                        <span>{gp.bounceConfirmed ? 'Bounce Confirmed' : 'Testing 0.618 Reaction'}</span>
                       </div>
 
                       <p className="text-xs text-slate-300 leading-relaxed">{gp.reason}</p>
@@ -2958,7 +2958,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                           }}
                           className="rounded border border-slate-700 bg-[#0F1623] px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-slate-500 whitespace-nowrap shrink-0"
                         >
-                          Lihat Chart
+                          View Chart
                         </button>
                         <button
                           type="button"
@@ -2971,7 +2971,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                           className="inline-flex items-center gap-1 rounded border border-cyan-500/45 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-medium text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50 whitespace-nowrap shrink-0"
                         >
                           <Cpu className="h-3 w-3" />
-                          <span>Analisa AI (1D → 1m)</span>
+                          <span>Analyze AI (1D → 1m)</span>
                         </button>
                       </div>
                     </div>
@@ -2988,12 +2988,12 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
           <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
             <h2 className="text-xs font-semibold text-slate-100">
               {filterMode === 'all'
-                ? `Semua Koin Terverifikasi ≥1 Platform (${filteredCandidates.length})`
+                ? `All Verified ≥1 Platform Coins (${filteredCandidates.length})`
                 : filterMode === 'fib_618_786_oversold'
-                ? `Entry Aman Fib 0.618–0.786 & Oversold (${filteredCandidates.length})`
-                : `Radar Terfilter (${filteredCandidates.length} Koin)`}
+                ? `Safe Entry Fib 0.618–0.786 & Oversold (${filteredCandidates.length})`
+                : `Filtered Radar (${filteredCandidates.length} Coins)`}
             </h2>
-            <span className="font-mono text-[11px] text-slate-400">Dapat Difilter Lanjut</span>
+            <span className="font-mono text-[11px] text-slate-400">Further Filterable</span>
           </div>
 
           <div className="overflow-x-auto max-h-[820px] overflow-y-auto">
@@ -3009,7 +3009,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
             ) : filteredCandidates.length === 0 ? (
               <div className="p-6 text-center space-y-3">
                 <p className="text-xs text-slate-400">
-                  Belum ada koin yang cocok dengan kombinasi filter saat ini pada timeframe {timeframe.toUpperCase()}.
+                  No coins match the current filter combination on the {timeframe.toUpperCase()} timeframe.
                 </p>
                 <button
                   type="button"
@@ -3020,15 +3020,15 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   }}
                   className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/25"
                 >
-                  Reset &amp; Tampilkan Semua Koin Verified
+                  Reset &amp; Show All Verified Coins
                 </button>
               </div>
             ) : (
               <table className="w-full text-left border-collapse">
                 <thead className="sticky top-0 z-10 bg-[#090D16] border-b border-slate-800 font-mono text-[10px] uppercase text-slate-400">
                   <tr>
-                    <th className="py-2.5 px-3">Koin &amp; Verifikasi</th>
-                    <th className="py-2.5 px-2 text-right">Harga / Pullback</th>
+                    <th className="py-2.5 px-3">Coin &amp; Verification</th>
+                    <th className="py-2.5 px-2 text-right">Price / Pullback</th>
                     <th className="py-2.5 px-2">Fib 0.618–0.786</th>
                     <th className="py-2.5 px-3 text-right">RSI / Stoch</th>
                   </tr>
@@ -3092,7 +3092,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                               item.pullbackFromHighPct <= -3 ? 'text-amber-300' : 'text-slate-400'
                             }`}
                           >
-                            {item.pullbackFromHighPct.toFixed(1)}% dr High
+                            {item.pullbackFromHighPct.toFixed(1)}% from High
                           </div>
                         </td>
 
@@ -3102,7 +3102,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                               item.fib.inFib618To786 ? 'text-emerald-300' : 'text-slate-400'
                             }`}
                           >
-                            {item.fib.inFib618To786 ? 'Dalam 0.618–0.786' : item.fib.currentFibZone}
+                            {item.fib.inFib618To786 ? 'Inside 0.618–0.786' : item.fib.currentFibZone}
                           </div>
                           <div className="text-[10px] text-slate-400">
                             {formatSwingPrice(item.fib.fib786)} – {formatSwingPrice(item.fib.fib618)}
@@ -3130,8 +3130,8 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                                 handleSelectCoin(item.symbol, false);
                                 setChartModalOpen(true);
                               }}
-                              title={`Buka Chart Modal Fibonacci ${item.symbol}`}
-                              aria-label={`Buka Chart Modal Fibonacci ${item.symbol}`}
+                              title={`Open Fibonacci Chart Modal ${item.symbol}`}
+                              aria-label={`Open Fibonacci Chart Modal ${item.symbol}`}
                               className="rounded border border-slate-700 bg-[#090D16] p-1 text-slate-300 hover:border-cyan-500/50 hover:text-cyan-200 shrink-0"
                             >
                               <Maximize2 className="h-3 w-3" />
@@ -3182,8 +3182,8 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                         )}
                       </div>
                       <p className="font-mono text-xs text-slate-400 tabular-nums">
-                        Harga: <strong className="text-slate-100">{formatSwingPrice(selectedCandidate.priceUsd)}</strong>
-                        {' · '}24J:{' '}
+                        Price: <strong className="text-slate-100">{formatSwingPrice(selectedCandidate.priceUsd)}</strong>
+                        {' · '}24h:{' '}
                         <span
                           className={
                             selectedCandidate.priceChange24h >= 0 ? 'text-emerald-400' : 'text-red-400'
@@ -3191,7 +3191,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                         >
                           {formatSignedPct(selectedCandidate.priceChange24h)}
                         </span>
-                        {' · '}Vol 24J: {formatCompactUsd(selectedCandidate.volume24hUsd)}
+                        {' · '}24h Vol: {formatCompactUsd(selectedCandidate.volume24hUsd)}
                         {typeof selectedCandidate.liquidityUsd === 'number' &&
                         selectedCandidate.liquidityUsd > 0
                           ? ` · Liq: ${formatCompactUsd(selectedCandidate.liquidityUsd)}`
@@ -3199,7 +3199,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       </p>
                       {(selectedCandidate.verifiedPlatforms?.length ?? 0) > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[10px] text-slate-400">Terverifikasi di:</span>
+                          <span className="text-[10px] text-slate-400">Verified on:</span>
                           {selectedCandidate.verifiedPlatforms!.map((plat) => (
                             <span
                               key={plat}
@@ -3213,8 +3213,8 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                     </div>
 
                     <div className="font-mono text-[11px] text-slate-400 tabular-nums sm:text-right">
-                      Skor Swing: <strong className="text-slate-200">{selectedCandidate.swingScore}/100</strong>
-                      {' · '}Update: {new Date(selectedCandidate.updatedAt).toLocaleTimeString('id-ID')}
+                      Swing Score: <strong className="text-slate-200">{selectedCandidate.swingScore}/100</strong>
+                      {' · '}Updated: {new Date(selectedCandidate.updatedAt).toLocaleTimeString('en-US')}
                     </div>
                   </div>
 
@@ -3224,7 +3224,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       <span className="inline-flex items-center gap-1.5 rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 font-mono text-[10px] font-semibold text-emerald-300 tabular-nums whitespace-nowrap">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
                         <span>
-                          {liveCoinLoading ? `Sinkronisasi ${selectedCandidate.symbol}...` : 'REAL-TIME LIVE'}
+                          {liveCoinLoading ? `Syncing ${selectedCandidate.symbol}...` : 'REAL-TIME LIVE'}
                         </span>
                       </span>
                       <button
@@ -3235,7 +3235,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       >
                         <Cpu className={`h-3.5 w-3.5 shrink-0 ${gpAiLoading ? 'animate-spin' : ''}`} />
                         <span>
-                          {gpAiLoading ? 'Analisa AI...' : 'Analisa AI Top-Down (1D → 1m)'}
+                          {gpAiLoading ? 'Analyzing AI...' : 'Analyze AI Top-Down (1D → 1m)'}
                         </span>
                       </button>
                       <button
@@ -3244,7 +3244,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                         className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/45 bg-cyan-500/15 px-2.5 py-1 text-xs font-medium text-cyan-200 hover:bg-cyan-500/25 transition-colors whitespace-nowrap"
                       >
                         <Maximize2 className="h-3.5 w-3.5 shrink-0" />
-                        <span>Buka Chart Modal (4H · 1D · 1W)</span>
+                        <span>Open Chart Modal (4H · 1D · 1W)</span>
                       </button>
                       {selectedCandidate.mintAddress &&
                         selectedCandidate.pairAddress &&
@@ -3262,9 +3262,9 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
 
                     <div
                       className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold max-w-full ${
-                        selectedCandidate.entryReadiness === 'Siap Entry (Pullback + Fib + Stoch OS)'
+                        selectedCandidate.entryReadiness === 'Ready to Enter (Pullback + Fib + Stoch OS)'
                           ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300'
-                          : selectedCandidate.entryReadiness === 'Zona Pantau'
+                          : selectedCandidate.entryReadiness === 'Watch Zone'
                           ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
                           : 'border-red-500/40 bg-red-500/10 text-red-300'
                       }`}
@@ -3275,7 +3275,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   </div>
                 </div>
 
-                {/* Clear Explicit Swing Entry Point Banner (Titik Entry Jelas + Zona Fib + Target C + SL Merah) */}
+                {/* Clear Explicit Swing Entry Point Banner (Explicit Entry + Fib Zone + Target C + Red SL) */}
                 {(() => {
                   const explicitEntry = getSwingEntryPrice(selectedCandidate);
                   const diffPct =
@@ -3290,13 +3290,13 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                     explicitEntry > 0
                       ? ((selectedCandidate.target1Price - explicitEntry) / explicitEntry) * 100
                       : 0;
-                  const actionStatus = selectedCandidate.entryActionStatus ?? 'PASANG_LIMIT_BUY';
+                  const actionStatus = selectedCandidate.entryActionStatus ?? 'SET_LIMIT_BUY';
                   const statusTone =
-                    actionStatus === 'ENTRY_SEKARANG'
+                    actionStatus === 'ENTRY_NOW'
                       ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-200'
-                      : actionStatus === 'PASANG_LIMIT_BUY'
+                      : actionStatus === 'SET_LIMIT_BUY'
                       ? 'border-cyan-500/45 bg-cyan-500/10 text-cyan-200'
-                      : actionStatus === 'TUNGGU_PULLBACK'
+                      : actionStatus === 'WAIT_PULLBACK'
                       ? 'border-amber-500/45 bg-amber-500/10 text-amber-200'
                       : 'border-red-500/45 bg-red-500/10 text-red-200';
 
@@ -3305,22 +3305,22 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-                            Titik Entry Swing ({selectedCandidate.symbol})
+                            Swing Entry Point ({selectedCandidate.symbol})
                           </span>
                           <span className={`rounded border px-2 py-0.5 font-mono text-[11px] font-semibold ${statusTone}`}>
-                            {selectedCandidate.entryActionLabel ?? 'Limit Buy di Golden Pocket 0.618'}
+                            {selectedCandidate.entryActionLabel ?? 'Limit Buy at Golden Pocket 0.618'}
                           </span>
                         </div>
                         <span className="font-mono text-[11px] text-slate-400 tabular-nums">
                           {Math.abs(diffPct) < 0.4
-                            ? 'Harga saat ini tepat di Titik Entry!'
-                            : `Jarak ke Titik Entry: ${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(2)}%`}
+                            ? 'Current price is right at Entry Point!'
+                            : `Distance to Entry Point: ${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(2)}%`}
                         </span>
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 font-mono tabular-nums">
                         <div className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-2">
-                          <p className="text-[10px] text-emerald-300">Titik Entry Jelas (Buy)</p>
+                          <p className="text-[10px] text-emerald-300">Explicit Entry Point (Buy)</p>
                           <p className="mt-0.5 text-sm font-bold text-slate-50">
                             {formatSwingPrice(explicitEntry)}
                           </p>
@@ -3330,7 +3330,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                         </div>
 
                         <div className="rounded border border-yellow-500/35 bg-yellow-500/5 px-2.5 py-2">
-                          <p className="text-[10px] text-yellow-300">Zona Fib 0.618–0.786</p>
+                          <p className="text-[10px] text-yellow-300">Fib 0.618–0.786 Zone</p>
                           <p className="mt-0.5 text-xs font-semibold text-slate-100">
                             {formatSwingPrice(selectedCandidate.fib.fib786)} – {formatSwingPrice(selectedCandidate.fib.fib618)}
                           </p>
@@ -3340,17 +3340,17 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                         </div>
 
                         <div className="rounded border border-red-500/35 bg-red-500/5 px-2.5 py-2">
-                          <p className="text-[10px] text-red-400">Stop Loss (Garis Merah)</p>
+                          <p className="text-[10px] text-red-400">Stop Loss (Red Line)</p>
                           <p className="mt-0.5 text-sm font-bold text-red-300">
                             {formatSwingPrice(selectedCandidate.stopLossPrice)}
                           </p>
                           <p className="text-[10px] text-red-300/80">
-                            Risiko: {slPct.toFixed(1)}%
+                            Risk: {slPct.toFixed(1)}%
                           </p>
                         </div>
 
                         <div className="rounded border border-purple-500/35 bg-purple-500/10 px-2.5 py-2">
-                          <p className="text-[10px] text-purple-300">Target C (Kotak Ungu)</p>
+                          <p className="text-[10px] text-purple-300">Target C (Purple Box)</p>
                           <p className="mt-0.5 text-sm font-bold text-purple-200">
                             {formatSwingPrice(selectedCandidate.target1Price)} (+{tp1Pct.toFixed(1)}%)
                           </p>
@@ -3372,7 +3372,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 {/* Entry Plan Metrics Grid */}
                 <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 font-mono tabular-nums">
                   <div className="rounded-lg border border-emerald-500/30 bg-[#090D16] p-2.5">
-                    <p className="text-[10px] text-emerald-400">Zona Entry Swing Aman</p>
+                    <p className="text-[10px] text-emerald-400">Safe Swing Entry Zone</p>
                     <p className="mt-0.5 text-xs font-semibold text-slate-100">
                       {formatSwingPrice(selectedCandidate.safeEntryZoneLow)} –{' '}
                       {formatSwingPrice(selectedCandidate.safeEntryZoneHigh)}
@@ -3383,17 +3383,17 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   </div>
 
                   <div className="rounded-lg border border-red-500/30 bg-[#090D16] p-2.5">
-                    <p className="text-[10px] text-red-400">Stop Loss (Invalidasi)</p>
+                    <p className="text-[10px] text-red-400">Stop Loss (Invalidation)</p>
                     <p className="mt-0.5 text-xs font-semibold text-red-300">
                       {formatSwingPrice(selectedCandidate.stopLossPrice)}
                     </p>
                     <p className="mt-0.5 text-[10px] text-slate-400">
-                      Di bawah Fib 0.786 ({formatSwingPrice(selectedCandidate.fib.fib786)})
+                      Below Fib 0.786 ({formatSwingPrice(selectedCandidate.fib.fib786)})
                     </p>
                   </div>
 
                   <div className="rounded-lg border border-cyan-500/30 bg-[#090D16] p-2.5">
-                    <p className="text-[10px] text-cyan-400">Target Profit (TP1 / TP2)</p>
+                    <p className="text-[10px] text-cyan-400">Profit Targets (TP1 / TP2)</p>
                     <p className="mt-0.5 text-xs font-semibold text-emerald-300">
                       {formatSwingPrice(selectedCandidate.target1Price)} /{' '}
                       {formatSwingPrice(selectedCandidate.target2Price)}
@@ -3437,7 +3437,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-100">
                         <Cpu className="h-4 w-4 text-cyan-400 shrink-0" />
                         <span>
-                          Analisa AI Top-Down Golden Pocket ·{' '}
+                          Top-Down Golden Pocket AI Analysis ·{' '}
                           {gpAiData?.symbol ?? selectedCandidate.symbol}
                         </span>
                         <span className="font-mono text-[11px] text-slate-400">
@@ -3445,7 +3445,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-400">
-                        Verifikasi apakah tekanan jual di Fib 0.618 merupakan valid reversal, bear-trap fakeout, atau patah trend akibat volume sell masif.
+                        Verifies whether selling pressure at Fib 0.618 is a valid reversal, bear-trap fakeout, or trend breakdown driven by massive sell volume.
                       </p>
                     </div>
                     <button
@@ -3457,7 +3457,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50 whitespace-nowrap shrink-0"
                     >
                       <RefreshCw className={`h-3.5 w-3.5 ${gpAiLoading ? 'animate-spin' : ''}`} />
-                      <span>Analisa Ulang</span>
+                      <span>Re-Analyze</span>
                     </button>
                   </div>
 
@@ -3493,32 +3493,32 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                             }`}
                           >
                             {gpAiData.verdict === 'GOLDEN_POCKET_REVERSAL_VALID'
-                              ? 'VALID REVERSAL GOLDEN POCKET'
+                              ? 'VALID GOLDEN POCKET REVERSAL'
                               : gpAiData.verdict === 'FAKEOUT_POTENTIAL_RECLAIM'
-                              ? 'WASPADA FAKEOUT / TUNGGU RECLAIM'
-                              : 'PATAH TREND / VOLUME SELL MASIF'}
+                              ? 'FAKEOUT WATCH / WAIT FOR RECLAIM'
+                              : 'BROKEN TREND / MASSIVE SELL VOLUME'}
                           </span>
                           <span className="font-mono text-xs text-slate-300 tabular-nums">
-                            Confidence AI: <strong className="text-cyan-300">{gpAiData.confidencePct}%</strong> · {gpAiData.model}
+                            AI Confidence: <strong className="text-cyan-300">{gpAiData.confidencePct}%</strong> · {gpAiData.model}
                           </span>
                         </div>
                         <p className="text-xs text-slate-200 leading-relaxed">{gpAiData.summary}</p>
                         <p className="text-xs text-amber-200 leading-relaxed">
-                          <strong>Diagnosis Volume Sell:</strong> {gpAiData.sellVolumeDiagnosis}
+                          <strong>Sell Volume Diagnosis:</strong> {gpAiData.sellVolumeDiagnosis}
                         </p>
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 pt-1 font-mono text-[11px] tabular-nums">
                           <div className="rounded border border-slate-800 bg-[#0F1623] px-2.5 py-1.5">
-                            <span className="text-slate-400 block text-[10px]">Rencana Entry</span>
+                            <span className="text-slate-400 block text-[10px]">Entry Plan</span>
                             <span className="text-slate-100">{gpAiData.entryPlan}</span>
                           </div>
                           <div className="rounded border border-emerald-500/25 bg-[#0F1623] px-2.5 py-1.5">
-                            <span className="text-emerald-400 block text-[10px]">Trigger Reclaim</span>
+                            <span className="text-emerald-400 block text-[10px]">Reclaim Trigger</span>
                             <span className="text-emerald-300 font-semibold">
                               {formatSwingPrice(gpAiData.reclaimTriggerPrice)}
                             </span>
                           </div>
                           <div className="rounded border border-red-500/25 bg-[#0F1623] px-2.5 py-1.5">
-                            <span className="text-red-400 block text-[10px]">Harga Invalidasi (Patah)</span>
+                            <span className="text-red-400 block text-[10px]">Invalidation Price (Break)</span>
                             <span className="text-red-300 font-semibold">
                               {formatSwingPrice(gpAiData.invalidationPrice)}
                             </span>
@@ -3529,7 +3529,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       {/* Ordered Top-Down Sequence Cards: 1D -> 4H -> 30m -> 15m -> 5m -> 1m */}
                       <div className="space-y-2">
                         <p className="font-mono text-[11px] uppercase text-slate-400">
-                          Urutan Analisa Multi-Timeframe (1D → 4H → 30m → 15m → 5m → 1m)
+                          Multi-Timeframe Analysis Sequence (1D → 4H → 30m → 15m → 5m → 1m)
                         </p>
                         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                           {gpAiData.timeframeSequence.map((step, idx) => (
@@ -3577,10 +3577,10 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
                       <Newspaper className="h-4 w-4 text-cyan-400 shrink-0" />
-                      <span>Berita &amp; Sentimen X (Twitter) · {selectedCandidate.symbol}</span>
+                      <span>X (Twitter) News &amp; Sentiment · {selectedCandidate.symbol}</span>
                     </div>
                     <p className="text-[11px] text-slate-400">
-                      Agregasi sentimen komunitas X &amp; berita kripto terkini untuk konfirmasi fundamental swing
+                      Aggregated X community sentiment &amp; breaking crypto news for swing fundamental confirmation
                     </p>
                   </div>
 
@@ -3593,7 +3593,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-500/40 hover:text-cyan-200 whitespace-nowrap shrink-0"
                     >
-                      <span>Buka Live X</span>
+                      <span>Open Live X</span>
                       <ExternalLink className="h-3 w-3" />
                     </a>
                     <button
@@ -3603,7 +3603,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50 whitespace-nowrap shrink-0"
                     >
                       <RefreshCw className={`h-3.5 w-3.5 ${sentimentLoading ? 'animate-spin' : ''}`} />
-                      <span>Segarkan Berita &amp; X</span>
+                      <span>Refresh News &amp; X</span>
                     </button>
                   </div>
                 </div>
@@ -3630,7 +3630,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
                       <div className="sm:col-span-4 rounded-lg border border-slate-800 bg-[#090D16] p-3">
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] text-slate-400">Sentimen Dominan</span>
+                          <span className="text-[11px] text-slate-400">Dominant Sentiment</span>
                           {sentimentData.overallSentiment === 'Bullish' ? (
                             <TrendingUp className="h-4 w-4 text-emerald-400" />
                           ) : sentimentData.overallSentiment === 'Bearish' ? (
@@ -3668,10 +3668,10 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                           <p>{sentimentData.xSentimentSummary}</p>
                         </div>
                         <p className="text-[11px] text-emerald-300">
-                          <strong>Katalis:</strong> {sentimentData.catalystSummary}
+                          <strong>Catalyst:</strong> {sentimentData.catalystSummary}
                         </p>
                         <p className="text-[11px] text-amber-300">
-                          <strong>Risiko:</strong> {sentimentData.riskNote}
+                          <strong>Risk:</strong> {sentimentData.riskNote}
                         </p>
                       </div>
                     </div>
@@ -3680,7 +3680,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                     <div className="space-y-2">
                       {sentimentData.items.length === 0 ? (
                         <p className="text-xs text-slate-400">
-                          Belum ada berita atau unggahan terbaru untuk {selectedCandidate.symbol}. Gunakan tombol &quot;Buka Live X&quot; di atas.
+                          No recent news or posts yet for {selectedCandidate.symbol}. Use the &quot;Open Live X&quot; button above.
                         </p>
                       ) : (
                         sentimentData.items.map((news) => (
@@ -3703,7 +3703,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                                   {news.platform}
                                 </span>
                                 <span>· {news.author}</span>
-                                <span>· {new Date(news.publishedAt).toLocaleDateString('id-ID')}</span>
+                                <span>· {new Date(news.publishedAt).toLocaleDateString('en-US')}</span>
                               </div>
                               <div className="flex items-center gap-1.5 font-mono">
                                 <span
@@ -3742,7 +3742,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                     {sentimentData.groundingSources.length > 0 && (
                       <div className="border-t border-slate-800/80 pt-2.5">
                         <p className="text-[10px] font-mono uppercase text-slate-500 mb-1.5">
-                          Sumber Grounding Web &amp; X Terverifikasi:
+                          Verified Web &amp; X Grounding Sources:
                         </p>
                         <div className="flex flex-wrap gap-2">
                           {sentimentData.groundingSources.map((src, i) => (
@@ -3768,15 +3768,15 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
             <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-8 text-center space-y-2">
               <RefreshCw className="mx-auto h-5 w-5 animate-spin text-cyan-400" />
               <p className="text-sm font-semibold text-slate-100">
-                Memuat Data Real-Time &amp; Fibonacci {selectedSymbol}...
+                Loading Real-Time &amp; Fibonacci Data for {selectedSymbol}...
               </p>
               <p className="text-xs text-slate-400">
-                Menyinkronkan candle {timeframe.toUpperCase()}, harga live, dan level entry {selectedSymbol}.
+                Syncing {timeframe.toUpperCase()} candles, live price, and entry levels for {selectedSymbol}.
               </p>
             </div>
           ) : (
             <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-8 text-center text-xs text-slate-400">
-              Pilih koin di daftar sebelah kiri atau cari simbol koin terverifikasi untuk melihat chart Fibonacci, Stochastic, dan berita X real-time.
+              Select a coin from the left list or search for a verified coin symbol to inspect its Fibonacci chart, Stochastic, and real-time X news.
             </div>
           )}
         </section>
@@ -3784,17 +3784,17 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
 
       {/* Dedicated Real-Time News & X Integration Panel for Fibonacci Support / Oversold Coins (Google Search) */}
       <section
-        aria-label="Integrasi Berita Real-Time X dan Media Kripto untuk Koin Support Fibonacci dan Oversold"
+        aria-label="Real-Time X and Crypto Media News Integration for Fibonacci Support and Oversold Coins"
         className="rounded-xl border border-slate-800 bg-[#0F1623] p-4 sm:p-5 space-y-4"
       >
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800/80 pb-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
               <Newspaper className="h-4 w-4 text-emerald-400 shrink-0" />
-              <span>Integrasi Berita Real-Time (X &amp; Platform Berita Kripto · Google Search)</span>
+              <span>Real-Time News Integration (X &amp; Crypto News Platforms · Google Search)</span>
             </div>
             <p className="text-xs text-slate-400">
-              Headline terkini dari <strong className="text-cyan-300">X (Twitter)</strong> &amp; portal berita kripto khusus untuk koin yang sedang berada di <strong className="text-emerald-300">area support Fibonacci (0.618–0.786)</strong> atau kondisi <strong className="text-amber-300">Oversold</strong>.
+              Latest headlines from <strong className="text-cyan-300">X (Twitter)</strong> &amp; crypto news outlets specifically for coins currently in <strong className="text-emerald-300">Fibonacci support (0.618–0.786)</strong> or <strong className="text-amber-300">Oversold</strong> conditions.
             </p>
           </div>
 
@@ -3805,7 +3805,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
             className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${supportNewsLoading ? 'animate-spin' : ''}`} />
-            <span>Cari Berita Google &amp; X Terbaru</span>
+            <span>Search Latest Google &amp; X News</span>
           </button>
         </div>
 
@@ -3821,7 +3821,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   : 'border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
               }`}
             >
-              Semua Koin Support/Oversold ({supportNewsData.headlines.length})
+              All Support/Oversold Coins ({supportNewsData.headlines.length})
             </button>
             {supportNewsData.coinsCovered.map((c) => (
               <button
@@ -3922,7 +3922,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                     <div className="flex items-center justify-between border-t border-slate-800/80 pt-2 font-mono text-[10px] text-slate-500">
                       <span>{item.supportReason}</span>
                       <span className="inline-flex items-center gap-1 text-cyan-300">
-                        {new Date(item.publishedAt).toLocaleDateString('id-ID')}
+                        {new Date(item.publishedAt).toLocaleDateString('en-US')}
                         <ExternalLink className="h-2.5 w-2.5" />
                       </span>
                     </div>
@@ -3933,7 +3933,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
             {supportNewsData.groundingSources.length > 0 && (
               <div className="border-t border-slate-800/80 pt-3">
                 <p className="text-[10px] font-mono uppercase text-slate-500 mb-1.5">
-                  Referensi Google Search (X &amp; Portal Berita Kripto):
+                  Google Search References (X &amp; Crypto News Outlets):
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {supportNewsData.groundingSources.map((src, idx) => (
@@ -3954,7 +3954,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
           </>
         ) : (
           <p className="text-xs text-slate-400">
-            Menunggu koin di zona support Fibonacci atau oversold untuk mengambil headline berita X &amp; kripto terbaru.
+            Waiting for coins in the Fibonacci support or oversold zone to fetch the latest X &amp; crypto news headlines.
           </p>
         )}
       </section>
@@ -3963,7 +3963,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
 
       {subTab === 'backtest' && (
         <section
-          aria-label="Backtest Simulator 30 Hari Fibonacci dan Stochastic"
+          aria-label="30-Day Fibonacci and Stochastic Backtest Simulator"
           className="space-y-6"
         >
           {/* Parameters & Controls Card */}
@@ -3972,10 +3972,10 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
               <div className="space-y-1">
                 <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
                   <FlaskConical className="h-4 w-4 text-cyan-400 shrink-0" />
-                  <span>Backtest Simulator (30 Hari Historis · Zero Look-Ahead)</span>
+                  <span>Backtest Simulator (30-Day Historical · Zero Look-Ahead)</span>
                 </div>
                 <p className="text-xs text-slate-400">
-                  Menguji akurasi aturan entry <strong className="text-yellow-300">Fibonacci Retracement</strong> + <strong className="text-cyan-300">Stochastic/RSI Oversold</strong> pada data candle real 30 hari terakhir.
+                  Tests accuracy of <strong className="text-yellow-300">Fibonacci Retracement</strong> + <strong className="text-cyan-300">Stochastic/RSI Oversold</strong> entry rules on real candle data from the past 30 days.
                 </p>
               </div>
               <button
@@ -3989,7 +3989,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 ) : (
                   <Play className="h-3.5 w-3.5" />
                 )}
-                <span>{btLoading ? 'Menghitung Backtest...' : 'Jalankan Backtest 30 Hari'}</span>
+                <span>{btLoading ? 'Calculating Backtest...' : 'Run 30-Day Backtest'}</span>
               </button>
             </div>
 
@@ -3997,7 +3997,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
               <div className="lg:col-span-7 space-y-2">
                 <label className="block text-xs font-medium text-slate-300">
-                  Koin Pengujian (Pilih Cepat atau Ketik Simbol)
+                  Test Coin (Quick Select or Type Symbol)
                 </label>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {BACKTEST_QUICK_SYMBOLS.map((sym) => (
@@ -4021,14 +4021,14 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   <div className="flex items-center gap-1.5 ml-auto">
                     <input
                       type="text"
-                      aria-label="Simbol koin custom backtest"
+                      aria-label="Custom backtest coin symbol"
                       value={btCustomSymbolInput}
                       onChange={(e) => {
                         const val = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
                         setBtCustomSymbolInput(val);
                         setBtParams((prev) => ({ ...prev, symbol: val }));
                       }}
-                      placeholder="Simbol..."
+                      placeholder="Symbol..."
                       className="w-24 rounded-md border border-slate-700 bg-[#090D16] px-2.5 py-1.5 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
                     />
                   </div>
@@ -4064,7 +4064,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
 
                 <div className="space-y-1.5">
                   <label htmlFor="bt-lookback" className="block text-xs font-medium text-slate-300">
-                    Window Swing (Candle)
+                    Swing Window (Candles)
                   </label>
                   <select
                     id="bt-lookback"
@@ -4074,10 +4074,10 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                     }
                     className="w-full rounded-md border border-slate-700 bg-[#090D16] px-2.5 py-1.5 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
                   >
-                    <option value={36}>36 candle</option>
-                    <option value={48}>48 candle</option>
-                    <option value={72}>72 candle</option>
-                    <option value={96}>96 candle</option>
+                    <option value={36}>36 candles</option>
+                    <option value={48}>48 candles</option>
+                    <option value={72}>72 candles</option>
+                    <option value={96}>96 candles</option>
                   </select>
                 </div>
               </div>
@@ -4088,7 +4088,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
               {/* Fib Zone Config */}
               <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-yellow-300">Zona Retracement Fibonacci</span>
+                  <span className="font-semibold text-yellow-300">Fibonacci Retracement Zone</span>
                   <span className="font-mono text-slate-300 tabular-nums">
                     {btParams.fibEntryLow.toFixed(3)} – {btParams.fibEntryHigh.toFixed(3)}
                   </span>
@@ -4126,7 +4126,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
                   <label className="space-y-1">
-                    <span className="text-slate-400">Batas Atas (Low)</span>
+                    <span className="text-slate-400">Upper Bound (Low)</span>
                     <input
                       type="number"
                       step={0.01}
@@ -4143,7 +4143,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="text-slate-400">Batas Bawah (High)</span>
+                    <span className="text-slate-400">Lower Bound (High)</span>
                     <input
                       type="number"
                       step={0.01}
@@ -4172,7 +4172,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 </div>
                 <input
                   type="range"
-                  aria-label="Ambang Stochastic Oversold"
+                  aria-label="Stochastic Oversold Threshold"
                   min={10}
                   max={45}
                   step={1}
@@ -4208,7 +4208,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       }
                       className="rounded border-slate-700 bg-[#0F1623] accent-emerald-500"
                     />
-                    <span>Wajibkan RSI(14) &le;</span>
+                    <span>Require RSI(14) &le;</span>
                   </label>
                   <input
                     type="number"
@@ -4230,13 +4230,13 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
               {/* TP & SL Exit Rules */}
               <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-2.5">
                 <span className="block text-xs font-semibold text-emerald-300">
-                  Target Profit &amp; Stop Loss Backtest
+                  Backtest Take Profit &amp; Stop Loss
                 </span>
                 <div className="space-y-1.5">
-                  <label className="block text-[11px] text-slate-400">Mode Take Profit</label>
+                  <label className="block text-[11px] text-slate-400">Take Profit Mode</label>
                   <div className="flex items-center gap-1.5 min-w-0">
                     <select
-                      aria-label="Mode Take Profit Backtest"
+                      aria-label="Backtest Take Profit Mode"
                       value={btParams.tpMode}
                       onChange={(e) =>
                         setBtParams((prev) => ({
@@ -4246,8 +4246,8 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       }
                       className="flex-1 min-w-0 max-w-full rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-xs text-slate-100"
                     >
-                      <option value="fib_0382">Fib 0.382 (Konservatif)</option>
-                      <option value="swing_high">Swing High (Penuh)</option>
+                      <option value="fib_0382">Fib 0.382 (Conservative)</option>
+                      <option value="swing_high">Swing High (Full)</option>
                       <option value="fixed_pct">Fixed Profit %</option>
                     </select>
                     {btParams.tpMode === 'fixed_pct' && (
@@ -4268,10 +4268,10 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-[11px] text-slate-400">Mode Stop Loss</label>
+                  <label className="block text-[11px] text-slate-400">Stop Loss Mode</label>
                   <div className="flex items-center gap-1.5 min-w-0">
                     <select
-                      aria-label="Mode Stop Loss Backtest"
+                      aria-label="Backtest Stop Loss Mode"
                       value={btParams.slMode}
                       onChange={(e) =>
                         setBtParams((prev) => ({
@@ -4281,7 +4281,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       }
                       className="flex-1 min-w-0 max-w-full rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-xs text-slate-100"
                     >
-                      <option value="below_fib_786">Di bawah Fib 0.786 (-2.5%)</option>
+                      <option value="below_fib_786">Below Fib 0.786 (-2.5%)</option>
                       <option value="fixed_pct">Fixed Stop Loss %</option>
                     </select>
                     {btParams.slMode === 'fixed_pct' && (
@@ -4327,7 +4327,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
               {/* 4 KPI Summary Cards */}
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 font-mono tabular-nums">
                 <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-                  <p className="font-sans text-xs text-slate-400">Akurasi Entry (Win Rate)</p>
+                  <p className="font-sans text-xs text-slate-400">Entry Accuracy (Win Rate)</p>
                   <p
                     className={`mt-1.5 text-2xl font-bold ${
                       btResult.winRatePct >= 55
@@ -4340,12 +4340,12 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                     {btResult.winRatePct.toFixed(1)}%
                   </p>
                   <p className="mt-1 text-[11px] text-slate-400">
-                    {btResult.wins} Win · {btResult.losses} Loss · {btResult.openTrades} Open ({btResult.totalSignals} sinyal)
+                    {btResult.wins} Win · {btResult.losses} Loss · {btResult.openTrades} Open ({btResult.totalSignals} signals)
                   </p>
                 </div>
 
                 <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-                  <p className="font-sans text-xs text-slate-400">Cumulative Return (30 Hari)</p>
+                  <p className="font-sans text-xs text-slate-400">Cumulative Return (30 Days)</p>
                   <p
                     className={`mt-1.5 text-2xl font-bold ${
                       btResult.cumulativeReturnPct >= 0 ? 'text-emerald-400' : 'text-red-400'
@@ -4385,7 +4385,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                     -{Math.abs(btResult.maxDrawdownPct).toFixed(2)}%
                   </p>
                   <p className="mt-1 text-[11px] text-slate-400">
-                    Rata-rata Hold: {btResult.avgHoldHours.toFixed(1)} jam ({btResult.symbol}{' '}
+                    Avg Hold: {btResult.avgHoldHours.toFixed(1)}h ({btResult.symbol}{' '}
                     {btResult.timeframe.toUpperCase()})
                   </p>
                 </div>
@@ -4396,22 +4396,22 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-semibold text-slate-100">
-                      Kurva Ekuitas Simulasi 30 Hari · {btResult.symbol} ({btResult.timeframe.toUpperCase()})
+                      30-Day Simulated Equity Curve · {btResult.symbol} ({btResult.timeframe.toUpperCase()})
                     </h3>
                     <p className="text-[11px] text-slate-400 font-mono">
-                      Periode {new Date(btResult.dateRangeStart).toLocaleDateString('id-ID')} s/d{' '}
-                      {new Date(btResult.dateRangeEnd).toLocaleDateString('id-ID')} · Sumber:{' '}
+                      Period {new Date(btResult.dateRangeStart).toLocaleDateString('en-US')} to{' '}
+                      {new Date(btResult.dateRangeEnd).toLocaleDateString('en-US')} · Source:{' '}
                       {btResult.sourceExchange}
                     </p>
                   </div>
                   <span className="font-mono text-xs text-slate-400 tabular-nums">
-                    {btResult.trades.length} posisi dieksekusi
+                    {btResult.trades.length} executed positions
                   </span>
                 </div>
 
                 {btResult.equityCurve.length <= 1 ? (
                   <div className="rounded-lg border border-slate-800 bg-[#090D16] p-6 text-center text-xs text-slate-400">
-                    Tidak ada sinyal yang memenuhi filter ketat pada 30 hari terakhir untuk parameter ini. Coba perluas ambang Stochastic (%K &le; 30/35) atau gunakan zona Fib 0.500–0.786.
+                    No signals matched this strict filter over the past 30 days. Try widening the Stochastic threshold (%K &le; 30/35) or using the Fib 0.500–0.786 zone.
                   </div>
                 ) : (
                   <div className="h-64 w-full">
@@ -4448,7 +4448,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                           formatter={(value, name) => {
                             const num = typeof value === 'number' ? value : Number(value ?? 0);
                             if (name === 'equityPct') {
-                              return [`${num >= 0 ? '+' : ''}${num.toFixed(2)}%`, 'Ekuitas Kumulatif'];
+                              return [`${num >= 0 ? '+' : ''}${num.toFixed(2)}%`, 'Cumulative Equity'];
                             }
                             return [`-${num.toFixed(2)}%`, 'Drawdown'];
                           }}
@@ -4471,16 +4471,16 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
                   <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
                     <History className="h-4 w-4 text-cyan-400" />
-                    <span>Riwayat Sinyal &amp; Simulasi Entry (30 Hari Terakhir)</span>
+                    <span>Signal &amp; Simulated Entry History (Last 30 Days)</span>
                   </div>
                   <span className="font-mono text-[11px] text-slate-400">
-                    {btResult.trades.length} transaksi
+                    {btResult.trades.length} trades
                   </span>
                 </div>
 
                 {btResult.trades.length === 0 ? (
                   <div className="p-6 text-center text-xs text-slate-400">
-                    Belum ada posisi tersimulasi pada kombinasi parameter Fib &amp; Stochastic saat ini.
+                    No simulated positions found for the current Fib &amp; Stochastic parameter combination.
                   </div>
                 ) : (
                   <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
@@ -4488,12 +4488,12 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       <thead className="sticky top-0 z-10 bg-[#090D16] border-b border-slate-800 font-mono text-[10px] uppercase text-slate-400">
                         <tr>
                           <th className="py-2.5 px-3">#</th>
-                          <th className="py-2.5 px-3">Waktu Entry</th>
-                          <th className="py-2.5 px-3">Harga Entry (Retrace)</th>
+                          <th className="py-2.5 px-3">Entry Time</th>
+                          <th className="py-2.5 px-3">Entry Price (Retrace)</th>
                           <th className="py-2.5 px-3">Fib 0.618–0.786</th>
                           <th className="py-2.5 px-3">Stoch / RSI</th>
                           <th className="py-2.5 px-3">Target / SL</th>
-                          <th className="py-2.5 px-3">Hasil</th>
+                          <th className="py-2.5 px-3">Outcome</th>
                           <th className="py-2.5 px-3 text-right">PnL %</th>
                           <th className="py-2.5 px-3 text-right">MFE / MAE</th>
                           <th className="py-2.5 px-3 text-right">Hold</th>
@@ -4505,7 +4505,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                             <td className="py-2.5 px-3 text-slate-500">#{tr.id}</td>
                             <td className="py-2.5 px-3 text-slate-300 whitespace-nowrap">
                               <div>
-                                {new Date(tr.entryTimestamp).toLocaleString('id-ID', {
+                                {new Date(tr.entryTimestamp).toLocaleString('en-US', {
                                   day: '2-digit',
                                   month: 'short',
                                   hour: '2-digit',
@@ -4514,7 +4514,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                               </div>
                               <div className="text-[10px] text-slate-500">
                                 Exit:{' '}
-                                {new Date(tr.exitTimestamp).toLocaleString('id-ID', {
+                                {new Date(tr.exitTimestamp).toLocaleString('en-US', {
                                   day: '2-digit',
                                   month: 'short',
                                   hour: '2-digit',
@@ -4574,7 +4574,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                               <span className="text-red-400">{tr.maxAdversePct.toFixed(1)}%</span>
                             </td>
                             <td className="py-2.5 px-3 text-right text-slate-400">
-                              {tr.holdHours.toFixed(0)}j
+                              {tr.holdHours.toFixed(0)}h
                             </td>
                           </tr>
                         ))}
@@ -4590,7 +4590,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
 
       {subTab === 'telegram' && (
         <section
-          aria-label="Konfigurasi Notifikasi Telegram Swing Trade"
+          aria-label="Swing Trade Telegram Notification Configuration"
           className="grid grid-cols-1 gap-6 lg:grid-cols-12"
         >
           {/* Left: Swing Telegram Alert Config */}
@@ -4598,10 +4598,10 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
               <div className="space-y-1">
                 <h2 className="font-display text-base font-semibold text-slate-100">
-                  Alert Telegram Instan · Swing Fib 0.618–0.786 &amp; Oversold
+                  Instant Telegram Alerts · Swing Fib 0.618–0.786 &amp; Oversold
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Server memantau koin terverifikasi 24/7 dan langsung mengirim push ke Telegram saat harga masuk <strong className="text-yellow-300">Fib 0.618–0.786</strong> sekaligus <strong className="text-cyan-300">Stochastic/RSI Oversold</strong> tanpa perlu membuka aplikasi.
+                  The server monitors verified coins 24/7 and pushes an instant Telegram alert when price enters <strong className="text-yellow-300">Fib 0.618–0.786</strong> alongside <strong className="text-cyan-300">Stochastic/RSI Oversold</strong> without keeping the app open.
                 </p>
               </div>
               <button
@@ -4620,21 +4620,21 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   <BellOff className="h-3.5 w-3.5" />
                 )}
                 <span>
-                  {swingTgMasterEnabled && swingTgNotifyEnabled ? 'Alert Swing Aktif' : 'Nonaktif'}
+                  {swingTgMasterEnabled && swingTgNotifyEnabled ? 'Alert Swing Active' : 'Disabled'}
                 </span>
               </button>
             </div>
 
             {!telegramStatus?.botConfigured && (
               <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200 leading-relaxed">
-                Secret <span className="font-mono text-amber-100">TELEGRAM_BOT_TOKEN</span> belum terpasang di Settings &gt; Secrets server. Token bot disimpan aman hanya di sisi server.
+                Secret <span className="font-mono text-amber-100">TELEGRAM_BOT_TOKEN</span> is not configured yet in Settings &gt; server Secrets. The bot token is kept strictly server-side.
               </div>
             )}
 
             {/* Chat ID Input + Detect */}
             <div className="space-y-2">
               <label htmlFor="swing-tg-chat-id" className="block text-xs font-medium text-slate-300">
-                Telegram Chat ID Tujuan
+                Target Telegram Chat ID
               </label>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <input
@@ -4642,7 +4642,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   type="text"
                   value={swingTgChatId}
                   onChange={(e) => setSwingTgChatId(e.target.value)}
-                  placeholder="Contoh: 123456789 atau @channel_swing_anda"
+                  placeholder="Example: 123456789 or @your_swing_channel"
                   className="flex-1 rounded-lg border border-slate-700 bg-[#090D16] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
                 />
                 <button
@@ -4652,7 +4652,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50 whitespace-nowrap"
                 >
                   <Search className="h-3.5 w-3.5" />
-                  <span>{swingTgDetecting ? 'Mencari...' : 'Deteksi Chat ID'}</span>
+                  <span>{swingTgDetecting ? 'Searching...' : 'Detect Chat ID'}</span>
                 </button>
               </div>
 
@@ -4679,7 +4679,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
             {/* Condition Parameters */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 border-t border-slate-800/80 pt-4">
               <div className="space-y-1.5">
-                <span className="block text-xs font-medium text-slate-300">Timeframe Scan</span>
+                <span className="block text-xs font-medium text-slate-300">Scan Timeframe</span>
                 <div className="grid grid-cols-3 gap-1">
                   {(['1h', '4h', '1d'] as SwingTradeTimeframe[]).map((tf) => (
                     <button
@@ -4748,12 +4748,12 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="text-xs font-medium text-slate-200 block">
-                    Koin Swing yang Dipantau Telegram
+                    Monitored Swing Coins on Telegram
                   </span>
                   <span className="text-[11px] text-slate-400">
                     {swingTgWatchSymbols.length === 0
-                      ? 'Mode Semua Verified aktif (HYPE, SUI, SOL, BTC, ONDO, dan seluruh daftar terverifikasi).'
-                      : `Hanya memantau ${swingTgWatchSymbols.length} koin terpilih.`}
+                      ? 'All Verified mode active (HYPE, SUI, SOL, BTC, ONDO, and the entire verified list).'
+                      : `Monitoring ${swingTgWatchSymbols.length} selected coins only.`}
                   </span>
                 </div>
                 <button
@@ -4765,7 +4765,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       : 'border-slate-700 bg-[#090D16] text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Semua Verified
+                  All Verified
                 </button>
               </div>
 
@@ -4801,7 +4801,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 disabled={swingTgSaving || !onSaveSwingTelegramSettings}
                 className="rounded-lg bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors"
               >
-                {swingTgSaving ? 'Menyimpan...' : 'Simpan Konfigurasi Telegram Swing'}
+                {swingTgSaving ? 'Saving...' : 'Save Swing Telegram Settings'}
               </button>
               <button
                 type="button"
@@ -4809,7 +4809,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 disabled={swingTgTesting}
                 className="rounded-lg border border-cyan-500/45 bg-cyan-500/15 px-4 py-2.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50 transition-colors"
               >
-                {swingTgTesting ? 'Mengirim Tes...' : 'Tes Kirim Alert Swing'}
+                {swingTgTesting ? 'Sending Test...' : 'Send Test Swing Alert'}
               </button>
             </div>
 
@@ -4830,10 +4830,10 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
             <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3.5">
               <div>
                 <h3 className="text-sm font-semibold text-slate-100">
-                  Log Push Telegram Swing (Fib + Oversold)
+                  Swing Telegram Push Logs (Fib + Oversold)
                 </h3>
                 <p className="text-[11px] text-slate-400">
-                  Riwayat notifikasi swing yang dikirim bot server secara otomatis
+                  History of swing notifications pushed automatically by the server bot
                 </p>
               </div>
               {onRefreshTelegramStatus && (
@@ -4843,7 +4843,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#090D16] px-2.5 py-1 text-xs text-slate-300 hover:text-white"
                 >
                   <RefreshCw className="h-3 w-3" />
-                  <span>Segarkan</span>
+                  <span>Refresh</span>
                 </button>
               )}
             </div>
@@ -4853,10 +4853,10 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 <div className="p-6 text-center space-y-2 text-xs text-slate-400">
                   <Send className="mx-auto h-5 w-5 text-slate-500" />
                   <p>
-                    Belum ada push alert Swing Fib 0.618–0.786 + Oversold yang terkirim.
+                    No Swing Fib 0.618–0.786 + Oversold push alerts sent yet.
                   </p>
                   <p className="text-[11px] text-slate-500">
-                    Aktifkan tombol Alert Swing di sebelah kiri lalu klik &quot;Tes Kirim Alert Swing&quot; untuk memastikan koneksi Telegram Anda siap.
+                    Enable the Swing Alert toggle on the left and click &quot;Send Test Swing Alert&quot; to verify your Telegram connection.
                   </p>
                 </div>
               ) : (
@@ -4871,12 +4871,12 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                               : 'font-semibold text-red-400'
                           }
                         >
-                          {log.status === 'sent' ? 'Terkirim' : 'Gagal'}
+                          {log.status === 'sent' ? 'Sent' : 'Failed'}
                         </span>
                         <span className="font-bold text-slate-100">{log.symbol}</span>
                       </div>
                       <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-                        {new Date(log.sentAt).toLocaleString('id-ID', {
+                        {new Date(log.sentAt).toLocaleString('en-US', {
                           day: '2-digit',
                           month: 'short',
                           hour: '2-digit',

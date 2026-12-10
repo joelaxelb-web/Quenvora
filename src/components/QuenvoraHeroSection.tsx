@@ -96,7 +96,7 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
       <>
         {/* Festive / Standard Engraved Atmospheric Hero Banner */}
         <section
-          aria-label="Ringkasan Workspace Quenvora"
+          aria-label="Quenvora Workspace Summary"
           className={`relative overflow-hidden border-b transition-colors duration-300 ${sectionBgClass}`}
         >
           <div
@@ -155,7 +155,7 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
                 ) : holidayResolution.preference === 'standard' && holidayResolution.activeEvent ? (
                   <p className="inline-flex items-center gap-1.5 text-xs font-medium tracking-wide text-slate-400">
                     <span>
-                      Mode Standar aktif · Event kalender: {holidayResolution.activeEvent.name}
+                      Standard Mode active · Calendar event: {holidayResolution.activeEvent.name}
                     </span>
                   </p>
                 ) : null}
@@ -181,7 +181,7 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
                 <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto">
                   <div
                     role="tablist"
-                    aria-label="Pilih Mode Trading"
+                    aria-label="Select Trading Mode"
                     className="inline-flex items-center rounded-md border border-white/15 bg-[#0B1220]/80 p-0.5 backdrop-blur-sm"
                   >
                     <button
@@ -198,7 +198,7 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
                       }`}
                     >
                       <TrendingUp className="h-3.5 w-3.5 shrink-0" />
-                      <span>Trade Harian</span>
+                      <span>Daily Trade</span>
                     </button>
                     <button
                       type="button"
@@ -227,7 +227,7 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
                         : 'border-white/15 bg-[#0B1220]/75 text-[#F2F6FC] hover:border-[#2DE2B1]/50'
                     }`}
                   >
-                    <span>{isSentimentActive ? 'Kembali ke Scanner' : 'Analisa Sentimen'}</span>
+                    <span>{isSentimentActive ? 'Back to Scanner' : 'Sentiment Analysis'}</span>
                   </button>
                 </div>
               </div>
@@ -237,43 +237,43 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
 
         {/* 4-Column Hairline Stat Strip Directly Below Hero */}
         <section
-          aria-label="Ringkasan Metrik Utama"
+          aria-label="Key Metrics Summary"
           className={`border-b transition-colors duration-300 ${sectionBgClass}`}
         >
           <div className="mx-auto grid max-w-[1440px] grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 px-3.5 sm:px-6 py-4 sm:py-5">
             <div className="border-t border-white/15 pt-3">
-              <p className="text-[11px] sm:text-xs text-slate-400">Token Terpantau</p>
+              <p className="text-[11px] sm:text-xs text-slate-400">Tracked Tokens</p>
               <p className="mt-1.5 font-editorial text-2xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums">
                 {tokensCount}
               </p>
               <p className="mt-1.5 font-mono text-[11px] text-slate-400 tabular-nums">
-                {watchlistCount} koin di Watchlist
+                {watchlistCount} coins in Watchlist
               </p>
             </div>
 
             <div className="border-t border-white/15 pt-3">
-              <p className="text-[11px] sm:text-xs text-slate-400">Whale &amp; Copy-Trade</p>
+              <p className="text-[11px] sm:text-xs text-slate-400">Whales &amp; Copy-Trade</p>
               <p className="mt-1.5 font-editorial text-2xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums">
                 {followedWhalesCount}
               </p>
               <p className="mt-1.5 font-mono text-[11px] text-slate-400 tabular-nums">
-                {copyStrategiesCount} strategi copy aktif
+                {copyStrategiesCount} active copy strategies
               </p>
             </div>
 
             <div className="border-t border-white/15 pt-3">
-              <p className="text-[11px] sm:text-xs text-slate-400">Sinyal &amp; Target Harga</p>
+              <p className="text-[11px] sm:text-xs text-slate-400">Signals &amp; Price Targets</p>
               <p className="mt-1.5 font-editorial text-2xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums">
                 {alertsCount}
               </p>
               <p className="mt-1.5 font-mono text-[11px] text-slate-400 tabular-nums">
-                {customPriceAlertsCount} target harga aktif
+                {customPriceAlertsCount} active price targets
               </p>
             </div>
 
             <div className="border-t border-white/15 pt-3">
               <p className="text-[11px] sm:text-xs text-slate-400">
-                {walletSession ? 'Estimasi Portofolio' : 'Status Wallet Multi-Chain'}
+                {walletSession ? 'Estimated Portfolio' : 'Multi-Chain Wallet Status'}
               </p>
               <p className="mt-1.5 font-editorial text-2xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums whitespace-nowrap">
                 {walletSession ? formatCompactUsd(walletSession.totalUsdValue) : 'Multi-Chain'}
@@ -284,8 +284,8 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
                 }`}
               >
                 {walletSession
-                  ? `${shortenAddress(walletSession.address, 4)} · ${walletSession.tokens.length} aset`
-                  : 'Phantom · Solflare · EVM Siap'}
+                  ? `${shortenAddress(walletSession.address, 4)} · ${walletSession.tokens.length} assets`
+                  : 'Phantom · Solflare · EVM Ready'}
               </p>
             </div>
           </div>

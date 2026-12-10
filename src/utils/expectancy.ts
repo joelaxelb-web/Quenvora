@@ -67,10 +67,10 @@ export function calculateTradeExpectancy(
     expectedPct >= 10.0 && pw >= 0.52 && cPct <= 3.5;
 
   const evGrade: TradeExpectancyMetrics['evGrade'] = meetsDaily25Rule
-    ? 'EV Kuat (+25%/Hari Siap)'
+    ? 'Strong EV (+25%/Day Ready)'
     : expectedPct > 0
-    ? 'EV Positif'
-    : 'EV Lemah / Skip';
+    ? 'Positive EV'
+    : 'Weak EV / Skip';
 
   return {
     pw,
@@ -256,11 +256,11 @@ export function validateStrategyNotificationExpectancy(
     tpOptimalPct: clamp(rawW, 25, 50),
   });
 
-  let reason = 'Lolos validasi EV+ · Siap kirim notifikasi';
+  let reason = 'Passed EV+ validation · Ready to send notification';
   if (!inTargetBand25to50) {
-    reason = `Target TP (+${rawW}%) di luar rentang wajib 25%–50%`;
+    reason = `TP target (+${rawW}%) is outside the required 25%–50% range`;
   } else if (expectedPct <= 0) {
-    reason = `Expectancy E = ${expectedPct.toFixed(2)}% <= 0% (notifikasi ditahan)`;
+    reason = `Expectancy E = ${expectedPct.toFixed(2)}% <= 0% (notification held)`;
   }
 
   return {
@@ -289,7 +289,7 @@ export interface WhaleTrustScoreInput {
 
 export interface WhaleTrustScoreResult {
   score: number;
-  tier: 'S-Tier (Trust ≥85)' | 'A-Tier (Trust 75–84)' | 'B-Tier (Trust 65–74)' | 'Rendah (<65)';
+  tier: 'S-Tier (Trust ≥85)' | 'A-Tier (Trust 75–84)' | 'B-Tier (Trust 65–74)' | 'Low (<65)';
   winRateContribution: number;
   profitFactorContribution: number;
   safetyAccumContribution: number;
@@ -336,7 +336,7 @@ export function calculateWhaleTrustScore(
       ? 'A-Tier (Trust 75–84)'
       : score >= 65
       ? 'B-Tier (Trust 65–74)'
-      : 'Rendah (<65)';
+      : 'Low (<65)';
 
   const isHighestQuality = wr >= 70 && pf >= 1.5 && ev >= 10 && score >= 70;
 

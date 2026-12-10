@@ -172,7 +172,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
       const res = await fetch('/api/solana/copytrade/whales');
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || 'Gagal memuat daftar whale copy-trading.');
+        throw new Error(err.error || 'Failed to load copy-trading whale list.');
       }
       const data = (await res.json()) as {
         whales: CopyTradeWhaleProfile[];
@@ -183,7 +183,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
       setError(null);
     } catch (err) {
       if (showSpinner) {
-        setError(err instanceof Error ? err.message : 'Gagal memuat profil whale.');
+        setError(err instanceof Error ? err.message : 'Failed to load whale profiles.');
       }
     } finally {
       inFlightRef.current = false;
@@ -210,7 +210,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
 
   const filteredWhales = useMemo(() => {
     return whales.filter((w) => {
-      if (filterMode === 'smart_money') return w.trackRecordLabel === 'Smart Money Terverifikasi';
+      if (filterMode === 'smart_money') return w.trackRecordLabel === 'Verified Smart Money';
       if (filterMode === 'high_winrate') return w.winRatePct >= 70;
       if (filterMode === 'copied') return strategyByWallet.has(w.walletAddress);
       return true;
@@ -332,11 +332,11 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
       });
       const data = (await res.json().catch(() => ({}))) as SmartOrderRoutePlan & { error?: string };
       if (!res.ok) {
-        throw new Error(data.error || 'Gagal menghitung rute split DEX.');
+        throw new Error(data.error || 'Failed to compute DEX split route.');
       }
       setSorPlan(data);
     } catch (err) {
-      setSorError(err instanceof Error ? err.message : 'Gagal menghitung rute Smart Order Routing.');
+      setSorError(err instanceof Error ? err.message : 'Failed to compute Smart Order Routing.');
     } finally {
       setSorLoading(false);
     }
@@ -397,7 +397,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
         error?: string;
       };
       if (!res.ok) {
-        throw new Error(data.error || 'Gagal memverifikasi estimasi slippage pra-eksekusi.');
+        throw new Error(data.error || 'Failed to verify pre-execution slippage estimate.');
       }
       setGuardedResult(data);
       if (data.status === 'ABORTED_SLIPPAGE') {
@@ -406,18 +406,18 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
           type: 'err',
           text:
             data.abortReason ||
-            `Eksekusi ${data.symbol} dibatalkan otomatis: estimasi slippage ${data.estimatedSlippagePct.toFixed(2)}% > ${(data.maxSlippagePct).toFixed(2)}%.`,
+            `Execution for ${data.symbol} auto-aborted: estimated slippage ${data.estimatedSlippagePct.toFixed(2)}% > ${(data.maxSlippagePct).toFixed(2)}%.`,
         });
       } else {
         setActionFeedback({
           type: 'ok',
-          text: `Slippage Protection Lolos (${data.symbol}): Estimasi ${data.estimatedSlippagePct.toFixed(2)}% <= ${data.maxSlippagePct.toFixed(2)}%. Klik "Lanjutkan Swap Aman" di panel verifikasi.`,
+          text: `Slippage Protection Passed (${data.symbol}): Estimated ${data.estimatedSlippagePct.toFixed(2)}% <= ${data.maxSlippagePct.toFixed(2)}%. Click "Proceed Safe Swap" in the verification panel.`,
         });
       }
     } catch (err) {
       setActionFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal menjalankan Slippage Protection.',
+        text: err instanceof Error ? err.message : 'Failed to run Slippage Protection.',
       });
     } finally {
       setGuardedCheckKey(null);
@@ -462,12 +462,12 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
       }
       setActionFeedback({
         type: 'ok',
-        text: `Strategi whale ${shortenAddress(whale.walletAddress, 4)} berhasil disalin (${defaultSolAllocation} SOL · TP +${whale.recommendedStrategy.takeProfitPct}% / SL -${whale.recommendedStrategy.stopLossPct}%) & dipantau 24/7.`,
+        text: `Whale strategy ${shortenAddress(whale.walletAddress, 4)} copied (${defaultSolAllocation} SOL · TP +${whale.recommendedStrategy.takeProfitPct}% / SL -${whale.recommendedStrategy.stopLossPct}%) & monitored 24/7.`,
       });
     } catch (err) {
       setActionFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal menyalin strategi whale.',
+        text: err instanceof Error ? err.message : 'Failed to copy whale strategy.',
       });
     } finally {
       setCopyingAddress(null);
@@ -495,11 +495,11 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
       const res = await fetch(`/api/solana/whale-lookup/${encodeURIComponent(addr)}`);
       const data = (await res.json().catch(() => ({}))) as WhaleLookupResult & { error?: string };
       if (!res.ok) {
-        throw new Error(data.error || 'Gagal membaca alamat wallet whale di Solana RPC.');
+        throw new Error(data.error || 'Failed to read whale wallet address on Solana RPC.');
       }
       setWhaleLookupResult(data);
     } catch (err) {
-      setWhaleLookupError(err instanceof Error ? err.message : 'Gagal memeriksa wallet whale.');
+      setWhaleLookupError(err instanceof Error ? err.message : 'Failed to inspect whale wallet.');
     } finally {
       setWhaleSearching(false);
     }
@@ -516,14 +516,14 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
       });
       setActionFeedback({
         type: 'ok',
-        text: `Wallet whale ${shortenAddress(address, 5)} berhasil di-follow. Seluruh aktivitas on-chain berikutnya akan dikirim ke Telegram dengan label [WHALE ACTIVITY].`,
+        text: `Whale wallet ${shortenAddress(address, 5)} followed. All subsequent on-chain activities will be pushed to Telegram tagged [WHALE ACTIVITY].`,
       });
       setWhaleSearchAddr('');
       setWhaleSearchLabel('');
     } catch (err) {
       setActionFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal mengikuti wallet whale.',
+        text: err instanceof Error ? err.message : 'Failed to follow whale wallet.',
       });
     } finally {
       setFollowingSaving(false);
@@ -535,44 +535,44 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
       {/* 4-Column Copy-Trading KPI Strip */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-          <p className="text-xs text-slate-400">Whale Terdeteksi Siap Disalin</p>
+          <p className="text-xs text-slate-400">Detected Whales Ready to Copy</p>
           <p className="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
             {summary.whaleCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Terverifikasi saldo &amp; order flow on-chain
+            Verified via on-chain balance &amp; order flow
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-          <p className="text-xs text-slate-400">Strategi Copy-Trade Aktif</p>
+          <p className="text-xs text-slate-400">Active Copy-Trade Strategies</p>
           <p className="mt-1.5 font-mono text-2xl font-semibold text-emerald-400 tabular-nums">
             {summary.activeCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Tersinkron ke monitor sinyal Telegram 24/7
+            Synced to 24/7 Telegram signal monitor
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-          <p className="text-xs text-slate-400">Estimasi Win Rate Leaderboard</p>
+          <p className="text-xs text-slate-400">Leaderboard Est. Win Rate</p>
           <p className="mt-1.5 font-mono text-2xl font-semibold text-amber-400 tabular-nums">
             {summary.avgWinRate.toFixed(1)}%
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Berdasarkan konsistensi net buy &amp; hold
+            Based on net buy &amp; hold consistency
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
-          <p className="text-xs text-slate-400">Total Alokasi Modal Salin</p>
+          <p className="text-xs text-slate-400">Total Copy Capital Allocated</p>
           <p className="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
             {summary.totalAllocatedSol.toFixed(2)} SOL
           </p>
           <p className="mt-1 font-mono text-xs text-slate-500 tabular-nums">
             {walletSolBalance > 0
-              ? `Saldo wallet: ${walletSolBalance.toFixed(3)} SOL`
-              : 'Mode mandiri (tanpa wajib login)'}
+              ? `Wallet balance: ${walletSolBalance.toFixed(3)} SOL`
+              : 'Standalone mode (no login required)'}
           </p>
         </div>
       </div>
@@ -604,14 +604,14 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3.5">
           <div>
             <h2 className="font-display text-base font-semibold text-slate-100">
-              Cari &amp; Follow Semua Aktivitas Wallet Whale Pilihan Anda (24/7 Telegram)
+              Search &amp; Follow Any Whale Wallet Activity (24/7 Telegram)
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Masukkan alamat wallet Solana apa saja untuk memeriksa saldo, kepemilikan token, dan riwayat transaksi terakhir, lalu follow agar semua aktivitasnya dikirim ke Bot Telegram
+              Enter any Solana wallet address to inspect its balance, token holdings, and recent transactions, then follow it to stream all activity to Telegram Bot
             </p>
           </div>
           <span className="font-mono text-xs text-emerald-400 tabular-nums">
-            {followedWhales.length} whale di-follow
+            {followedWhales.length} whales followed
           </span>
         </div>
 
@@ -622,7 +622,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               type="text"
               value={whaleSearchAddr}
               onChange={(e) => setWhaleSearchAddr(e.target.value)}
-              placeholder="Tempel alamat wallet Solana whale (contoh: GThUX...)"
+              placeholder="Paste Solana whale wallet address (e.g. GThUX...)"
               className="w-full rounded-lg border border-slate-700 bg-[#090D16] py-2 pl-9 pr-3 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
             />
           </div>
@@ -630,7 +630,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
             type="text"
             value={whaleSearchLabel}
             onChange={(e) => setWhaleSearchLabel(e.target.value)}
-            placeholder="Nama / Label (misal: Insider Whale 1)"
+            placeholder="Name / Label (e.g. Insider Whale 1)"
             className="sm:w-56 rounded-lg border border-slate-700 bg-[#090D16] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
           />
           <button
@@ -639,7 +639,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
             className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
           >
             <Search className={`h-3.5 w-3.5 ${whaleSearching ? 'animate-spin' : ''}`} />
-            <span>{whaleSearching ? 'Memeriksa RPC...' : 'Cari Wallet'}</span>
+            <span>{whaleSearching ? 'Checking RPC...' : 'Lookup Wallet'}</span>
           </button>
         </form>
 
@@ -657,8 +657,8 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                   {whaleLookupResult.walletAddress}
                 </p>
                 <p className="font-mono text-xs text-slate-300 tabular-nums">
-                  Saldo: <strong className="text-emerald-400">{whaleLookupResult.solBalance.toFixed(3)} SOL</strong> · Est. Portofolio:{' '}
-                  <strong className="text-slate-100">{formatCompactUsd(whaleLookupResult.totalUsdValue)}</strong> · {whaleLookupResult.tokenCount} SPL token
+                  Balance: <strong className="text-emerald-400">{whaleLookupResult.solBalance.toFixed(3)} SOL</strong> · Est. Portfolio:{' '}
+                  <strong className="text-slate-100">{formatCompactUsd(whaleLookupResult.totalUsdValue)}</strong> · {whaleLookupResult.tokenCount} SPL tokens
                 </p>
               </div>
               <button
@@ -671,7 +671,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               >
                 <UserPlus className="h-3.5 w-3.5" />
                 <span>
-                  {followingSaving ? 'Menyimpan...' : 'Follow Semua Aktivitas (+ Bot Telegram 24/7)'}
+                  {followingSaving ? 'Saving...' : 'Follow All Activity (+ 24/7 Telegram Bot)'}
                 </span>
               </button>
             </div>
@@ -694,12 +694,12 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
 
             <div className="space-y-1.5">
               <p className="text-xs font-semibold text-slate-300">
-                6 Transaksi On-Chain Terakhir Wallet Ini
+                Latest 6 On-Chain Transactions of This Wallet
               </p>
               <div className="divide-y divide-slate-800/70 rounded border border-slate-800 bg-[#0F1623]">
                 {whaleLookupResult.recentTransactions.length === 0 ? (
                   <p className="px-3 py-3 text-xs text-slate-500">
-                    Belum ada transaksi baru tercatat pada RPC untuk alamat ini.
+                    No recent transactions recorded on RPC for this address yet.
                   </p>
                 ) : (
                   whaleLookupResult.recentTransactions.map((tx) => (
@@ -713,7 +713,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                           {tx.solDelta >= 0 ? '+' : ''}
                           {tx.solDelta.toFixed(4)} SOL
                         </span>
-                        <span>{new Date(tx.timestamp).toLocaleTimeString('id-ID')}</span>
+                        <span>{new Date(tx.timestamp).toLocaleTimeString('en-US')}</span>
                         <a
                           href={tx.explorerUrl}
                           target="_blank"
@@ -734,7 +734,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
         {followedWhales.length > 0 && (
           <div className="space-y-2 pt-1">
             <p className="text-xs font-semibold text-slate-300">
-              Daftar Wallet Whale yang Sedang Di-Follow 24/7
+              Whale Wallets Currently Followed 24/7
             </p>
             <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
               {followedWhales.map((fw) => (
@@ -749,11 +749,11 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                         {shortenAddress(fw.walletAddress, 4)}
                       </span>
                       <span className={fw.active ? 'text-emerald-400 font-semibold' : 'text-slate-500'}>
-                        {fw.active ? 'Aktif' : 'Dijeda'}
+                        {fw.active ? 'Active' : 'Paused'}
                       </span>
                     </div>
                     <p className="font-mono text-[11px] text-slate-400 truncate">
-                      {fw.lastActivitySummary || 'Menunggu aktivitas transaksi baru...'}
+                      {fw.lastActivitySummary || 'Waiting for new transaction activity...'}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1 shrink-0">
@@ -762,7 +762,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                       onClick={() =>
                         void onPatchFollowedWhale(fw.id, { autoTelegramNotify: !fw.autoTelegramNotify })
                       }
-                      title="Toggle Telegram 24/7"
+                      title="Toggle 24/7 Telegram Alerts"
                       className={`rounded border p-1 ${
                         fw.autoTelegramNotify
                           ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
@@ -774,7 +774,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                     <button
                       type="button"
                       onClick={() => void onPatchFollowedWhale(fw.id, { active: !fw.active })}
-                      title={fw.active ? 'Jeda' : 'Aktifkan'}
+                      title={fw.active ? 'Pause' : 'Activate'}
                       className="rounded border border-slate-700 bg-slate-800 p-1 text-slate-300 hover:text-white"
                     >
                       {fw.active ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
@@ -782,7 +782,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                     <button
                       type="button"
                       onClick={() => void onDeleteFollowedWhale(fw.id)}
-                      title="Hapus Wallet Follow"
+                      title="Remove Followed Wallet"
                       className="rounded border border-slate-700 bg-slate-800 p-1 text-slate-400 hover:text-red-300"
                     >
                       <Trash2 className="h-3 w-3" />
@@ -797,7 +797,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
 
       {/* Smart Order Routing (SOR) Multi-Pool Split Engine (Raydium + Jupiter + Orca) */}
       <section
-        aria-label="Smart Order Routing Multi-DEX"
+        aria-label="Multi-DEX Smart Order Routing"
         className="rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-4"
       >
         <div className="flex flex-col gap-3 border-b border-slate-800 pb-4 xl:flex-row xl:items-center xl:justify-between">
@@ -809,7 +809,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               </h2>
             </div>
             <p className="mt-0.5 text-xs text-slate-400">
-              Memecah alokasi besar otomatis lintas pool likuiditas Raydium, Jupiter Aggregator, dan Orca saat entry whale volatil untuk menekan slippage eksekusi.
+              Automatically splits large allocations across Raydium, Jupiter Aggregator, and Orca liquidity pools during volatile whale entries to reduce execution slippage.
             </p>
           </div>
 
@@ -828,8 +828,8 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
               <span>
                 {aggressiveSlippageGuard
-                  ? `Slippage Protection: Auto-Batal > ${(maxSlippageBps / 100).toFixed(1)}%`
-                  : 'Slippage Protection: Nonaktif'}
+                  ? `Slippage Protection: Auto-Abort > ${(maxSlippageBps / 100).toFixed(1)}%`
+                  : 'Slippage Protection: Disabled'}
               </span>
             </button>
 
@@ -846,7 +846,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                   : 'border-slate-700 bg-[#090D16] text-slate-400 hover:text-slate-200'
               }`}
             >
-              <span>{sorConfig.enabled ? 'Auto-Split Aktif' : 'Auto-Split Nonaktif'}</span>
+              <span>{sorConfig.enabled ? 'Auto-Split Active' : 'Auto-Split Disabled'}</span>
             </button>
 
             <button
@@ -856,7 +856,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${sorLoading ? 'animate-spin' : ''}`} />
-              <span>Hitung Rute</span>
+              <span>Compute Route</span>
             </button>
           </div>
         </div>
@@ -865,7 +865,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
         <div className="grid grid-cols-1 gap-3 md:grid-cols-5 text-xs">
           <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-1.5">
             <label htmlFor="sor-token-select" className="block text-[11px] text-slate-400">
-              Token Target Simulasi &amp; Routing
+              Simulation &amp; Routing Target Token
             </label>
             <select
               id="sor-token-select"
@@ -883,7 +883,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
 
           <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-1.5">
             <label htmlFor="sor-alloc-select" className="block text-[11px] text-slate-400">
-              Ukuran Order Copy-Trade
+              Copy-Trade Order Size
             </label>
             <select
               id="sor-alloc-select"
@@ -892,17 +892,17 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               className="w-full rounded border border-slate-700 bg-[#0F1623] px-2.5 py-1.5 font-mono text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
             >
               <option value={0.01}>0.01 SOL (Micro)</option>
-              <option value={0.5}>0.50 SOL (Kecil)</option>
-              <option value={1}>1.00 SOL (Menengah)</option>
-              <option value={2.5}>2.50 SOL (Besar)</option>
+              <option value={0.5}>0.50 SOL (Small)</option>
+              <option value={1}>1.00 SOL (Medium)</option>
+              <option value={2.5}>2.50 SOL (Large)</option>
               <option value={5}>5.00 SOL (Whale Entry)</option>
-              <option value={10}>10.00 SOL (Alokasi Maks)</option>
+              <option value={10}>10.00 SOL (Max Size)</option>
             </select>
           </div>
 
           <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-1.5">
             <label htmlFor="sor-threshold-select" className="block text-[11px] text-slate-400">
-              Ambang Split Otomatis (&ge; SOL)
+              Auto-Split Threshold (&ge; SOL)
             </label>
             <select
               id="sor-threshold-select"
@@ -921,7 +921,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
 
           <div className="rounded-lg border border-amber-500/25 bg-[#090D16] p-3 space-y-1.5">
             <label htmlFor="sor-max-slippage-select" className="block text-[11px] text-amber-300">
-              Batas Slippage Protection
+              Slippage Protection Cap
             </label>
             <select
               id="sor-max-slippage-select"
@@ -929,14 +929,14 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               onChange={(e) => setMaxSlippageBps(Number(e.target.value))}
               className="w-full rounded border border-slate-700 bg-[#0F1623] px-2.5 py-1.5 font-mono text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
             >
-              <option value={100}>Maks 1.0% (Ultra Ketat)</option>
-              <option value={150}>Maks 1.5% (Ketat)</option>
-              <option value={200}>Maks 2.0% (Auto-Batal &gt;2%)</option>
+              <option value={100}>Max 1.0% (Ultra Tight)</option>
+              <option value={150}>Max 1.5% (Tight)</option>
+              <option value={200}>Max 2.0% (Auto-Abort &gt;2%)</option>
             </select>
           </div>
 
           <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-1.5">
-            <span className="block text-[11px] text-slate-400">Pool DEX Prioritas</span>
+            <span className="block text-[11px] text-slate-400">Priority DEX Pools</span>
             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
               {(['Raydium', 'Jupiter', 'Orca', 'Pump.fun'] as const).map((dex) => {
                 const active = sorConfig.preferredDexes.includes(dex);
@@ -984,8 +984,8 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                 )}
                 <span>
                   {guardedResult.status === 'ABORTED_SLIPPAGE'
-                    ? `EKSEKUSI DIBATALKAN OTOMATIS · ${guardedResult.symbol} (Slippage ${guardedResult.estimatedSlippagePct.toFixed(2)}% > ${guardedResult.maxSlippagePct.toFixed(2)}%)`
-                    : `SLIPPAGE PROTECTION LOLOS · ${guardedResult.symbol} (${guardedResult.estimatedSlippagePct.toFixed(2)}% <= ${guardedResult.maxSlippagePct.toFixed(2)}%)`}
+                    ? `EXECUTION AUTO-ABORTED · ${guardedResult.symbol} (Slippage ${guardedResult.estimatedSlippagePct.toFixed(2)}% > ${guardedResult.maxSlippagePct.toFixed(2)}%)`
+                    : `SLIPPAGE PROTECTION PASSED · ${guardedResult.symbol} (${guardedResult.estimatedSlippagePct.toFixed(2)}% <= ${guardedResult.maxSlippagePct.toFixed(2)}%)`}
                 </span>
               </div>
               <button
@@ -993,13 +993,13 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                 onClick={() => setGuardedResult(null)}
                 className="text-[11px] text-slate-300 hover:text-white underline"
               >
-                Tutup
+                Close
               </button>
             </div>
             <p className="font-mono text-[11px] tabular-nums">
               {guardedResult.status === 'ABORTED_SLIPPAGE'
                 ? guardedResult.abortReason
-                : `Rute terverifikasi via ${guardedResult.dexRouteLabel} · Likuiditas Pool ${formatCompactUsd(guardedResult.poolLiquidityUsd)} · Order ${guardedResult.allocationSol} SOL.`}
+                : `Verified route via ${guardedResult.dexRouteLabel} · Pool Liquidity ${formatCompactUsd(guardedResult.poolLiquidityUsd)} · Order ${guardedResult.allocationSol} SOL.`}
             </p>
             {guardedResult.status === 'ALLOWED' && guardedResult.swapUrl && (
               <div className="flex flex-wrap items-center gap-2">
@@ -1010,7 +1010,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                   className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors"
                 >
                   <span>
-                    Lanjutkan Swap Aman ({guardedResult.allocationSol} SOL · Est. Slippage{' '}
+                    Proceed Safe Swap ({guardedResult.allocationSol} SOL · Est. Slippage{' '}
                     {guardedResult.estimatedSlippagePct.toFixed(2)}%)
                   </span>
                   <ExternalLink className="h-3.5 w-3.5" />
@@ -1021,7 +1021,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 transition-colors"
                 >
-                  <span>Trade di Pump.fun</span>
+                  <span>Trade on Pump.fun</span>
                   <ExternalLink className="h-3.5 w-3.5" />
                 </a>
               </div>
@@ -1041,7 +1041,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                   <span className="font-semibold">{sorPlan.abortReason}</span>
                 </div>
                 <span className="font-mono text-[11px] text-red-300 tabular-nums">
-                  Estimasi {sorPlan.estimatedSlippagePct.toFixed(2)}% &gt; Batas{' '}
+                  Est. {sorPlan.estimatedSlippagePct.toFixed(2)}% &gt; Limit{' '}
                   {sorPlan.maxSlippagePct.toFixed(2)}%
                 </span>
               </div>
@@ -1052,19 +1052,19 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                   <span>
                     Slippage Protection:{' '}
                     <strong>
-                      {sorPlan.slippageStatus === 'WASPADA' ? 'WASPADA (Mendekati Batas)' : 'AMAN'}
+                      {sorPlan.slippageStatus === 'CAUTION' ? 'CAUTION (Near Limit)' : 'SAFE'}
                     </strong>{' '}
-                    · Estimasi Slippage{' '}
+                    · Est. Slippage{' '}
                     <strong className="font-mono tabular-nums">
                       {sorPlan.estimatedSlippagePct.toFixed(2)}%
                     </strong>{' '}
-                    (&le; {sorPlan.maxSlippagePct.toFixed(2)}% maks)
+                    (&le; {sorPlan.maxSlippagePct.toFixed(2)}% max)
                   </span>
                 </div>
                 <span className="font-mono text-[11px] text-slate-400 tabular-nums">
                   {sorPlan.jupiterQuoteVerified
                     ? `Jupiter Quote Live${sorPlan.jupiterPriceImpactBps !== null ? ` (${(sorPlan.jupiterPriceImpactBps / 100).toFixed(2)}%)` : ''}`
-                    : 'Kalkulasi Kedalaman Pool Live'}
+                    : 'Live Pool Depth Calculation'}
                 </span>
               </div>
             )}
@@ -1075,7 +1075,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                   {sorPlan.symbol} · {sorPlan.strategyLabel}
                 </p>
                 <p className="font-mono text-[11px] text-slate-400 tabular-nums">
-                  {sorPlan.poolsAnalyzed} pool likuiditas Solana dianalisis · Nilai order {sorPlan.totalAllocationSol} SOL ({formatCompactUsd(sorPlan.totalAllocationUsd)})
+                  {sorPlan.poolsAnalyzed} Solana liquidity pools analyzed · Order size {sorPlan.totalAllocationSol} SOL ({formatCompactUsd(sorPlan.totalAllocationUsd)})
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-5 font-mono tabular-nums">
@@ -1092,9 +1092,9 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                   </span>
                 </div>
                 <div>
-                  <span className="block font-sans text-[10px] text-slate-500">Efisiensi Slippage</span>
+                  <span className="block font-sans text-[10px] text-slate-500">Slippage Efficiency</span>
                   <span className="text-cyan-300 font-semibold">
-                    Hemat {sorPlan.slippageSavedBps} bps ({sorPlan.slippageSavedPct}%)
+                    Saved {sorPlan.slippageSavedBps} bps ({sorPlan.slippageSavedPct}%)
                   </span>
                 </div>
               </div>
@@ -1128,7 +1128,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
 
                   <div className="flex items-center justify-between font-mono text-[11px] text-slate-300 tabular-nums">
                     <span>
-                      Alokasi: <strong className="text-slate-100">{leg.allocationSol} SOL</strong> ({formatCompactUsd(leg.allocationUsd)})
+                      Allocation: <strong className="text-slate-100">{leg.allocationSol} SOL</strong> ({formatCompactUsd(leg.allocationUsd)})
                     </span>
                     <span className={leg.routedSlippageBps > sorPlan.maxSlippageBps ? 'text-red-400' : 'text-emerald-400'}>
                       Est. {(leg.routedSlippageBps / 100).toFixed(2)}%
@@ -1142,7 +1142,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                     {sorPlan.executionBlocked ? (
                       <span className="inline-flex items-center gap-1 font-medium text-red-400">
                         <AlertTriangle className="h-3 w-3" />
-                        <span>Dibatalkan (&gt;{(sorPlan.maxSlippagePct).toFixed(1)}%)</span>
+                        <span>Aborted (&gt;{(sorPlan.maxSlippagePct).toFixed(1)}%)</span>
                       </span>
                     ) : (
                       <a
@@ -1151,7 +1151,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 font-medium text-emerald-400 hover:text-emerald-300"
                       >
-                        <span>Eksekusi Leg</span>
+                        <span>Execute Leg</span>
                         <ArrowUpRight className="h-3 w-3" />
                       </a>
                     )}
@@ -1163,13 +1163,13 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
             {slippageAbortLogs.length > 0 && (
               <div className="rounded-lg border border-red-500/25 bg-[#090D16] p-3 space-y-1.5 text-[11px]">
                 <div className="flex items-center justify-between text-red-300 font-semibold">
-                  <span>Riwayat Pembatalan Otomatis Slippage Protection (&gt;2%)</span>
+                  <span>Slippage Protection Auto-Abort History (&gt;2%)</span>
                   <button
                     type="button"
                     onClick={() => setSlippageAbortLogs([])}
                     className="text-slate-400 hover:text-white font-normal"
                   >
-                    Bersihkan
+                    Clear
                   </button>
                 </div>
                 <div className="divide-y divide-slate-800/70">
@@ -1183,11 +1183,11 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                         <strong className="text-red-400">
                           Est. {ab.estimatedSlippagePct.toFixed(2)}%
                         </strong>{' '}
-                        &gt; Batas {ab.maxSlippagePct.toFixed(2)}%
+                        &gt; Limit {ab.maxSlippagePct.toFixed(2)}%
                       </span>
                       <span className="text-slate-500">
                         Liq {formatCompactUsd(ab.poolLiquidityUsd)} ·{' '}
-                        {new Date(ab.checkedAt).toLocaleTimeString('id-ID')}
+                        {new Date(ab.checkedAt).toLocaleTimeString('en-US')}
                       </span>
                     </div>
                   ))}
@@ -1211,7 +1211,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
 
       {/* Expectancy Calculator & Notification Validation Gate Module */}
       <section
-        aria-label="Kalkulator Expectancy Copy-Trading"
+        aria-label="Copy-Trading Expectancy Calculator"
         className="rounded-xl border border-cyan-500/25 bg-[#0F1623] p-5 space-y-4"
       >
         <div className="flex flex-col gap-3 border-b border-slate-800 pb-4 lg:flex-row lg:items-center lg:justify-between">
@@ -1219,22 +1219,22 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
             <div className="flex items-center gap-2">
               <Calculator className="h-4 w-4 text-cyan-400 shrink-0" />
               <h2 className="font-display text-base font-semibold text-slate-100">
-                Modul Validasi Expectancy &amp; Gate Notifikasi · E = (Pw × W) − (Pl × L) − C
+                Expectancy Validation &amp; Notification Gate · E = (Pw × W) − (Pl × L) − C
               </h2>
             </div>
             <p className="mt-0.5 text-xs text-slate-400">
-              Setiap sinyal Copy-Trading harus lolos target profit 25%–50% dan menghasilkan Expectancy positif (E &gt; 0%) sebelum notifikasi dikirim ke dashboard maupun Telegram.
+              Every Copy-Trading signal must meet the 25%–50% profit target and yield positive Expectancy (E &gt; 0%) before alerts are pushed to dashboard or Telegram.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums">
             <span className="rounded-lg border border-slate-800 bg-[#090D16] px-3 py-1.5 text-slate-300">
-              Strategi Lolos EV+:{' '}
+              EV+ Passed Strategies:{' '}
               <strong className="text-emerald-400">
                 {validatedStrategyStats.passed}/{strategies.length}
               </strong>
               {validatedStrategyStats.blocked > 0 && (
-                <span className="text-amber-300"> ({validatedStrategyStats.blocked} ditahan)</span>
+                <span className="text-amber-300"> ({validatedStrategyStats.blocked} held)</span>
               )}
             </span>
             <span
@@ -1245,8 +1245,8 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               }`}
             >
               {strategyEvPreview.isValid
-                ? 'LOLOS VALIDASI NOTIFIKASI EV+ ✓'
-                : 'NOTIFIKASI DITAHAN'}
+                ? 'EV+ NOTIFICATION PASSED ✓'
+                : 'NOTIFICATION HELD'}
             </span>
           </div>
         </div>
@@ -1254,7 +1254,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 text-xs">
           <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-1.5">
             <label htmlFor="ev-sim-winrate" className="block text-[11px] text-slate-400">
-              Win-Rate Whale Pw (%)
+              Whale Win-Rate Pw (%)
             </label>
             <input
               id="ev-sim-winrate"
@@ -1269,7 +1269,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
 
           <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-1.5">
             <label htmlFor="ev-sim-tp" className="block text-[11px] text-slate-400">
-              Target Profit W (25%–50%)
+              Profit Target W (25%–50%)
             </label>
             <input
               id="ev-sim-tp"
@@ -1299,7 +1299,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
 
           <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-1.5">
             <label htmlFor="ev-sim-liq" className="block text-[11px] text-slate-400">
-              Likuiditas Pool (Biaya C)
+              Pool Liquidity (Cost C)
             </label>
             <select
               id="ev-sim-liq"
@@ -1307,10 +1307,10 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               onChange={(e) => setSimPoolLiqUsd(Number(e.target.value))}
               className="w-full rounded border border-slate-700 bg-[#0F1623] px-2.5 py-1.5 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
             >
-              <option value={10000}>$10K (Biaya ~2.07%)</option>
-              <option value={25000}>$25K (Biaya ~1.57%)</option>
-              <option value={75000}>$75K (Biaya ~1.17%)</option>
-              <option value={200000}>$200K+ (Biaya ~0.87%)</option>
+              <option value={10000}>$10K (Cost ~2.07%)</option>
+              <option value={25000}>$25K (Cost ~1.57%)</option>
+              <option value={75000}>$75K (Cost ~1.17%)</option>
+              <option value={200000}>$200K+ (Cost ~0.87%)</option>
             </select>
           </div>
         </div>
@@ -1340,10 +1340,10 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               <strong className="text-cyan-300">{strategyEvPreview.profitFactor.toFixed(2)}x</strong>
             </span>
             <span>
-              Est. Capai +25%/Hari:{' '}
+              Est. +25%/Day Goal:{' '}
               <strong className="text-emerald-300">
                 {strategyEvPreview.tradesForDaily25
-                  ? `~${strategyEvPreview.tradesForDaily25} transaksi`
+                  ? `~${strategyEvPreview.tradesForDaily25} trades`
                   : 'Skip (EV <= 0)'}
               </strong>
             </span>
@@ -1359,10 +1359,10 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="font-display text-base font-semibold text-slate-100">
-                  Copy-Trading Strategi Whale (1-Klik)
+                  1-Click Whale Strategy Copy-Trading
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Salin parameter masuk, target Take-Profit, Stop-Loss, dan pantauan 24/7 dari wallet whale aktif Solana
+                  Copy entry sizing, Take-Profit, Stop-Loss targets, and 24/7 tracking from active Solana whale wallets
                 </p>
               </div>
               <button
@@ -1371,7 +1371,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 shrink-0 whitespace-nowrap"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                Perbarui Whale
+                Refresh Whales
               </button>
             </div>
 
@@ -1379,10 +1379,10 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
                 {(
                   [
-                    { id: 'all', label: 'Semua Whale' },
+                    { id: 'all', label: 'All Whales' },
                     { id: 'smart_money', label: 'Smart Money' },
                     { id: 'high_winrate', label: 'Win Rate >= 70%' },
-                    { id: 'copied', label: `Tersalin (${strategies.length})` },
+                    { id: 'copied', label: `Copied (${strategies.length})` },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -1402,7 +1402,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
 
               <div className="flex flex-wrap items-center gap-2 text-xs w-full sm:w-auto min-w-0">
                 <label htmlFor="copy-default-sol" className="text-slate-400 whitespace-nowrap">
-                  Modal 1-Klik:
+                  1-Click Capital:
                 </label>
                 <select
                   id="copy-default-sol"
@@ -1432,7 +1432,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               ))
             ) : filteredWhales.length === 0 ? (
               <div className="px-5 py-12 text-center text-xs text-slate-400">
-                Belum ada whale yang cocok dengan filter ini. Klik &ldquo;Semua Whale&rdquo; atau tekan &ldquo;Perbarui Whale&rdquo;.
+                No whales match this filter yet. Click &ldquo;All Whales&rdquo; or press &ldquo;Refresh Whales&rdquo;.
               </div>
             ) : (
               filteredWhales.map((whale, index) => {
@@ -1462,14 +1462,14 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                             ) : (
                               <Copy className="h-3 w-3" />
                             )}
-                            <span>{copiedWalletToast === whale.walletAddress ? 'Disalin' : 'Salin'}</span>
+                            <span>{copiedWalletToast === whale.walletAddress ? 'Copied' : 'Copy'}</span>
                           </button>
                           <span className="text-slate-700" aria-hidden="true">·</span>
                           <span
                             className={`font-semibold ${
-                              whale.trackRecordLabel === 'Smart Money Terverifikasi'
+                              whale.trackRecordLabel === 'Verified Smart Money'
                                 ? 'text-emerald-400'
-                                : whale.trackRecordLabel === 'Whale Aktif'
+                                : whale.trackRecordLabel === 'Active Whale'
                                 ? 'text-amber-300'
                                 : 'text-slate-300'
                             }`}
@@ -1493,10 +1493,10 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                             </strong>
                           </span>
                           <span>
-                            Net Beli: <strong className="text-slate-100">{formatCompactUsd(whale.totalNetBuyUsd)}</strong>
+                            Net Buy: <strong className="text-slate-100">{formatCompactUsd(whale.totalNetBuyUsd)}</strong>
                           </span>
                           <span>
-                            Portofolio:{' '}
+                            Portfolio:{' '}
                             <strong className="text-slate-100">
                               {whale.portfolioValueUsd > 0
                                 ? formatCompactUsd(whale.portfolioValueUsd)
@@ -1530,10 +1530,10 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                           <UserCheck className="h-3.5 w-3.5" />
                           <span>
                             {isCopying
-                              ? 'Menyalin...'
+                              ? 'Copying...'
                               : existing
-                              ? 'Tersalin · Perbarui'
-                              : 'Salin Strategi (1 Klik)'}
+                              ? 'Copied · Update'
+                              : 'Copy Strategy (1 Click)'}
                           </span>
                         </button>
                       </div>
@@ -1542,7 +1542,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                     {/* Recommended Preset Line + Expectancy Validation */}
                     <div className="space-y-1 text-xs font-mono tabular-nums">
                       <p className="text-slate-400">
-                        Pola Strategi: <span className="text-slate-200">{whale.recommendedStrategy.styleLabel}</span> · {whale.totalBuysCount}x beli terdeteksi · Rata-rata order {formatCompactUsd(whale.avgOrderUsd)}
+                        Strategy Style: <span className="text-slate-200">{whale.recommendedStrategy.styleLabel}</span> · {whale.totalBuysCount}x buys detected · Avg order {formatCompactUsd(whale.avgOrderUsd)}
                       </p>
                       {(() => {
                         const whaleEv =
@@ -1569,7 +1569,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                             </strong>{' '}
                             (TP +25%..+{whale.recommendedStrategy.takeProfitPct}% · SL -{whale.recommendedStrategy.stopLossPct}% · PF {whaleEv.profitFactor.toFixed(2)}x) ·{' '}
                             <span className={whaleEv.expectedPct > 0 ? 'text-emerald-400' : 'text-red-400'}>
-                              {whaleEv.expectedPct > 0 ? 'EV+ Tervalidasi ✓' : 'EV Lemah'}
+                              {whaleEv.expectedPct > 0 ? 'EV+ Validated ✓' : 'Weak EV'}
                             </span>
                           </p>
                         );
@@ -1594,14 +1594,14 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                                 {tok.rugSafe && (
                                   <ShieldCheck
                                     className="h-3.5 w-3.5 text-emerald-400 shrink-0"
-                                    aria-label="Lolos cek dasar Anti-Rug"
+                                    aria-label="Passed baseline Anti-Rug check"
                                   />
                                 )}
                               </div>
                               <p className="font-mono text-[11px] text-slate-400 tabular-nums truncate">
-                                {tok.buyCount}x beli · Net {formatCompactUsd(tok.netBuyUsd)} ·{' '}
+                                {tok.buyCount}x buys · Net {formatCompactUsd(tok.netBuyUsd)} ·{' '}
                                 <span className={tok.priceChange1h >= 0 ? 'text-emerald-400' : 'text-red-400'}>
-                                  {formatSignedPct(tok.priceChange1h)} 1j
+                                  {formatSignedPct(tok.priceChange1h)} 1h
                                 </span>
                               </p>
                             </div>
@@ -1621,7 +1621,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                                     target2xPrice: tok.priceUsd * 2,
                                   })
                                 }
-                                title="Buka Chart Token"
+                                title="Open Token Chart"
                                 className="rounded border border-slate-700 bg-slate-800 p-1.5 text-slate-300 hover:border-emerald-500/50 hover:text-emerald-300"
                               >
                                 <BarChart2 className="h-3.5 w-3.5" />
@@ -1630,7 +1630,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                                 href={buildPumpFunTradeUrl(tok.mint)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                title={`Trade ${tok.symbol} di Pump.fun`}
+                                title={`Trade ${tok.symbol} on Pump.fun`}
                                 className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium text-emerald-300 hover:border-emerald-500/50 transition-colors"
                               >
                                 <span>Pump.fun</span>
@@ -1649,13 +1649,13 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                                     allocationSol: defaultSolAllocation || 0.01,
                                   })
                                 }
-                                title="Verifikasi Slippage Protection (<=2%) & Mirror Swap"
+                                title="Verify Slippage Protection (<=2%) & Mirror Swap"
                                 className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50"
                               >
                                 <ShieldCheck className="h-3 w-3" />
                                 <span>
                                   {guardedCheckKey === `whale-${whale.walletAddress}-${tok.mint}`
-                                    ? 'Cek...'
+                                    ? 'Checking...'
                                     : 'Mirror (<2%)'}
                                 </span>
                               </button>
@@ -1672,9 +1672,9 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
 
           {updatedAt && (
             <div className="border-t border-slate-800/80 px-5 py-2.5 text-[11px] text-slate-500 flex items-center justify-between">
-              <span>Sumber data on-chain: GeckoTerminal &amp; Solana Mainnet RPC</span>
+              <span>On-chain data sources: GeckoTerminal &amp; Solana Mainnet RPC</span>
               <span className="font-mono tabular-nums">
-                Diperbarui {new Date(updatedAt).toLocaleTimeString('id-ID')}
+                Updated {new Date(updatedAt).toLocaleTimeString('en-US')}
               </span>
             </div>
           )}
@@ -1687,15 +1687,15 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               <div className="flex items-center gap-2">
                 <TrendingUp className="h-4 w-4 text-emerald-400" />
                 <h3 className="font-display text-base font-semibold text-slate-100">
-                  Strategi Copy-Trading Saya
+                  My Copy-Trading Strategies
                 </h3>
               </div>
               <span className="font-mono text-xs text-slate-400 tabular-nums">
-                {strategies.length} tersimpan
+                {strategies.length} saved
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              Setiap transaksi baru whale aktif akan otomatis dipantau 24/7 oleh server &amp; dikirim ke Telegram Anda
+              Every new active whale transaction is automatically monitored 24/7 by the server &amp; sent to your Telegram
             </p>
           </div>
 
@@ -1704,10 +1704,10 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               <div className="px-6 py-12 text-center space-y-2">
                 <UserCheck className="mx-auto h-6 w-6 text-slate-500" />
                 <p className="text-sm font-medium text-slate-300">
-                  Belum Ada Strategi Whale yang Disalin
+                  No Copied Whale Strategies Yet
                 </p>
                 <p className="mx-auto max-w-xs text-xs text-slate-500">
-                  Klik tombol &ldquo;Salin Strategi (1 Klik)&rdquo; pada salah satu wallet whale di sebelah kiri untuk menyalin target TP/SL dan memantau pergerakannya 24/7.
+                  Click the &ldquo;Copy Strategy (1 Click)&rdquo; button on a whale wallet on the left to mirror its TP/SL targets and monitor its activity 24/7.
                 </p>
               </div>
             ) : (
@@ -1732,11 +1732,11 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                               strat.active ? 'text-emerald-400' : 'text-slate-500'
                             }`}
                           >
-                            {strat.active ? 'Aktif' : 'Dijeda'}
+                            {strat.active ? 'Active' : 'Paused'}
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-400 mt-0.5">
-                          {strat.whaleLabel} · Skor {strat.trackRecordScore}/100 · Win Rate {strat.winRatePct}%
+                          {strat.whaleLabel} · Score {strat.trackRecordScore}/100 · Win Rate {strat.winRatePct}%
                         </p>
                       </div>
 
@@ -1748,7 +1748,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                               autoTelegramNotify: !strat.autoTelegramNotify,
                             })
                           }
-                          title="Toggle Notifikasi Telegram 24/7"
+                          title="Toggle 24/7 Telegram Notifications"
                           className={`rounded-md border p-1.5 transition-colors ${
                             strat.autoTelegramNotify
                               ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
@@ -1764,7 +1764,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                         <button
                           type="button"
                           onClick={() => void onPatchStrategy(strat.id, { active: !strat.active })}
-                          title={strat.active ? 'Jeda Strategi' : 'Aktifkan Strategi'}
+                          title={strat.active ? 'Pause Strategy' : 'Activate Strategy'}
                           className="rounded-md border border-slate-700 bg-slate-800 p-1.5 text-slate-300 hover:text-white transition-colors"
                         >
                           {strat.active ? (
@@ -1776,7 +1776,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                         <button
                           type="button"
                           onClick={() => void onDeleteStrategy(strat.id)}
-                          title="Hapus Strategi"
+                          title="Delete Strategy"
                           className="rounded-md border border-slate-700 bg-slate-800 p-1.5 text-slate-400 hover:text-red-300 transition-colors"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -1787,7 +1787,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                     {/* Editable Allocation & TP/SL Controls */}
                     <div className="grid grid-cols-3 gap-2 font-mono text-xs tabular-nums">
                       <div className="rounded-lg border border-slate-800 bg-[#090D16] px-2.5 py-2">
-                        <span className="block font-sans text-[10px] text-slate-500">Modal Salin</span>
+                        <span className="block font-sans text-[10px] text-slate-500">Copy Size</span>
                         <div className="mt-0.5 flex items-center justify-between gap-1">
                           <span className="font-semibold text-slate-100">
                             {strat.allocationSol} SOL
@@ -1801,7 +1801,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                             }
                             className="font-sans text-[10px] text-emerald-400 hover:underline"
                           >
-                            Ubah
+                            Edit
                           </button>
                         </div>
                       </div>
@@ -1872,8 +1872,8 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                       <div className="flex flex-wrap items-center justify-between gap-2 font-sans text-[10px]">
                         <span className={evCheck.isValid ? 'text-emerald-300' : 'text-amber-300'}>
                           {evCheck.isValid
-                            ? 'NOTIFIKASI EV+ AKTIF ✓ (Target 25%–50% tervalidasi)'
-                            : `NOTIFIKASI DITAHAN: ${evCheck.reason}`}
+                            ? 'EV+ NOTIFICATIONS ACTIVE ✓ (25%–50% target validated)'
+                            : `NOTIFICATIONS HELD: ${evCheck.reason}`}
                         </span>
                         {!evCheck.inTargetBand25to50 && (
                           <button
@@ -1899,9 +1899,9 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                           <span>
                             {strat.smartOrderRouting?.enabled !== false
                               ? strat.allocationSol >= (strat.smartOrderRouting?.splitThresholdSol ?? 1.0)
-                                ? `SOR Split Aktif: Raydium + Jupiter (>= ${strat.smartOrderRouting?.splitThresholdSol ?? 1.0} SOL)`
-                                : `SOR Siaga: Auto-Split jika order >= ${strat.smartOrderRouting?.splitThresholdSol ?? 1.0} SOL`
-                              : 'SOR Split Nonaktif (Single DEX)'}
+                                ? `SOR Split Active: Raydium + Jupiter (>= ${strat.smartOrderRouting?.splitThresholdSol ?? 1.0} SOL)`
+                                : `SOR Standby: Auto-Split if order >= ${strat.smartOrderRouting?.splitThresholdSol ?? 1.0} SOL`
+                              : 'SOR Split Disabled (Single DEX)'}
                           </span>
                         </div>
                         <button
@@ -1918,7 +1918,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                           }
                           className="font-medium text-cyan-300 hover:text-cyan-200 whitespace-nowrap"
                         >
-                          {strat.smartOrderRouting?.enabled !== false ? 'Matikan SOR' : 'Aktifkan SOR'}
+                          {strat.smartOrderRouting?.enabled !== false ? 'Disable SOR' : 'Enable SOR'}
                         </button>
                       </div>
 
@@ -1927,8 +1927,8 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                           <ShieldAlert className="h-3.5 w-3.5 text-amber-400 shrink-0" />
                           <span>
                             {strat.aggressiveSlippageGuard !== false
-                              ? `Slippage Protection: Auto-Batal > ${(Math.min(200, strat.maxSlippageBps || 200) / 100).toFixed(1)}%`
-                              : `Guard Nonaktif (Batas ${(strat.maxSlippageBps / 100).toFixed(1)}%)`}
+                              ? `Slippage Protection: Auto-Abort > ${(Math.min(200, strat.maxSlippageBps || 200) / 100).toFixed(1)}%`
+                              : `Guard Disabled (Max ${(strat.maxSlippageBps / 100).toFixed(1)}%)`}
                           </span>
                         </div>
                         <div className="flex items-center gap-2">
@@ -1947,7 +1947,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                             }
                             className="font-mono text-[10px] text-amber-300 hover:text-amber-100"
                           >
-                            Ubah Batas
+                            Edit Limit
                           </button>
                           <button
                             type="button"
@@ -1967,7 +1967,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                     {primaryToken && (
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
                         <span className="text-slate-400 font-mono tabular-nums">
-                          Token fokus: <strong className="text-slate-100">{primaryToken.symbol}</strong> ({formatPrice(primaryToken.priceUsd)})
+                          Focus token: <strong className="text-slate-100">{primaryToken.symbol}</strong> ({formatPrice(primaryToken.priceUsd)})
                         </span>
                         <div className="flex items-center gap-2">
                           <button
@@ -2016,8 +2016,8 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                             <ShieldCheck className="h-3 w-3" />
                             <span>
                               {guardedCheckKey === `strat-${strat.id}`
-                                ? 'Cek Slippage...'
-                                : `Swap Aman ${strat.allocationSol} SOL`}
+                                ? 'Checking Slippage...'
+                                : `Safe Swap ${strat.allocationSol} SOL`}
                             </span>
                           </button>
                         </div>

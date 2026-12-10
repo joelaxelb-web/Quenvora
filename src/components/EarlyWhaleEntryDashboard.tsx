@@ -143,7 +143,7 @@ const AutoRefreshChip: React.FC<{
       <RefreshCw className="h-3 w-3" />
       <span>
         Auto-Refresh:{' '}
-        {isAutoRefreshPaused ? 'JEDA' : autoRefreshEnabled ? `${countdownSec}d` : 'OFF'}
+        {isAutoRefreshPaused ? 'PAUSED' : autoRefreshEnabled ? `${countdownSec}s` : 'OFF'}
       </span>
     </button>
   );
@@ -227,7 +227,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
         const res = await fetch(url, { headers: getSessionAuthHeaders() });
         if (!res.ok) {
           const err = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(err.error || 'Gagal memuat daftar Early Whale Entry.');
+          throw new Error(err.error || 'Failed to load Early Whale Entry list.');
         }
         const json = (await res.json()) as EarlyWhaleEntryResponse;
 
@@ -286,7 +286,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
           setError(
             err instanceof Error
               ? err.message
-              : 'Gagal mengambil koin likuiditas < $50K whale follow.'
+              : 'Failed to fetch < $50K liquidity tokens for followed whales.'
           );
         }
       } finally {
@@ -363,7 +363,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
       return (
         whaleWinRate >= minWr &&
         whaleTotalAccumUsd >= minAccum &&
-        item.riskLevel === 'Rendah' &&
+        item.riskLevel === 'Low' &&
         item.mintAuthorityRenounced &&
         item.freezeAuthorityDisabled &&
         !item.devDumpDetected &&
@@ -419,7 +419,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
       filterMode === 'strict_ev'
         ? raw.filter(passesStrictFilter)
         : filterMode === 'low_risk'
-        ? raw.filter((item) => item.riskLevel === 'Rendah')
+        ? raw.filter((item) => item.riskLevel === 'Low')
         : raw;
     return sortCoins(filtered);
   }, [data?.followedEntries, filterMode, dismissedMintSet, passesStrictFilter, sortCoins]);
@@ -430,7 +430,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
       filterMode === 'strict_ev'
         ? raw.filter(passesStrictFilter)
         : filterMode === 'low_risk'
-        ? raw.filter((item) => item.riskLevel === 'Rendah')
+        ? raw.filter((item) => item.riskLevel === 'Low')
         : raw;
     return sortCoins(filtered);
   }, [data?.suggestedEntries, filterMode, dismissedMintSet, passesStrictFilter, sortCoins]);
@@ -441,7 +441,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
       filterMode === 'strict_ev'
         ? raw.filter(passesStrictFilter)
         : filterMode === 'low_risk'
-        ? raw.filter((item) => item.riskLevel === 'Rendah')
+        ? raw.filter((item) => item.riskLevel === 'Low')
         : raw;
     return sortCoins(filtered);
   }, [data?.newlyReleasedEntries, filterMode, dismissedMintSet, passesStrictFilter, sortCoins]);
@@ -497,9 +497,9 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
         : 'border-red-500/45 bg-red-500/10 text-red-300';
 
     const riskTextColor =
-      coin.riskLevel === 'Rendah'
+      coin.riskLevel === 'Low'
         ? 'text-emerald-400'
-        : coin.riskLevel === 'Sedang'
+        : coin.riskLevel === 'Medium'
         ? 'text-amber-400'
         : 'text-red-400';
 
@@ -535,15 +535,15 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                 </span>
                 {coin.source === 'newly_released_strict' && (
                   <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
-                    Baru Rilis · Potensi +25%–50%
+                    Newly Listed · +25%–50% Upside
                   </span>
                 )}
                 <span className="text-xs text-slate-400 truncate">{coin.name}</span>
               </div>
               <p className="font-mono text-[11px] text-slate-400 tabular-nums">
-                Usia {coin.pairAgeLabel} · Liq{' '}
+                Age {coin.pairAgeLabel} · Liq{' '}
                 <strong className="text-cyan-300">{formatCompactUsd(coin.liquidityUsd)}</strong> (
-                {coin.liquidityUsd < 50_000 ? '<$50K' : 'Baru Rilis'}) · Cap{' '}
+                {coin.liquidityUsd < 50_000 ? '<$50K' : 'New Listing'}) · Cap{' '}
                 {coin.marketCap > 0 ? formatCompactUsd(coin.marketCap) : 'N/A'}
               </p>
             </div>
@@ -553,16 +553,16 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
             <div className="text-left sm:text-right space-y-1">
               <div className="flex items-center justify-end gap-1.5">
                 <span
-                  title={`Komponen Whale Trust Score: Win-Rate ${trustBreakdown.winRateContribution}/50 · Profit Factor & EV ${trustBreakdown.profitFactorContribution}/35 · Safety & Akumulasi ${trustBreakdown.safetyAccumContribution}/15`}
+                  title={`Whale Trust Score Breakdown: Win-Rate ${trustBreakdown.winRateContribution}/50 · Profit Factor & EV ${trustBreakdown.profitFactorContribution}/35 · Safety & Accumulation ${trustBreakdown.safetyAccumContribution}/15`}
                   className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${trustColorClass}`}
                 >
                   Trust {trustScore}/100
                 </span>
               </div>
               <div className={`inline-flex items-center gap-1 text-xs font-semibold ${riskTextColor}`}>
-                {coin.riskLevel === 'Rendah' ? (
+                {coin.riskLevel === 'Low' ? (
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                ) : coin.riskLevel === 'Sedang' ? (
+                ) : coin.riskLevel === 'Medium' ? (
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                 ) : (
                   <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
@@ -581,7 +581,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                     mint: coin.mint,
                     symbol: coin.symbol,
                     name: coin.name,
-                    reason: 'Dihapus dari Early Whale Entry',
+                    reason: 'Dismissed from Early Whale Entry',
                   })
                 }
                 aria-label={`Dismiss ${coin.symbol}`}
@@ -597,11 +597,11 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
         {/* Price + Volume + Anti-Rug Verification Metadata */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 border-t border-slate-800/80 pt-2.5 font-mono text-xs tabular-nums">
           <div>
-            <p className="font-sans text-[11px] text-slate-400">Harga</p>
+            <p className="font-sans text-[11px] text-slate-400">Price</p>
             <p className="font-semibold text-slate-100">{formatPrice(coin.priceUsd)}</p>
           </div>
           <div>
-            <p className="font-sans text-[11px] text-slate-400">Perubahan 1j / 24j</p>
+            <p className="font-sans text-[11px] text-slate-400">1h / 24h Change</p>
             <p className="font-semibold">
               <span className={coin.priceChange1h >= 0 ? 'text-emerald-400' : 'text-red-400'}>
                 {formatSignedPct(coin.priceChange1h)}
@@ -613,7 +613,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
             </p>
           </div>
           <div>
-            <p className="font-sans text-[11px] text-slate-400">Vol 1j / DEX</p>
+            <p className="font-sans text-[11px] text-slate-400">1h Vol / DEX</p>
             <p className="font-semibold text-slate-200">
               {formatCompactUsd(coin.volume1h)} · {coin.dexId}
             </p>
@@ -621,7 +621,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
         </div>
 
         <p className="font-mono text-[11px] text-slate-300 tabular-nums">
-          Audit Keamanan: {coin.safetyNotes.join(' · ')}
+          Safety Audit: {coin.safetyNotes.join(' · ')}
         </p>
 
         {/* Strict Expectancy E = (Pw × W) − (Pl × L) − C & Target 25%-50% */}
@@ -640,7 +640,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
               }`}
             >
               E = {ev.expectedPct >= 0 ? '+' : ''}
-              {ev.expectedPct.toFixed(2)}% / tx · {isStrictQualified ? 'LOLOS SELEKSI KETAT ✓' : 'BELUM LOLOS'}
+              {ev.expectedPct.toFixed(2)}% / tx · {isStrictQualified ? 'PASSED STRICT SELECTION ✓' : 'NOT PASSED'}
             </span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
@@ -659,10 +659,10 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
           </div>
           <p className="font-sans text-[10px] text-cyan-300">
             {ev.tradesForDaily25
-              ? `Target Harian ≥+25%: butuh ~${ev.tradesForDaily25} setup EV+ · PF ${ev.profitFactor.toFixed(2)}x · Whale Trust ${trustScore}/100 (WR ${trustBreakdown.winRateContribution} + PF/EV ${trustBreakdown.profitFactorContribution})`
-              : 'Expectancy negatif — tidak disarankan entry'}
+              ? `Daily Target ≥+25%: needs ~${ev.tradesForDaily25} EV+ setups · PF ${ev.profitFactor.toFixed(2)}x · Whale Trust ${trustScore}/100 (WR ${trustBreakdown.winRateContribution} + PF/EV ${trustBreakdown.profitFactorContribution})`
+              : 'Negative expectancy — entry not recommended'}
             {coin.strictFilterReasons && coin.strictFilterReasons.length > 0 && !isStrictQualified
-              ? ` · Gagal: ${coin.strictFilterReasons.slice(0, 2).join(', ')}`
+              ? ` · Failed: ${coin.strictFilterReasons.slice(0, 2).join(', ')}`
               : ''}
           </p>
         </div>
@@ -699,7 +699,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
               </span>
             </div>
             <p className="font-mono text-[11px] text-slate-400 tabular-nums">
-              Total Akumulasi:{' '}
+              Total Accumulated:{' '}
               <strong
                 className={
                   (coin.accumulatedByWhale.totalAccumulatedUsd ??
@@ -713,8 +713,8 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                     coin.accumulatedByWhale.accumulatedUsd
                 )}
               </strong>{' '}
-              ({(coin.accumulatedByWhale.totalAccumulatedUsd ?? coin.accumulatedByWhale.accumulatedUsd) >= 1000 ? '≥$1K ✓' : '<$1K'}) · Terpantau{' '}
-              {new Date(coin.accumulatedByWhale.accumulatedAt).toLocaleTimeString('id-ID')}
+              ({(coin.accumulatedByWhale.totalAccumulatedUsd ?? coin.accumulatedByWhale.accumulatedUsd) >= 1000 ? '≥$1K ✓' : '<$1K'}) · Detected{' '}
+              {new Date(coin.accumulatedByWhale.accumulatedAt).toLocaleTimeString('en-US')}
             </p>
           </div>
 
@@ -728,14 +728,14 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
               <UserPlus className="h-3.5 w-3.5" />
               <span>
                 {followingAddr === coin.accumulatedByWhale.walletAddress
-                  ? 'Mengaktifkan...'
+                  ? 'Activating...'
                   : 'Follow Whale'}
               </span>
             </button>
           ) : (
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400 shrink-0">
               <Check className="h-3.5 w-3.5" />
-              <span>Whale Difollow</span>
+              <span>Whale Followed</span>
             </span>
           )}
         </div>
@@ -759,7 +759,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white transition-colors"
             >
               <BarChart2 className="h-3.5 w-3.5" />
-              <span>Buka Chart</span>
+              <span>Open Chart</span>
             </button>
 
             <button
@@ -770,7 +770,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
               }}
               className="rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white transition-colors whitespace-nowrap"
             >
-              {isWatchAdded ? 'Di Watchlist ✓' : '+ Watchlist'}
+              {isWatchAdded ? 'In Watchlist ✓' : '+ Watchlist'}
             </button>
           </div>
 
@@ -830,7 +830,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
 
   return (
     <section
-      aria-label="Early Whale Entry Koin Baru Likuiditas Rendah Aman"
+      aria-label="Safe Low-Liquidity New Token Early Whale Entries"
       className="rounded-xl border border-slate-800 bg-[#0F1623] overflow-hidden"
     >
       {/* Header (2-tier flexible layout so laptop & narrow viewports never squish the title block) */}
@@ -840,10 +840,10 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-emerald-400">
               <ShieldCheck className="h-4 w-4 shrink-0" />
-              <span>Proteksi Anti-Rugpull · Likuiditas &lt; $50K USD</span>
+              <span>Anti-Rugpull Protection · Liquidity &lt; $50K USD</span>
               <span className="text-slate-600" aria-hidden="true">·</span>
               <span className="text-slate-400 font-mono tabular-nums">
-                {followedWhales.filter((w) => w.active).length} whale aktif difollow
+                {followedWhales.filter((w) => w.active).length} active followed whales
               </span>
               <span className="text-slate-600" aria-hidden="true">·</span>
               <span
@@ -851,18 +851,18 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                   pushNotifyEnabled ? 'text-cyan-300' : 'text-slate-500'
                 }`}
               >
-                Push Real-Time: {pushNotifyEnabled ? 'AKTIF' : 'NONAKTIF'}
+                Push Real-Time: {pushNotifyEnabled ? 'ACTIVE' : 'OFF'}
                 {recentPushCount > 0 ? ` (${recentPushCount})` : ''}
               </span>
             </div>
             <h2 className="mt-1.5 font-display text-base font-semibold text-slate-100 leading-snug text-balance">
-              Early Whale Entry · Peringkat Whale Trust Score (WR ≥70% + Profit Factor EV+)
+              Early Whale Entry · Whale Trust Score Ranking (WR ≥70% + EV+ Profit Factor)
             </h2>
             <p className="mt-1 text-xs text-slate-400 leading-relaxed max-w-4xl">
-              Auto-refresh {effectiveRefreshIntervalSec}d · Diurutkan otomatis berdasarkan{' '}
-              <strong className="text-emerald-300">Whale Trust Score</strong> (gabungan{' '}
+              Auto-refresh {effectiveRefreshIntervalSec}s · Automatically ranked by{' '}
+              <strong className="text-emerald-300">Whale Trust Score</strong> (combining{' '}
               <strong className="text-emerald-300">Win-Rate ≥ 70%</strong> &amp;{' '}
-              <strong className="text-cyan-300">Profit Factor ≥ 1.5x</strong> dari{' '}
+              <strong className="text-cyan-300">Profit Factor ≥ 1.5x</strong> from{' '}
               <span className="font-mono text-cyan-300">E = (Pw × W) − (Pl × L) − C</span>) · Target profit{' '}
               <strong className="text-emerald-300">+25% min / +50% max</strong>.
             </p>
@@ -885,7 +885,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>Pindai</span>
+              <span>Scan</span>
             </button>
           </div>
         </div>
@@ -903,7 +903,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Seleksi Ketat EV+ (
+                Strict EV+ Filter (
                 {(data?.strictQualifiedCount ?? 0) +
                   (data?.newlyReleasedStrictCount ?? visibleNewlyReleasedEntries.length)}
                 )
@@ -917,7 +917,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Risk Rendah
+                Low Risk
               </button>
               <button
                 type="button"
@@ -928,14 +928,14 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Semua ({data?.followedEntries.length ?? 0})
+                All ({data?.followedEntries.length ?? 0})
               </button>
             </div>
 
             <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs text-slate-300 max-w-full min-w-0">
-              <span className="text-[11px] text-slate-400 whitespace-nowrap">Urutkan:</span>
+              <span className="text-[11px] text-slate-400 whitespace-nowrap">Sort:</span>
               <select
-                aria-label="Urutkan sinyal Early Whale Entry"
+                aria-label="Sort Early Whale Entry signals"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as EarlySortMode)}
                 className="bg-transparent font-medium text-emerald-300 focus:outline-none max-w-full min-w-0 truncate"
@@ -944,13 +944,13 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                   Whale Trust Score
                 </option>
                 <option value="profit_factor" className="bg-[#0F1623] text-slate-100">
-                  Profit Factor Tertinggi
+                  Highest Profit Factor
                 </option>
                 <option value="expectancy" className="bg-[#0F1623] text-slate-100">
                   Expectancy (E%)
                 </option>
                 <option value="newest" className="bg-[#0F1623] text-slate-100">
-                  Terbaru On-Chain
+                  Newest On-Chain
                 </option>
               </select>
             </label>
@@ -985,7 +985,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                   className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/25 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Bell className="h-3.5 w-3.5 shrink-0" />
-                  <span>Aktifkan Browser Push</span>
+                  <span>Enable Browser Push</span>
                 </button>
               )}
 
@@ -1005,7 +1005,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
                 >
                   <Bell className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
-                  <span>Tes Push</span>
+                  <span>Test Push</span>
                 </button>
               )}
 
@@ -1020,7 +1020,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                 }`}
               >
                 <EyeOff className="h-3.5 w-3.5 shrink-0" />
-                <span>Disembunyikan ({dismissedCoins.length})</span>
+                <span>Hidden ({dismissedCoins.length})</span>
               </button>
             )}
           </div>
@@ -1079,8 +1079,8 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                       className="rounded-lg border border-slate-700 bg-slate-800/70 px-3.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
                     >
                       {showAllFollowedCards
-                        ? 'Ringkas Tampilan (4 Koin)'
-                        : `Tampilkan Semua (${visibleFollowedEntries.length} Koin)`}
+                        ? 'Show 4 Coins'
+                        : `Show All (${visibleFollowedEntries.length} Coins)`}
                     </button>
                   </div>
                 )}
@@ -1091,13 +1091,13 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                   <div className="space-y-1">
                     <p className="text-sm font-semibold text-slate-200">
                       {followedWhales.length === 0
-                        ? 'Anda belum mem-follow wallet whale'
-                        : 'Belum ada koin baru (< $50K likuiditas, Risk Level Rendah) dari whale follow Anda saat ini'}
+                        ? 'You are not following any whale wallets yet'
+                        : 'No new tokens (< $50K liquidity, Low Risk Level) from your followed whales right now'}
                     </p>
                     <p className="text-xs text-slate-400 leading-relaxed max-w-2xl">
                       {followedWhales.length === 0
-                        ? 'Follow salah satu whale di bawah atau melalui Whale Radar agar setiap koin awal berlikuiditas < $50K yang dibeli whale tersebut langsung muncul di sini.'
-                        : 'Sistem terus memeriksa transaksi dan holding wallet yang Anda follow secara otomatis. Anda juga dapat memantau koin baru rilis seleksi ketat (+25%–50%) di bawah.'}
+                        ? 'Follow any whale below or from Whale Radar so every early < $50K liquidity token bought by that whale appears here automatically.'
+                        : 'The system continuously monitors transactions and holdings of your followed wallets. You can also inspect newly released strict-selection tokens (+25%–50% upside) below.'}
                     </p>
                   </div>
                   <button
@@ -1105,14 +1105,14 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                     onClick={onOpenWhaleRadar}
                     className="rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 hover:text-white whitespace-nowrap shrink-0"
                   >
-                    Kelola Whale Follow
+                    Manage Followed Whales
                   </button>
                 </div>
 
                 {additionalSuggestedEntries.length > 0 && (
                   <div className="space-y-3">
                     <p className="text-xs font-semibold text-slate-300">
-                      Temuan Live Koin Baru &lt; $50K (Risk Level Rendah) oleh Whale On-Chain · Klik Follow untuk Pantau:
+                      Live New Token Discoveries &lt; $50K (Low Risk) by On-Chain Whales · Click Follow to Monitor:
                     </p>
                     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                       {additionalSuggestedEntries.slice(0, 4).map((coin) => renderEntryCard(coin, true))}
@@ -1127,14 +1127,14 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
               <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="w-full min-w-0 sm:flex-1">
                   <h3 className="font-display text-sm font-semibold text-slate-100">
-                    Koin Baru Rilis · Potensial Naik +25%–50% (Seleksi Ketat)
+                    Newly Released Tokens · +25%–50% Upside Potential (Strict Selection)
                   </h3>
                   <p className="text-[11px] text-slate-400">
-                    Pemindaian pool multi-chain real-time (Solana, Ethereum, Base, BSC, Arbitrum, Polygon, Elysium, HyperEVM, Sui, TON, Arc, Ink) (&le;72 jam, Cap &le;$5M) yang lulus audit on-chain Anti-Rug ≥72, WR Whale ≥70%, Profit Factor ≥1.5x, &amp; EV ≥+10%
+                    Real-time multi-chain pool scan (Solana, Ethereum, Base, BSC, Arbitrum, Polygon, Elysium, HyperEVM, Sui, TON, Arc, Ink) (&le;72h, Cap &le;$5M) passing on-chain Anti-Rug ≥72, Whale WR ≥70%, Profit Factor ≥1.5x, &amp; EV ≥+10%
                   </p>
                 </div>
                 <span className="font-mono text-xs text-emerald-300 tabular-nums shrink-0">
-                  {visibleNewlyReleasedEntries.length} lolos seleksi ketat
+                  {visibleNewlyReleasedEntries.length} passed strict filter
                 </span>
               </div>
 
@@ -1144,7 +1144,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                 </div>
               ) : (
                 <div className="rounded-lg border border-slate-800 bg-[#090D16] px-4 py-3 text-xs text-slate-400">
-                  Belum ada koin baru rilis (&le;72 jam) yang memenuhi seluruh syarat seleksi ketat saat ini (WR Whale ≥70%, Akumulasi ≥$1K, PF ≥1.5x, EV ≥+10%, Anti-Rug ≥72). Pemindaian otomatis berjalan tiap {effectiveRefreshIntervalSec} detik.
+                  No newly released tokens (&le;72h) currently meet all strict selection rules (Whale WR ≥70%, Accumulation ≥$1K, PF ≥1.5x, EV ≥+10%, Anti-Rug ≥72). Automatic scan runs every {effectiveRefreshIntervalSec} seconds.
                 </div>
               )}
             </div>
@@ -1154,10 +1154,10 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
         {data?.updatedAt && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
             <span>
-              Kriteria Keamanan: Authority/Pool Terverifikasi · Bebas Dev Dump · Top-10 Holder Terukur
+              Safety Criteria: Verified Authority/Pool · No Dev Dump · Bounded Top-10 Holders
             </span>
             <span className="font-mono tabular-nums">
-              Pembaruan: {new Date(data.updatedAt).toLocaleTimeString('id-ID')}
+              Updated: {new Date(data.updatedAt).toLocaleTimeString('en-US')}
             </span>
           </div>
         )}

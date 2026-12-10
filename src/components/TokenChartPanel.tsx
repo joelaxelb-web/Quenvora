@@ -120,7 +120,7 @@ export const TokenChartPanel: React.FC<TokenChartPanelProps> = ({
               {chainMeta.shortLabel}
             </span>
             <span className="truncate">
-              Chart Basis TradingView untuk <strong className="text-slate-100">{symbol}</strong> · Eksekusi beli/jual tetap manual agar aman
+              TradingView Chart for <strong className="text-slate-100">{symbol}</strong> · Buy/sell execution remains manual for wallet safety
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto max-w-full min-w-0">
@@ -130,7 +130,7 @@ export const TokenChartPanel: React.FC<TokenChartPanelProps> = ({
               rel="noreferrer"
               className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25 transition-colors max-w-full min-w-0"
             >
-              <span className="truncate">Beli {symbol} di {dexLabel}</span>
+              <span className="truncate">Buy {symbol} on {dexLabel}</span>
               <ExternalLink className="h-3 w-3 shrink-0" />
             </a>
             <a
@@ -139,7 +139,7 @@ export const TokenChartPanel: React.FC<TokenChartPanelProps> = ({
               rel="noreferrer"
               className="inline-flex items-center gap-1 rounded-md border border-red-500/40 bg-red-500/15 px-2.5 py-1 text-[11px] font-semibold text-red-300 hover:bg-red-500/25 transition-colors max-w-full min-w-0"
             >
-              <span className="truncate">Jual {symbol} di {dexLabel}</span>
+              <span className="truncate">Sell {symbol} on {dexLabel}</span>
               <ExternalLink className="h-3 w-3 shrink-0" />
             </a>
             <a
@@ -148,7 +148,7 @@ export const TokenChartPanel: React.FC<TokenChartPanelProps> = ({
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25 transition-colors max-w-full min-w-0"
             >
-              <span className="truncate">Trade {symbol} di Pump.fun</span>
+              <span className="truncate">Trade {symbol} on Pump.fun</span>
               <ExternalLink className="h-3 w-3 shrink-0" />
             </a>
             {dexUrl && (
@@ -222,7 +222,7 @@ const HeaderSmoothPriceHistory: React.FC<HeaderSmoothPriceHistoryProps> = React.
     return (
       <div
         className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-[#090D16] px-2.5 py-1"
-        title="Kurva riwayat harga 60fps (requestAnimationFrame) terhadap sinyal RSI entry"
+        title="60fps price trajectory sparkline relative to RSI entry signal"
       >
         {series.length >= 2 && (
           <PriceSparkline
@@ -362,7 +362,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
   const [subTab, setSubTab] = useState<ModalSubTab>('trades');
   const [chartEngine, setChartEngine] = useState<'tv_dex' | 'tv_widget'>('tv_dex');
   const [candles, setCandles] = useState<OhlcvCandle[]>([]);
-  const [timeframe, setTimeframe] = useState<OhlcvTimeframe>('1m');
+  const [timeframe, setTimeframe] = useState<OhlcvTimeframe>('15m');
   const [pivotLevels, setPivotLevels] = useState<PivotPointLevels | null>(null);
   const [showPivotOnChart, setShowPivotOnChart] = useState(true);
   const [smartLevels, setSmartLevels] = useState<SmartEntryChartLevels | null>(null);
@@ -579,7 +579,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
         );
         if (!res.ok) {
           const err = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(err.error || 'Gagal memuat transaksi real-time pool.');
+          throw new Error(err.error || 'Failed to load real-time pool trades.');
         }
         const data = (await res.json()) as {
           trades: PoolRecentTrade[];
@@ -596,7 +596,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
         );
       } catch (err) {
         if (showSpin && seq === tradesSeqRef.current && activeTokenKeyRef.current === reqKey) {
-          setTradesError(err instanceof Error ? err.message : 'Gagal memuat riwayat transaksi.');
+          setTradesError(err instanceof Error ? err.message : 'Failed to load transaction history.');
         }
       } finally {
         if (showSpin && seq === tradesSeqRef.current && activeTokenKeyRef.current === reqKey) {
@@ -624,7 +624,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
         );
         if (!res.ok) {
           const err = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(err.error || 'Gagal memuat arus wallet whale.');
+          throw new Error(err.error || 'Failed to load whale wallet flows.');
         }
         const data = (await res.json()) as { whales: WhaleTradeSummary[] };
         if (seq !== whalesSeqRef.current || activeTokenKeyRef.current !== reqKey) return;
@@ -632,7 +632,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
         setWhalesError(null);
       } catch (err) {
         if (showSpin && seq === whalesSeqRef.current && activeTokenKeyRef.current === reqKey) {
-          setWhalesError(err instanceof Error ? err.message : 'Gagal memuat data whale pool.');
+          setWhalesError(err instanceof Error ? err.message : 'Failed to load pool whale data.');
         }
       } finally {
         if (showSpin && seq === whalesSeqRef.current && activeTokenKeyRef.current === reqKey) {
@@ -675,12 +675,12 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
           error?: string;
         };
         if (!res.ok) {
-          throw new Error(data.error || `Gagal memuat riwayat PnL ${symbol} dari wallet.`);
+          throw new Error(data.error || `Failed to load ${symbol} PnL history from wallet.`);
         }
         setTokenPnl(data);
       } catch (err) {
         setTokenPnlError(
-          err instanceof Error ? err.message : `Gagal memindai riwayat PnL ${symbol} wallet.`
+          err instanceof Error ? err.message : `Failed to scan ${symbol} wallet PnL history.`
         );
       } finally {
         setTokenPnlLoading(false);
@@ -719,7 +719,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
         });
         if (!res.ok) {
           const err = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(err.error || 'Gagal memuat mini-sentimen AI.');
+          throw new Error(err.error || 'Failed to load AI mini-sentiment.');
         }
         const data = (await res.json()) as MiniSentimentGaugeResult;
         if (seq !== sentimentSeqRef.current || activeTokenKeyRef.current !== reqKey) return;
@@ -727,7 +727,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
       } catch (err) {
         if (seq === sentimentSeqRef.current && activeTokenKeyRef.current === reqKey) {
           setMiniSentimentError(
-            err instanceof Error ? err.message : 'Gagal memuat mini-sentimen pair.'
+            err instanceof Error ? err.message : 'Failed to load pair mini-sentiment.'
           );
         }
       } finally {
@@ -755,7 +755,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
       const res = await fetch(`/api/solana/direct-route?${qs.toString()}`);
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || 'Gagal memverifikasi pool likuiditas rute optimal.');
+        throw new Error(err.error || 'Failed to verify optimal liquidity route.');
       }
       const data = (await res.json()) as DirectRouteVerificationResponse;
       if (seq === directRouteSeqRef.current) {
@@ -765,7 +765,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
     } catch (err) {
       if (seq === directRouteSeqRef.current) {
         setDirectRouteError(
-          err instanceof Error ? err.message : 'Gagal verifikasi pool DEX.'
+          err instanceof Error ? err.message : 'Failed to verify DEX pool.'
         );
       }
     } finally {
@@ -914,12 +914,12 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
       (parsedAbove !== null && (!Number.isFinite(parsedAbove) || parsedAbove <= 0)) ||
       (parsedBelow !== null && (!Number.isFinite(parsedBelow) || parsedBelow <= 0))
     ) {
-      setAlertFeedback('Masukkan nilai harga USD yang valid (> 0).');
+      setAlertFeedback('Enter a valid USD price (> 0).');
       return;
     }
 
     if (parsedAbove === null && parsedBelow === null) {
-      setAlertFeedback('Isi minimal satu target harga atas atau bawah.');
+      setAlertFeedback('Enter at least one upper or lower price target.');
       return;
     }
 
@@ -943,8 +943,8 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
     onPriceAlertChange?.(all);
     setAlertFeedback(
       activeWalletAddress
-        ? `Target alert tersimpan ke profil wallet (${shortenAddress(activeWalletAddress, 4)}).`
-        : 'Target alert tersimpan.'
+        ? `Target alert saved to wallet profile (${shortenAddress(activeWalletAddress, 4)}).`
+        : 'Target alert saved.'
     );
   };
 
@@ -960,7 +960,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
     setAboveInput('');
     setBelowInput('');
     onPriceAlertChange?.(all);
-    setAlertFeedback('Target alert dihapus.');
+    setAlertFeedback('Target alert removed.');
   };
 
   const handleSaveRetestAlert = async (
@@ -990,7 +990,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
     setBelowInput(Number(supportPrice.toPrecision(7)).toString());
     onPriceAlertChange?.(all);
     setAlertFeedback(
-      `Re-test Support Alert aktif di ${formatPrice(supportPrice)} (tersimpan & disinkronkan ke Telegram).`
+      `Re-test Support Alert active at ${formatPrice(supportPrice)} (saved & synced to Telegram).`
     );
 
     try {
@@ -1065,17 +1065,17 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || 'Gagal menjalankan analisa peluang follow whale.');
+        throw new Error(err.error || 'Failed to run follow-whale opportunity analysis.');
       }
       const raw = (await res.json()) as Partial<FollowWhaleChartAnalysis> & {
         summary?: string;
         riskNote?: string;
       };
       const safeSignal: FollowWhaleChartAnalysis['signal'] =
-        raw.signal === 'Follow Whale (Peluang Naik)' ||
-        raw.signal === 'Hindari / Distribusi'
+        raw.signal === 'Follow Whale (Upside Setup)' ||
+        raw.signal === 'Avoid / Distribution'
           ? raw.signal
-          : 'Tunggu Konfirmasi';
+          : 'Wait Confirmation';
       const normalized: FollowWhaleChartAnalysis = {
         mint: raw.mint || mint,
         symbol: raw.symbol || symbol,
@@ -1084,29 +1084,29 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
           raw.targetUpsideRange ||
           (effectiveCurrentPrice > 0
             ? `${formatPrice(effectiveCurrentPrice * 1.12)} – ${formatPrice(effectiveCurrentPrice * 1.28)}`
-            : 'Menunggu harga spot live.'),
+            : 'Waiting for live spot price.'),
         chartRead:
           raw.chartRead ||
           raw.summary ||
-          `Struktur chart ${symbol} timeframe ${timeframe} dipantau dari data OHLCV live.`,
+          `Chart structure for ${symbol} (${timeframe}) monitored from live OHLCV feed.`,
         whaleFlowRead:
           raw.whaleFlowRead ||
-          `${whaleBuyers.length} wallet whale pembeli terdeteksi di pool ${symbol}.`,
+          `${whaleBuyers.length} whale buyer wallet(s) detected in the ${symbol} pool.`,
         followStrategy:
           raw.followStrategy ||
-          'Gunakan entry bertahap saat konfirmasi candle dan batas stop-loss ketat.',
+          'Scale in gradually on candle confirmation with strict stop-loss discipline.',
         riskNotes:
           Array.isArray(raw.riskNotes) && raw.riskNotes.length > 0
             ? raw.riskNotes.map((r) => String(r)).filter(Boolean)
             : raw.riskNote
             ? [raw.riskNote]
-            : ['Selalu perhatikan likuiditas pool dan slippage DEX sebelum eksekusi.'],
+            : ['Always inspect pool liquidity and DEX slippage prior to execution.'],
         analyzedAt: raw.analyzedAt || new Date().toISOString(),
       };
       setFollowAnalysis(normalized);
     } catch (err) {
       setFollowError(
-        err instanceof Error ? err.message : 'Gagal menganalisa peluang chart dan flow whale.'
+        err instanceof Error ? err.message : 'Failed to analyze chart opportunity & whale flow.'
       );
     } finally {
       setAnalyzingFollow(false);
@@ -1233,7 +1233,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
     setBelowInput(Number(entryTarget.toPrecision(7)).toString());
     onPriceAlertChange?.(all);
     setAlertFeedback(
-      `Alert High-Probability aktif: Entry Support ${formatPrice(entryTarget)} & TP1 ${formatPrice(tpTarget)} disinkronkan ke Telegram.`
+      `High-Probability Alert active: Support Entry ${formatPrice(entryTarget)} & TP1 ${formatPrice(tpTarget)} synced to Telegram.`
     );
     await fetch('/api/telegram/subscription', {
       method: 'POST',
@@ -1295,7 +1295,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Chart spesifik ${symbol}`}
+      aria-label={`Chart detail for ${symbol}`}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-5 backdrop-blur-xs overflow-y-auto"
       onClick={onClose}
     >
@@ -1309,7 +1309,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2.5">
                 <h3 className="font-display text-base font-bold text-slate-50">
-                  Live Chart &amp; Transaksi Real-Time · {name ? `${name} (${symbol})` : symbol}
+                  Live Chart &amp; Real-Time Tape · {name ? `${name} (${symbol})` : symbol}
                 </h3>
                 <span
                   className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold ${chainMeta.badgeClass}`}
@@ -1356,7 +1356,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                     setWhaleOnlyFilter(whalePresence1m.txCount > 0);
                     tradesSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                   }}
-                  title={`Transaksi whale bervolume tinggi (>= ${formatCompactUsd(whaleThresholdUsd)}) pada ${symbol} dalam 1 menit terakhir`}
+                  title={`High-volume whale trades (>= ${formatCompactUsd(whaleThresholdUsd)}) on ${symbol} in the last 1 minute`}
                   className={`inline-flex items-center gap-1.5 border px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums transition-colors ${
                     whalePresence1m.txCount > 0
                       ? whalePresence1m.buyCount >= whalePresence1m.sellCount
@@ -1374,13 +1374,13 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                   <span>
                     Whale Presence (1m): <strong>{whalePresence1m.txCount} tx</strong>
                     {whalePresence1m.txCount > 0
-                      ? ` · ${whalePresence1m.buyCount}B/${whalePresence1m.sellCount}J · ${formatCompactUsd(whalePresence1m.totalUsd)}`
+                      ? ` · ${whalePresence1m.buyCount}B/${whalePresence1m.sellCount}S · ${formatCompactUsd(whalePresence1m.totalUsd)}`
                       : ''}
                   </span>
                 </button>
               </div>
               <p className="text-xs text-slate-400">
-                Basis Chart TradingView ({timeframe}) · 60fps Real-Time · Volume, EMA, BB, VWAP, RSI, MACD &amp; Live Tape Whale
+                TradingView Engine ({timeframe}) · 60fps Real-Time · Volume, EMA, BB, VWAP, RSI, MACD &amp; Live Whale Tape
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto max-w-full">
@@ -1402,7 +1402,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
               >
                 <Wallet className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">
-                  Beli {isSolanaChain && quickBuySol > 0 ? `${quickBuySol} SOL ` : ''}via{' '}
+                  Buy {isSolanaChain && quickBuySol > 0 ? `${quickBuySol} SOL ` : ''}via{' '}
                   {directRoute?.optimalDexLabel ?? dexLabel}
                 </span>
                 <ExternalLink className="h-3.5 w-3.5 shrink-0" />
@@ -1410,7 +1410,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Tutup modal chart"
+                aria-label="Close chart modal"
                 className="rounded-lg border border-slate-700 bg-slate-800 p-1.5 text-slate-300 hover:text-white shrink-0 ml-auto sm:ml-0"
               >
                 <X className="h-4 w-4" />
@@ -1422,7 +1422,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-[#090D16] px-3.5 py-2.5 text-xs">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono tabular-nums">
               <span className="text-sky-300">
-                Entry Ideal: <strong className="text-slate-50">{formatPrice(headerScanSummary.entryPrice)}</strong>
+                Ideal Entry: <strong className="text-slate-50">{formatPrice(headerScanSummary.entryPrice)}</strong>
               </span>
               <span className="text-slate-600" aria-hidden="true">·</span>
               <span className="text-emerald-300">
@@ -1452,8 +1452,8 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
               <Bell className="h-3 w-3" />
               <span>
                 {headerScanSummary.isHighProbabilityEntry
-                  ? 'Trigger Alert High-Prob (Entry & TP)'
-                  : 'Pasang Alert Entry & TP'}
+                  ? 'Set High-Prob Alert (Entry & TP)'
+                  : 'Set Entry & TP Alert'}
               </span>
             </button>
           </div>
@@ -1502,25 +1502,25 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-300">
                 <ShieldCheck className="h-4 w-4 shrink-0" />
                 <span>
-                  Direct Purchase · Rute DEX Terverifikasi Likuiditas untuk {symbol}
+                  Direct Purchase · Liquidity-Verified DEX Route for {symbol}
                 </span>
                 {directRouteLoading ? (
                   <span className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 font-mono text-[10px] text-sky-300">
                     <RefreshCw className="h-2.5 w-2.5 animate-spin" />
-                    Memverifikasi Pool...
+                    Verifying Pool...
                   </span>
                 ) : directRoute ? (
                   <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] text-emerald-300 tabular-nums">
-                    Pool Terverifikasi ✓ · {directRoute.optimalDexLabel} · Liq{' '}
+                    Verified Pool ✓ · {directRoute.optimalDexLabel} · Liq{' '}
                     {formatCompactUsd(directRoute.optimalLiquidityUsd)} ·{' '}
-                    {directRoute.poolsVerifiedCount} Pool Aktif
+                    {directRoute.poolsVerifiedCount} Active Pools
                     {directRoute.estimatedPriceImpactPct !== null
                       ? ` · Impact ${directRoute.estimatedPriceImpactPct.toFixed(2)}%`
                       : ''}
                   </span>
                 ) : directRouteError ? (
                   <span className="rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] text-amber-300">
-                    Fallback Jupiter Langsung ({directRouteError})
+                    Direct DEX Fallback ({directRouteError})
                   </span>
                 ) : null}
               </div>
@@ -1543,11 +1543,11 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                   ) : (
                     <Copy className="h-2.5 w-2.5" />
                   )}
-                  <span>{copiedMint ? 'Mint Disalin' : 'Salin Mint'}</span>
+                  <span>{copiedMint ? 'Mint Copied' : 'Copy Mint'}</span>
                 </button>
                 <span aria-hidden="true">·</span>
                 <span>
-                  Pair Optimal: {shortenAddress(directRoute?.optimalPairAddress || pairAddress)}
+                  Optimal Pair: {shortenAddress(directRoute?.optimalPairAddress || pairAddress)}
                 </span>
                 {directRoute && directRoute.jupiterRouteLabels.length > 0 && (
                   <>
@@ -1570,7 +1570,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                 <RefreshCw
                   className={`h-3 w-3 ${directRouteLoading ? 'animate-spin' : ''}`}
                 />
-                <span>Verifikasi Ulang Rute</span>
+                <span>Re-Verify Route</span>
               </button>
               <a
                 href={
@@ -1614,7 +1614,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/15 px-3 py-1.5 text-xs font-semibold text-red-300 hover:bg-red-500/25 transition-colors whitespace-nowrap"
               >
-                <span>Jual di {dexLabel}</span>
+                <span>Sell on {dexLabel}</span>
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             </div>
@@ -1623,7 +1623,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
           {directRoute && directRoute.pools.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-800/70 pt-2">
               <span className="text-[11px] text-slate-400 mr-1">
-                Rute Pool Likuiditas Aktif:
+                Active Liquidity Pool Routes:
               </span>
               {directRoute.pools.slice(0, 4).map((pool) => (
                 <a
@@ -1651,7 +1651,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2">
             {isSolanaChain ? (
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-slate-400 mr-1">Nominal SOL Otomatis:</span>
+                <span className="text-[11px] text-slate-400 mr-1">Preset SOL Amount:</span>
                 {[0.01, 0.05, 0.1, 0.5, 1, 0].map((amt) => (
                   <button
                     key={amt}
@@ -1663,17 +1663,17 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                         : 'border-slate-700 bg-[#0F1623] text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {amt > 0 ? `${amt} SOL` : 'Custom di Jupiter'}
+                    {amt > 0 ? `${amt} SOL` : 'Custom on Jupiter'}
                   </button>
                 ))}
               </div>
             ) : (
               <div className="text-[11px] text-cyan-200 font-mono">
-                Jaringan {chainMeta.label} ({chainMeta.nativeSymbol}) · Swap melalui Pump.fun atau {dexLabel}
+                Network {chainMeta.label} ({chainMeta.nativeSymbol}) · Swap via Pump.fun or {dexLabel}
               </div>
             )}
             <span className="text-[11px] text-slate-400">
-              Konfirmasi &amp; tanda tangan transaksi tetap manual di wallet Anda agar aman.
+              Transaction confirmation &amp; signing always stay manual in your wallet for security.
             </span>
           </div>
         </div>
@@ -1701,7 +1701,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              TradingView Terminal Widget (Alat Gambar)
+              TradingView Terminal Widget (Drawing Tools)
             </button>
           </div>
 
@@ -1721,7 +1721,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                     onChange={(e) => setShowRsiOverlay(e.target.checked)}
                     className="h-3.5 w-3.5 rounded border-slate-600 bg-[#090D16] accent-purple-400"
                   />
-                  <span>Overlay RSI (14) di Chart Harga</span>
+                  <span>Overlay RSI (14) on Price Chart</span>
                 </label>
                 <label
                   className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
@@ -1736,7 +1736,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                     onChange={(e) => setShowTrendlines(e.target.checked)}
                     className="h-3.5 w-3.5 rounded border-slate-600 bg-[#090D16] accent-emerald-400"
                   />
-                  <span>Trendline Otomatis (High/Low)</span>
+                  <span>Auto Trendlines (High/Low)</span>
                 </label>
                 <label
                   className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
@@ -1751,7 +1751,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                     onChange={(e) => setShowTrendStructure(e.target.checked)}
                     className="h-3.5 w-3.5 rounded border-slate-600 bg-[#090D16] accent-cyan-400"
                   />
-                  <span>Bukti Trend &amp; BOS/CHoCH</span>
+                  <span>Trend Proof &amp; BOS/CHoCH</span>
                 </label>
               </>
             )}
@@ -1836,12 +1836,12 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
             if (kind === 'above') {
               setAboveInput(formatted);
               setAlertFeedback(
-                `Level ${levelName} (${formatPrice(price)}) diisikan ke Target Atas. Klik Simpan Target.`
+                `${levelName} (${formatPrice(price)}) pre-filled into Upper Target. Click Save Target.`
               );
             } else {
               setBelowInput(formatted);
               setAlertFeedback(
-                `Level ${levelName} (${formatPrice(price)}) diisikan ke Support Bawah. Klik Simpan Target.`
+                `${levelName} (${formatPrice(price)}) pre-filled into Lower Support. Click Save Target.`
               );
             }
           }}
@@ -1871,8 +1871,8 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
             setAboveInput(Number(takeProfitPrice.toPrecision(7)).toString());
             setAlertFeedback(
               meta?.isAutoPreset
-                ? `Preset "${meta.presetLabel ?? 'Strategy'}" otomatis mengisi SL (${formatPrice(stopLossPrice)}) & TP (${formatPrice(takeProfitPrice)}) ke form target.`
-                : `Stop-Loss ATR (${formatPrice(stopLossPrice)}) & TP2 (${formatPrice(takeProfitPrice)}) diisi ke form alert. Klik Simpan Target.`
+                ? `Preset "${meta.presetLabel ?? 'Strategy'}" auto-filled SL (${formatPrice(stopLossPrice)}) & TP (${formatPrice(takeProfitPrice)}) into the alert form.`
+                : `ATR Stop-Loss (${formatPrice(stopLossPrice)}) & TP2 (${formatPrice(takeProfitPrice)}) filled into alert form. Click Save Target.`
             );
           }}
         />
@@ -1882,7 +1882,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800/80">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
               <Gauge className="h-4 w-4 text-emerald-400" />
-              <span>Mini-Sentimen AI · Keyakinan Trade Jangka Pendek ({symbol})</span>
+              <span>AI Mini-Sentiment · Short-Term Trade Confidence ({symbol})</span>
             </div>
             <button
               type="button"
@@ -1891,7 +1891,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
               className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0F1623] px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:text-white disabled:opacity-50"
             >
               <RefreshCw className={`h-3 w-3 ${miniSentimentLoading ? 'animate-spin' : ''}`} />
-              <span>{miniSentimentLoading ? 'Menganalisa...' : 'Perbarui Gauge'}</span>
+              <span>{miniSentimentLoading ? 'Analyzing...' : 'Refresh Gauge'}</span>
             </button>
           </div>
 
@@ -1903,7 +1903,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                 onClick={() => fetchMiniSentimentGauge(candles, recentTrades)}
                 className="rounded border border-red-500/40 px-2.5 py-1 text-[11px] hover:bg-red-500/10 shrink-0"
               >
-                Coba Lagi
+                Retry
               </button>
             </div>
           ) : miniSentimentLoading && !miniSentiment ? (
@@ -1937,7 +1937,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                       <svg
                         viewBox="0 0 140 82"
                         className="w-36 h-20 overflow-visible"
-                        aria-label={`Skor keyakinan ${score} dari 100`}
+                        aria-label={`Confidence score ${score} out of 100`}
                       >
                         <path
                           d="M 18 70 A 52 52 0 0 1 122 70"
@@ -1989,7 +1989,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
               <div className="sm:col-span-8 space-y-2 text-xs">
                 <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums text-slate-400">
                   <span>
-                    Tekanan Beli Pool:{' '}
+                    Pool Buy Pressure:{' '}
                     <strong
                       className={
                         miniSentiment.buyPressurePct >= 52 ? 'text-emerald-400' : 'text-red-400'
@@ -2000,12 +2000,12 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>
-                    Diperbarui {new Date(miniSentiment.analyzedAt).toLocaleTimeString('id-ID')}
+                    Updated {new Date(miniSentiment.analyzedAt).toLocaleTimeString('en-US')}
                   </span>
                 </div>
                 <p className="text-slate-200 leading-relaxed">{miniSentiment.shortTermOutlook}</p>
                 <p className="text-[11px] text-emerald-300">
-                  <strong>Fokus Jangka Pendek: </strong>
+                  <strong>Short-Term Focus: </strong>
                   {miniSentiment.actionHint}
                 </p>
               </div>
@@ -2021,10 +2021,10 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
               <Bell className="h-4 w-4 text-amber-400" />
-              <span>Atur Target Alert Harga Kustom ({symbol})</span>
+              <span>Set Custom Price Alert Targets ({symbol})</span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="text-slate-500">Preset cepat:</span>
+              <span className="text-slate-500">Quick preset:</span>
               <button
                 type="button"
                 onClick={() => setAboveInput((effectiveCurrentPrice * 1.25).toPrecision(6))}
@@ -2062,7 +2062,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                 htmlFor="alert-above-price"
                 className="block text-[11px] text-slate-400"
               >
-                Alert Breakout / Target Atas (USD)
+                Breakout Alert / Upper Target (USD)
               </label>
               <input
                 id="alert-above-price"
@@ -2071,7 +2071,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                 min="0"
                 value={aboveInput}
                 onChange={(e) => setAboveInput(e.target.value)}
-                placeholder={`Contoh: ${(effectiveCurrentPrice * 1.5).toPrecision(5)}`}
+                placeholder={`Example: ${(effectiveCurrentPrice * 1.5).toPrecision(5)}`}
                 className="w-full rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
               />
             </div>
@@ -2081,7 +2081,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                 htmlFor="alert-below-price"
                 className="block text-[11px] text-slate-400"
               >
-                Alert Support / Stop-Loss Bawah (USD)
+                Support Alert / Lower Stop-Loss (USD)
               </label>
               <input
                 id="alert-below-price"
@@ -2090,7 +2090,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                 min="0"
                 value={belowInput}
                 onChange={(e) => setBelowInput(e.target.value)}
-                placeholder={`Contoh: ${(effectiveCurrentPrice * 0.85).toPrecision(5)}`}
+                placeholder={`Example: ${(effectiveCurrentPrice * 0.85).toPrecision(5)}`}
                 className="w-full rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
               />
             </div>
@@ -2101,13 +2101,13 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                 className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors whitespace-nowrap"
               >
                 <Check className="h-3.5 w-3.5" />
-                Simpan Target
+                Save Target
               </button>
               {savedAlert && (
                 <button
                   type="button"
                   onClick={handleClearCustomAlert}
-                  aria-label="Hapus target alert"
+                  aria-label="Delete alert target"
                   className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 p-2 text-slate-300 hover:text-red-300 transition-colors"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -2121,21 +2121,21 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
               <span>
                 {savedAlert ? (
                   <>
-                    Target aktif:{' '}
+                    Active target:{' '}
                     {savedAlert.abovePrice && (
                       <strong className="font-mono text-purple-300">
-                        Atas &ge; {formatPrice(savedAlert.abovePrice)}
+                        Above &ge; {formatPrice(savedAlert.abovePrice)}
                       </strong>
                     )}
                     {savedAlert.abovePrice && savedAlert.belowPrice && ' · '}
                     {savedAlert.belowPrice && (
                       <strong className="font-mono text-rose-300">
-                        Bawah &le; {formatPrice(savedAlert.belowPrice)}
+                        Below &le; {formatPrice(savedAlert.belowPrice)}
                       </strong>
                     )}
                   </>
                 ) : (
-                  'Belum ada target tersimpan.'
+                  'No targets saved yet.'
                 )}
               </span>
               {alertFeedback && <span className="text-emerald-400">{alertFeedback}</span>}
@@ -2157,7 +2157,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Live Transaksi Real-Time ({recentTrades.length})
+                  Live Real-Time Tape ({recentTrades.length})
                 </button>
                 <button
                   type="button"
@@ -2168,7 +2168,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Follow Whale &amp; Peluang Harga ({whaleBuyers.length})
+                  Follow Whale &amp; Price Setup ({whaleBuyers.length})
                 </button>
                 <button
                   type="button"
@@ -2180,7 +2180,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                   }`}
                 >
                   <Newspaper className="h-3.5 w-3.5 text-sky-400" />
-                  <span>Berita X &amp; Google</span>
+                  <span>X &amp; Google News</span>
                 </button>
                 <button
                   type="button"
@@ -2193,7 +2193,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                 >
                   <Receipt className="h-3.5 w-3.5 text-emerald-400" />
                   <span>
-                    Riwayat PnL Wallet{tokenPnl ? ` (${tokenPnl.matchedTxCount})` : ''}
+                    Wallet PnL History{tokenPnl ? ` (${tokenPnl.matchedTxCount})` : ''}
                   </span>
                 </button>
               </div>
@@ -2217,7 +2217,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                   {streamConnected ? 'Real-Time SSE · Live Tape' : 'Auto-stream Live'} ·{' '}
                   {visibilityPolling.syncModeLabel}
                   {tradesUpdatedAt
-                    ? ` · ${new Date(tradesUpdatedAt).toLocaleTimeString('id-ID')}`
+                    ? ` · ${new Date(tradesUpdatedAt).toLocaleTimeString('en-US')}`
                     : ''}
                 </span>
               )}
@@ -2235,12 +2235,12 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                   }`}
                 >
                   <span>
-                    {whaleOnlyFilter ? 'Menampilkan Whale Saja' : 'Filter Whale'} (
+                    {whaleOnlyFilter ? 'Showing Whales Only' : 'Filter Whales'} (
                     {recentTrades.filter((t) => t.isWhale).length})
                   </span>
                 </button>
                 <span className="font-mono text-[10px] text-slate-400 tabular-nums">
-                  Mark Whale &ge; {formatCompactUsd(whaleThresholdUsd)}
+                  Whale Mark &ge; {formatCompactUsd(whaleThresholdUsd)}
                 </span>
               </div>
             ) : subTab === 'follow_whale' ? (
@@ -2257,8 +2257,8 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                 )}
                 <span>
                   {analyzingFollow
-                    ? 'Menganalisa Chart & Whale...'
-                    : 'Analisa Peluang Harga (Follow Whale)'}
+                    ? 'Analyzing Chart & Whales...'
+                    : 'Analyze Price Setup (Follow Whale)'}
                 </span>
               </button>
             ) : subTab === 'news' ? null : (
@@ -2275,7 +2275,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0F1623] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-emerald-500/50 disabled:opacity-50 transition-colors whitespace-nowrap"
                     >
                       <RefreshCw className={`h-3.5 w-3.5 ${tokenPnlLoading ? 'animate-spin' : ''}`} />
-                      <span>{tokenPnlLoading ? 'Memindai RPC...' : 'Segarkan PnL RPC'}</span>
+                      <span>{tokenPnlLoading ? 'Scanning RPC...' : 'Refresh RPC PnL'}</span>
                     </button>
                   </>
                 ) : onConnectWallet ? (
@@ -2285,7 +2285,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                     className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors whitespace-nowrap"
                   >
                     <Wallet className="h-3.5 w-3.5" />
-                    <span>Hubungkan Wallet</span>
+                    <span>Connect Wallet</span>
                   </button>
                 ) : null}
               </div>
@@ -2308,15 +2308,15 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 bg-[#0B111E] px-4 py-2 font-mono text-[11px] tabular-nums">
                     <div className="flex flex-wrap items-center gap-3">
                       <span className="text-emerald-400">
-                        Beli: <strong>{buyTrades.length}x</strong> ({formatCompactUsd(buyVolUsd)})
+                        Buys: <strong>{buyTrades.length}x</strong> ({formatCompactUsd(buyVolUsd)})
                       </span>
                       <span className="text-slate-600" aria-hidden="true">·</span>
                       <span className="text-red-400">
-                        Jual: <strong>{sellTrades.length}x</strong> ({formatCompactUsd(sellVolUsd)})
+                        Sells: <strong>{sellTrades.length}x</strong> ({formatCompactUsd(sellVolUsd)})
                       </span>
                     </div>
                     <span className="text-amber-300 font-semibold">
-                      Terduga Whale Terdeteksi: {whaleTradesCount} tx
+                      Suspected Whales Detected: {whaleTradesCount} tx
                     </span>
                   </div>
                 )}
@@ -2328,12 +2328,12 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                     <table className="w-full border-collapse text-left">
                       <thead>
                         <tr className="border-b border-slate-800 text-[11px] font-medium text-slate-400">
-                          <th className="py-2.5 pl-4 pr-2">Waktu</th>
-                          <th className="px-2 py-2.5">Aksi &amp; Status</th>
-                          <th className="px-2 py-2.5 text-right">Jumlah {symbol}</th>
-                          <th className="px-2 py-2.5 text-right">Nilai USD</th>
-                          <th className="px-2 py-2.5 text-right">Harga Eksekusi</th>
-                          <th className="px-2 py-2.5">Wallet Trader</th>
+                          <th className="py-2.5 pl-4 pr-2">Time</th>
+                          <th className="px-2 py-2.5">Side &amp; Status</th>
+                          <th className="px-2 py-2.5 text-right">{symbol} Amount</th>
+                          <th className="px-2 py-2.5 text-right">USD Value</th>
+                          <th className="px-2 py-2.5 text-right">Exec Price</th>
+                          <th className="px-2 py-2.5">Trader Wallet</th>
                           <th className="py-2.5 pl-2 pr-4 text-right">Tx</th>
                         </tr>
                       </thead>
@@ -2350,8 +2350,8 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                           <tr>
                             <td colSpan={7} className="px-4 py-8 text-center font-sans text-xs text-slate-400">
                               {whaleOnlyFilter
-                                ? `Belum ada transaksi terduga whale (>= ${formatCompactUsd(whaleThresholdUsd)}) pada feed live saat ini.`
-                                : 'Belum ada transaksi on-chain terbaru yang tercatat di pool ini.'}
+                                ? `No suspected whale trades (>= ${formatCompactUsd(whaleThresholdUsd)}) in the current live feed yet.`
+                                : 'No recent on-chain trades recorded on this pool yet.'}
                             </td>
                           </tr>
                         ) : (
@@ -2372,7 +2372,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                             return (
                               <tr key={tr.id} className={`h-10 transition-colors ${rowBg}`}>
                                 <td className="py-2 pl-4 pr-2 text-slate-400 whitespace-nowrap">
-                                  {new Date(tr.timestamp).toLocaleTimeString('id-ID')}
+                                  {new Date(tr.timestamp).toLocaleTimeString('en-US')}
                                 </td>
                                 <td className="px-2 py-2 whitespace-nowrap">
                                   <div className="inline-flex items-center gap-2">
@@ -2386,7 +2386,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                                       ) : (
                                         <ArrowDownRight className="h-3.5 w-3.5" />
                                       )}
-                                      {tr.kind === 'buy' ? 'Beli' : 'Jual'}
+                                      {tr.kind === 'buy' ? 'Buy' : 'Sell'}
                                     </span>
                                     {isWhale && (
                                       <span
@@ -2397,8 +2397,8 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                                         }`}
                                         title={
                                           tr.liquiditySharePct !== undefined
-                                            ? `Transaksi besar terduga whale (${tr.liquiditySharePct}% dari likuiditas pool)`
-                                            : 'Transaksi besar terduga whale'
+                                            ? `Large suspected whale trade (${tr.liquiditySharePct}% of pool liquidity)`
+                                            : 'Large suspected whale trade'
                                         }
                                       >
                                         {tr.whaleTier === 'Mega Whale' ? 'MEGA WHALE' : 'WHALE'}
@@ -2479,13 +2479,13 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                 <div className="rounded-lg border border-slate-800 bg-[#0F1623] p-4 space-y-3 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
                     <span className="font-semibold text-slate-300">
-                      Analisa Peluang Harga (Chart {timeframe} + Arus Whale)
+                      Price Opportunity Analysis (Chart {timeframe} + Whale Flow)
                     </span>
                     <span
                       className={`font-display text-sm font-bold ${
-                        followAnalysis.signal === 'Follow Whale (Peluang Naik)'
+                        followAnalysis.signal === 'Follow Whale (Upside Setup)'
                           ? 'text-emerald-400'
-                          : followAnalysis.signal === 'Tunggu Konfirmasi'
+                          : followAnalysis.signal === 'Wait Confirmation'
                           ? 'text-amber-400'
                           : 'text-red-400'
                       }`}
@@ -2495,22 +2495,22 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                   </div>
 
                   <p className="font-mono text-emerald-300 font-medium">
-                    Proyeksi Rentang Target: {followAnalysis.targetUpsideRange}
+                    Projected Target Range: {followAnalysis.targetUpsideRange}
                   </p>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-slate-300">
                     <div className="rounded border border-slate-800 bg-[#090D16] p-3 space-y-1">
-                      <p className="font-semibold text-slate-200">Struktur Chart</p>
+                      <p className="font-semibold text-slate-200">Chart Structure</p>
                       <p className="text-slate-400 leading-relaxed">{followAnalysis.chartRead}</p>
                     </div>
                     <div className="rounded border border-slate-800 bg-[#090D16] p-3 space-y-1">
-                      <p className="font-semibold text-slate-200">Arus Wallet Whale Pembeli</p>
+                      <p className="font-semibold text-slate-200">Buyer Whale Wallet Flow</p>
                       <p className="text-slate-400 leading-relaxed">{followAnalysis.whaleFlowRead}</p>
                     </div>
                   </div>
 
                   <p className="rounded border border-emerald-500/20 bg-emerald-500/5 p-3 text-slate-200 leading-relaxed">
-                    <strong className="text-emerald-300">Strategi Follow Whale: </strong>
+                    <strong className="text-emerald-300">Follow Whale Strategy: </strong>
                     {followAnalysis.followStrategy}
                   </p>
 
@@ -2526,11 +2526,11 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                 <div className="text-xs text-red-300">{whalesError}</div>
               ) : whalesLoading && whales.length === 0 ? (
                 <div className="py-6 text-center text-xs text-slate-400">
-                  Memetakan wallet whale yang membeli {symbol}...
+                  Mapping whale wallets buying {symbol}...
                 </div>
               ) : whaleBuyers.length === 0 ? (
                 <div className="py-6 text-center text-xs text-slate-400">
-                  Belum ada transaksi pembelian besar (&ge;$200) yang terdeteksi pada pool {symbol} di jendela waktu terbaru.
+                  No large buy transactions (&ge;$200) detected on the {symbol} pool in the recent window.
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -2559,7 +2559,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                             </a>
                             {w.isRoutineAccumulator && (
                               <span className="text-[11px] font-medium text-emerald-400 whitespace-nowrap">
-                                · Rutin
+                                · Routine
                               </span>
                             )}
                           </div>
@@ -2578,13 +2578,13 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                               className="h-3 w-3"
                               fill={isFollowed ? 'currentColor' : 'none'}
                             />
-                            {isBusy ? 'Menyimpan...' : isFollowed ? 'Diikuti' : 'Follow Whale'}
+                            {isBusy ? 'Saving...' : isFollowed ? 'Following' : 'Follow Whale'}
                           </button>
                         </div>
 
                         <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] tabular-nums text-slate-300">
                           <span>
-                            {w.buyCount}x Beli ({formatCompactUsd(w.totalBuyUsd)}) · {w.sellCount}x Jual
+                            {w.buyCount}x Buy ({formatCompactUsd(w.totalBuyUsd)}) · {w.sellCount}x Sell
                           </span>
                           <span className={w.netBuyUsd >= 0 ? 'text-emerald-400' : 'text-red-400'}>
                             Net {w.netBuyUsd >= 0 ? '+' : '-'}
@@ -2614,10 +2614,10 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                   <Wallet className="mx-auto h-6 w-6 text-slate-400" />
                   <div className="space-y-1">
                     <p className="text-sm font-semibold text-slate-100">
-                      Hubungkan Wallet untuk Melacak Riwayat PnL {symbol}
+                      Connect Wallet to Track {symbol} PnL History
                     </p>
                     <p className="mx-auto max-w-md text-xs text-slate-400">
-                      Tab ini menarik riwayat transaksi wallet Solana Anda secara langsung untuk menghitung harga rata-rata beli, Realized PnL, Unrealized PnL, dan profit/loss per transaksi khusus untuk token {symbol}.
+                      This tab fetches your live Solana wallet transaction history to compute average buy price, Realized PnL, Unrealized PnL, and per-trade profit/loss for {symbol}.
                     </p>
                   </div>
                   {onConnectWallet && (
@@ -2627,7 +2627,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                       className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors"
                     >
                       <Wallet className="h-3.5 w-3.5" />
-                      <span>Hubungkan Wallet Solana</span>
+                      <span>Connect Solana Wallet</span>
                     </button>
                   )}
                 </div>
@@ -2646,7 +2646,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                     ))}
                   </div>
                   <p className="text-center text-xs text-slate-400">
-                    Memindai riwayat transaksi wallet ({shortenAddress(activeWalletAddress, 4)}) untuk token {symbol} via Solana Mainnet RPC...
+                    Scanning wallet transactions ({shortenAddress(activeWalletAddress, 4)}) for {symbol} via Solana Mainnet RPC...
                   </p>
                 </div>
               );
@@ -2662,7 +2662,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                     className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
                   >
                     <RefreshCw className={`h-3.5 w-3.5 ${tokenPnlLoading ? 'animate-spin' : ''}`} />
-                    <span>{tokenPnlLoading ? 'Memuat Ulang...' : 'Coba Muat Ulang'}</span>
+                    <span>{tokenPnlLoading ? 'Reloading...' : 'Retry Load'}</span>
                   </button>
                 </div>
               );
@@ -2734,7 +2734,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                       )}
                     </div>
                     <p className="font-mono text-[10px] text-slate-400 tabular-nums">
-                      {tokenPnl.winTrades}W / {tokenPnl.lossTrades}L · Terjual $
+                      {tokenPnl.winTrades}W / {tokenPnl.lossTrades}L · Sold $
                       {tokenPnl.totalSoldUsd.toFixed(2)}
                     </p>
                   </div>
@@ -2757,14 +2757,14 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                       )}
                     </div>
                     <p className="font-mono text-[10px] text-slate-400 tabular-nums">
-                      Saldo: {formatTokenQty(holdingQty)} {symbol} ($
+                      Balance: {formatTokenQty(holdingQty)} {symbol} ($
                       {holdingValueUsd.toFixed(2)})
                     </p>
                   </div>
 
                   <div className="rounded-lg border border-slate-800 bg-[#0F1623] p-3 space-y-1">
                     <span className="text-[11px] font-medium text-slate-400">
-                      Avg Entry vs Harga Sekarang
+                      Avg Entry vs Current Price
                     </span>
                     <div className="font-mono text-sm font-semibold text-slate-100 tabular-nums">
                       {tokenPnl.avgBuyPriceUsd ? formatPrice(tokenPnl.avgBuyPriceUsd) : '—'}
@@ -2772,7 +2772,7 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                       <span className="text-emerald-300">{formatPrice(livePx)}</span>
                     </div>
                     <p className="font-mono text-[10px] text-slate-400 tabular-nums">
-                      Total Beli: {formatTokenQty(tokenPnl.totalBoughtTokens)} {symbol} ($
+                      Total Bought: {formatTokenQty(tokenPnl.totalBoughtTokens)} {symbol} ($
                       {tokenPnl.totalBoughtUsd.toFixed(2)})
                     </p>
                   </div>
@@ -2780,14 +2780,14 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
 
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-[#0B111E] px-3 py-2 text-[11px] text-slate-400">
                   <span>
-                    Memindai <strong className="font-mono text-slate-200">{tokenPnl.scannedTxCount}</strong> transaksi sukses terbaru wallet &middot; Ditemukan{' '}
-                    <strong className="font-mono text-emerald-300">{tokenPnl.matchedTxCount}</strong> transaksi token {symbol}
+                    Scanned <strong className="font-mono text-slate-200">{tokenPnl.scannedTxCount}</strong> recent wallet transactions &middot; Matched{' '}
+                    <strong className="font-mono text-emerald-300">{tokenPnl.matchedTxCount}</strong> {symbol} transactions
                     {walletTransactions.length > 0
-                      ? ` (Total ${walletTransactions.length} tx wallet tersinkron)`
+                      ? ` (${walletTransactions.length} total synced wallet txs)`
                       : ''}
                   </span>
                   <span className="font-mono text-[10px] text-slate-500">
-                    Metode: Weighted-Avg Cost Basis · {new Date(tokenPnl.fetchedAt).toLocaleTimeString('id-ID')}
+                    Method: Weighted-Avg Cost Basis · {new Date(tokenPnl.fetchedAt).toLocaleTimeString('en-US')}
                   </span>
                 </div>
 
@@ -2795,11 +2795,11 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                   <table className="w-full border-collapse text-left">
                     <thead>
                       <tr className="border-b border-slate-800 bg-[#0F1623] text-[11px] font-medium text-slate-400">
-                        <th className="py-2.5 pl-4 pr-2">Waktu</th>
-                        <th className="px-2 py-2.5">Aksi</th>
-                        <th className="px-2 py-2.5 text-right">Jumlah {symbol}</th>
-                        <th className="px-2 py-2.5 text-right">Harga Eksekusi</th>
-                        <th className="px-2 py-2.5 text-right">Nilai USD</th>
+                        <th className="py-2.5 pl-4 pr-2">Time</th>
+                        <th className="px-2 py-2.5">Action</th>
+                        <th className="px-2 py-2.5 text-right">{symbol} Amount</th>
+                        <th className="px-2 py-2.5 text-right">Exec Price</th>
+                        <th className="px-2 py-2.5 text-right">USD Value</th>
                         <th className="px-2 py-2.5 text-right">Realized PnL</th>
                         <th className="px-2 py-2.5 text-right">Fee</th>
                         <th className="py-2.5 pl-2 pr-4 text-right">Tx</th>
@@ -2813,10 +2813,10 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                             className="px-4 py-8 text-center font-sans text-xs text-slate-400"
                           >
                             {holdingQty > 0
-                              ? `Wallet memegang ${formatTokenQty(holdingQty)} ${symbol} (~$${holdingValueUsd.toFixed(
+                              ? `Wallet holds ${formatTokenQty(holdingQty)} ${symbol} (~$${holdingValueUsd.toFixed(
                                   2
-                                )}), namun transaksinya berada di luar ${tokenPnl.scannedTxCount} transaksi wallet terbaru.`
-                              : `Belum ditemukan transaksi swap atau transfer untuk ${symbol} pada ${tokenPnl.scannedTxCount} riwayat transaksi terbaru wallet Anda.`}
+                                )}), but its swap occurred outside the most recent ${tokenPnl.scannedTxCount} wallet transactions.`
+                              : `No swap or transfer transactions found for ${symbol} in your latest ${tokenPnl.scannedTxCount} wallet transactions.`}
                           </td>
                         </tr>
                       ) : (
@@ -2824,16 +2824,16 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
                           const isBuySide = tr.side === 'buy' || tr.side === 'transfer_in';
                           const sideLabel =
                             tr.side === 'buy'
-                              ? 'Beli'
+                              ? 'Buy'
                               : tr.side === 'sell'
-                              ? 'Jual'
+                              ? 'Sell'
                               : tr.side === 'transfer_in'
-                              ? 'Masuk'
-                              : 'Keluar';
+                              ? 'In'
+                              : 'Out';
                           return (
                             <tr key={tr.signature} className="h-10 hover:bg-slate-800/30">
                               <td className="py-2 pl-4 pr-2 text-slate-400 whitespace-nowrap">
-                                {new Date(tr.timestamp).toLocaleString('id-ID', {
+                                {new Date(tr.timestamp).toLocaleString('en-US', {
                                   day: '2-digit',
                                   month: 'short',
                                   hour: '2-digit',

@@ -70,7 +70,7 @@ export function isRefreshButtonElement(btn: HTMLButtonElement): boolean {
     return true;
   }
   const label = `${btn.getAttribute('aria-label') ?? ''} ${btn.getAttribute('title') ?? ''} ${btn.textContent ?? ''}`.toLowerCase();
-  return /\b(segarkan|refresh|perbarui|sinkronkan|sinkronisasi ulang|muat ulang|pindai|coba lagi|analisa ulang|scan sekarang)\b/i.test(
+  return /\b(refresh|reload|update|sync|resync|scan|retry|re-analyze|analyze again|scan now)\b/i.test(
     label
   );
 }

@@ -96,7 +96,7 @@ const PROVIDER_LABELS: Record<WalletProviderType, string> = {
   coinbase: 'Coinbase Wallet (EVM)',
   trust: 'Trust Wallet (EVM)',
   evm: 'Web3 Wallet (EVM)',
-  manual: 'Mode Pantau Alamat',
+  manual: 'Address Watch Mode',
 };
 
 type PnlUnitMode = 'usd' | 'sol';
@@ -134,7 +134,7 @@ const WeeklyPnlTooltipContent: React.FC<{
     <div className="rounded-lg border border-slate-700 bg-[#0F1623] px-3.5 py-2.5 shadow-xl text-xs space-y-1.5">
       <div className="flex items-center justify-between gap-4 border-b border-slate-800 pb-1">
         <span className="font-semibold text-slate-100">
-          Minggu {point.weekLabel}
+          Week {point.weekLabel}
         </span>
         <span
           className={`font-mono font-semibold tabular-nums ${
@@ -162,7 +162,7 @@ const WeeklyPnlTooltipContent: React.FC<{
           </span>
         </div>
         <div className="flex justify-between gap-4">
-          <span className="text-slate-400">Aktivitas &amp; Fee:</span>
+          <span className="text-slate-400">Activity &amp; Fees:</span>
           <span>
             {point.txCount} tx ({point.swapCount} swap) · {point.feesSol.toFixed(4)} SOL
           </span>
@@ -318,16 +318,16 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
     if (weeklyPnl.length === 0 && walletTransactions.length === 0) return;
 
     const header = [
-      'Kategori',
-      'Periode_Atau_Tanggal',
-      'Keterangan_Atau_Tipe',
+      'Category',
+      'Period_Or_Date',
+      'Description_Or_Type',
       'Net_PNL_USD',
-      'Net_PNL_SOL_Atau_Delta',
+      'Net_PNL_SOL_Or_Delta',
       'Inflow_SOL',
       'Outflow_SOL',
-      'Biaya_Gas_SOL',
-      'Jumlah_Tx_Atau_Status',
-      'Signature_Atau_Wallet',
+      'Gas_Fee_SOL',
+      'Tx_Count_Or_Status',
+      'Signature_Or_Wallet',
       'Explorer_URL',
     ];
 
@@ -336,9 +336,9 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
 
     for (const w of weeklyPnl) {
       rows.push([
-        'PNL_MINGGUAN',
+        'WEEKLY_PNL',
         w.weekLabel,
-        `Minggu ${w.weekKey} (${w.swapCount} swap)`,
+        `Week ${w.weekKey} (${w.swapCount} swaps)`,
         w.realizedPnlUsd.toFixed(2),
         w.realizedPnlSol.toFixed(6),
         w.inflowSol.toFixed(6),
@@ -353,7 +353,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
     for (const tx of walletTransactions) {
       const estUsd = tx.solDelta * (session.solPriceUsd || 0);
       rows.push([
-        'RIWAYAT_TRANSAKSI',
+        'TX_HISTORY',
         tx.timestamp,
         tx.txType,
         estUsd.toFixed(2),
@@ -368,24 +368,24 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
     }
 
     downloadCsvFile(
-      `quenvora-pembukuan-pnl-tx-${session.address.slice(0, 6)}.csv`,
+      `quenvora-bookkeeping-pnl-tx-${session.address.slice(0, 6)}.csv`,
       header,
       rows
     );
   };
 
-  // Unduh Laporan: Dedicated walletTransactions CSV formatted cleanly for Excel analysis
+  // Download Report: Dedicated walletTransactions CSV formatted cleanly for Excel analysis
   const handleDownloadTransactionsReport = () => {
     if (walletTransactions.length === 0) return;
 
     const header = [
-      'Tanggal_ISO',
-      'Waktu_Lokal',
-      'Tipe_Transaksi',
+      'ISO_Date',
+      'Local_Time',
+      'Transaction_Type',
       'Status',
-      'Perubahan_SOL',
-      'Estimasi_Nilai_USD',
-      'Biaya_Gas_SOL',
+      'SOL_Delta',
+      'Est_Value_USD',
+      'Gas_Fee_SOL',
       'Slot',
       'Signature',
       'Explorer_URL',
@@ -396,7 +396,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
       const estUsd = tx.solDelta * (session.solPriceUsd || 0);
       return [
         tx.timestamp,
-        Number.isNaN(d.getTime()) ? '' : d.toLocaleString('id-ID'),
+        Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-US'),
         tx.txType,
         tx.status,
         tx.solDelta.toFixed(6),
@@ -409,7 +409,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
     });
 
     downloadCsvFile(
-      `quenvora-laporan-transaksi-${session.address.slice(0, 6)}.csv`,
+      `quenvora-transactions-report-${session.address.slice(0, 6)}.csv`,
       header,
       rows
     );
@@ -435,29 +435,29 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
               {session.onChainVerified ? (
                 <span className="inline-flex items-center gap-1 font-medium text-emerald-400">
                   <ShieldCheck className="h-3.5 w-3.5" />
-                  Tanda Tangan On-Chain Terverifikasi
+                  On-Chain Signature Verified
                 </span>
               ) : session.verified ? (
                 <span className="inline-flex items-center gap-1 font-medium text-cyan-300">
                   <ShieldCheck className="h-3.5 w-3.5" />
                   {session.authMethod === 'evm_typed_data_v4'
-                    ? 'EIP-712 QuenvoraSignLogin Terverifikasi'
+                    ? 'EIP-712 QuenvoraSignLogin Verified'
                     : isEvmWallet || session.authMethod === 'evm_personal_sign'
-                    ? 'EVM personal_sign Terverifikasi'
-                    : 'Tanda Tangan Ed25519 Terverifikasi'}
+                    ? 'EVM personal_sign Verified'
+                    : 'Ed25519 Signature Verified'}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 font-medium text-amber-400">
                   <Eye className="h-3.5 w-3.5" />
-                  Read-Only (Belum Ditandatangani)
+                  Read-Only (Unsigned)
                 </span>
               )}
               <span className="text-slate-600" aria-hidden="true">·</span>
               <span
                 className="inline-flex items-center gap-1 font-mono text-[11px] text-[#2DE2B1]/90"
-                title="Sesi wallet bersifat privat terisolasi dan tetap terhubung hingga Anda putuskan secara manual"
+                title="Your wallet session is privately isolated and remains connected until you disconnect manually"
               >
-                Sesi Privat · Putus Manual
+                Private Session · Manual Disconnect
               </span>
               {session.rpcEndpoint && (
                 <>
@@ -479,7 +479,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                 className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2 py-1 text-xs text-slate-300 hover:text-white transition-colors"
               >
                 {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-                <span>{copied ? 'Disalin' : 'Salin'}</span>
+                <span>{copied ? 'Copied' : 'Copy'}</span>
               </button>
               <a
                 href={accountExplorerUrl}
@@ -495,11 +495,11 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
             {(session.onChainTxSignature || session.signature) && (
               <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-500">
                 <span>
-                  {session.onChainVerified ? 'TX On-Chain:' : 'Bukti Signature:'}{' '}
+                  {session.onChainVerified ? 'On-Chain TX:' : 'Signature Proof:'}{' '}
                   {shortenAddress(session.onChainTxSignature || session.signature || '', 12)}
                 </span>
                 {session.verifiedAt && (
-                  <span>· {new Date(session.verifiedAt).toLocaleTimeString('id-ID')}</span>
+                  <span>· {new Date(session.verifiedAt).toLocaleTimeString('en-US')}</span>
                 )}
                 {session.onChainTxSignature && (
                   <a
@@ -508,7 +508,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300"
                   >
-                    <span>Lihat di Solscan</span>
+                    <span>View on Solscan</span>
                     <ExternalLink className="h-2.5 w-2.5" />
                   </a>
                 )}
@@ -532,7 +532,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 transition-colors whitespace-nowrap"
               >
                 <Link2 className="h-3.5 w-3.5" />
-                <span>Verifikasi On-Chain (Memo Tx)</span>
+                <span>Verify On-Chain (Memo Tx)</span>
               </button>
             )}
             {!isEvmWallet && !session.verified && (
@@ -587,10 +587,10 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
               <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
               <span>
                 {refreshing && refreshStatus
-                  ? `Menyinkronkan (${refreshStatus.attempt}/${refreshStatus.maxAttempts})...`
+                  ? `Syncing (${refreshStatus.attempt}/${refreshStatus.maxAttempts})...`
                   : refreshing
-                  ? 'Menyinkronkan...'
-                  : 'Sinkronkan RPC'}
+                  ? 'Syncing...'
+                  : 'Sync RPC'}
               </span>
             </button>
             <button
@@ -599,7 +599,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
               className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs font-medium text-red-300 hover:bg-red-500/20 transition-colors whitespace-nowrap"
             >
               <LogOut className="h-3.5 w-3.5" />
-              Putuskan Wallet
+              Disconnect Wallet
             </button>
           </div>
         </div>
@@ -610,10 +610,10 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="inline-flex items-center gap-2 font-medium text-sky-200">
                 <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin text-sky-400" />
-                {refreshStatus?.phase || 'Menyinkronkan saldo & token SPL via Solana RPC...'}
+                {refreshStatus?.phase || 'Syncing balances & SPL tokens via Solana RPC...'}
               </span>
               <span className="font-mono text-[11px] text-sky-300 tabular-nums">
-                Percobaan {refreshStatus?.attempt ?? 1}/{refreshStatus?.maxAttempts ?? 3} · Timeout 12d
+                Attempt {refreshStatus?.attempt ?? 1}/{refreshStatus?.maxAttempts ?? 3} · Timeout 12s
               </span>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
@@ -642,23 +642,23 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
               <div className="space-y-0.5">
                 <p className="font-semibold text-amber-200">
-                  {/(phantom|solflare|bitget|ekstensi|tanda tangan|iframe)/i.test(refreshError)
-                    ? 'Koneksi Wallet Ekstensi Terkendala'
-                    : 'Sinkronisasi Wallet RPC Terkendala'}
+                  {/(phantom|solflare|bitget|extension|signature|iframe|ekstensi|tanda tangan)/i.test(refreshError)
+                    ? 'Extension Wallet Connection Issue'
+                    : 'RPC Wallet Sync Issue'}
                 </p>
                 <p className="leading-relaxed text-amber-100/90">{refreshError}</p>
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               {getWalletEnvironmentDiagnostics().inIframe &&
-                /(phantom|solflare|bitget|ekstensi|iframe)/i.test(refreshError) && (
+                /(phantom|solflare|bitget|extension|iframe|ekstensi)/i.test(refreshError) && (
                   <a
                     href={getWalletEnvironmentDiagnostics().currentUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-300 transition-colors whitespace-nowrap"
                   >
-                    <span>Buka di Tab Baru</span>
+                    <span>Open in New Tab</span>
                     <ExternalLink className="h-3.5 w-3.5" />
                   </a>
                 )}
@@ -669,13 +669,13 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-300 disabled:opacity-70 transition-colors whitespace-nowrap"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-                <span>{refreshing ? 'Menyegarkan...' : 'Coba Lagi'}</span>
+                <span>{refreshing ? 'Refreshing...' : 'Retry'}</span>
               </button>
               {onDismissRefreshError && (
                 <button
                   type="button"
                   onClick={onDismissRefreshError}
-                  aria-label="Tutup peringatan RPC"
+                  aria-label="Close RPC warning"
                   className="rounded-lg border border-amber-400/30 p-1.5 text-amber-200 hover:bg-amber-500/20"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -689,56 +689,56 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
       {/* Balance KPI Summary */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-5">
-          <p className="text-xs text-slate-400">Estimasi Nilai Portofolio</p>
+          <p className="text-xs text-slate-400">Estimated Portfolio Value</p>
           <p className="mt-1.5 font-mono text-2xl font-bold text-slate-50 tabular-nums">
             ${session.totalUsdValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {isEvmWallet
-              ? `${nativeSymbol} (${chainMeta.label}) + aset terdeteksi`
-              : 'SOL + seluruh SPL Token terharga'}
+              ? `${nativeSymbol} (${chainMeta.label}) + detected assets`
+              : 'SOL + all priced SPL tokens'}
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-5">
           <p className="text-xs text-slate-400">
-            Saldo Native {nativeSymbol} ({chainMeta.shortLabel})
+            Native {nativeSymbol} Balance ({chainMeta.shortLabel})
           </p>
           <p className="mt-1.5 font-mono text-2xl font-bold text-slate-50 tabular-nums">
             {nativeBalance.toFixed(4)} {nativeSymbol}
           </p>
           <p className="mt-1 font-mono text-xs text-slate-400 tabular-nums">
-            Nilai: ${nativeUsdValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({formatPrice(nativePriceUsd)}/{nativeSymbol})
+            Value: ${nativeUsdValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({formatPrice(nativePriceUsd)}/{nativeSymbol})
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-5">
           <p className="text-xs text-slate-400">
-            Kepemilikan Token {isEvmWallet ? 'Multi-Chain (EVM)' : 'SPL'}
+            {isEvmWallet ? 'Multi-Chain (EVM)' : 'SPL'} Token Holdings
           </p>
           <p className="mt-1.5 font-mono text-2xl font-bold text-slate-50 tabular-nums">
             {session.tokens.length}
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {isEvmWallet
-              ? `Jaringan utama: ${chainMeta.label} · Lintas chain aktif`
-              : 'SPL Token & Token-2022 aktif'}
+              ? `Primary network: ${chainMeta.label} · Cross-chain active`
+              : 'Active SPL Tokens & Token-2022'}
           </p>
         </div>
       </div>
 
       {/* Interactive Best & Worst Portfolio Coin Performance Spotlight */}
       <section
-        aria-label="Sorotan Performa Koin Terbaik dan Terburuk Portofolio"
+        aria-label="Portfolio Best and Worst Coin Performance Spotlight"
         className="rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-4"
       >
         <div className="flex flex-col gap-3 border-b border-slate-800 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="font-display text-sm font-semibold text-slate-100">
-              Sorotan Performa Portofolio · Koin Terbaik &amp; Terburuk
+              Portfolio Performance Spotlight · Best &amp; Worst Coins
             </h3>
             <p className="mt-0.5 text-xs text-slate-400">
-              Klik salah satu kartu atau batang perbandingan untuk menyorot posisi koin langsung pada tabel portofolio
+              Click any card or comparison bar to highlight the coin position directly in the portfolio table
             </p>
           </div>
 
@@ -752,7 +752,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Perubahan 24j (%)
+              24h Change (%)
             </button>
             <button
               type="button"
@@ -763,14 +763,14 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Nilai Posisi ($)
+              Position Value ($)
             </button>
           </div>
         </div>
 
         {portfolioPerformance.pricedCount === 0 ? (
           <p className="text-xs text-slate-400">
-            Belum ada token SPL dengan harga pasar aktif di portofolio ini untuk dibandingkan performanya.
+            No SPL tokens with active market pricing found in this portfolio to compare performance.
           </p>
         ) : (
           <div className="space-y-4">
@@ -805,7 +805,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                         <TrendingUp className="h-4 w-4 text-emerald-400 shrink-0" />
                         <div className="min-w-0">
                           <p className="text-[11px] font-medium text-emerald-400">
-                            Performa Terbaik ({perfBasis === 'change24h' ? 'Return 24j' : 'Posisi Terbesar'})
+                            Best Performer ({perfBasis === 'change24h' ? '24h Return' : 'Largest Position'})
                           </p>
                           <p className="font-display text-base font-bold text-slate-100 truncate">
                             {best.symbol}{' '}
@@ -830,8 +830,8 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
 
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between font-mono text-[11px] text-slate-400 tabular-nums">
-                        <span>Harga {formatPrice(best.priceUsd)}</span>
-                        <span>Porsi {weightPct.toFixed(1)}% dari token SPL</span>
+                        <span>Price {formatPrice(best.priceUsd)}</span>
+                        <span>Weight {weightPct.toFixed(1)}% of SPL tokens</span>
                       </div>
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
                         <div
@@ -845,7 +845,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px]">
                       <span className="text-slate-400">
-                        {isSelected ? 'Sedang disorot di tabel ✓' : 'Klik untuk sorot di tabel'}
+                        {isSelected ? 'Highlighted in table ✓' : 'Click to highlight in table'}
                       </span>
                       <div className="flex items-center gap-1.5">
                         {(() => {
@@ -858,10 +858,10 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                                 target="_blank"
                                 rel="noreferrer"
                                 onClick={(e) => e.stopPropagation()}
-                                title={`Buka ${bestDex} untuk beli ${best.symbol}`}
+                                title={`Open ${bestDex} to buy ${best.symbol}`}
                                 className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 font-medium text-emerald-300 hover:bg-emerald-500/25"
                               >
-                                <span>Beli {bestDex === 'Jupiter' ? 'Jup' : 'Pump'}</span>
+                                <span>Buy {bestDex === 'Jupiter' ? 'Jup' : 'Pump'}</span>
                                 <ExternalLink className="h-2.5 w-2.5" />
                               </a>
                               <a
@@ -869,10 +869,10 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                                 target="_blank"
                                 rel="noreferrer"
                                 onClick={(e) => e.stopPropagation()}
-                                title={`Buka ${bestDex} untuk jual ${best.symbol}`}
+                                title={`Open ${bestDex} to sell ${best.symbol}`}
                                 className="inline-flex items-center gap-1 rounded border border-red-500/40 bg-red-500/15 px-2 py-1 font-medium text-red-300 hover:bg-red-500/25"
                               >
-                                <span>Jual {bestDex === 'Jupiter' ? 'Jup' : 'Pump'}</span>
+                                <span>Sell {bestDex === 'Jupiter' ? 'Jup' : 'Pump'}</span>
                                 <ExternalLink className="h-2.5 w-2.5" />
                               </a>
                               <a
@@ -880,7 +880,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}
-                                title="Trade token ini langsung di Pump.fun"
+                                title="Trade this token directly on Pump.fun"
                                 className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 font-medium text-cyan-200 hover:bg-cyan-500/20"
                               >
                                 <span>Pump.fun</span>
@@ -898,7 +898,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                           className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2.5 py-1 font-medium text-slate-200 hover:border-emerald-500/50 hover:text-emerald-300"
                         >
                           <Sparkles className="h-3 w-3" />
-                          <span>Analisa</span>
+                          <span>Analyze</span>
                         </button>
                       </div>
                     </div>
@@ -936,7 +936,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                         <TrendingDown className="h-4 w-4 text-red-400 shrink-0" />
                         <div className="min-w-0">
                           <p className="text-[11px] font-medium text-red-400">
-                            Performa Terburuk ({perfBasis === 'change24h' ? 'Drawdown 24j' : 'Posisi Terkecil'})
+                            Worst Performer ({perfBasis === 'change24h' ? '24h Drawdown' : 'Smallest Position'})
                           </p>
                           <p className="font-display text-base font-bold text-slate-100 truncate">
                             {worst.symbol}{' '}
@@ -961,8 +961,8 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
 
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between font-mono text-[11px] text-slate-400 tabular-nums">
-                        <span>Harga {formatPrice(worst.priceUsd)}</span>
-                        <span>Porsi {weightPct.toFixed(1)}% dari token SPL</span>
+                        <span>Price {formatPrice(worst.priceUsd)}</span>
+                        <span>Weight {weightPct.toFixed(1)}% of SPL tokens</span>
                       </div>
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
                         <div
@@ -976,7 +976,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px]">
                       <span className="text-slate-400">
-                        {isSelected ? 'Sedang disorot di tabel ✓' : 'Klik untuk sorot di tabel'}
+                        {isSelected ? 'Highlighted in table ✓' : 'Click to highlight in table'}
                       </span>
                       <div className="flex items-center gap-1.5">
                         {(() => {
@@ -989,10 +989,10 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                                 target="_blank"
                                 rel="noreferrer"
                                 onClick={(e) => e.stopPropagation()}
-                                title={`Buka ${worstDex} untuk beli ${worst.symbol}`}
+                                title={`Open ${worstDex} to buy ${worst.symbol}`}
                                 className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 font-medium text-emerald-300 hover:bg-emerald-500/25"
                               >
-                                <span>Beli {worstDex === 'Jupiter' ? 'Jup' : 'Pump'}</span>
+                                <span>Buy {worstDex === 'Jupiter' ? 'Jup' : 'Pump'}</span>
                                 <ExternalLink className="h-2.5 w-2.5" />
                               </a>
                               <a
@@ -1000,10 +1000,10 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                                 target="_blank"
                                 rel="noreferrer"
                                 onClick={(e) => e.stopPropagation()}
-                                title={`Buka ${worstDex} untuk jual ${worst.symbol}`}
+                                title={`Open ${worstDex} to sell ${worst.symbol}`}
                                 className="inline-flex items-center gap-1 rounded border border-red-500/40 bg-red-500/15 px-2 py-1 font-medium text-red-300 hover:bg-red-500/25"
                               >
-                                <span>Jual {worstDex === 'Jupiter' ? 'Jup' : 'Pump'}</span>
+                                <span>Sell {worstDex === 'Jupiter' ? 'Jup' : 'Pump'}</span>
                                 <ExternalLink className="h-2.5 w-2.5" />
                               </a>
                               <a
@@ -1011,7 +1011,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}
-                                title="Trade token ini langsung di Pump.fun"
+                                title="Trade this token directly on Pump.fun"
                                 className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 font-medium text-cyan-200 hover:bg-cyan-500/20"
                               >
                                 <span>Pump.fun</span>
@@ -1029,7 +1029,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                           className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2.5 py-1 font-medium text-slate-200 hover:border-red-500/50 hover:text-red-300"
                         >
                           <Sparkles className="h-3 w-3" />
-                          <span>Evaluasi</span>
+                          <span>Evaluate</span>
                         </button>
                       </div>
                     </div>
@@ -1037,7 +1037,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                 );
               })() : (
                 <div className="flex items-center justify-center rounded-lg border border-slate-800 bg-[#090D16] p-4 text-xs text-slate-400">
-                  Hanya terdapat 1 token SPL aktif dengan harga pasar saat ini.
+                  Only 1 active priced SPL token exists in this portfolio right now.
                 </div>
               )}
             </div>
@@ -1046,14 +1046,14 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
             {portfolioPerformance.rankedTokens.length > 1 && (
               <div className="rounded-lg border border-slate-800/80 bg-[#090D16] p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between text-[11px] text-slate-400">
-                  <span>Spektrum Performa Semua Token Portofolio (Terbaik &rarr; Terburuk)</span>
+                  <span>All Portfolio Tokens Performance Spectrum (Best &rarr; Worst)</span>
                   {highlightedMint && (
                     <button
                       type="button"
                       onClick={() => setHighlightedMint(null)}
                       className="text-sky-400 hover:text-sky-300"
                     >
-                      Reset Sorotan
+                      Reset Highlight
                     </button>
                   )}
                 </div>
@@ -1104,11 +1104,11 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
             <div className="flex items-center gap-2">
               <BarChart3 className="h-4 w-4 text-emerald-400" />
               <h3 className="font-display text-sm font-semibold text-slate-100">
-                Grafik PNL Mingguan (Riwayat Transaksi On-Chain)
+                Weekly PNL Chart (On-Chain Transaction History)
               </h3>
             </div>
             <p className="mt-0.5 text-xs text-slate-400">
-              Net arus masuk vs keluar SOL &amp; swap historis dari transaksi Solana terverifikasi per minggu
+              Net SOL inflow vs outflow &amp; historical swaps from verified Solana transactions per week
             </p>
           </div>
 
@@ -1138,7 +1138,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
               type="button"
               onClick={handleExportBookkeepingCsv}
               disabled={weeklyPnl.length === 0 && walletTransactions.length === 0}
-              title="Ekspor gabungan PNL mingguan & riwayat transaksi ke CSV untuk pembukuan"
+              title="Export combined weekly PNL & transaction history to CSV for bookkeeping"
               className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-40 transition-colors whitespace-nowrap"
             >
               <Download className="h-3.5 w-3.5" />
@@ -1149,11 +1149,11 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
               type="button"
               onClick={handleDownloadTransactionsReport}
               disabled={walletTransactions.length === 0}
-              title="Unduh laporan detail walletTransactions siap analisa di Excel"
+              title="Download detailed transaction report formatted for Excel analysis"
               className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 disabled:opacity-40 transition-colors whitespace-nowrap"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
-              <span>Unduh Laporan ({walletTransactions.length})</span>
+              <span>Download Report ({walletTransactions.length})</span>
             </button>
 
             <button
@@ -1163,7 +1163,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${txLoading ? 'animate-spin' : ''}`} />
-              <span>Hitung Ulang PNL</span>
+              <span>Recalculate PNL</span>
             </button>
           </div>
         </div>
@@ -1171,7 +1171,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
         {/* Summary Strip */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="rounded-lg border border-slate-800/90 bg-[#090D16] px-4 py-3">
-            <p className="text-[11px] text-slate-400">Total Net PNL Periode</p>
+            <p className="text-[11px] text-slate-400">Total Period Net PNL</p>
             <div className="mt-1 flex items-center gap-1.5">
               {pnlStats.totalUsd >= 0 ? (
                 <TrendingUp className="h-4 w-4 text-emerald-400 shrink-0" />
@@ -1192,12 +1192,12 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
               {pnlUnit === 'usd'
                 ? formatSignedSol(pnlStats.totalSol)
                 : formatSignedUsd(pnlStats.totalUsd)}{' '}
-              · {pnlStats.positiveWeeks}/{weeklyPnl.length} minggu profit
+              · {pnlStats.positiveWeeks}/{weeklyPnl.length} profitable weeks
             </p>
           </div>
 
           <div className="rounded-lg border border-slate-800/90 bg-[#090D16] px-4 py-3">
-            <p className="text-[11px] text-slate-400">Minggu Terbaik</p>
+            <p className="text-[11px] text-slate-400">Best Week</p>
             <p className="mt-1 font-mono text-lg font-bold text-slate-100 tabular-nums">
               {pnlStats.bestWeek
                 ? pnlUnit === 'usd'
@@ -1207,15 +1207,15 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
             </p>
             <p className="mt-0.5 font-mono text-[11px] text-slate-500 tabular-nums">
               {pnlStats.bestWeek
-                ? `Minggu ${pnlStats.bestWeek.weekLabel} (${pnlStats.bestWeek.txCount} tx)`
-                : 'Menunggu data historis'}
+                ? `Week ${pnlStats.bestWeek.weekLabel} (${pnlStats.bestWeek.txCount} tx)`
+                : 'Awaiting historical data'}
             </p>
           </div>
 
           <div className="rounded-lg border border-slate-800/90 bg-[#090D16] px-4 py-3">
-            <p className="text-[11px] text-slate-400">Aktivitas &amp; Biaya Gas Jaringan</p>
+            <p className="text-[11px] text-slate-400">Activity &amp; Network Gas Fees</p>
             <p className="mt-1 font-mono text-lg font-bold text-slate-100 tabular-nums">
-              {pnlStats.totalSwaps} Swap / {pnlStats.totalTx} Tx
+              {pnlStats.totalSwaps} Swaps / {pnlStats.totalTx} Tx
             </p>
             <p className="mt-0.5 font-mono text-[11px] text-slate-500 tabular-nums">
               Total Fee: {pnlStats.totalFeesSol.toFixed(5)} SOL
@@ -1234,7 +1234,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
               onClick={onRefreshTransactions}
               className="rounded border border-red-400/40 px-2.5 py-1 font-medium text-red-100 hover:bg-red-500/20"
             >
-              Coba Lagi
+              Retry
             </button>
           </div>
         )}
@@ -1252,7 +1252,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
           </div>
         ) : weeklyPnl.length === 0 ? (
           <div className="rounded-lg border border-slate-800/80 bg-[#090D16] px-5 py-12 text-center text-xs text-slate-400">
-            Belum ada transaksi swap/transfer historis pada riwayat transaksi wallet ini untuk membentuk grafik PNL mingguan.
+            No historical swap/transfer transactions found in this wallet&apos;s history to build a weekly PNL chart.
           </div>
         ) : (
           <div className="h-[270px] w-full rounded-lg border border-slate-800/80 bg-[#090D16] pt-4 pr-3 pb-2 pl-1">
@@ -1305,10 +1305,10 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-5 py-4">
           <div>
             <h3 className="font-display text-sm font-semibold text-slate-100">
-              Aset Altcoin &amp; Token {isEvmWallet ? 'Multi-Chain' : 'SPL'} di Wallet
+              Altcoins &amp; {isEvmWallet ? 'Multi-Chain' : 'SPL'} Token Holdings in Wallet
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Koin Solana langsung diarahkan ke Jupiter, sedangkan token lintas-chain (Elysium, ETH, BNB, Base) langsung ke Pump.fun
+              Solana coins route directly to Jupiter, while cross-chain tokens (Elysium, ETH, BNB, Base) route directly to Pump.fun
             </p>
           </div>
         </div>
@@ -1318,19 +1318,19 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
             <thead>
               <tr className="border-b border-slate-800 text-[11px] font-medium text-slate-400">
                 <th className="py-2.5 pl-5 pr-2">Token</th>
-                <th className="px-2 py-2.5 text-right">Saldo</th>
-                <th className="px-2 py-2.5 text-right">Harga USD</th>
-                <th className="px-2 py-2.5 text-right">Nilai USD</th>
-                <th className="px-2 py-2.5 text-right">Perubahan 24j</th>
-                <th className="px-2 py-2.5 text-right">Likuiditas Pool</th>
-                <th className="py-2.5 pl-2 pr-5 text-right">Aksi</th>
+                <th className="px-2 py-2.5 text-right">Balance</th>
+                <th className="px-2 py-2.5 text-right">Price USD</th>
+                <th className="px-2 py-2.5 text-right">Value USD</th>
+                <th className="px-2 py-2.5 text-right">24h Change</th>
+                <th className="px-2 py-2.5 text-right">Pool Liquidity</th>
+                <th className="py-2.5 pl-2 pr-5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70 text-xs">
               {session.tokens.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-5 py-10 text-center text-sm text-slate-400">
-                    Tidak ditemukan token SPL bersaldo aktif pada alamat wallet ini.
+                    No active SPL tokens with non-zero balance found at this wallet address.
                   </td>
                 </tr>
               ) : (
@@ -1371,12 +1371,12 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                             {token.symbol}
                             {isBestPerformer && (
                               <span className="ml-2 font-mono text-[10px] font-semibold text-emerald-400">
-                                Terbaik
+                                Best
                               </span>
                             )}
                             {isWorstPerformer && (
                               <span className="ml-2 font-mono text-[10px] font-semibold text-red-400">
-                                Terburuk
+                                Worst
                               </span>
                             )}
                           </p>
@@ -1429,27 +1429,27 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                                 href={buildChainDexTradeUrl({ action: 'buy', mint: token.mint, chainId: tokenChain })}
                                 target="_blank"
                                 rel="noreferrer"
-                                title={`Beli ${token.symbol} langsung di ${tokenDex}`}
+                                title={`Buy ${token.symbol} directly on ${tokenDex}`}
                                 className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20 transition-colors whitespace-nowrap"
                               >
-                                <span>Beli</span>
+                                <span>Buy</span>
                                 <ExternalLink className="h-2.5 w-2.5" />
                               </a>
                               <a
                                 href={buildChainDexTradeUrl({ action: 'sell', mint: token.mint, chainId: tokenChain })}
                                 target="_blank"
                                 rel="noreferrer"
-                                title={`Jual ${token.symbol} langsung di ${tokenDex}`}
+                                title={`Sell ${token.symbol} directly on ${tokenDex}`}
                                 className="inline-flex items-center gap-1 rounded border border-red-500/40 bg-red-500/10 px-2 py-1 text-[11px] font-medium text-red-300 hover:bg-red-500/20 transition-colors whitespace-nowrap"
                               >
-                                <span>Jual</span>
+                                <span>Sell</span>
                                 <ExternalLink className="h-2.5 w-2.5" />
                               </a>
                               <a
                                 href={buildPumpFunTradeUrl(token.mint, tokenChain)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                title={`Trade ${token.symbol} langsung di Pump.fun`}
+                                title={`Trade ${token.symbol} directly on Pump.fun`}
                                 className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-[11px] font-medium text-cyan-200 hover:bg-cyan-500/20 transition-colors whitespace-nowrap"
                               >
                                 <span>Pump</span>
@@ -1464,7 +1464,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                           className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-emerald-500/60 hover:text-emerald-300 transition-colors whitespace-nowrap"
                         >
                           <Sparkles className="h-3 w-3" />
-                          Analisa
+                          Analyze
                         </button>
                       </div>
                     </td>
@@ -1481,16 +1481,16 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
       <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-4">
         <div className="border-b border-slate-800 pb-3">
           <h3 className="font-display text-sm font-semibold text-slate-100">
-            Aktivitas Terbaru Koin Portofolio &amp; Watchlist ({coinActivities.length})
+            Recent Portfolio &amp; Watchlist Coin Activities ({coinActivities.length})
           </h3>
           <p className="mt-0.5 text-xs text-slate-400">
-            Menampilkan aktivitas pool terbaru untuk koin yang ada di portofolio atau watchlist Anda, termasuk saat koreksi atau konsolidasi
+            Displays the latest pool activity for coins in your portfolio or watchlist, including during pullbacks or consolidation
           </p>
         </div>
 
         {coinActivities.length === 0 ? (
           <p className="text-xs text-slate-400">
-            Belum ada koin portofolio/watchlist berlikuiditas DEX aktif yang terindeks saat ini.
+            No portfolio or watchlist coins with active DEX liquidity are indexed right now.
           </p>
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -1506,9 +1506,9 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                       <span className="text-slate-600" aria-hidden="true">·</span>
                       <span className="font-mono text-[10px] font-semibold text-sky-400">
                         {act.source === 'both'
-                          ? 'PORTOFOLIO + WATCHLIST'
+                          ? 'PORTFOLIO + WATCHLIST'
                           : act.source === 'portfolio'
-                          ? 'PORTOFOLIO'
+                          ? 'PORTFOLIO'
                           : 'WATCHLIST'}
                       </span>
                     </div>
@@ -1525,7 +1525,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                     onClick={() => onInspectMint(act.mint)}
                     className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-emerald-500/50 hover:text-emerald-300 shrink-0"
                   >
-                    Analisa
+                    Analyze
                   </button>
                 </div>
                 <p className="font-mono text-[11px] text-slate-400 tabular-nums">
@@ -1542,10 +1542,10 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-display text-sm font-semibold text-slate-100">
-              Wallet Privat di Perangkat Ini ({savedWallets.length})
+              Private Wallets on This Device ({savedWallets.length})
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Hanya terlihat oleh Anda di perangkat ini · Tetap terhubung sampai Anda putuskan secara manual
+              Visible only to you on this device · Remains connected until you disconnect manually
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -1561,7 +1561,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs text-slate-300 hover:text-white disabled:opacity-70"
               >
                 <RefreshCw className={`h-3 w-3 ${savedWalletsRefreshing ? 'animate-spin' : ''}`} />
-                <span>{savedWalletsRefreshing ? 'Menyegarkan...' : 'Segarkan'}</span>
+                <span>{savedWalletsRefreshing ? 'Refreshing...' : 'Refresh'}</span>
               </button>
             )}
             <button
@@ -1569,7 +1569,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
               onClick={() => setShowSavedWallets((prev) => !prev)}
               className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
             >
-              {showSavedWallets ? 'Sembunyikan Daftar' : 'Kelola Wallet Tersimpan'}
+              {showSavedWallets ? 'Hide List' : 'Manage Saved Wallets'}
             </button>
           </div>
         </div>
@@ -1577,7 +1577,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
         {showSavedWallets && (
           <div className="space-y-2 border-t border-slate-800 pt-3">
             {savedWallets.length === 0 ? (
-              <p className="text-xs text-slate-400">Belum ada catatan wallet tersimpan lainnya.</p>
+              <p className="text-xs text-slate-400">No other saved wallet records found.</p>
             ) : (
               savedWallets.map((rec) => {
                 const isCurrent = rec.address === session.address;
@@ -1599,7 +1599,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                               type="text"
                               value={editingLabelVal}
                               onChange={(e) => setEditingLabelVal(e.target.value)}
-                              placeholder="Nama wallet..."
+                              placeholder="Wallet name..."
                               className="rounded border border-slate-700 bg-[#0F1623] px-2 py-0.5 text-xs text-slate-100"
                             />
                             <button
@@ -1639,7 +1639,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                                 setEditingLabelVal(rec.label ?? '');
                               }}
                               className="text-slate-500 hover:text-slate-200"
-                              aria-label={`Ubah label ${rec.address}`}
+                              aria-label={`Edit label ${rec.address}`}
                             >
                               <Edit3 className="h-3 w-3" />
                             </button>
@@ -1647,7 +1647,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                         )}
                         {isCurrent && (
                           <span className="font-mono text-[10px] font-semibold text-emerald-400">
-                            (Aktif)
+                            (Active)
                           </span>
                         )}
                         <span
@@ -1675,7 +1675,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                       </div>
                       <p className="font-mono text-[11px] text-slate-300 break-all">{rec.address}</p>
                       <p className="font-mono text-[10px] text-slate-500 tabular-nums">
-                        Login {rec.loginCount}x · Terakhir {new Date(rec.lastLoginAt).toLocaleString('id-ID')}
+                        Login {rec.loginCount}x · Last seen {new Date(rec.lastLoginAt).toLocaleString('en-US')}
                       </p>
                     </div>
                     {!isCurrent && (
@@ -1691,11 +1691,11 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                             setSavingRegistryBusy(null);
                           }
                         }}
-                        aria-label={`Hapus wallet tersimpan ${rec.address}`}
+                        aria-label={`Delete saved wallet ${rec.address}`}
                         className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs text-red-300 hover:bg-red-500/20 shrink-0"
                       >
                         <Trash2 className="h-3 w-3" />
-                        <span>Hapus</span>
+                        <span>Delete</span>
                       </button>
                     )}
                   </div>

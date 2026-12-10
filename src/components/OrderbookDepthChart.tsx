@@ -81,7 +81,7 @@ const formatDepthValue = (value: unknown, name: unknown): [string, string] => {
   const num = typeof value === 'number' ? value : Number(value ?? 0);
   if (!Number.isFinite(num)) return ['—', String(name ?? '')];
   const label =
-    name === 'bidDepthUsd' ? 'Kumulatif Bid (Beli)' : 'Kumulatif Ask (Jual)';
+    name === 'bidDepthUsd' ? 'Cumulative Bid (Buy)' : 'Cumulative Ask (Sell)';
   return [formatCompactUsd(num), label];
 };
 
@@ -226,15 +226,15 @@ export const OrderbookDepthChart: React.FC<OrderbookDepthChartProps> = React.mem
         <div className="flex items-center gap-2 min-w-0">
           <BarChart3 className="h-4 w-4 shrink-0 text-cyan-400" />
           <h3 className="text-xs font-semibold text-slate-200 truncate">
-            Kedalaman Orderbook Live &amp; Rasio Momentum ({symbol})
+            Live Orderbook Depth &amp; Momentum Ratio ({symbol})
           </h3>
         </div>
         <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums text-slate-400">
-          <span>{recentTrades.length} order terukur</span>
+          <span>{recentTrades.length} tracked orders</span>
           {tradesUpdatedAt && (
             <>
               <span aria-hidden="true">·</span>
-              <span>Update {new Date(tradesUpdatedAt).toLocaleTimeString('id-ID')}</span>
+              <span>Updated {new Date(tradesUpdatedAt).toLocaleTimeString('en-US')}</span>
             </>
           )}
         </div>
@@ -246,7 +246,7 @@ export const OrderbookDepthChart: React.FC<OrderbookDepthChartProps> = React.mem
           <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-400">
             <TrendingUp className="h-3.5 w-3.5 shrink-0" />
             <span>
-              Beli {analytics.buySharePct.toFixed(1)}% ({analytics.buyTradesCount}x ·{' '}
+              Buy {analytics.buySharePct.toFixed(1)}% ({analytics.buyTradesCount}x ·{' '}
               {formatCompactUsd(analytics.buyVolUsd)})
             </span>
           </span>
@@ -256,13 +256,13 @@ export const OrderbookDepthChart: React.FC<OrderbookDepthChartProps> = React.mem
               analytics.netFlowUsd >= 0 ? 'text-emerald-300' : 'text-red-300'
             }`}
           >
-            Net Aliran: {analytics.netFlowUsd >= 0 ? '+' : '-'}
+            Net Flow: {analytics.netFlowUsd >= 0 ? '+' : '-'}
             {formatCompactUsd(Math.abs(analytics.netFlowUsd))}
           </span>
 
           <span className="inline-flex items-center gap-1.5 font-semibold text-red-400">
             <span>
-              Jual {analytics.sellSharePct.toFixed(1)}% ({analytics.sellTradesCount}x ·{' '}
+              Sell {analytics.sellSharePct.toFixed(1)}% ({analytics.sellTradesCount}x ·{' '}
               {formatCompactUsd(analytics.sellVolUsd)})
             </span>
             <TrendingDown className="h-3.5 w-3.5 shrink-0" />
@@ -285,16 +285,16 @@ export const OrderbookDepthChart: React.FC<OrderbookDepthChartProps> = React.mem
       {loading && recentTrades.length === 0 ? (
         <div className="h-44 w-full rounded-lg border border-slate-800/80 bg-[#0F1623] p-4 flex items-center justify-center">
           <span className="font-mono text-xs text-slate-400">
-            Menyusun peta likuiditas bid &amp; ask dari stream pool...
+            Building bid &amp; ask liquidity depth map from pool stream...
           </span>
         </div>
       ) : analytics.depthSeries.length === 0 ? (
         <div className="h-36 w-full rounded-lg border border-slate-800/80 bg-[#0F1623] p-4 flex flex-col items-center justify-center gap-1 text-center">
           <p className="text-xs font-medium text-slate-300">
-            Belum ada aliran transaksi pool untuk memetakan kedalaman order.
+            No pool trade flow yet to map order depth.
           </p>
           <p className="text-[11px] text-slate-500">
-            Kurva bid/ask kumulatif otomatis muncul begitu trade on-chain terbaru masuk.
+            Cumulative bid/ask depth curves appear automatically as live on-chain trades arrive.
           </p>
         </div>
       ) : (
@@ -366,15 +366,15 @@ export const OrderbookDepthChart: React.FC<OrderbookDepthChartProps> = React.mem
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
             <span>
-              Bias Aliran Order:{' '}
+              Order Flow Bias:{' '}
               <strong className={isBuyDominant ? 'text-emerald-400' : 'text-red-400'}>
                 {isBuyDominant
-                  ? `Akumulasi Bid Dominan (${analytics.buySharePct.toFixed(0)}%)`
-                  : `Tekanan Jual Ask Dominan (${analytics.sellSharePct.toFixed(0)}%)`}
+                  ? `Dominant Bid Accumulation (${analytics.buySharePct.toFixed(0)}%)`
+                  : `Dominant Ask Sell Pressure (${analytics.sellSharePct.toFixed(0)}%)`}
               </strong>
             </span>
             <span className="font-mono text-[10px] text-slate-500 tabular-nums">
-              Spread Peta ±6% dari Spot {formatPrice(currentPrice)}
+              Depth Map Spread ±6% around Spot {formatPrice(currentPrice)}
             </span>
           </div>
         </div>
