@@ -62,9 +62,26 @@
         "tags": [],
         "active": true,
         "autoTelegramNotify": true,
-        "lastSeenSignature": "2iojpdyU7dGggtV1irBj3y8uT8PLcsWnK1yrxzaLu6EXyPNa3BU1pjX4eotxJND7UFaPe4dRMVKsKoKMAiVo86ma",
+        "lastSeenSignature": "3kGrHwmb3fQXms656nKNuVaUtpXRLte8VLsArrAYegeR3Jewoucq6GB64LkpxoWPAhTAkDpLeD4mdd3fFb1duKp1",
         "lastActivitySummary": "BELI / SWAP SOL · Delta +0.0000 SOL",
         "recentActivities": [
+          {
+            "signature": "3kGrHwmb3fQXms656nKNuVaUtpXRLte8VLsArrAYegeR3Jewoucq6GB64LkpxoWPAhTAkDpLeD4mdd3fFb1duKp1",
+            "timestamp": "2026-12-10T02:02:19.000Z",
+            "actionLabel": "BELI / SWAP SOL",
+            "tradeSide": "buy",
+            "coinSymbol": "SOL",
+            "coinMint": "So11111111111111111111111111111111111111112",
+            "tokenAmount": 0,
+            "preTradeTokenAmount": 72.043437245,
+            "postTradeTokenAmount": 72.043437245,
+            "isSignificantDump": false,
+            "estimatedUsd": 0,
+            "solDelta": 0,
+            "feeSol": 0.000005,
+            "status": "Success",
+            "explorerUrl": "https://solscan.io/tx/3kGrHwmb3fQXms656nKNuVaUtpXRLte8VLsArrAYegeR3Jewoucq6GB64LkpxoWPAhTAkDpLeD4mdd3fFb1duKp1"
+          },
           {
             "signature": "2iojpdyU7dGggtV1irBj3y8uT8PLcsWnK1yrxzaLu6EXyPNa3BU1pjX4eotxJND7UFaPe4dRMVKsKoKMAiVo86ma",
             "timestamp": "2026-12-08T01:36:55.000Z",
@@ -149,28 +166,11 @@
             "feeSol": 0.000006,
             "status": "Success",
             "explorerUrl": "https://solscan.io/tx/3RNNRMxPp6Uuz6f6iih7hgh8JiguBWZYjh3x5mJQLMbHf7E1mk964UrKyMsCmY9CeC2N9Y1pZ2Wp3BhFHoXecsTD"
-          },
-          {
-            "signature": "4tqPr6YHnc6gAAXK7fvEcGSAm2iQt5Ug8cwkMorpZXMKYNAxFpactNhSP9GQiEsGDf1Kn41e3w4rBoqD8vbSa5DB",
-            "timestamp": "2026-12-06T01:21:18.000Z",
-            "actionLabel": "BELI / SWAP SOL",
-            "tradeSide": "buy",
-            "coinSymbol": "SOL",
-            "coinMint": "So11111111111111111111111111111111111111112",
-            "tokenAmount": 0,
-            "preTradeTokenAmount": 72.027437245,
-            "postTradeTokenAmount": 72.027437245,
-            "isSignificantDump": false,
-            "estimatedUsd": 0,
-            "solDelta": 0,
-            "feeSol": 0.000005,
-            "status": "Success",
-            "explorerUrl": "https://solscan.io/tx/4tqPr6YHnc6gAAXK7fvEcGSAm2iQt5Ug8cwkMorpZXMKYNAxFpactNhSP9GQiEsGDf1Kn41e3w4rBoqD8vbSa5DB"
           }
         ],
-        "lastCheckedAt": "2026-12-08T01:38:28.420Z",
+        "lastCheckedAt": "2026-12-10T02:09:43.178Z",
         "createdAt": "2026-12-02T07:47:42.828Z",
-        "updatedAt": "2026-12-08T01:38:28.420Z",
+        "updatedAt": "2026-12-10T02:09:43.178Z",
         "ownerWalletAddress": "guest"
       }
     ],
@@ -180,7 +180,7 @@
     "dismissedEntryCoins": [],
     "customPriceAlerts": {},
     "earlyPushEnabled": true,
-    "updatedAt": "2026-12-02T07:47:42.828Z"
+    "updatedAt": "2026-12-10T02:15:14.199Z"
   },
   "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg": {
     "walletKey": "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg",
@@ -1595,7 +1595,6 @@
     "dismissedEntryCoins": [],
     "customPriceAlerts": {},
     "earlyPushEnabled": true,
-    "updatedAt": "2026-12-08T01:45:03.555Z",
     "privateWalletMeta": {
       "address": "0x0B987F1dBda4C0079a641db4A3Fc2F2A6B7fE5Ff",
       "provider": "rabby",
@@ -1605,7 +1604,8 @@
       "firstLoginAt": "2026-12-08T01:45:03.555Z",
       "lastLoginAt": "2026-12-08T01:45:03.555Z",
       "loginCount": 1
-    }
+    },
+    "updatedAt": "2026-12-08T01:45:03.555Z"
   },
   "D2AnwAHW4CxdUqNj2xj1rwDRW74WrkEPXSAdFiuKbzUH": {
     "walletKey": "D2AnwAHW4CxdUqNj2xj1rwDRW74WrkEPXSAdFiuKbzUH",
@@ -1616,7 +1616,6 @@
     "dismissedEntryCoins": [],
     "customPriceAlerts": {},
     "earlyPushEnabled": true,
-    "updatedAt": "2026-12-08T01:45:03.738Z",
     "privateWalletMeta": {
       "address": "D2AnwAHW4CxdUqNj2xj1rwDRW74WrkEPXSAdFiuKbzUH",
       "provider": "backpack",
@@ -1626,6 +1625,7 @@
       "firstLoginAt": "2026-12-08T01:45:03.738Z",
       "lastLoginAt": "2026-12-08T01:45:03.738Z",
       "loginCount": 1
-    }
+    },
+    "updatedAt": "2026-12-08T01:45:03.738Z"
   }
 }

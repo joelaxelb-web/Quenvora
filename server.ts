@@ -14993,6 +14993,14 @@ Berikan confidenceScore (0-100), bias jangka pendek, shortTermOutlook ringkas (m
               }
             }
           }
+          const legacyWhales = loadLegacyFollowedWhales();
+          if (legacyWhales.length > 0 && (!normalized.guest || normalized.guest.followedWhales.length === 0)) {
+            const baseGuest = normalized.guest ?? createEmptyWalletProfile('guest');
+            normalized.guest = {
+              ...baseGuest,
+              followedWhales: mergeFollowedWhaleLists(legacyWhales, [], 'guest'),
+            };
+          }
           return normalized;
         }
       }

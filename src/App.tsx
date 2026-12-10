@@ -235,6 +235,8 @@ const HERO_VIEW_COPY: Record<
 };
 
 const QUENVORA_X_URL = 'https://x.com/quenvora';
+const QUENVORA_TIKTOK_URL = 'https://www.tiktok.com/@quenvora.chainlabs';
+const QUENVORA_INSTAGRAM_URL = 'https://www.instagram.com/quenvora.chainlabs/';
 
 const XSocialLogo: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' }) => (
   <svg
@@ -244,6 +246,34 @@ const XSocialLogo: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' }
     className={className}
   >
     <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+  </svg>
+);
+
+const TikTokSocialLogo: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    aria-hidden="true"
+    className={className}
+  >
+    <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z" />
+  </svg>
+);
+
+const InstagramSocialLogo: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+  >
+    <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+    <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
   </svg>
 );
 
@@ -390,6 +420,8 @@ const STORAGE_ALERT_CONFIG_KEY = 'solscope_alert_config_v1';
 const STORAGE_EARLY_WHALE_PUSH_KEY = 'solscope_early_whale_push_v1';
 const STORAGE_SCOPED_WHALES_PREFIX = 'quenvora_followed_whales_v2::';
 const STORAGE_GUEST_DRAFT_WHALES_KEY = 'quenvora_guest_draft_whales_v1';
+const STORAGE_BROWSER_WHALES_VAULT_KEY = 'quenvora_followed_whales_vault_v2';
+const STORAGE_DELETED_WHALES_KEY = 'quenvora_deleted_whales_v1';
 const STORAGE_DISMISSED_COINS_KEY = 'solscope_dismissed_entry_coins_v1';
 const STORAGE_PUMPFUN_CHAIN_KEY = 'solscope_pumpfun_chain_v1';
 const STORAGE_REFRESH_RATE_SEC_KEY = 'solscope_refresh_rate_sec_v1';
@@ -405,6 +437,95 @@ function normalizeClientWalletKey(raw?: string | null): string {
 function normalizeClientWhaleAddrKey(addr: string): string {
   const clean = addr.trim();
   return /^0x[0-9a-fA-F]{40}$/.test(clean) ? clean.toLowerCase() : clean;
+}
+
+function isClientWhaleItemValid(item: unknown): item is FollowedWhaleProfile {
+  if (!item || typeof item !== 'object') return false;
+  const candidate = item as Partial<FollowedWhaleProfile>;
+  return typeof candidate.walletAddress === 'string' && candidate.walletAddress.trim().length >= 32;
+}
+
+function readDeletedWhaleKeys(): Set<string> {
+  try {
+    const raw = localStorage.getItem(STORAGE_DELETED_WHALES_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    const out = new Set<string>();
+    for (const k of parsed) {
+      if (typeof k === 'string' && k.trim()) {
+        out.add(normalizeClientWhaleAddrKey(k.trim()));
+      }
+    }
+    return out;
+  } catch {
+    return new Set();
+  }
+}
+
+function writeDeletedWhaleKeys(keys: Set<string>): void {
+  try {
+    localStorage.setItem(STORAGE_DELETED_WHALES_KEY, JSON.stringify(Array.from(keys).slice(-100)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function markWhaleDeletedKeys(keysToMark: Array<string | undefined | null>): void {
+  const deleted = readDeletedWhaleKeys();
+  for (const k of keysToMark) {
+    if (typeof k === 'string' && k.trim()) {
+      deleted.add(normalizeClientWhaleAddrKey(k.trim()));
+    }
+  }
+  writeDeletedWhaleKeys(deleted);
+}
+
+function unmarkWhaleDeletedKeys(keysToUnmark: Array<string | undefined | null>): void {
+  const deleted = readDeletedWhaleKeys();
+  let changed = false;
+  for (const k of keysToUnmark) {
+    if (typeof k === 'string' && k.trim()) {
+      const norm = normalizeClientWhaleAddrKey(k.trim());
+      if (deleted.delete(norm)) {
+        changed = true;
+      }
+    }
+  }
+  if (changed) {
+    writeDeletedWhaleKeys(deleted);
+  }
+}
+
+function filterDeletedClientWhales(list: FollowedWhaleProfile[]): FollowedWhaleProfile[] {
+  const deleted = readDeletedWhaleKeys();
+  if (deleted.size === 0) return list;
+  return list.filter(
+    (w) =>
+      !deleted.has(normalizeClientWhaleAddrKey(w.walletAddress)) &&
+      (!w.id || !deleted.has(normalizeClientWhaleAddrKey(w.id)))
+  );
+}
+
+function readBrowserWhalesVault(): FollowedWhaleProfile[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_BROWSER_WHALES_VAULT_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return filterDeletedClientWhales(parsed.filter(isClientWhaleItemValid));
+  } catch {
+    return [];
+  }
+}
+
+function writeBrowserWhalesVault(list: FollowedWhaleProfile[]): void {
+  try {
+    const valid = filterDeletedClientWhales(list.filter(isClientWhaleItemValid)).slice(0, 50);
+    localStorage.setItem(STORAGE_BROWSER_WHALES_VAULT_KEY, JSON.stringify(valid));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 function readLocalDismissedCoins(): DismissedEntryCoin[] {
@@ -442,8 +563,8 @@ function readScopedSavedWhales(walletKey: string): FollowedWhaleProfile[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((item): item is FollowedWhaleProfile => {
-      if (!item || typeof item.walletAddress !== 'string' || item.walletAddress.trim().length < 32) {
+    const filtered = parsed.filter((item): item is FollowedWhaleProfile => {
+      if (!isClientWhaleItemValid(item)) {
         return false;
       }
       if (item.ownerWalletAddress) {
@@ -452,6 +573,7 @@ function readScopedSavedWhales(walletKey: string): FollowedWhaleProfile[] {
       }
       return true;
     });
+    return filterDeletedClientWhales(filtered);
   } catch {
     return [];
   }
@@ -474,12 +596,27 @@ function writeScopedSavedWhales(walletKey: string, list: FollowedWhaleProfile[])
   }
 }
 
-function clearGuestDraftWhales(): void {
-  try {
-    localStorage.removeItem(STORAGE_GUEST_DRAFT_WHALES_KEY);
-  } catch {
-    // Ignore storage errors
+function readAnyLocalBackupWhales(walletKey: string): FollowedWhaleProfile[] {
+  const normKey = normalizeClientWalletKey(walletKey);
+  const scoped = readScopedSavedWhales(normKey);
+  const guestDrafts = readScopedSavedWhales('guest');
+  const browserVault = readBrowserWhalesVault();
+  if (normKey === 'guest') {
+    return filterDeletedClientWhales(
+      mergeClientFollowedWhales(scoped, browserVault, 'guest')
+    );
   }
+  return filterDeletedClientWhales(
+    mergeClientFollowedWhales(
+      scoped,
+      mergeClientFollowedWhales(guestDrafts, browserVault, normKey),
+      normKey
+    )
+  );
+}
+
+function getInitialHydratedFollowedWhales(): FollowedWhaleProfile[] {
+  return readAnyLocalBackupWhales('guest');
 }
 
 function mergeClientFollowedWhales(
@@ -884,8 +1021,8 @@ export default function App() {
 
   // Copy-Trading Strategies, Custom Followed Whales & Dismissed Entry Coins (Synced 24/7 on Server + Local Backup)
   const [copyStrategies, setCopyStrategies] = useState<CopyTradeStrategy[]>([]);
-  const [followedWhales, setFollowedWhales] = useState<FollowedWhaleProfile[]>(() =>
-    readScopedSavedWhales('guest')
+  const [followedWhales, setFollowedWhales] = useState<FollowedWhaleProfile[]>(
+    getInitialHydratedFollowedWhales
   );
   const [dismissedEntryCoins, setDismissedEntryCoins] = useState<DismissedEntryCoin[]>(
     readLocalDismissedCoins
@@ -947,17 +1084,29 @@ export default function App() {
     ) => {
       const normKey = normalizeClientWalletKey(walletKey);
       activeProfileWalletRef.current = normKey;
-      const scopedBackup = readScopedSavedWhales(normKey);
-      const serverList = p.followedWhales ?? [];
-      const effectiveWhales =
+      const localBackup = readAnyLocalBackupWhales(normKey);
+      const serverList = filterDeletedClientWhales(p.followedWhales ?? []);
+      const effectiveWhales = filterDeletedClientWhales(
         whalesOverride ??
-        (normKey === 'guest'
-          ? mergeClientFollowedWhales(serverList, scopedBackup, normKey)
-          : serverList.length > 0
-          ? mergeClientFollowedWhales(serverList, scopedBackup, normKey)
-          : scopedBackup);
+          (serverList.length > 0
+            ? mergeClientFollowedWhales(serverList, localBackup, normKey)
+            : localBackup)
+      );
       setFollowedWhales(effectiveWhales);
+      lastFollowedWhalesSigRef.current = JSON.stringify(
+        effectiveWhales.map((fw) => ({
+          id: fw.id,
+          addr: fw.walletAddress,
+          owner: fw.ownerWalletAddress ?? normKey,
+          active: fw.active,
+          tg: fw.autoTelegramNotify,
+          label: fw.label,
+          summary: fw.lastActivitySummary,
+          act: fw.recentActivities?.[0]?.signature ?? '',
+        }))
+      );
       writeScopedSavedWhales(normKey, effectiveWhales);
+      writeBrowserWhalesVault(effectiveWhales);
       const effectiveDismissed = dismissedOverride ?? p.dismissedEntryCoins ?? [];
       setDismissedEntryCoins(effectiveDismissed);
       writeLocalDismissedCoins(effectiveDismissed);
@@ -992,13 +1141,20 @@ export default function App() {
   );
 
   const loadWalletProfile = useCallback(
-    async (sessionTokenOverride?: string) => {
+    async (sessionTokenOverride?: string, targetWalletHint?: string) => {
       profileSyncReadyRef.current = false;
+      const fallbackKey = normalizeClientWalletKey(
+        targetWalletHint ?? walletSessionAddressRef.current ?? 'guest'
+      );
       try {
         const res = await fetch('/api/wallet/profile', {
           headers: getSessionAuthHeaders(sessionTokenOverride),
         });
         if (!res.ok) {
+          const localFallback = readAnyLocalBackupWhales(fallbackKey);
+          if (localFallback.length > 0) {
+            setFollowedWhales(localFallback);
+          }
           profileSyncReadyRef.current = true;
           return;
         }
@@ -1009,12 +1165,23 @@ export default function App() {
         const normKey = normalizeClientWalletKey(data.walletKey);
         const p = data.profile;
 
-        const serverWhales = p.followedWhales ?? [];
-        const scopedBackup = readScopedSavedWhales(normKey);
-        let effectiveWhales = serverWhales;
+        const serverWhales = filterDeletedClientWhales(p.followedWhales ?? []);
+        const localBackup = readAnyLocalBackupWhales(normKey);
+        const mergedWhales = filterDeletedClientWhales(
+          serverWhales.length > 0
+            ? mergeClientFollowedWhales(serverWhales, localBackup, normKey)
+            : localBackup
+        );
+        let effectiveWhales = mergedWhales;
 
-        if (serverWhales.length === 0 && scopedBackup.length > 0) {
-          effectiveWhales = scopedBackup;
+        const serverAddrs = new Set(
+          serverWhales.map((w) => normalizeClientWhaleAddrKey(w.walletAddress))
+        );
+        const missingOnServer = mergedWhales.some(
+          (w) => !serverAddrs.has(normalizeClientWhaleAddrKey(w.walletAddress))
+        );
+
+        if (mergedWhales.length > 0 && (serverWhales.length === 0 || missingOnServer)) {
           try {
             const saveRes = await fetch('/api/whales/follow/save', {
               method: 'POST',
@@ -1022,21 +1189,19 @@ export default function App() {
                 'Content-Type': 'application/json',
                 ...getSessionAuthHeaders(sessionTokenOverride),
               },
-              body: JSON.stringify({ whales: scopedBackup }),
+              body: JSON.stringify({ whales: mergedWhales }),
             });
             if (saveRes.ok) {
               const saveData = await safeParseJsonResponse<{
                 followedWhales?: FollowedWhaleProfile[];
               }>(saveRes, 'Gagal menyinkronkan daftar whale.');
               if (Array.isArray(saveData.followedWhales) && saveData.followedWhales.length > 0) {
-                effectiveWhales = saveData.followedWhales;
+                effectiveWhales = filterDeletedClientWhales(saveData.followedWhales);
               }
             }
           } catch {
-            // Keep scopedBackup if network hiccups
+            // Keep mergedWhales if network hiccups
           }
-        } else if (serverWhales.length > 0) {
-          effectiveWhales = mergeClientFollowedWhales(serverWhales, scopedBackup, normKey);
         }
 
         const serverDismissed = p.dismissedEntryCoins ?? [];
@@ -1046,6 +1211,10 @@ export default function App() {
 
         applyWalletProfileSnapshot(normKey, p, effectiveWhales, effectiveDismissed);
       } catch {
+        const localFallback = readAnyLocalBackupWhales(fallbackKey);
+        if (localFallback.length > 0) {
+          setFollowedWhales(localFallback);
+        }
         profileSyncReadyRef.current = true;
       }
     },
@@ -1387,13 +1556,17 @@ export default function App() {
 
       void (async () => {
         try {
-          const scopedForWallet = readScopedSavedWhales(loginOwnerKey);
-          const preLoginWhales = mergeClientFollowedWhales(
-            guestDrafts.map((w) => ({ ...w, ownerWalletAddress: loginOwnerKey })),
-            scopedForWallet,
-            loginOwnerKey
+          const scopedForWallet = readAnyLocalBackupWhales(loginOwnerKey);
+          const preLoginWhales = filterDeletedClientWhales(
+            mergeClientFollowedWhales(
+              guestDrafts.map((w) => ({ ...w, ownerWalletAddress: loginOwnerKey })),
+              scopedForWallet,
+              loginOwnerKey
+            )
           );
-          if (preLoginWhales.length > 0 && (!payload.profile || guestDrafts.length > 0)) {
+          if (preLoginWhales.length > 0) {
+            writeScopedSavedWhales(loginOwnerKey, preLoginWhales);
+            writeBrowserWhalesVault(preLoginWhales);
             try {
               const saveRes = await fetch('/api/whales/follow/save', {
                 method: 'POST',
@@ -1408,19 +1581,18 @@ export default function App() {
                   followedWhales?: FollowedWhaleProfile[];
                 };
                 if (Array.isArray(saveData.followedWhales)) {
-                  setFollowedWhales(saveData.followedWhales);
-                  writeScopedSavedWhales(loginOwnerKey, saveData.followedWhales);
+                  const synced = filterDeletedClientWhales(saveData.followedWhales);
+                  setFollowedWhales(synced);
+                  writeScopedSavedWhales(loginOwnerKey, synced);
+                  writeBrowserWhalesVault(synced);
                 }
               }
             } catch {
               // Non-blocking pre-login whale sync
             }
           }
-          if (guestDrafts.length > 0) {
-            clearGuestDraftWhales();
-          }
           if (!payload.profile) {
-            await loadWalletProfile(effectiveToken);
+            await loadWalletProfile(effectiveToken, payload.address);
           }
           await fetchWalletOnChain({
             ...payload,
@@ -1800,13 +1972,16 @@ export default function App() {
   const handleDisconnect = useCallback(
     async (reasonNotice?: string) => {
       const disconnectingKey = normalizeClientWalletKey(walletSession?.address ?? 'guest');
-      const whalesToPreserve = mergeClientFollowedWhales(
-        followedWhalesRef.current,
-        readScopedSavedWhales(disconnectingKey),
-        disconnectingKey
+      const whalesToPreserve = filterDeletedClientWhales(
+        mergeClientFollowedWhales(
+          followedWhalesRef.current,
+          readAnyLocalBackupWhales(disconnectingKey),
+          disconnectingKey
+        )
       );
       if (whalesToPreserve.length > 0) {
         writeScopedSavedWhales(disconnectingKey, whalesToPreserve);
+        writeBrowserWhalesVault(whalesToPreserve);
         try {
           await fetch('/api/whales/follow/save', {
             method: 'POST',
@@ -3253,7 +3428,7 @@ export default function App() {
   }, []);
 
   const fetchFollowedWhales = useCallback(async () => {
-    if (!sessionBootDoneRef.current) return;
+    if (!sessionBootDoneRef.current || !profileSyncReadyRef.current) return;
     const expectedKey = normalizeClientWalletKey(walletSessionAddressRef.current ?? 'guest');
     try {
       const res = await fetch('/api/whales/follow', {
@@ -3271,10 +3446,13 @@ export default function App() {
       // Guard against stale async fetch overwriting another wallet's list
       if (responseKey !== expectedKey) return;
 
-      const list = data.followedWhales ?? [];
+      const list = filterDeletedClientWhales(data.followedWhales ?? []);
+      const localBackup = readAnyLocalBackupWhales(responseKey);
+
       if (list.length > 0) {
+        const mergedList = mergeClientFollowedWhales(list, localBackup, responseKey);
         const nextSig = JSON.stringify(
-          list.map((fw) => ({
+          mergedList.map((fw) => ({
             id: fw.id,
             addr: fw.walletAddress,
             owner: fw.ownerWalletAddress ?? responseKey,
@@ -3287,11 +3465,24 @@ export default function App() {
         );
         if (nextSig !== lastFollowedWhalesSigRef.current) {
           lastFollowedWhalesSigRef.current = nextSig;
-          setFollowedWhales(list);
-          writeScopedSavedWhales(responseKey, list);
+          setFollowedWhales(mergedList);
+          writeScopedSavedWhales(responseKey, mergedList);
+          writeBrowserWhalesVault(mergedList);
+        }
+        if (mergedList.length > list.length) {
+          void fetch('/api/whales/follow/save', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...getSessionAuthHeaders(),
+            },
+            body: JSON.stringify({ whales: mergedList }),
+          }).catch(() => {
+            // Non-blocking server heal
+          });
         }
         const nowMs = Date.now();
-        for (const fw of list) {
+        for (const fw of mergedList) {
           if (!fw.active) continue;
           for (const act of fw.recentActivities ?? []) {
             const ts = Date.parse(act.timestamp);
@@ -3324,9 +3515,23 @@ export default function App() {
             }
           }
         }
+      } else if (localBackup.length > 0) {
+        // Server restarted or lost in-memory/file state: preserve local backup and re-sync server
+        setFollowedWhales(localBackup);
+        writeScopedSavedWhales(responseKey, localBackup);
+        writeBrowserWhalesVault(localBackup);
+        void fetch('/api/whales/follow/save', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...getSessionAuthHeaders(),
+          },
+          body: JSON.stringify({ whales: localBackup }),
+        }).catch(() => {
+          // Non-blocking server heal
+        });
       } else {
-        const scopedBackup = readScopedSavedWhales(responseKey);
-        if (scopedBackup.length === 0 && lastFollowedWhalesSigRef.current !== '[]') {
+        if (lastFollowedWhalesSigRef.current !== '[]') {
           lastFollowedWhalesSigRef.current = '[]';
           setFollowedWhales([]);
         }
@@ -3345,6 +3550,8 @@ export default function App() {
       notes?: string;
       autoTelegramNotify?: boolean;
     }) => {
+      const cleanAddr = payload.walletAddress.trim();
+      unmarkWhaleDeletedKeys([cleanAddr]);
       const activeKey = normalizeClientWalletKey(walletSessionAddressRef.current ?? 'guest');
       const res = await fetch('/api/whales/follow', {
         method: 'POST',
@@ -3364,9 +3571,29 @@ export default function App() {
         throw new Error(data.error || 'Gagal menambahkan whale follow.');
       }
       const responseKey = data.walletKey ? normalizeClientWalletKey(data.walletKey) : activeKey;
-      const next = data.followedWhales ?? [];
+      if (data.whale?.id) {
+        unmarkWhaleDeletedKeys([data.whale.id, data.whale.walletAddress]);
+      }
+      const next = mergeClientFollowedWhales(
+        data.followedWhales ?? [],
+        followedWhalesRef.current,
+        responseKey
+      );
+      lastFollowedWhalesSigRef.current = JSON.stringify(
+        next.map((fw) => ({
+          id: fw.id,
+          addr: fw.walletAddress,
+          owner: fw.ownerWalletAddress ?? responseKey,
+          active: fw.active,
+          tg: fw.autoTelegramNotify,
+          label: fw.label,
+          summary: fw.lastActivitySummary,
+          act: fw.recentActivities?.[0]?.signature ?? '',
+        }))
+      );
       setFollowedWhales(next);
       writeScopedSavedWhales(responseKey, next);
+      writeBrowserWhalesVault(next);
       if (data.whale) {
         setWhaleFollowToast({
           label: data.whale.label,
@@ -3409,14 +3636,32 @@ export default function App() {
       }
       const responseKey = data.walletKey ? normalizeClientWalletKey(data.walletKey) : activeKey;
       const next = data.followedWhales ?? [];
+      lastFollowedWhalesSigRef.current = JSON.stringify(
+        next.map((fw) => ({
+          id: fw.id,
+          addr: fw.walletAddress,
+          owner: fw.ownerWalletAddress ?? responseKey,
+          active: fw.active,
+          tg: fw.autoTelegramNotify,
+          label: fw.label,
+          summary: fw.lastActivitySummary,
+          act: fw.recentActivities?.[0]?.signature ?? '',
+        }))
+      );
       setFollowedWhales(next);
       writeScopedSavedWhales(responseKey, next);
+      writeBrowserWhalesVault(next);
     },
     []
   );
 
   const handleDeleteFollowedWhale = useCallback(async (id: string) => {
     const activeKey = normalizeClientWalletKey(walletSessionAddressRef.current ?? 'guest');
+    const matched = followedWhalesRef.current.find(
+      (w) => w.id === id || normalizeClientWhaleAddrKey(w.walletAddress) === normalizeClientWhaleAddrKey(id)
+    );
+    markWhaleDeletedKeys([id, matched?.walletAddress, matched?.id]);
+
     const res = await fetch(`/api/whales/follow/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: getSessionAuthHeaders(),
@@ -3430,9 +3675,30 @@ export default function App() {
       throw new Error(data.error || 'Gagal menghapus whale dari daftar follow.');
     }
     const responseKey = data.walletKey ? normalizeClientWalletKey(data.walletKey) : activeKey;
-    const next = data.followedWhales ?? [];
+    const removeTargetNorm = matched
+      ? normalizeClientWhaleAddrKey(matched.walletAddress)
+      : normalizeClientWhaleAddrKey(id);
+    const next = filterDeletedClientWhales(data.followedWhales ?? []);
+    lastFollowedWhalesSigRef.current = JSON.stringify(
+      next.map((fw) => ({
+        id: fw.id,
+        addr: fw.walletAddress,
+        owner: fw.ownerWalletAddress ?? responseKey,
+        active: fw.active,
+        tg: fw.autoTelegramNotify,
+        label: fw.label,
+        summary: fw.lastActivitySummary,
+        act: fw.recentActivities?.[0]?.signature ?? '',
+      }))
+    );
     setFollowedWhales(next);
     writeScopedSavedWhales(responseKey, next);
+    writeBrowserWhalesVault(next);
+    // Also clean from guest drafts so deleted whales never resurrect on session fallback
+    const cleanedGuest = readScopedSavedWhales('guest').filter(
+      (w) => w.id !== id && normalizeClientWhaleAddrKey(w.walletAddress) !== removeTargetNorm
+    );
+    writeScopedSavedWhales('guest', cleanedGuest);
   }, []);
 
   const handleSaveFollowedWhalesList = useCallback(async (): Promise<{
@@ -3440,10 +3706,12 @@ export default function App() {
     savedAt: string;
   }> => {
     const activeKey = normalizeClientWalletKey(walletSessionAddressRef.current ?? 'guest');
-    const payloadWhales = mergeClientFollowedWhales(
-      followedWhales,
-      readScopedSavedWhales(activeKey),
-      activeKey
+    const payloadWhales = filterDeletedClientWhales(
+      mergeClientFollowedWhales(
+        followedWhales,
+        readAnyLocalBackupWhales(activeKey),
+        activeKey
+      )
     );
     const res = await fetch('/api/whales/follow/save', {
       method: 'POST',
@@ -3467,6 +3735,7 @@ export default function App() {
     const next = data.followedWhales ?? payloadWhales;
     setFollowedWhales(next);
     writeScopedSavedWhales(responseKey, next);
+    writeBrowserWhalesVault(next);
     return {
       savedCount: data.savedCount ?? next.length,
       savedAt: data.savedAt ?? new Date().toISOString(),
@@ -3477,6 +3746,11 @@ export default function App() {
     async (
       whalesToImport: Array<string | Partial<FollowedWhaleProfile>>
     ): Promise<{ importedCount: number; totalCount: number }> => {
+      unmarkWhaleDeletedKeys(
+        whalesToImport.map((item) =>
+          typeof item === 'string' ? item : item?.walletAddress ?? ''
+        )
+      );
       const activeKey = normalizeClientWalletKey(walletSessionAddressRef.current ?? 'guest');
       const res = await fetch('/api/whales/follow/import', {
         method: 'POST',
@@ -3500,6 +3774,7 @@ export default function App() {
       const next = data.followedWhales ?? [];
       setFollowedWhales(next);
       writeScopedSavedWhales(responseKey, next);
+      writeBrowserWhalesVault(next);
       return {
         importedCount: data.importedCount ?? 0,
         totalCount: data.totalCount ?? next.length,
@@ -3743,13 +4018,11 @@ export default function App() {
         }
 
         if (!token) {
-          cancelDeferredHydration = scheduleIdleWork(
-            () => {
-              if (active) void loadWalletProfile('');
-            },
-            { delayMs: 140, timeoutMs: 450 }
-          );
-          sessionBootDoneRef.current = true;
+          await loadWalletProfile('');
+          if (active) {
+            sessionBootDoneRef.current = true;
+            void fetchFollowedWhales();
+          }
           return;
         }
 
@@ -3761,6 +4034,7 @@ export default function App() {
         });
         if (!res.ok || !active) {
           await loadWalletProfile('');
+          sessionBootDoneRef.current = true;
           return;
         }
         const data = await safeParseJsonResponse<{
@@ -3774,6 +4048,10 @@ export default function App() {
           active
         ) {
           const restoredSession = data.session;
+          const isEvm = Boolean(restoredSession.isEvm) || isValidEvmAddress(restoredSession.address);
+          const resolvedChain = restoredSession.walletChain || (isEvm ? 'base' : 'solana');
+          const chainMeta = getPumpFunChainMeta(resolvedChain, restoredSession.address);
+
           if (data.sessionToken) {
             try {
               localStorage.setItem(STORAGE_SESSION_TOKEN_KEY, data.sessionToken);
@@ -3781,8 +4059,39 @@ export default function App() {
               // Ignore storage errors
             }
           }
-          await loadWalletProfile(data.sessionToken ?? token);
+
+          // Immediately bind address ref and optimistic session before RPC resolves so profile/whales never mismatch
+          walletSessionAddressRef.current = restoredSession.address;
+          setWalletSession((prev) =>
+            prev && prev.address === restoredSession.address
+              ? prev
+              : {
+                  address: restoredSession.address,
+                  solBalance: 0,
+                  solPriceUsd: 0,
+                  solUsdValue: 0,
+                  nativeSymbol: chainMeta.nativeSymbol,
+                  nativeBalance: 0,
+                  nativePriceUsd: 0,
+                  nativeUsdValue: 0,
+                  totalUsdValue: 0,
+                  tokens: [],
+                  provider: restoredSession.provider,
+                  walletChain: resolvedChain,
+                  isEvm,
+                  verified: restoredSession.verified,
+                  authMethod: restoredSession.authMethod,
+                  onChainVerified: Boolean(restoredSession.onChainVerified),
+                  onChainTxSignature: restoredSession.onChainTxSignature,
+                  signature: restoredSession.signature,
+                  verifiedAt: restoredSession.verifiedAt,
+                  lastActivityAt: restoredSession.lastActivityAt ?? Date.now(),
+                }
+          );
+
+          await loadWalletProfile(data.sessionToken ?? token, restoredSession.address);
           sessionBootDoneRef.current = true;
+          void fetchFollowedWhales();
 
           // Non-Phantom providers yield to an idle slice so UI boot stays responsive without blocking frames
           if (restoredSession.provider !== 'phantom') {
@@ -3805,6 +4114,7 @@ export default function App() {
           }
           await loadWalletProfile('');
           sessionBootDoneRef.current = true;
+          void fetchFollowedWhales();
         }
       } catch {
         // Non-blocking: fall back to guest profile cleanly
@@ -3825,7 +4135,7 @@ export default function App() {
       cancelDeferredRegistry();
       cancelDeferredHydration?.();
     };
-  }, [fetchWalletOnChain, loadWalletProfile, refreshSavedWallets]);
+  }, [fetchFollowedWhales, fetchWalletOnChain, loadWalletProfile, refreshSavedWallets]);
 
   const isWalletLoginScreen = activeView === 'portfolio' && !walletSession;
 
@@ -5660,7 +5970,7 @@ export default function App() {
         </div>
       </main>
 
-      {/* Dedicated Website Official X Social Media Footer */}
+      {/* Dedicated Website Official Social Media Footer */}
       <footer className="relative z-10 border-t border-white/[0.08] bg-[#080E1A]/90 backdrop-blur-sm">
         <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 px-4 sm:px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
@@ -5678,7 +5988,7 @@ export default function App() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
             <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
               Sosial Media Resmi
             </span>
@@ -5687,10 +5997,32 @@ export default function App() {
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Kunjungi akun X resmi Quenvora di https://x.com/quenvora"
-              className="group inline-flex items-center gap-2.5 rounded-lg border border-white/15 bg-[#10192B] px-3.5 py-2 text-xs font-semibold text-slate-100 hover:border-[#2DE2B1]/60 hover:bg-[#15223B] hover:text-white transition-colors"
+              className="group inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#10192B] px-3.5 py-2 text-xs font-semibold text-slate-100 hover:border-[#2DE2B1]/60 hover:bg-[#15223B] hover:text-white transition-colors"
             >
               <XSocialLogo className="h-4 w-4 text-white group-hover:text-[#2DE2B1] transition-colors shrink-0" />
               <span className="font-mono">@quenvora</span>
+              <ExternalLink className="h-3.5 w-3.5 text-slate-400 group-hover:text-[#2DE2B1] transition-colors shrink-0" />
+            </a>
+            <a
+              href={QUENVORA_TIKTOK_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Kunjungi akun TikTok resmi Quenvora di https://www.tiktok.com/@quenvora.chainlabs"
+              className="group inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#10192B] px-3.5 py-2 text-xs font-semibold text-slate-100 hover:border-[#2DE2B1]/60 hover:bg-[#15223B] hover:text-white transition-colors"
+            >
+              <TikTokSocialLogo className="h-4 w-4 text-white group-hover:text-[#2DE2B1] transition-colors shrink-0" />
+              <span className="font-mono">@quenvora.chainlabs</span>
+              <ExternalLink className="h-3.5 w-3.5 text-slate-400 group-hover:text-[#2DE2B1] transition-colors shrink-0" />
+            </a>
+            <a
+              href={QUENVORA_INSTAGRAM_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Kunjungi akun Instagram resmi Quenvora di https://www.instagram.com/quenvora.chainlabs/"
+              className="group inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#10192B] px-3.5 py-2 text-xs font-semibold text-slate-100 hover:border-[#2DE2B1]/60 hover:bg-[#15223B] hover:text-white transition-colors"
+            >
+              <InstagramSocialLogo className="h-4 w-4 text-white group-hover:text-[#2DE2B1] transition-colors shrink-0" />
+              <span className="font-mono">@quenvora.chainlabs</span>
               <ExternalLink className="h-3.5 w-3.5 text-slate-400 group-hover:text-[#2DE2B1] transition-colors shrink-0" />
             </a>
           </div>

@@ -210,7 +210,9 @@ const STORAGE_KEYS = {
   COPY_STRATEGIES: 'solscope_static_copy_strategies_v1',
   EARLY_CONFIG: 'solscope_static_early_config_v1',
   TELEGRAM_SUB: 'solscope_static_telegram_sub_v1',
-  FOLLOWED_WHALES: 'solscope_followed_whales_v1',
+  FOLLOWED_WHALES: 'quenvora_followed_whales_vault_v2',
+  GUEST_DRAFT_WHALES: 'quenvora_guest_draft_whales_v1',
+  DELETED_WHALES: 'quenvora_deleted_whales_v1',
 };
 
 const appBootAtMs = Date.now();
@@ -493,25 +495,51 @@ function getStaticSessionMeta(init?: RequestInit): (SavedWalletSessionMeta & { s
   return null;
 }
 
+function readStaticDeletedWhaleKeys(): Set<string> {
+  const raw = safeReadJson<unknown>(STORAGE_KEYS.DELETED_WHALES, []);
+  if (!Array.isArray(raw)) return new Set();
+  const out = new Set<string>();
+  for (const k of raw) {
+    if (typeof k === 'string' && k.trim()) {
+      out.add(normalizeStaticWhaleAddrKey(k.trim()));
+    }
+  }
+  return out;
+}
+
 function readWalletProfileLocal(walletKey: string): WalletProfileState {
   const normKey = normalizeStaticWalletKey(walletKey);
   const all = safeReadJson<Record<string, WalletProfileState>>(STORAGE_KEYS.PROFILES, {});
   const existing = all[normKey] ?? (normKey !== walletKey ? all[walletKey] : undefined);
+  const deletedKeys = readStaticDeletedWhaleKeys();
+  const filterDeleted = (arr: FollowedWhaleProfile[]) =>
+    arr.filter(
+      (w) =>
+        !deletedKeys.has(normalizeStaticWhaleAddrKey(w.walletAddress)) &&
+        !deletedKeys.has(normalizeStaticWhaleAddrKey(w.id))
+    );
+  const vaultBackup = filterDeleted(
+    safeReadJson<FollowedWhaleProfile[]>(STORAGE_KEYS.FOLLOWED_WHALES, [])
+  );
+  const guestDrafts = filterDeleted(
+    safeReadJson<FollowedWhaleProfile[]>(STORAGE_KEYS.GUEST_DRAFT_WHALES, [])
+  );
+
   if (existing) {
+    const existingList = existing.followedWhales ?? [];
+    const fallbackList =
+      existingList.length === 0 && normKey === 'guest'
+        ? mergeStaticFollowedWhales(guestDrafts, vaultBackup, 'guest')
+        : existingList;
     return {
       ...existing,
       walletKey: normKey,
-      followedWhales: mergeStaticFollowedWhales(existing.followedWhales ?? [], [], normKey),
+      followedWhales: mergeStaticFollowedWhales(existingList, fallbackList, normKey),
     };
   }
-  // Never copy legacy global STORAGE_KEYS.FOLLOWED_WHALES into an authenticated user wallet profile
   const guestLegacyWhales =
     normKey === 'guest'
-      ? mergeStaticFollowedWhales(
-          safeReadJson<FollowedWhaleProfile[]>(STORAGE_KEYS.FOLLOWED_WHALES, []),
-          [],
-          'guest'
-        )
+      ? mergeStaticFollowedWhales(guestDrafts, vaultBackup, 'guest')
       : [];
   return {
     walletKey: normKey,
@@ -548,8 +576,11 @@ function writeWalletProfileLocal(walletKey: string, patch: Partial<WalletProfile
     delete all[walletKey];
   }
   safeWriteJson(STORAGE_KEYS.PROFILES, all);
-  if (normKey === 'guest' && patch.followedWhales !== undefined) {
+  if (patch.followedWhales !== undefined) {
     safeWriteJson(STORAGE_KEYS.FOLLOWED_WHALES, nextFollowed);
+    if (normKey === 'guest') {
+      safeWriteJson(STORAGE_KEYS.GUEST_DRAFT_WHALES, nextFollowed);
+    }
   }
   return next;
 }
@@ -8284,6 +8315,12 @@ async function dispatchStaticApiFallback(
         });
       }
       const merged = mergeStaticFollowedWhales(toMerge, list, walletKey);
+      const delSet = readStaticDeletedWhaleKeys();
+      for (const item of toMerge) {
+        delSet.delete(normalizeStaticWhaleAddrKey(item.walletAddress));
+        delSet.delete(normalizeStaticWhaleAddrKey(item.id));
+      }
+      safeWriteJson(STORAGE_KEYS.DELETED_WHALES, Array.from(delSet).slice(-100));
       writeWalletProfileLocal(walletKey, { followedWhales: merged });
       return jsonResponse({
         ok: true,
@@ -8298,6 +8335,9 @@ async function dispatchStaticApiFallback(
     if (path === '/api/whales/follow' && method === 'POST') {
       const wAddr = String(body.walletAddress || '').trim();
       const targetKey = normalizeStaticWhaleAddrKey(wAddr);
+      const delSet = readStaticDeletedWhaleKeys();
+      delSet.delete(targetKey);
+      safeWriteJson(STORAGE_KEYS.DELETED_WHALES, Array.from(delSet).slice(-100));
       const created: FollowedWhaleProfile = {
         id: `fw-${Date.now()}`,
         chainId: typeof body.chainId === 'string' ? body.chainId : isValidEvmAddr(wAddr) ? 'base' : 'solana',
@@ -8395,6 +8435,16 @@ async function dispatchStaticApiFallback(
       });
     }
     if (method === 'DELETE') {
+      const removed = list.find(
+        (w) => w.id === id || normalizeStaticWhaleAddrKey(w.walletAddress) === idNorm
+      );
+      const delSet = readStaticDeletedWhaleKeys();
+      delSet.add(idNorm);
+      if (removed) {
+        delSet.add(normalizeStaticWhaleAddrKey(removed.walletAddress));
+        delSet.add(normalizeStaticWhaleAddrKey(removed.id));
+      }
+      safeWriteJson(STORAGE_KEYS.DELETED_WHALES, Array.from(delSet).slice(-100));
       const updated = list.filter(
         (w) => w.id !== id && normalizeStaticWhaleAddrKey(w.walletAddress) !== idNorm
       );
