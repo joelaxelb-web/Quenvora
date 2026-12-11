@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ArrowUpRight, Pause } from 'lucide-react';
 import { SolanaTokenMarket } from '../types/solana';
 import {
   formatCompactUsd,
@@ -42,8 +43,12 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
     onSelectToken,
   }) => {
     const [touchPaused, setTouchPaused] = useState(false);
+    const [isHoverPaused, setIsHoverPaused] = useState(false);
+    const [isFocusPaused, setIsFocusPaused] = useState(false);
 
     const tickerTokens = useMemo(() => tokens.slice(0, 24), [tokens]);
+    const isMarqueePaused = isHoverPaused || touchPaused || isFocusPaused;
+    const isStatusPaused = isAutoRefreshPaused || isMarqueePaused;
 
     // Keep duration quantized to avoid restarting the CSS marquee on minor count shifts
     const durationSec = useMemo(() => {
@@ -82,7 +87,7 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
       [durationSec]
     );
 
-    const badgeText = isAutoRefreshPaused
+    const badgeText = isStatusPaused
       ? 'PAUSED'
       : isTrendingFeed
       ? 'TRENDING'
@@ -110,62 +115,77 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
         className={`relative z-10 border-b select-none transition-colors duration-300 ${tickerBorderClass} ${tickerShellBg}`}
       >
         <div className="mx-auto flex max-w-[1440px] items-center">
-          {/* Compact TRENDING / LIVE status anchor */}
+          {/* Compact TRENDING / LIVE status anchor with zero-shift pause indicator */}
           <div
             title={
-              isTrendingFeed
+              isMarqueePaused
+                ? 'Ticker stream paused while hovering — click any coin to inspect'
+                : isTrendingFeed
                 ? `Trending Multi-Chain Coins · Auto-refreshed every hour${
                     trendingSourceSummary ? ` (${trendingSourceSummary})` : ''
                   }`
                 : 'Real-Time Multi-Chain Price Feed'
             }
-            className={`shrink-0 flex items-center gap-1.5 border-r px-2.5 sm:px-4 py-2 text-[10px] sm:text-[11px] font-mono font-semibold tracking-wider ${tickerBorderClass} ${tickerShellBg}`}
+            className={`shrink-0 flex items-center justify-center sm:justify-start gap-1.5 min-w-[78px] sm:min-w-[96px] border-r px-2.5 sm:px-4 py-2 text-[10px] sm:text-[11px] font-mono font-semibold tracking-wider transition-colors duration-200 ${tickerBorderClass} ${tickerShellBg}`}
           >
+            {isMarqueePaused || isAutoRefreshPaused ? (
+              <Pause
+                aria-hidden="true"
+                className="h-2.5 w-2.5 text-amber-300 transition-transform duration-200 scale-100 shrink-0"
+              />
+            ) : (
+              <span
+                aria-hidden="true"
+                className={`h-1.5 w-1.5 rounded-full transition-colors duration-200 shrink-0 ${
+                  holidayTheme === 'natal'
+                    ? 'bg-red-400 animate-pulse'
+                    : holidayTheme === 'moonlit_night'
+                    ? 'bg-indigo-300 animate-pulse'
+                    : 'bg-[#2DE2B1] animate-pulse'
+                }`}
+              />
+            )}
             <span
-              aria-hidden="true"
-              className={`h-1.5 w-1.5 rounded-full ${
-                isAutoRefreshPaused
-                  ? 'bg-amber-400'
-                  : holidayTheme === 'natal'
-                  ? 'bg-red-400 animate-pulse'
-                  : holidayTheme === 'moonlit_night'
-                  ? 'bg-indigo-300 animate-pulse'
-                  : 'bg-[#2DE2B1] animate-pulse'
-              }`}
-            />
-            <span
-              className={
-                isAutoRefreshPaused
+              className={`transition-colors duration-200 ${
+                isStatusPaused
                   ? 'text-amber-300'
                   : holidayTheme === 'natal'
                   ? 'text-amber-300'
                   : holidayTheme === 'moonlit_night'
                   ? 'text-indigo-200'
                   : 'text-[#2DE2B1]'
-              }
+              }`}
             >
               {badgeText}
             </span>
           </div>
 
-          {/* Seamless GPU-Accelerated Infinite Marquee */}
+          {/* Seamless GPU-Accelerated Infinite Marquee with smooth fade-in & hover-to-pause */}
           {tickerTokens.length > 0 ? (
             <div
-              className="qv-ticker-viewport relative flex-1 min-w-0 py-2"
+              className="qv-ticker-viewport relative flex-1 min-w-0 py-1.5"
+              onMouseEnter={() => setIsHoverPaused(true)}
+              onMouseLeave={() => setIsHoverPaused(false)}
+              onFocusCapture={() => setIsFocusPaused(true)}
+              onBlurCapture={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  setIsFocusPaused(false);
+                }
+              }}
               onTouchStart={() => setTouchPaused(true)}
               onTouchEnd={() => setTouchPaused(false)}
               onTouchCancel={() => setTouchPaused(false)}
             >
               <div
                 className="qv-ticker-track items-center"
-                data-paused={touchPaused ? 'true' : 'false'}
+                data-paused={isMarqueePaused ? 'true' : 'false'}
                 style={tickerTrackStyle}
               >
                 {[0, 1].map((passIdx) => (
                   <div
                     key={passIdx}
                     aria-hidden={passIdx === 1}
-                    className="flex shrink-0 items-center gap-5 sm:gap-7 pr-5 sm:pr-7"
+                    className="flex shrink-0 items-center gap-3.5 sm:gap-5 pr-3.5 sm:pr-5"
                   >
                     {tickerTokens.map((tok, idx) => {
                       const pct =
@@ -191,18 +211,22 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
                           type="button"
                           tabIndex={passIdx === 1 ? -1 : undefined}
                           onClick={() => onSelectToken(tok)}
-                          className="group inline-flex items-baseline gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 text-left text-xs transition-opacity hover:opacity-90 focus-visible:outline-1 focus-visible:outline-[#2DE2B1] rounded px-1 py-0.5"
+                          className={`qv-ticker-item group inline-flex items-baseline gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 text-left text-xs rounded-md border border-transparent px-2 py-0.5 focus-visible:outline-1 focus-visible:outline-[#2DE2B1] ${
+                            holidayTheme === 'moonlit_night'
+                              ? 'hover:border-indigo-200/25 hover:bg-indigo-200/[0.08] hover:shadow-[0_2px_10px_rgba(129,140,248,0.18)]'
+                              : 'hover:border-white/15 hover:bg-white/[0.06] hover:shadow-[0_2px_10px_rgba(45,226,177,0.12)]'
+                          }`}
                           title={`#${idx + 1} ${tok.symbol} (${chainMeta.label}) · ${formatPrice(
                             tok.priceUsd
                           )} · 24h Vol ${formatCompactUsd(tok.volume24h)} · Click for chart & analysis`}
                         >
-                          <span className="font-mono text-[10px] text-[#7C5CFF] font-semibold">
+                          <span className="font-mono text-[10px] text-[#7C5CFF] font-semibold transition-colors group-hover:text-[#9D85FF]">
                             #{idx + 1}
                           </span>
-                          <span className="font-display font-semibold tracking-tight text-[#F2F6FC] group-hover:text-[#2DE2B1] transition-colors">
+                          <span className="font-display font-semibold tracking-tight text-[#F2F6FC] group-hover:text-[#2DE2B1] transition-colors duration-200">
                             {tok.symbol}
                           </span>
-                          <span className="font-mono text-[10px] text-slate-400">
+                          <span className="font-mono text-[10px] text-slate-400 group-hover:text-slate-300 transition-colors">
                             {chainShort}
                           </span>
                           <span className="font-mono text-slate-200 tabular-nums">
@@ -220,6 +244,10 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
                           >
                             {formatSignedPct(pct)}
                           </span>
+                          <ArrowUpRight
+                            aria-hidden="true"
+                            className="h-3 w-3 self-center text-[#2DE2B1] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 shrink-0"
+                          />
                         </button>
                       );
                     })}
@@ -228,7 +256,7 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
               </div>
             </div>
           ) : (
-            <div className="flex-1 min-w-0 overflow-hidden px-3.5 sm:px-5 py-2">
+            <div className="flex-1 min-w-0 overflow-hidden px-3.5 sm:px-5 py-2 transition-opacity duration-300">
               <div className="flex items-center gap-5">
                 {Array.from({ length: 6 }).map((_, idx) => (
                   <div
@@ -267,8 +295,10 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
               <span className="font-semibold text-[#F2F6FC] whitespace-nowrap shrink-0">
                 {isSwingWorkspace ? 'Swing Mode' : isTrendingFeed ? 'Trending Multi-Chain' : 'Daily Mode'}
               </span>
-              <span className="truncate font-mono">
-                {isSwingWorkspace
+              <span className="truncate font-mono transition-opacity duration-200">
+                {isMarqueePaused
+                  ? 'Ticker paused on hover · Click any coin pill to open live chart & analysis'
+                  : isSwingWorkspace
                   ? 'Fib 0.618–0.786 + Oversold Stochastic Confirmation'
                   : isTrendingFeed
                   ? `Auto-updated hourly · ${tickerTokens.length} trending coins · ${totalTokensCount} active · ${watchlistCount} watchlist`

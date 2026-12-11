@@ -852,6 +852,8 @@ export default function App() {
   const [marketError, setMarketError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [selectedMint, setSelectedMint] = useState<string | null>(null);
+  const [selectedChainId, setSelectedChainId] = useState<string | null>(null);
+  const [customSelectedToken, setCustomSelectedToken] = useState<SolanaTokenMarket | null>(null);
 
   const TRENDING_TICKER_INTERVAL_MS = 3_600_000;
   const STORAGE_TRENDING_TICKER_KEY = 'quenvora_trending_ticker_v1';
@@ -4292,6 +4294,8 @@ export default function App() {
       return exists ? prev : [token, ...prev];
     });
     setSelectedMint(token.mint);
+    setSelectedChainId(token.chainId || null);
+    setCustomSelectedToken(token);
   }, []);
 
   const handleDismissEntryCoin = useCallback(
@@ -4324,6 +4328,8 @@ export default function App() {
 
   const handleRunSentiment = useCallback(async (token: SolanaTokenMarket) => {
     setSelectedMint(token.mint);
+    setSelectedChainId(token.chainId || null);
+    setCustomSelectedToken(token);
     setActiveView('sentiment');
     setAnalyzingSentiment(true);
     setSentimentError(null);
@@ -4353,12 +4359,15 @@ export default function App() {
     const existing = tokensRef.current.find((t) => t.mint === mint);
     if (existing) {
       setSelectedMint(existing.mint);
+      setSelectedChainId(existing.chainId || null);
+      setCustomSelectedToken(existing);
       setActiveView('market');
       return;
     }
 
     setCustomMints((prev) => (prev.includes(mint) ? prev : [...prev, mint]));
     setSelectedMint(mint);
+    setSelectedChainId(null);
     setActiveView('market');
   }, []);
 
@@ -4401,10 +4410,26 @@ export default function App() {
     [alerts]
   );
 
-  const selectedToken = useMemo(
-    () => tokens.find((t) => t.mint === selectedMint) ?? tokens[0] ?? null,
-    [tokens, selectedMint]
-  );
+  const selectedToken = useMemo(() => {
+    const targetMint = selectedMint?.toLowerCase();
+    const targetChain = selectedChainId?.toLowerCase();
+    if (targetMint) {
+      const exact = tokens.find(
+        (t) =>
+          t.mint.toLowerCase() === targetMint &&
+          (!targetChain || (t.chainId || 'solana').toLowerCase() === targetChain)
+      );
+      if (exact) return exact;
+      if (
+        customSelectedToken &&
+        customSelectedToken.mint.toLowerCase() === targetMint &&
+        (!targetChain || (customSelectedToken.chainId || 'solana').toLowerCase() === targetChain)
+      ) {
+        return customSelectedToken;
+      }
+    }
+    return tokens[0] ?? customSelectedToken ?? null;
+  }, [tokens, selectedMint, selectedChainId, customSelectedToken]);
 
   const antiRugRiskByMint = useMemo(() => {
     const map: Record<
@@ -4462,6 +4487,8 @@ export default function App() {
 
   const handleSelectMarketToken = useCallback((token: SolanaTokenMarket) => {
     setSelectedMint(token.mint);
+    setSelectedChainId(token.chainId || null);
+    setCustomSelectedToken(token);
     setChartModalToken((prev) =>
       prev
         ? {
@@ -5874,7 +5901,18 @@ export default function App() {
                 error={sentimentError}
                 onSelectToken={(token) => {
                   setSelectedMint(token.mint);
+                  setSelectedChainId(token.chainId || null);
+                  setCustomSelectedToken(token);
                   setSentimentError(null);
+                  setSentimentResult((prev) => {
+                    if (!prev) return prev;
+                    const sameMint = prev.mint.toLowerCase() === token.mint.toLowerCase();
+                    const sameChain =
+                      !prev.chainId ||
+                      !token.chainId ||
+                      prev.chainId.toLowerCase() === token.chainId.toLowerCase();
+                    return sameMint && sameChain ? prev : null;
+                  });
                 }}
                 onRunAnalysis={handleRunSentiment}
               />

@@ -269,6 +269,7 @@ export interface SentimentReasonPoint {
 }
 
 export interface SentimentAnalysisResult {
+  chainId?: string;
   mint: string;
   symbol: string;
   sentimentLabel: 'Strong Bullish' | 'Bullish' | 'Neutral' | 'Bearish' | 'Sell Pressure';

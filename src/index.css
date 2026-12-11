@@ -82,20 +82,32 @@
   }
 }
 
+@keyframes qv-ticker-fade-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 .qv-ticker-viewport {
   overflow: hidden;
+  animation: qv-ticker-fade-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
   mask-image: linear-gradient(
     to right,
     transparent 0%,
-    #000 18px,
-    #000 calc(100% - 18px),
+    #000 28px,
+    #000 calc(100% - 28px),
     transparent 100%
   );
   -webkit-mask-image: linear-gradient(
     to right,
     transparent 0%,
-    #000 18px,
-    #000 calc(100% - 18px),
+    #000 28px,
+    #000 calc(100% - 28px),
     transparent 100%
   );
 }
@@ -111,6 +123,25 @@
 .qv-ticker-viewport:focus-within .qv-ticker-track,
 .qv-ticker-track[data-paused='true'] {
   animation-play-state: paused;
+}
+
+.qv-ticker-item {
+  transition:
+    opacity 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.qv-ticker-track:has(.qv-ticker-item:hover) .qv-ticker-item:not(:hover),
+.qv-ticker-track:has(.qv-ticker-item:focus-visible) .qv-ticker-item:not(:focus-visible) {
+  opacity: 0.56;
+}
+
+.qv-ticker-item:hover,
+.qv-ticker-item:focus-visible {
+  transform: translate3d(0, -1px, 0);
 }
 
 .qv-cv-auto {

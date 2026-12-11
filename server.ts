@@ -4833,13 +4833,17 @@ async function startServer() {
     const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
     const rawChain = normalizeServerChainAlias(req.query.chain);
     const scope = typeof req.query.scope === 'string' ? req.query.scope.trim().toLowerCase() : 'global';
-    if (!q || q.length < 2) {
-      return res.status(400).json({ error: 'Enter at least 2 characters to search for a token.' });
+    if (!q) {
+      return res.status(400).json({ error: 'Enter a coin name, symbol, or mint/contract address to search.' });
     }
 
     try {
       const isAddressLike =
-        isValidSupportedTokenAddress(q) || /^0x[0-9a-fA-F]{16,}$/.test(q);
+        isValidSupportedTokenAddress(q) ||
+        /^0x[0-9a-fA-F]{16,}$/.test(q) ||
+        /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(q) ||
+        /^(EQ|UQ|kQ|0Q)[A-Za-z0-9_-]{32,}$/.test(q) ||
+        q.includes('::');
 
       const tasks: Array<Promise<DexPairRaw[]>> = [
         fetch(`https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(q)}`, {
@@ -5482,10 +5486,11 @@ async function startServer() {
       });
     }
 
+    const chainLabel = (token.chainId || 'solana').toUpperCase();
     return {
       sentimentLabel,
       score,
-      summary: `${token.symbol} currently shows a ${sentimentLabel.toLowerCase()} bias with a sentiment score of ${score}/100. Price moved ${price1h >= 0 ? '+' : ''}${price1h.toFixed(2)}% over the last 1h with ${buyRatio.toFixed(1)}% buy ratio and $${Math.round(token.volume5m).toLocaleString('en-US')} in 5m volume.`,
+      summary: `${token.symbol} (${chainLabel}) currently shows a ${sentimentLabel.toLowerCase()} bias with a sentiment score of ${score}/100. Price moved ${price1h >= 0 ? '+' : ''}${price1h.toFixed(2)}% over the last 1h with ${buyRatio.toFixed(1)}% buy ratio and $${Math.round(token.volume5m).toLocaleString('en-US')} in 5m volume.`,
       volumeDriver:
         volSpike >= 1.8
           ? `Detected volume acceleration ${volSpike.toFixed(2)}x above the 1h 5m average ($${Math.round(token.volume5m).toLocaleString('en-US')} vs 1h $${Math.round(token.volume1h).toLocaleString('en-US')}).`
@@ -5507,7 +5512,8 @@ async function startServer() {
     }
 
     try {
-      const socialMeta = await fetchSocialSignalsForToken(token.mint, token.symbol).catch(() => undefined);
+      const resolvedChain = normalizeServerChainAlias(token.chainId || 'solana');
+      const socialMeta = await fetchSocialSignalsForToken(token.mint, token.symbol, resolvedChain).catch(() => undefined);
       let parsed: {
         sentimentLabel: 'Strong Bullish' | 'Bullish' | 'Neutral' | 'Bearish' | 'Sell Pressure';
         score: number;
@@ -5527,10 +5533,11 @@ async function startServer() {
       if (process.env.GEMINI_API_KEY?.trim()) {
         try {
           const prompt = `
-Analyze real-time market sentiment for the following token based on live on-chain DEX data. Return structured output in crisp, objective, professional English for crypto traders.
+Analyze real-time market sentiment for the following multi-chain token based on live on-chain DEX data. Return structured output in crisp, objective, professional English for crypto traders.
 Include 3-4 concise points in keyReasons with clear titles like "Bullish as volume surged ..." or "Bearish due to sell pressure / fading momentum ...".
 
 Live Market Data (${token.symbol} / ${token.name}):
+- Blockchain / Network: ${resolvedChain.toUpperCase()}
 - Mint / Contract Address: ${token.mint}
 - Primary DEX: ${token.dexId}
 - Current Price: $${token.priceUsd}
@@ -5613,6 +5620,7 @@ Live Market Data (${token.symbol} / ${token.name}):
         : fallback;
 
       return res.json({
+        chainId: token.chainId || 'solana',
         mint: token.mint,
         symbol: token.symbol,
         ...finalResult,
@@ -5665,15 +5673,21 @@ Live Market Data (${token.symbol} / ${token.name}):
     return coingeckoTrendingInFlight;
   }
 
-  async function fetchSocialSignalsForToken(mint: string, symbol: string) {
+  async function fetchSocialSignalsForToken(mint: string, symbol: string, chainId?: string) {
     const symUpper = symbol.trim().toUpperCase();
+    const normalizedChain = normalizeServerChainAlias(chainId || 'all');
     const [pairsRes, boostedMints, trendingSymbols] = await Promise.all([
-      fetchDexPairsByMints([mint]).catch(() => [] as DexPairRaw[]),
+      fetchDexPairsByAnyMints([mint]).catch(() => [] as DexPairRaw[]),
       fetchBoostedSolanaMints().catch(() => [] as string[]),
       getCachedCoingeckoTrendingSymbols(),
     ]);
 
-    const mainPair = pairsRes.find((p) => p.chainId === 'solana') ?? pairsRes[0];
+    const mainPair =
+      (normalizedChain !== 'all'
+        ? pairsRes.find((p) => normalizeServerChainAlias(p.chainId) === normalizedChain)
+        : undefined) ??
+      pairsRes.find((p) => p.chainId === 'solana') ??
+      pairsRes[0];
     const socials = (mainPair?.info?.socials ?? []) as Array<{ type?: string; url?: string }>;
     const hasTwitter = socials.some((s) => s.type?.toLowerCase().includes('twitter') || s.url?.includes('x.com') || s.url?.includes('twitter.com'));
     const hasTelegram = socials.some((s) => s.type?.toLowerCase().includes('telegram') || s.url?.includes('t.me'));
@@ -5838,33 +5852,14 @@ Live Market Data (${token.symbol} / ${token.name}):
 
     try {
       const [{ trades }, candles, socialMeta] = await Promise.all([
-        fetchPoolTradesResilient(token.pairAddress, 50).catch(() => ({
+        fetchPoolTradesResilient(token.pairAddress, 50, undefined, token.chainId).catch(() => ({
           trades: [] as GeckoTradeItem[],
           cached: false,
         })),
-        (async () => {
-          try {
-            const ohlcvUrl = `https://api.geckoterminal.com/api/v2/networks/solana/pools/${encodeURIComponent(
-              token.pairAddress
-            )}/ohlcv/minute?aggregate=15&limit=24`;
-            const { data: json } = await fetchGeckoTerminalJson<{
-              data?: { attributes?: { ohlcv_list?: number[][] } };
-            }>(ohlcvUrl, `ohlcv:${token.pairAddress}:15m`, 60_000, 15 * 60_000);
-            const rawList = json.data?.attributes?.ohlcv_list ?? [];
-            const mapped = rawList
-              .map((row) => ({
-                timestamp: (row[0] ?? 0) * 1000,
-                volume: Number(row[5] ?? 0),
-              }))
-              .filter((c) => c.timestamp > 0)
-              .sort((a, b) => a.timestamp - b.timestamp);
-            if (mapped.length > 0) return mapped;
-          } catch {
-            // Try DexPaprika fallback below
-          }
-          return fetchDexPaprikaOhlcvFallback(token.pairAddress, '15m').catch(() => []);
-        })(),
-        fetchSocialSignalsForToken(token.mint, token.symbol),
+        fetchPairOhlcvResilient(token.pairAddress, '15m', undefined, token.chainId)
+          .then((r) => r.candles.map((c) => ({ timestamp: c.timestamp, volume: c.volume })))
+          .catch(() => []),
+        fetchSocialSignalsForToken(token.mint, token.symbol, token.chainId),
       ]);
 
       const recentTradesSummary = trades

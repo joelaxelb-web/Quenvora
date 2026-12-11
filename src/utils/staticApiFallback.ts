@@ -5911,12 +5911,13 @@ async function dispatchStaticApiFallback(
     const q = (urlObj.searchParams.get('q') || '').trim();
     const rawChain = normalizeChainId(urlObj.searchParams.get('chain') || 'all');
     const scope = (urlObj.searchParams.get('scope') || 'global').trim().toLowerCase();
-    if (q.length < 2) {
+    if (!q) {
       return jsonResponse({ results: [], tokens: [] });
     }
     const isAddressLike =
       /^0x[0-9a-fA-F]{16,}/.test(q) ||
       isValidSolAddr(q) ||
+      /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(q) ||
       q.includes('::') ||
       /^(EQ|UQ|kQ|0Q)[A-Za-z0-9_-]{32,}$/.test(q);
 
@@ -6319,20 +6320,24 @@ async function dispatchStaticApiFallback(
 
   if (path === '/api/sentiment/analyze') {
     const t = (body.token ?? body) as Partial<SolanaTokenMarket>;
-    const pct = Math.round((t.buyRatio1h ?? 0.5) * 100);
+    const rawRatio = Number(t.buyRatio1h ?? 50);
+    const buyPctExact = Number.isFinite(rawRatio) ? (rawRatio <= 1 ? rawRatio * 100 : rawRatio) : 50;
+    const pct = Math.round(Math.min(100, Math.max(0, buyPctExact)));
+    const chainLabel = (t.chainId || 'solana').toUpperCase();
     const out: SentimentAnalysisResult = {
+      chainId: t.chainId || 'solana',
       mint: String(t.mint ?? ''),
       symbol: String(t.symbol ?? 'TOKEN'),
       sentimentLabel: pct >= 62 ? 'Strong Bullish' : pct >= 53 ? 'Bullish' : pct <= 40 ? 'Bearish' : 'Neutral',
       score: Math.min(95, Math.max(18, pct)),
-      summary: `${t.symbol ?? ''} market sentiment is supported by ${pct}% buy pressure and 1h volume of $${Math.round(t.volume1h ?? 0).toLocaleString()}.`,
+      summary: `${t.symbol ?? ''} (${chainLabel}) market sentiment is supported by ${pct}% buy pressure and 1h volume of $${Math.round(t.volume1h ?? 0).toLocaleString()}.`,
       volumeDriver: `5m volume spike ratio recorded at ${(t.volumeSpikeRatio ?? 1).toFixed(2)}x baseline.`,
       orderFlowInsight: `1h order flow: ${t.txns1hBuys ?? 0} buys vs ${t.txns1hSells ?? 0} sells.`,
       riskFactors: (t.liquidityUsd ?? 0) < 20_000 ? ['Liquidity below $20K USD'] : ['Monitor large holder concentration'],
       tacticalWatch: `Watch pool liquidity at $${Math.round(t.liquidityUsd ?? 0).toLocaleString()} before scaling position size.`,
       analyzedAt: new Date().toISOString(),
       metricsSnapshot: {
-        buyRatio1h: t.buyRatio1h ?? 0.5,
+        buyRatio1h: Number(buyPctExact.toFixed(1)),
         volumeSpikeRatio: t.volumeSpikeRatio ?? 1,
         priceChange1h: t.priceChange1h ?? 0,
         liquidityUsd: t.liquidityUsd ?? 0,
@@ -6343,14 +6348,16 @@ async function dispatchStaticApiFallback(
 
   if (path === '/api/sentiment/deep-insight') {
     const t = (body.token ?? body) as Partial<SolanaTokenMarket>;
-    const pct = Math.round((t.buyRatio1h ?? 0.5) * 100);
+    const rawRatio = Number(t.buyRatio1h ?? 50);
+    const buyPctExact = Number.isFinite(rawRatio) ? (rawRatio <= 1 ? rawRatio * 100 : rawRatio) : 50;
+    const pct = Math.round(Math.min(100, Math.max(0, buyPctExact)));
     const out: DeepMarketInsightResult = {
       mint: String(t.mint ?? ''),
       symbol: String(t.symbol ?? 'TOKEN'),
       directionalBias: pct >= 55 ? 'bullish' : pct <= 42 ? 'bearish' : 'neutral',
       confidencePct: Math.min(92, Math.max(45, pct)),
       correlationScore: Math.min(95, Math.round(45 + (t.volumeSpikeRatio ?? 1) * 15)),
-      headline: `${t.symbol ?? 'Token'} shows ${pct}% order-flow momentum with active liquidity`,
+      headline: `${t.symbol ?? 'Token'} (${(t.chainId || 'solana').toUpperCase()}) shows ${pct}% order-flow momentum with active liquidity`,
       twitterSentimentSummary: `X/Twitter discussion aligns with rising pool transactions (${t.txns1hBuys ?? 0} 1h buys).`,
       redditSentimentSummary: `Community interest evaluates price structure against $${Math.round(t.liquidityUsd ?? 0).toLocaleString()} liquidity.`,
       volumeSpikeCorrelation: `5m volume spike of ${(t.volumeSpikeRatio ?? 1).toFixed(2)}x vs ${(t.priceChange1h ?? 0).toFixed(2)}% price change.`,

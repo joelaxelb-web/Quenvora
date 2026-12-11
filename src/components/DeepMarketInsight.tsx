@@ -21,7 +21,7 @@ export const DeepMarketInsight: React.FC<DeepMarketInsightProps> = ({ selectedTo
   useEffect(() => {
     setInsight(null);
     setError(null);
-  }, [selectedToken?.mint]);
+  }, [selectedToken?.mint, selectedToken?.chainId]);
 
   const handleAnalyze = async () => {
     if (!selectedToken) return;

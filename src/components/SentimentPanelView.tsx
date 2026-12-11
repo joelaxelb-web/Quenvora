@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -7,12 +7,16 @@ import {
   BarChart3,
   CheckCircle2,
   Eye,
+  Globe,
+  Infinity as InfinityIcon,
   Minus,
   RefreshCw,
+  Search,
   ShieldAlert,
   Sparkles,
   TrendingDown,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import {
   Area,
@@ -47,6 +51,33 @@ interface SentimentPanelViewProps {
   onRunAnalysis: (token: SolanaTokenMarket) => void;
 }
 
+function normalizeBuyRatioPct(val?: number | null): number {
+  const n = Number(val ?? 50);
+  if (!Number.isFinite(n)) return 50;
+  return n >= 0 && n <= 1 ? n * 100 : n;
+}
+
+function buildTokenOptionKey(token: Pick<SolanaTokenMarket, 'mint' | 'chainId'>): string {
+  return `${(token.chainId || 'solana').trim().toLowerCase()}::${token.mint.trim().toLowerCase()}`;
+}
+
+function formatShortAddress(addr: string): string {
+  const clean = addr.trim();
+  if (clean.length <= 14) return clean;
+  return `${clean.slice(0, 6)}...${clean.slice(-4)}`;
+}
+
+function isLikelyContractOrMint(q: string): boolean {
+  const s = q.trim();
+  return (
+    s.length >= 26 ||
+    /^0x[0-9a-fA-F]{20,}$/.test(s) ||
+    /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(s) ||
+    /^(EQ|UQ|kQ|0Q)[A-Za-z0-9_-]{32,}$/.test(s) ||
+    s.includes('::')
+  );
+}
+
 function getSentimentColorClass(label?: SentimentAnalysisResult['sentimentLabel']): string {
   switch (label) {
     case 'Strong Bullish':
@@ -66,7 +97,7 @@ function deriveClientSentimentReasons(
 ): SentimentReasonPoint[] {
   const m = analysis.metricsSnapshot;
   const volRatio = m?.volumeSpikeRatio ?? token?.volumeSpikeRatio ?? 1;
-  const buyRatio = m?.buyRatio1h ?? token?.buyRatio1h ?? 50;
+  const buyRatio = normalizeBuyRatioPct(m?.buyRatio1h ?? token?.buyRatio1h ?? 50);
   const chg1h = m?.priceChange1h ?? token?.priceChange1h ?? 0;
   const liq = m?.liquidityUsd ?? token?.liquidityUsd ?? 0;
 
@@ -172,11 +203,11 @@ function readPersistedSentimentMap(): Record<string, PersistedAiSentimentSnapsho
 }
 
 function writePersistedSentimentSnapshot(
-  mint: string,
+  historyKey: string,
   snap: PersistedAiSentimentSnapshot
 ): Record<string, PersistedAiSentimentSnapshot[]> {
   const map = readPersistedSentimentMap();
-  const key = mint.trim();
+  const key = historyKey.trim();
   const existing = Array.isArray(map[key]) ? map[key] : [];
   const deduped = existing.filter((item) => item.analyzedAt !== snap.analyzedAt);
   const nextList = [...deduped, snap]
@@ -271,6 +302,9 @@ function buildOnChainSentimentTrajectory(
     sortedCandles.reduce((sum, c) => sum + (Number.isFinite(c.volume) ? c.volume : 0), 0) /
     Math.max(1, sortedCandles.length);
 
+  const normalizedBuyPct =
+    typeof liveBuyRatio === 'number' ? normalizeBuyRatioPct(liveBuyRatio) : undefined;
+
   const points: SentimentTrendChartPoint[] = sortedCandles.map((c, idx) => {
     const tsMs = c.timestamp > 1e12 ? c.timestamp : c.timestamp * 1000;
     const dt = new Date(tsMs);
@@ -281,8 +315,8 @@ function buildOnChainSentimentTrajectory(
     const signedVolBias =
       Math.min(12, Math.max(-12, (volRatio - 1) * 4)) * (barChangePct >= 0 ? 1 : -1);
     const buyBias =
-      idx === sortedCandles.length - 1 && typeof liveBuyRatio === 'number'
-        ? (liveBuyRatio - 50) * 0.25
+      idx === sortedCandles.length - 1 && typeof normalizedBuyPct === 'number'
+        ? (normalizedBuyPct - 50) * 0.25
         : 0;
 
     const rawScore =
@@ -395,19 +429,156 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
     Record<string, PersistedAiSentimentSnapshot[]>
   >(() => readPersistedSentimentMap());
 
+  // Direct Multi-Chain Search (unlimited mint / contract / name / symbol lookup across ALL blockchains)
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchResults, setSearchResults] = useState<SolanaTokenMarket[]>([]);
+  const [searchedQuery, setSearchedQuery] = useState('');
+  const [searchPanelOpen, setSearchPanelOpen] = useState(false);
+  const [searchChainFilter, setSearchChainFilter] = useState<string>('all');
+  const [recentSearchedTokens, setRecentSearchedTokens] = useState<SolanaTokenMarket[]>([]);
+  const searchAbortRef = useRef<AbortController | null>(null);
+
+  const rememberSearchedToken = useCallback((tok: SolanaTokenMarket) => {
+    const targetKey = buildTokenOptionKey(tok);
+    setRecentSearchedTokens((prev) => [
+      tok,
+      ...prev.filter((item) => buildTokenOptionKey(item) !== targetKey),
+    ].slice(0, 16));
+  }, []);
+
+  const selectableTokens = useMemo(() => {
+    const map = new Map<string, SolanaTokenMarket>();
+    if (selectedToken) {
+      map.set(buildTokenOptionKey(selectedToken), selectedToken);
+    }
+    for (const tok of recentSearchedTokens) {
+      const k = buildTokenOptionKey(tok);
+      if (!map.has(k)) map.set(k, tok);
+    }
+    for (const tok of tokens) {
+      const k = buildTokenOptionKey(tok);
+      if (!map.has(k)) map.set(k, tok);
+    }
+    return Array.from(map.values());
+  }, [selectedToken, recentSearchedTokens, tokens]);
+
+  const executeMultiChainSearch = useCallback(
+    async (rawInput: string) => {
+      const q = rawInput.trim();
+      if (!q) {
+        setSearchError('Enter a coin name, ticker symbol, or mint/contract address to search.');
+        setSearchResults([]);
+        setSearchedQuery('');
+        setSearchPanelOpen(true);
+        return;
+      }
+
+      searchAbortRef.current?.abort();
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
+
+      setSearchLoading(true);
+      setSearchError(null);
+      setSearchPanelOpen(true);
+      setSearchChainFilter('all');
+
+      try {
+        const res = await fetch(
+          `/api/solana/search?q=${encodeURIComponent(q)}&chain=all&scope=global`,
+          { signal: controller.signal, headers: { Accept: 'application/json' } }
+        );
+        if (!res.ok) {
+          const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(errBody.error || 'Failed to search coins across multi-chain DEXs.');
+        }
+        const data = (await res.json()) as {
+          results?: SolanaTokenMarket[];
+          tokens?: SolanaTokenMarket[];
+        };
+        if (controller.signal.aborted) return;
+
+        const list = Array.isArray(data.results)
+          ? data.results
+          : Array.isArray(data.tokens)
+          ? data.tokens
+          : [];
+
+        setSearchResults(list);
+        setSearchedQuery(q);
+
+        // If user pasted a direct mint/contract that resolves cleanly to 1 exact coin, select & run immediately
+        if (list.length === 1 && isLikelyContractOrMint(q)) {
+          rememberSearchedToken(list[0]);
+          onRunAnalysis(list[0]);
+        }
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        setSearchError(err instanceof Error ? err.message : 'Multi-chain search failed.');
+      } finally {
+        if (!controller.signal.aborted) {
+          setSearchLoading(false);
+        }
+      }
+    },
+    [onRunAnalysis, rememberSearchedToken]
+  );
+
+  useEffect(() => {
+    return () => {
+      searchAbortRef.current?.abort();
+    };
+  }, []);
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void executeMultiChainSearch(searchQuery);
+  };
+
+  const handleClearSearch = () => {
+    searchAbortRef.current?.abort();
+    setSearchQuery('');
+    setSearchResults([]);
+    setSearchedQuery('');
+    setSearchError(null);
+    setSearchChainFilter('all');
+    setSearchPanelOpen(false);
+  };
+
+  const searchChainTabs = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const tok of searchResults) {
+      const cid = (tok.chainId || 'solana').toLowerCase();
+      counts.set(cid, (counts.get(cid) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
+  }, [searchResults]);
+
+  const filteredSearchResults = useMemo(() => {
+    if (searchChainFilter === 'all') return searchResults;
+    return searchResults.filter(
+      (tok) => (tok.chainId || 'solana').toLowerCase() === searchChainFilter
+    );
+  }, [searchResults, searchChainFilter]);
+
   useEffect(() => {
     if (!analysis || !analysis.mint) return;
     const tsMs = Date.parse(analysis.analyzedAt) || Date.now();
-    const updated = writePersistedSentimentSnapshot(analysis.mint, {
+    const resolvedKey = buildTokenOptionKey({
+      mint: analysis.mint,
+      chainId: analysis.chainId || active?.chainId || 'solana',
+    });
+    const updated = writePersistedSentimentSnapshot(resolvedKey, {
       analyzedAt: analysis.analyzedAt,
       timestampMs: tsMs,
       score: Math.round(analysis.score),
       label: analysis.sentimentLabel,
-      buyRatio1h: analysis.metricsSnapshot?.buyRatio1h,
+      buyRatio1h: normalizeBuyRatioPct(analysis.metricsSnapshot?.buyRatio1h),
       volumeSpikeRatio: analysis.metricsSnapshot?.volumeSpikeRatio,
     });
     setHistoryByMint(updated);
-  }, [analysis]);
+  }, [analysis, active?.chainId]);
 
   const fetchSentimentOhlcv = useCallback(async () => {
     if (!active?.pairAddress) {
@@ -438,10 +609,11 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
     void fetchSentimentOhlcv();
   }, [fetchSentimentOhlcv]);
 
-  const activeSnapshots = useMemo(
-    () => (active?.mint ? historyByMint[active.mint] ?? [] : []),
-    [active?.mint, historyByMint]
-  );
+  const activeSnapshots = useMemo(() => {
+    if (!active?.mint) return [];
+    const compositeKey = buildTokenOptionKey(active);
+    return historyByMint[compositeKey] ?? historyByMint[active.mint] ?? [];
+  }, [active, historyByMint]);
 
   const sentimentTrendSeries = useMemo(
     () =>
@@ -476,35 +648,56 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
     []
   );
 
+  const activeChainMeta = active ? getPumpFunChainMeta(active.chainId, active.mint) : null;
+  const activeBuyRatioPct = normalizeBuyRatioPct(active?.buyRatio1h);
+
   return (
     <div className="space-y-6">
-      {/* Selector & Trigger Header */}
-      <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4 sm:p-5 overflow-hidden">
+      {/* Selector, Direct Multi-Chain Mint/Name Search & Trigger Header */}
+      <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4 sm:p-5 space-y-4 overflow-hidden">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between min-w-0">
           <div className="min-w-0 flex-1">
-            <h2 className="font-display text-lg font-semibold text-slate-100">
-              On-Chain &amp; AI Market Sentiment Analysis
-            </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Combines real-time DEX buy/sell ratio, 5-minute volume velocity, and Gemini AI synthesis
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-display text-lg font-semibold text-slate-100">
+                On-Chain &amp; AI Market Sentiment Analysis
+              </h2>
+              <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+                <Globe className="h-3 w-3" />
+                ALL CHAINS
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-md border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-sky-300">
+                <InfinityIcon className="h-3 w-3" />
+                UNLIMITED
+              </span>
+            </div>
+            <p className="text-xs text-slate-400 mt-1">
+              Works for every coin across all blockchains — paste any mint/contract address or search a coin name directly with unlimited sentiment runs
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto min-w-0">
             <select
               aria-label="Select token for sentiment analysis"
-              value={active?.mint ?? ''}
+              value={active ? buildTokenOptionKey(active) : ''}
               onChange={(e) => {
-                const found = tokens.find((t) => t.mint === e.target.value);
+                const found = selectableTokens.find(
+                  (t) => buildTokenOptionKey(t) === e.target.value
+                );
                 if (found) onSelectToken(found);
               }}
-              className="w-full sm:w-auto sm:max-w-[290px] max-w-full min-w-0 truncate rounded-lg border border-slate-700 bg-[#090D16] px-3 py-2 text-xs font-medium text-slate-100 focus:border-emerald-500 focus:outline-none"
+              className="w-full sm:w-auto sm:max-w-[310px] max-w-full min-w-0 truncate rounded-lg border border-slate-700 bg-[#090D16] px-3 py-2 text-xs font-medium text-slate-100 focus:border-emerald-500 focus:outline-none"
             >
-              {tokens.map((t, idx) => (
-                <option key={`${t.chainId || 'chain'}-${t.mint.toLowerCase()}-${idx}`} value={t.mint}>
-                  {t.symbol} — {t.name} ({formatPrice(t.priceUsd)})
-                </option>
-              ))}
+              {selectableTokens.map((t, idx) => {
+                const cm = getPumpFunChainMeta(t.chainId, t.mint);
+                return (
+                  <option
+                    key={`${buildTokenOptionKey(t)}-${idx}`}
+                    value={buildTokenOptionKey(t)}
+                  >
+                    [{cm.shortLabel}] {t.symbol} — {t.name} ({formatPrice(t.priceUsd)})
+                  </option>
+                );
+              })}
             </select>
 
             <button
@@ -522,6 +715,259 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Direct Multi-Chain Coin & Mint Search Bar + Search Button */}
+        <form
+          onSubmit={handleSearchSubmit}
+          className="flex flex-col gap-2.5 border-t border-slate-800/80 pt-3.5 sm:flex-row sm:items-center"
+        >
+          <div className="relative flex-1 min-w-0">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              type="text"
+              aria-label="Search any multi-chain coin by name, symbol, or mint address"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Paste mint / contract (Solana, 0x..., Sui, TON, Tron) or search coin name / symbol (e.g. PEPE, BTC, SUI)..."
+              className="w-full rounded-lg border border-slate-700/90 bg-[#090D16] py-2.5 pl-9 pr-9 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+            />
+            {searchQuery.length > 0 && (
+              <button
+                type="button"
+                aria-label="Clear search query"
+                onClick={handleClearSearch}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200 transition-colors"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            disabled={searchLoading}
+            className="btn-primary inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50"
+          >
+            {searchLoading ? (
+              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Search className="h-3.5 w-3.5" />
+            )}
+            <span>{searchLoading ? 'Searching Chains...' : 'Search Multi-Chain'}</span>
+          </button>
+        </form>
+
+        {/* Active Selected Coin Multi-Chain Strip */}
+        {active && activeChainMeta && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-[#090D16] px-3 py-2 text-[11px]">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <span className="text-slate-400">Active Target:</span>
+              <span className="font-display font-semibold text-slate-100">
+                {active.symbol}
+              </span>
+              <span className="text-slate-400 truncate max-w-[180px]">{active.name}</span>
+              <span className="rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+                {activeChainMeta.label}
+              </span>
+              <span className="rounded border border-slate-700 bg-slate-800/70 px-1.5 py-0.5 font-mono text-[10px] uppercase text-slate-300">
+                {active.dexId}
+              </span>
+            </div>
+            <span className="font-mono text-[11px] text-slate-400" title={active.mint}>
+              Mint: {formatShortAddress(active.mint)}
+            </span>
+          </div>
+        )}
+
+        {/* Multi-Chain Search Results Drawer */}
+        {searchPanelOpen && (
+          <div className="rounded-xl border border-slate-700/80 bg-[#090D16] p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <Globe className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                <span className="text-xs font-semibold text-slate-100">
+                  {searchLoading
+                    ? `Searching all blockchains for "${searchQuery.trim()}"...`
+                    : searchedQuery
+                    ? `Multi-Chain Matches for "${searchedQuery}"`
+                    : 'Multi-Chain Search'}
+                </span>
+                {!searchLoading && searchResults.length > 0 && (
+                  <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[10px] text-slate-300">
+                    {filteredSearchResults.length} / {searchResults.length} pairs ·{' '}
+                    {searchChainTabs.length} chain{searchChainTabs.length === 1 ? '' : 's'}
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSearchPanelOpen(false)}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800 transition-colors"
+              >
+                <X className="h-3 w-3" />
+                <span>Hide</span>
+              </button>
+            </div>
+
+            {searchError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200"
+              >
+                {searchError}
+              </div>
+            )}
+
+            {/* Chain Filter Bar across matched multi-chain pairs */}
+            {!searchLoading && searchChainTabs.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSearchChainFilter('all')}
+                  className={`rounded-md border px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                    searchChainFilter === 'all'
+                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300 font-semibold'
+                      : 'border-slate-800 bg-slate-900/70 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  All Chains ({searchResults.length})
+                </button>
+                {searchChainTabs.map(([cid, count]) => {
+                  const meta = getPumpFunChainMeta(cid);
+                  const isActive = searchChainFilter === cid;
+                  return (
+                    <button
+                      key={cid}
+                      type="button"
+                      onClick={() => setSearchChainFilter(cid)}
+                      className={`rounded-md border px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                        isActive
+                          ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300 font-semibold'
+                          : 'border-slate-800 bg-slate-900/70 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {meta.shortLabel} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {searchLoading ? (
+              <div className="space-y-2 py-1">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="h-12 w-full rounded-lg bg-slate-800/60 animate-pulse"
+                  />
+                ))}
+              </div>
+            ) : filteredSearchResults.length === 0 ? (
+              <div className="rounded-lg border border-slate-800/80 bg-[#0F1623] px-4 py-6 text-center text-xs text-slate-400">
+                {searchError
+                  ? 'Please refine your search query and try again.'
+                  : 'No multi-chain DEX pairs found for that query. Try a coin ticker (e.g. BTC, ETH, SOL, PEPE) or full contract/mint address.'}
+              </div>
+            ) : (
+              <div className="max-h-[320px] space-y-2 overflow-y-auto pr-1">
+                {filteredSearchResults.map((tok, idx) => {
+                  const cm = getPumpFunChainMeta(tok.chainId, tok.mint);
+                  const buyPct = normalizeBuyRatioPct(tok.buyRatio1h);
+                  const isSelected =
+                    active &&
+                    buildTokenOptionKey(active) === buildTokenOptionKey(tok);
+                  return (
+                    <div
+                      key={`${buildTokenOptionKey(tok)}-${tok.pairAddress}-${idx}`}
+                      className={`flex flex-col gap-2.5 rounded-lg border p-3 transition-colors sm:flex-row sm:items-center sm:justify-between ${
+                        isSelected
+                          ? 'border-emerald-500/50 bg-emerald-500/10'
+                          : 'border-slate-800 bg-[#0F1623] hover:border-slate-700'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          rememberSearchedToken(tok);
+                          onSelectToken(tok);
+                        }}
+                        className="min-w-0 flex-1 text-left space-y-1"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-display text-sm font-semibold text-slate-100">
+                            {tok.symbol}
+                          </span>
+                          <span className="text-xs text-slate-400 truncate max-w-[180px]">
+                            {tok.name}
+                          </span>
+                          <span className="rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+                            {cm.shortLabel}
+                          </span>
+                          <span className="rounded border border-slate-700 bg-slate-800/80 px-1.5 py-0.5 font-mono text-[10px] uppercase text-slate-300">
+                            {tok.dexId}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-slate-400 tabular-nums">
+                          <span className="text-slate-200 font-semibold">
+                            {formatPrice(tok.priceUsd)}
+                          </span>
+                          <span
+                            className={
+                              tok.priceChange1h >= 0 ? 'text-emerald-400' : 'text-red-400'
+                            }
+                          >
+                            1h {formatSignedPct(tok.priceChange1h)}
+                          </span>
+                          <span>Liq {formatCompactUsd(tok.liquidityUsd)}</span>
+                          <span>Vol 24h {formatCompactUsd(tok.volume24h)}</span>
+                          <span
+                            className={
+                              buyPct >= 50 ? 'text-emerald-300' : 'text-rose-300'
+                            }
+                          >
+                            Buy {buyPct.toFixed(0)}%
+                          </span>
+                          <span className="text-slate-500" title={tok.mint}>
+                            {formatShortAddress(tok.mint)}
+                          </span>
+                        </div>
+                      </button>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            rememberSearchedToken(tok);
+                            onSelectToken(tok);
+                          }}
+                          className="rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-slate-800 transition-colors"
+                        >
+                          Select
+                        </button>
+                        <button
+                          type="button"
+                          disabled={analyzing}
+                          onClick={() => {
+                            rememberSearchedToken(tok);
+                            onRunAnalysis(tok);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-[11px] font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors whitespace-nowrap"
+                        >
+                          <Sparkles className="h-3 w-3" />
+                          <span>Analyze Sentiment</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Live Quantitative Telemetry for Selected Token */}
@@ -550,10 +996,10 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
             <p className="text-xs text-slate-400">Order Flow Dominance (1h)</p>
             <p
               className={`mt-1 font-mono text-xl font-bold tabular-nums ${
-                active.buyRatio1h >= 50 ? 'text-emerald-400' : 'text-red-400'
+                activeBuyRatioPct >= 50 ? 'text-emerald-400' : 'text-red-400'
               }`}
             >
-              {active.buyRatio1h.toFixed(1)}% Buy
+              {activeBuyRatioPct.toFixed(1)}% Buy
             </p>
             <p className="mt-1 font-mono text-xs text-slate-400 tabular-nums">
               {active.txns1hBuys} buys · {active.txns1hSells} sells
@@ -814,7 +1260,10 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
               <div>
                 <p className="text-xs text-slate-400">
-                  Sentiment Verdict · {analysis.symbol}
+                  Sentiment Verdict · {analysis.symbol} ·{' '}
+                  <span className="font-mono text-emerald-300">
+                    {getPumpFunChainMeta(analysis.chainId || active?.chainId, analysis.mint).shortLabel}
+                  </span>
                 </p>
                 <h3
                   className={`mt-1 font-display text-2xl font-bold ${getSentimentColorClass(
