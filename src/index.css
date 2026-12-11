@@ -382,6 +382,266 @@ html[data-holiday-theme='idul_fitri'] {
   --qv-gradient: linear-gradient(135deg, #10B981, #EAB308);
 }
 
+/* Moonlit Night (Watercolor) Backdrop Theme */
+@keyframes qv-moon-twinkle {
+  0%, 100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes qv-moon-cloud-drift {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(130px);
+  }
+}
+
+@keyframes qv-moon-ripple {
+  from {
+    opacity: 0.25;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 0.85;
+    transform: translateX(6px);
+  }
+}
+
+@keyframes qv-moon-firefly {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(40px, -90px);
+    opacity: 0.3;
+  }
+}
+
+.qv-moon-tw {
+  animation: qv-moon-twinkle 4s ease-in-out infinite;
+}
+
+.qv-moon-dr {
+  animation: qv-moon-cloud-drift 90s ease-in-out infinite alternate;
+}
+
+.qv-moon-rp {
+  animation: qv-moon-ripple 5s ease-in-out infinite alternate;
+}
+
+.qv-moon-fly i {
+  position: absolute;
+  border-radius: 50%;
+  background: #fff6c8;
+  box-shadow: 0 0 10px 4px rgba(255, 240, 170, 0.7);
+  animation: qv-moon-firefly 14s ease-in-out infinite alternate;
+}
+
+.qv-moon-frame {
+  position: fixed;
+  top: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(138, 122, 156, 0.72), rgba(95, 92, 138, 0.65));
+  border: 0 solid rgba(75, 64, 98, 0.75);
+}
+
+.qv-moon-frame-l {
+  left: 0;
+  bottom: 0;
+  width: clamp(6px, 0.9vw, 14px);
+  background: linear-gradient(90deg, #8a7a9c 0 60%, #a597b6 60% 76%, #76668a 76%);
+  border-right-width: 1px;
+  box-shadow: 4px 0 18px rgba(45, 34, 78, 0.25);
+}
+
+.qv-moon-frame-r {
+  right: 0;
+  bottom: 0;
+  width: clamp(6px, 0.9vw, 14px);
+  border-left-width: 1px;
+}
+
+.qv-moon-frame-t {
+  left: 0;
+  right: 0;
+  height: clamp(5px, 0.7vw, 10px);
+  border-bottom-width: 1px;
+}
+
+.qv-moon-paper {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.11;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+}
+
+@keyframes qv-moon-shooting-star {
+  0%, 72% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scaleX(0.4);
+  }
+  77% {
+    opacity: 0.95;
+    transform: translate3d(-70px, 24px, 0) scaleX(1);
+  }
+  86% {
+    opacity: 0;
+    transform: translate3d(-185px, 62px, 0) scaleX(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-185px, 62px, 0) scaleX(0.4);
+  }
+}
+
+@keyframes qv-moon-halo-pulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes qv-moon-mote-float {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.85);
+    opacity: 0.22;
+  }
+  45% {
+    transform: translate3d(var(--qv-fall-drift, 18px), -34px, 0) scale(1.15);
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(calc(var(--qv-fall-drift, 18px) * -0.5), -74px, 0) scale(0.9);
+    opacity: 0.18;
+  }
+}
+
+.qv-moon-shooting-star {
+  transform-origin: right center;
+  animation: qv-moon-shooting-star 10.5s ease-out infinite;
+}
+
+.qv-moon-halo-pulse {
+  transform-origin: center;
+  animation: qv-moon-halo-pulse 5.2s ease-in-out infinite;
+}
+
+.qv-moon-mote {
+  position: absolute;
+  will-change: transform, opacity;
+  animation: qv-moon-mote-float var(--qv-fall-dur, 11s) ease-in-out var(--qv-fall-delay, 0s) infinite alternate;
+}
+
+html[data-holiday-theme='moonlit_night'] {
+  --qv-mint: #A5B4FC;
+  --qv-purple: #C4B5FD;
+  --qv-navy: #9b9cc9;
+  --qv-surface: rgba(24, 31, 66, 0.84);
+  --qv-surface-soft: rgba(19, 25, 56, 0.80);
+  --qv-white: #F8FAFC;
+  --qv-gradient: linear-gradient(135deg, #434B8C 0%, #5F54AE 52%, #7C6FF6 100%);
+}
+
+html[data-holiday-theme='moonlit_night'] body {
+  background: #9b9cc9;
+}
+
+/* Harmonize main cards & surfaces with twilight-indigo watercolor backdrop */
+html[data-holiday-theme='moonlit_night'] main .bg-\[\#0F172A\],
+html[data-holiday-theme='moonlit_night'] main .bg-\[\#10192B\],
+html[data-holiday-theme='moonlit_night'] main .bg-\[\#111A2E\],
+html[data-holiday-theme='moonlit_night'] main .bg-\[\#0D1526\],
+html[data-holiday-theme='moonlit_night'] main .bg-\[\#0F1623\],
+html[data-holiday-theme='moonlit_night'] main .bg-\[\#0B1220\] {
+  background-color: rgba(23, 30, 64, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+html[data-holiday-theme='moonlit_night'] main .border-white\/\[0\.08\],
+html[data-holiday-theme='moonlit_night'] main .border-white\/\[0\.10\],
+html[data-holiday-theme='moonlit_night'] main .border-slate-800 {
+  border-color: rgba(199, 210, 254, 0.18);
+}
+
+/* Special Moonlit Night Button Design (matching Natal button positions & silhouette) */
+html[data-holiday-theme='moonlit_night'] .btn-primary,
+html[data-holiday-theme='moonlit_night'] button.bg-emerald-500,
+html[data-holiday-theme='moonlit_night'] a.bg-emerald-500,
+html[data-holiday-theme='moonlit_night'] .qv-moon-cap,
+html[data-holiday-theme='moonlit_night'] .qv-moon-cap-sm {
+  position: relative;
+  overflow: visible !important;
+}
+
+html[data-holiday-theme='moonlit_night'] .btn-primary,
+html[data-holiday-theme='moonlit_night'] button.bg-emerald-500,
+html[data-holiday-theme='moonlit_night'] a.bg-emerald-500 {
+  background: linear-gradient(135deg, #3D4585 0%, #584EA3 56%, #7C66C9 100%) !important;
+  color: #FFFDF7 !important;
+  border: 1px solid rgba(253, 230, 138, 0.55) !important;
+  box-shadow: 0 4px 16px rgba(67, 56, 152, 0.34), inset 0 1px 0 rgba(232, 234, 255, 0.35);
+}
+
+html[data-holiday-theme='moonlit_night'] .btn-primary:hover:not(:disabled),
+html[data-holiday-theme='moonlit_night'] button.bg-emerald-500:hover:not(:disabled),
+html[data-holiday-theme='moonlit_night'] a.bg-emerald-500:hover {
+  filter: brightness(1.1);
+  border-color: rgba(254, 240, 138, 0.85) !important;
+}
+
+/* Luminous cloud-mist & starlight rim resting on top of Moonlit special buttons */
+html[data-holiday-theme='moonlit_night'] .btn-primary::before,
+html[data-holiday-theme='moonlit_night'] button.bg-emerald-500::before,
+html[data-holiday-theme='moonlit_night'] a.bg-emerald-500::before,
+html[data-holiday-theme='moonlit_night'] .qv-moon-cap::before,
+html[data-holiday-theme='moonlit_night'] .qv-moon-cap-sm::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: -5px;
+  height: 9px;
+  z-index: 2;
+  background-repeat: repeat-x;
+  background-size: 56px 9px;
+  background-position: top center;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 10' preserveAspectRatio='none'%3E%3Cpath d='M0,4 C4,0 10,0 14,3 C18,0 24,0 28,3 C33,0 39,0 43,3 C47,0 52,0 56,4 L56,5 C52,7 48,4 44,6 C40,8 35,4 30,6 C26,8 21,4 16,6 C11,8 6,4 0,6 Z' fill='%23EEF2FF' fill-opacity='0.94'/%3E%3Ccircle cx='14' cy='2.2' r='0.9' fill='%23FEF08A'/%3E%3Ccircle cx='43' cy='2.2' r='0.9' fill='%23FEF08A'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 1px 3px rgba(79, 70, 229, 0.55));
+}
+
+/* Crescent moon & twinkling star corner ornament on primary Moonlit buttons */
+html[data-holiday-theme='moonlit_night'] .btn-primary::after,
+html[data-holiday-theme='moonlit_night'] .qv-moon-cap::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  right: -5px;
+  top: -7px;
+  width: 14px;
+  height: 14px;
+  z-index: 3;
+  background-repeat: no-repeat;
+  background-size: contain;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M10.8 2.2a5.8 5.8 0 1 0 5.1 8.5 4.6 4.6 0 0 1-5.1-8.5z' fill='%23FDE68A' stroke='%23818CF8' stroke-width='0.8'/%3E%3Cpath d='M14.2 1.8l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z' fill='%23FFFBEB'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 0 4px rgba(253, 230, 138, 0.75));
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -402,7 +662,14 @@ html[data-holiday-theme='idul_fitri'] {
   .qv-snow-particle,
   .qv-sparkle-particle,
   .qv-bauble-sway,
-  .qv-fairy-twinkle {
+  .qv-fairy-twinkle,
+  .qv-moon-tw,
+  .qv-moon-dr,
+  .qv-moon-rp,
+  .qv-moon-fly i,
+  .qv-moon-shooting-star,
+  .qv-moon-halo-pulse,
+  .qv-moon-mote {
     animation: none !important;
   }
 }

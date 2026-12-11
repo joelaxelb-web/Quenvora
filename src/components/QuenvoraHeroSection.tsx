@@ -1,10 +1,9 @@
 import React from 'react';
-import { Snowflake, Target, TrendingUp } from 'lucide-react';
+import { Moon, Snowflake, Target, TrendingUp } from 'lucide-react';
 import { WalletSession } from '../types/solana';
 import { formatCompactUsd, shortenAddress } from '../utils/solanaWallet';
 import {
   HOLIDAY_THEME_MAP,
-  type HolidayDesignPreference,
   type ScheduledHolidayResolution,
 } from '../utils/festiveTheme';
 import { FestiveHeroDecor, HolidayCalendarControls } from './FestiveThemeDecor';
@@ -23,10 +22,8 @@ interface QuenvoraHeroSectionProps {
   customPriceAlertsCount: number;
   walletSession: WalletSession | null;
   holidayResolution: ScheduledHolidayResolution;
-  holidayAmbientEnabled: boolean;
-  onToggleHolidayPreference: (nextPref: HolidayDesignPreference) => void;
-  onToggleHolidayAmbient: () => void;
   onOpenHolidayCalendar: () => void;
+  onOpenBackgroundThemes: () => void;
   onSelectDailyTrade: () => void;
   onSelectSwingTrade: () => void;
   onToggleSentiment: () => void;
@@ -47,10 +44,8 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
     customPriceAlertsCount,
     walletSession,
     holidayResolution,
-    holidayAmbientEnabled,
-    onToggleHolidayPreference,
-    onToggleHolidayAmbient,
     onOpenHolidayCalendar,
+    onOpenBackgroundThemes,
     onSelectDailyTrade,
     onSelectSwingTrade,
     onToggleSentiment,
@@ -58,6 +53,7 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
     const holidayTheme = holidayResolution.effectiveTheme;
     const themeMeta = HOLIDAY_THEME_MAP[holidayTheme];
     const isNatal = holidayTheme === 'natal';
+    const isMoonlit = holidayTheme === 'moonlit_night';
 
     const heroBgGradient =
       holidayTheme === 'natal'
@@ -68,6 +64,8 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
         ? 'radial-gradient(62% 85% at 74% 35%, rgba(220, 38, 38, 0.26) 0%, rgba(69, 10, 10, 0.62) 48%, rgba(19, 7, 9, 0.96) 100%), radial-gradient(45% 60% at 18% 20%, rgba(250, 204, 21, 0.16) 0%, transparent 70%)'
         : holidayTheme === 'idul_fitri'
         ? 'radial-gradient(62% 85% at 74% 35%, rgba(16, 185, 129, 0.22) 0%, rgba(6, 78, 59, 0.58) 48%, rgba(6, 18, 14, 0.96) 100%), radial-gradient(45% 60% at 18% 20%, rgba(234, 179, 8, 0.15) 0%, transparent 70%)'
+        : holidayTheme === 'moonlit_night'
+        ? 'radial-gradient(62% 85% at 74% 35%, rgba(167, 139, 250, 0.22) 0%, rgba(30, 38, 76, 0.42) 48%, rgba(17, 23, 50, 0.62) 100%), radial-gradient(45% 60% at 18% 20%, rgba(253, 230, 138, 0.14) 0%, transparent 70%)'
         : 'radial-gradient(62% 85% at 74% 35%, rgba(45, 226, 177, 0.16) 0%, rgba(16, 48, 56, 0.55) 45%, rgba(11, 18, 32, 0.96) 100%), radial-gradient(45% 60% at 18% 20%, rgba(124, 92, 255, 0.14) 0%, transparent 70%)';
 
     const sectionBgClass =
@@ -79,6 +77,8 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
         ? 'bg-[#130709] border-amber-400/20'
         : holidayTheme === 'idul_fitri'
         ? 'bg-[#06120E] border-emerald-400/20'
+        : holidayTheme === 'moonlit_night'
+        ? 'bg-[#151C3A]/62 backdrop-blur-sm border-indigo-200/25'
         : 'bg-[#0B1220] border-white/[0.08]';
 
     const scrimClass =
@@ -90,6 +90,8 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
         ? 'from-[#130709]/90 via-[#130709]/55 to-[#130709]/82'
         : holidayTheme === 'idul_fitri'
         ? 'from-[#06120E]/90 via-[#06120E]/55 to-[#06120E]/82'
+        : holidayTheme === 'moonlit_night'
+        ? 'from-[#111732]/72 via-[#171F40]/38 to-[#111732]/65'
         : 'from-[#0B1220]/90 via-[#0B1220]/55 to-[#0B1220]/80';
 
     return (
@@ -142,14 +144,15 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
 
           <div
             className={`relative mx-auto max-w-[1440px] px-3.5 sm:px-6 ${
-              isNatal ? 'pt-11 sm:pt-14 pb-5 sm:pb-7' : 'pt-5 pb-5 sm:pt-8 sm:pb-7'
+              isNatal || isMoonlit ? 'pt-11 sm:pt-14 pb-5 sm:pb-7' : 'pt-5 pb-5 sm:pt-8 sm:pb-7'
             }`}
           >
             <div className="flex flex-col gap-4 sm:gap-5 lg:flex-row lg:items-end lg:justify-between">
               <div className="max-w-2xl space-y-2">
                 {holidayTheme !== 'default' ? (
-                  <p className="inline-flex items-center gap-1.5 text-xs font-medium tracking-wide text-amber-300">
+                  <p className="inline-flex items-center gap-1.5 text-xs font-medium tracking-wide text-amber-200">
                     {isNatal && <Snowflake className="h-3.5 w-3.5 text-sky-200 shrink-0" />}
+                    {isMoonlit && <Moon className="h-3.5 w-3.5 text-amber-200 shrink-0" />}
                     <span>{themeMeta.greeting}</span>
                   </p>
                 ) : holidayResolution.preference === 'standard' && holidayResolution.activeEvent ? (
@@ -169,20 +172,22 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
               </div>
 
               <div className="flex flex-col items-start lg:items-end gap-2.5 w-full lg:w-auto lg:shrink-0">
-                {/* Automatic Official Calendar Controls & Standard-Mode Toggle */}
+                {/* Date & Official Calendar + Dedicated Background Themes Settings */}
                 <HolidayCalendarControls
                   resolution={holidayResolution}
-                  ambientEnabled={holidayAmbientEnabled}
-                  onTogglePreference={onToggleHolidayPreference}
-                  onToggleAmbient={onToggleHolidayAmbient}
                   onOpenCalendar={onOpenHolidayCalendar}
+                  onOpenBackgroundThemes={onOpenBackgroundThemes}
                 />
 
                 <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto">
                   <div
                     role="tablist"
                     aria-label="Select Trading Mode"
-                    className="inline-flex items-center rounded-md border border-white/15 bg-[#0B1220]/80 p-0.5 backdrop-blur-sm"
+                    className={`inline-flex items-center rounded-md border p-0.5 backdrop-blur-sm ${
+                      isMoonlit
+                        ? 'border-indigo-200/30 bg-[#18204A]/80'
+                        : 'border-white/15 bg-[#0B1220]/80'
+                    }`}
                   >
                     <button
                       type="button"
@@ -193,6 +198,8 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
                         !isSwingWorkspace
                           ? isNatal
                             ? 'qv-snow-cap-sm bg-gradient-to-r from-red-600 to-red-700 text-white'
+                            : isMoonlit
+                            ? 'qv-moon-cap-sm bg-gradient-to-r from-[#434B8C] to-[#5F54AE] text-amber-100 border border-amber-200/40'
                             : 'bg-[#2DE2B1]/20 text-[#2DE2B1]'
                           : 'text-slate-300 hover:text-[#F2F6FC]'
                       }`}
@@ -209,6 +216,8 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
                         isSwingWorkspace
                           ? isNatal
                             ? 'qv-snow-cap-sm bg-gradient-to-r from-emerald-700 to-emerald-600 text-white'
+                            : isMoonlit
+                            ? 'qv-moon-cap-sm bg-gradient-to-r from-[#5B45A3] to-[#3B4D96] text-amber-100 border border-amber-200/40'
                             : 'bg-[#7C5CFF]/25 text-[#F2F6FC]'
                           : 'text-slate-300 hover:text-[#F2F6FC]'
                       }`}
@@ -224,6 +233,8 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
                     className={`inline-flex items-center gap-1.5 rounded-md border px-3 sm:px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                       isNatal
                         ? 'qv-snow-cap border-amber-300/45 bg-gradient-to-r from-emerald-800/90 to-red-800/85 text-white hover:brightness-110'
+                        : isMoonlit
+                        ? 'qv-moon-cap border-amber-200/50 bg-gradient-to-r from-[#343C75]/95 via-[#4E4699]/90 to-[#6A4CA8]/90 text-amber-50 hover:brightness-110'
                         : 'border-white/15 bg-[#0B1220]/75 text-[#F2F6FC] hover:border-[#2DE2B1]/50'
                     }`}
                   >
@@ -238,7 +249,11 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
         {/* 4-Column Hairline Stat Strip Directly Below Hero */}
         <section
           aria-label="Key Metrics Summary"
-          className={`border-b transition-colors duration-300 ${sectionBgClass}`}
+          className={`border-b transition-colors duration-300 ${
+            holidayTheme === 'moonlit_night'
+              ? 'bg-[#121834]/74 backdrop-blur-sm border-indigo-200/25'
+              : sectionBgClass
+          }`}
         >
           <div className="mx-auto grid max-w-[1440px] grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 px-3.5 sm:px-6 py-4 sm:py-5">
             <div className="border-t border-white/15 pt-3">
@@ -280,7 +295,11 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
               </p>
               <p
                 className={`mt-1.5 font-mono text-[11px] tabular-nums ${
-                  isNatal ? 'text-emerald-300' : 'text-[#2DE2B1]'
+                  isNatal
+                    ? 'text-emerald-300'
+                    : holidayTheme === 'moonlit_night'
+                    ? 'text-indigo-200'
+                    : 'text-[#2DE2B1]'
                 }`}
               >
                 {walletSession

@@ -97,12 +97,17 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
         ? 'bg-[#100608]'
         : holidayTheme === 'idul_fitri'
         ? 'bg-[#05100C]'
+        : holidayTheme === 'moonlit_night'
+        ? 'bg-[#111731]/82 backdrop-blur-sm'
         : 'bg-[#090F1C]';
+
+    const tickerBorderClass =
+      holidayTheme === 'moonlit_night' ? 'border-indigo-200/20' : 'border-white/[0.08]';
 
     return (
       <div
         aria-label="Trending Multi-Chain Coin Ticker"
-        className={`relative z-10 border-b border-white/[0.08] select-none transition-colors duration-300 ${tickerShellBg}`}
+        className={`relative z-10 border-b select-none transition-colors duration-300 ${tickerBorderClass} ${tickerShellBg}`}
       >
         <div className="mx-auto flex max-w-[1440px] items-center">
           {/* Compact TRENDING / LIVE status anchor */}
@@ -114,7 +119,7 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
                   }`
                 : 'Real-Time Multi-Chain Price Feed'
             }
-            className={`shrink-0 flex items-center gap-1.5 border-r border-white/[0.08] px-2.5 sm:px-4 py-2 text-[10px] sm:text-[11px] font-mono font-semibold tracking-wider ${tickerShellBg}`}
+            className={`shrink-0 flex items-center gap-1.5 border-r px-2.5 sm:px-4 py-2 text-[10px] sm:text-[11px] font-mono font-semibold tracking-wider ${tickerBorderClass} ${tickerShellBg}`}
           >
             <span
               aria-hidden="true"
@@ -123,6 +128,8 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
                   ? 'bg-amber-400'
                   : holidayTheme === 'natal'
                   ? 'bg-red-400 animate-pulse'
+                  : holidayTheme === 'moonlit_night'
+                  ? 'bg-indigo-300 animate-pulse'
                   : 'bg-[#2DE2B1] animate-pulse'
               }`}
             />
@@ -132,6 +139,8 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
                   ? 'text-amber-300'
                   : holidayTheme === 'natal'
                   ? 'text-amber-300'
+                  : holidayTheme === 'moonlit_night'
+                  ? 'text-indigo-200'
                   : 'text-[#2DE2B1]'
               }
             >
@@ -237,7 +246,9 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
 
         {/* Context Strip Directly Under Trending Coin Bar */}
         <div
-          className={`border-t border-white/[0.06] transition-colors duration-300 ${
+          className={`border-t transition-colors duration-300 ${
+            holidayTheme === 'moonlit_night' ? 'border-indigo-200/15' : 'border-white/[0.06]'
+          } ${
             holidayTheme === 'natal'
               ? 'bg-[#081311]'
               : holidayTheme === 'tahun_baru'
@@ -246,6 +257,8 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
               ? 'bg-[#130709]'
               : holidayTheme === 'idul_fitri'
               ? 'bg-[#06120E]'
+              : holidayTheme === 'moonlit_night'
+              ? 'bg-[#141A36]/78 backdrop-blur-sm'
               : 'bg-[#0B1220]'
           }`}
         >

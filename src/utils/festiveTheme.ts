@@ -1,6 +1,12 @@
-export type HolidayThemeId = 'natal' | 'tahun_baru' | 'imlek' | 'idul_fitri' | 'default';
-export type HolidayEventThemeId = Exclude<HolidayThemeId, 'default'>;
-export type HolidayDesignPreference = 'auto' | 'standard';
+export type HolidayThemeId =
+  | 'natal'
+  | 'tahun_baru'
+  | 'imlek'
+  | 'idul_fitri'
+  | 'moonlit_night'
+  | 'default';
+export type HolidayEventThemeId = Exclude<HolidayThemeId, 'default' | 'moonlit_night'>;
+export type HolidayDesignPreference = 'auto' | 'standard' | 'moonlit_night';
 
 export interface HolidayThemeMeta {
   id: HolidayThemeId;
@@ -12,7 +18,7 @@ export interface HolidayThemeMeta {
   surfaceTintHex: string;
   canvasBgHex: string;
   hasSnowButtons: boolean;
-  ambientMode: 'snow' | 'sparkle' | 'lantern' | 'crescent' | 'none';
+  ambientMode: 'snow' | 'sparkle' | 'lantern' | 'crescent' | 'firefly' | 'none';
 }
 
 export interface OfficialHolidayEvent {
@@ -85,6 +91,18 @@ export const HOLIDAY_THEMES: HolidayThemeMeta[] = [
     ambientMode: 'crescent',
   },
   {
+    id: 'moonlit_night',
+    label: 'Moonlit Night (Watercolor)',
+    shortLabel: 'Moonlit Night',
+    greeting: 'Moonlit Night Backdrop · Watercolor Edition',
+    accentHex: '#C4B5FD',
+    secondaryHex: '#FDE68A',
+    surfaceTintHex: '#181E3A',
+    canvasBgHex: '#9B9CC9',
+    hasSnowButtons: false,
+    ambientMode: 'firefly',
+  },
+  {
     id: 'default',
     label: 'Standard Website Design',
     shortLabel: 'Standard',
@@ -103,7 +121,8 @@ export const HOLIDAY_THEME_MAP: Record<HolidayThemeId, HolidayThemeMeta> = {
   tahun_baru: HOLIDAY_THEMES[1],
   imlek: HOLIDAY_THEMES[2],
   idul_fitri: HOLIDAY_THEMES[3],
-  default: HOLIDAY_THEMES[4],
+  moonlit_night: HOLIDAY_THEMES[4],
+  default: HOLIDAY_THEMES[5],
 };
 
 // Tanggal resmi Kemenag RI / SKB 3 Menteri (MABIMS) untuk 1 Syawal & verifikasi Imlek
@@ -361,7 +380,11 @@ export function resolveScheduledHolidayForDate(
   const daysUntilNext = nextEvent ? diffDaysBetweenKeys(todayKey, nextEvent.startDateKey) : null;
 
   const effectiveTheme: HolidayThemeId =
-    preference === 'standard' || !activeEvent ? 'default' : activeEvent.themeId;
+    preference === 'moonlit_night'
+      ? 'moonlit_night'
+      : preference === 'standard' || !activeEvent
+      ? 'default'
+      : activeEvent.themeId;
 
   return {
     todayKey,
@@ -405,7 +428,7 @@ export const STORAGE_HOLIDAY_AMBIENT_KEY = 'quenvora_holiday_ambient_v1';
 export function readStoredHolidayPreference(): HolidayDesignPreference {
   try {
     const raw = localStorage.getItem(STORAGE_HOLIDAY_PREFERENCE_KEY);
-    if (raw === 'standard') return 'standard';
+    if (raw === 'standard' || raw === 'moonlit_night') return raw;
   } catch {
     // Ignore storage access errors
   }

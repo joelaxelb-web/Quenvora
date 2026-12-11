@@ -82,7 +82,11 @@ import { beginGlobalRefresh } from './utils/refreshFeedback';
 import { GlobalRefreshBar } from './components/GlobalRefreshBar';
 import { LiveCoinTickerBar } from './components/LiveCoinTickerBar';
 import { QuenvoraHeroSection } from './components/QuenvoraHeroSection';
-import { FestiveAmbientBackdrop, HolidayCalendarModal } from './components/FestiveThemeDecor';
+import {
+  BackgroundThemesModal,
+  FestiveAmbientBackdrop,
+  HolidayCalendarModal,
+} from './components/FestiveThemeDecor';
 import {
   applyHolidayThemeToDocument,
   readStoredHolidayAmbientEnabled,
@@ -147,9 +151,6 @@ const SwingTradeView = React.lazy(() =>
 );
 const TokenChartModal = React.lazy(() =>
   import('./components/TokenChartPanel').then((mod) => ({ default: mod.TokenChartModal }))
-);
-const MobileQrApproveView = React.lazy(() =>
-  import('./components/MobileQrApproveView').then((mod) => ({ default: mod.MobileQrApproveView }))
 );
 const MobileTradeLauncherModal = React.lazy(() =>
   import('./components/MobileTradeLauncherModal').then((mod) => ({
@@ -675,49 +676,7 @@ export default function App() {
   const [savedWallets, setSavedWallets] = useState<SavedWalletLoginRecord[]>([]);
   const [nonPhantomBootReady, setNonPhantomBootReady] = useState(false);
 
-  const [qrApproveParams, setQrApproveParams] = useState<{
-    sessionId: string;
-    challengeNonce: string;
-    targetChain: string;
-    walletHint?: string;
-    autoSign?: boolean;
-    tsParam?: number;
-  } | null>(() => {
-    if (typeof window === 'undefined') return null;
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const qrSession = params.get('qrSession')?.trim() || '';
-      const challenge = params.get('challenge')?.trim() || '';
-      if (!qrSession || !challenge) return null;
-      const chain = params.get('chain')?.trim() || 'all';
-      const walletHint = params.get('wallet')?.trim().toLowerCase() || undefined;
-      const autoSignRaw = params.get('autoSign')?.trim();
-      const autoSign = autoSignRaw === undefined ? true : autoSignRaw !== '0' && autoSignRaw !== 'false';
-      const tsRaw = Number(params.get('ts'));
-      return {
-        sessionId: qrSession,
-        challengeNonce: challenge,
-        targetChain: chain,
-        walletHint,
-        autoSign,
-        tsParam: Number.isFinite(tsRaw) && tsRaw > 0 ? tsRaw : undefined,
-      };
-    } catch {
-      return null;
-    }
-  });
-
-  const [activeView, setActiveView] = useState<ActiveView>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const sp = new URLSearchParams(window.location.search);
-        if (sp.get('mobileLogin') === '1') return 'portfolio';
-      } catch {
-        // Ignore query parse error
-      }
-    }
-    return 'market';
-  });
+  const [activeView, setActiveView] = useState<ActiveView>('market');
   const activeViewRef = useRef<ActiveView>(activeView);
   activeViewRef.current = activeView;
   const [mobileTradeTarget, setMobileTradeTarget] = useState<MobileTradeAppTarget | null>(null);
@@ -789,6 +748,7 @@ export default function App() {
   );
   const [calendarNow, setCalendarNow] = useState<Date>(() => new Date());
   const [holidayCalendarOpen, setHolidayCalendarOpen] = useState(false);
+  const [backgroundThemesOpen, setBackgroundThemesOpen] = useState(false);
   const [holidayAmbientEnabled, setHolidayAmbientEnabled] = useState<boolean>(
     readStoredHolidayAmbientEnabled
   );
@@ -1535,22 +1495,6 @@ export default function App() {
           ? `Syncing ${chainMeta.nativeSymbol} (${chainMeta.label}) balance via EVM RPC...`
           : 'Syncing SOL & SPL token balances via Solana RPC...',
       });
-      try {
-        const cleanUrl = new URL(window.location.href);
-        if (cleanUrl.searchParams.has('mobileLogin')) {
-          cleanUrl.searchParams.delete('mobileLogin');
-          cleanUrl.searchParams.delete('wallet');
-          cleanUrl.searchParams.delete('family');
-          cleanUrl.searchParams.delete('chain');
-          window.history.replaceState(
-            {},
-            '',
-            `${cleanUrl.pathname}${cleanUrl.search}${cleanUrl.hash}`
-          );
-        }
-      } catch {
-        // Ignore history errors
-      }
       setActiveView('portfolio');
       void refreshSavedWallets();
 
@@ -4605,8 +4549,6 @@ export default function App() {
     [alerts]
   );
 
-  const [logoImgFailed, setLogoImgFailed] = useState(false);
-
   const isSwingWorkspace = activeView === 'swing';
   const customPriceAlertsCount = useMemo(
     () => Object.keys(customPriceAlerts).length,
@@ -4622,41 +4564,6 @@ export default function App() {
   const handleToggleSentimentFromHero = useCallback(() => {
     setActiveView((prev) => (prev === 'sentiment' ? 'market' : 'sentiment'));
   }, []);
-  const handleProceedFromQrApprove = useCallback(
-    (authResult?: {
-      address: string;
-      provider: WalletProviderType;
-      walletChain: string;
-      isEvm: boolean;
-      verified: boolean;
-      authMethod: 'ed25519_sig' | 'evm_typed_data_v4' | 'evm_personal_sign';
-      verifiedAt: string;
-    }) => {
-      try {
-        const cleanUrl = new URL(window.location.href);
-        cleanUrl.searchParams.delete('qrSession');
-        cleanUrl.searchParams.delete('challenge');
-        cleanUrl.searchParams.delete('chain');
-        cleanUrl.searchParams.delete('wallet');
-        cleanUrl.searchParams.delete('autoSign');
-        cleanUrl.searchParams.delete('ts');
-        window.history.replaceState(
-          {},
-          '',
-          `${cleanUrl.pathname}${cleanUrl.search}${cleanUrl.hash}`
-        );
-      } catch {
-        // Ignore history errors
-      }
-      setQrApproveParams(null);
-      if (authResult) {
-        void handleWalletAuthenticated(authResult);
-      } else {
-        setActiveView('market');
-      }
-    },
-    [handleWalletAuthenticated]
-  );
 
   const showDailyToastStack =
     !isSwingWorkspace &&
@@ -4665,28 +4572,6 @@ export default function App() {
       priceToastAlert !== null ||
       whaleFollowToast !== null ||
       earlyWhaleToast !== null);
-
-  if (qrApproveParams) {
-    return (
-      <Suspense
-        fallback={
-          <div className="min-h-screen bg-[#0B1220] flex items-center justify-center px-4">
-            <div className="h-64 w-full max-w-md animate-pulse rounded-2xl border border-slate-800 bg-[#0F1623]" />
-          </div>
-        }
-      >
-        <MobileQrApproveView
-          sessionId={qrApproveParams.sessionId}
-          challengeNonce={qrApproveParams.challengeNonce}
-          targetChain={qrApproveParams.targetChain}
-          walletHint={qrApproveParams.walletHint}
-          autoSign={qrApproveParams.autoSign}
-          tsParam={qrApproveParams.tsParam}
-          onProceedToDashboard={handleProceedFromQrApprove}
-        />
-      </Suspense>
-    );
-  }
 
   const rootBgClass =
     holidayTheme === 'natal'
@@ -4697,6 +4582,8 @@ export default function App() {
       ? 'bg-[#130709]'
       : holidayTheme === 'idul_fitri'
       ? 'bg-[#06120E]'
+      : holidayTheme === 'moonlit_night'
+      ? 'bg-transparent'
       : 'bg-[#0B1220]';
 
   const headerThemeClass =
@@ -4708,6 +4595,8 @@ export default function App() {
       ? 'border-amber-400/20 bg-[#130709]/92'
       : holidayTheme === 'idul_fitri'
       ? 'border-emerald-400/20 bg-[#06120E]/92'
+      : holidayTheme === 'moonlit_night'
+      ? 'border-indigo-200/20 bg-[#131936]/78'
       : 'border-white/[0.08] bg-[#0B1220]/95';
 
   const navUnderlineClass =
@@ -4719,6 +4608,8 @@ export default function App() {
       ? 'bg-amber-400'
       : holidayTheme === 'idul_fitri'
       ? 'bg-emerald-400'
+      : holidayTheme === 'moonlit_night'
+      ? 'bg-indigo-300'
       : 'bg-[#2DE2B1]';
 
   return (
@@ -4731,29 +4622,74 @@ export default function App() {
       {/* Montra-Inspired Clean 3-Zone Header with Quenvora Logo */}
       <header className={`sticky top-0 z-30 border-b backdrop-blur-sm transition-colors duration-300 ${headerThemeClass}`}>
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 sm:gap-6 xl:gap-8 px-3.5 sm:px-6 py-2.5 sm:py-3">
-          {/* Zone 1: Quenvora Brand Mark */}
+          {/* Zone 1: Transparent Theme-Adaptive Quenvora Brand Mark */}
           <a
             href="#top"
             onClick={(e) => {
               e.preventDefault();
               setActiveView('market');
             }}
-            className="inline-flex items-center whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2DE2B1] rounded"
+            className="group inline-flex items-center gap-2 sm:gap-2.5 bg-transparent whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2DE2B1] rounded"
             aria-label="Quenvora Home"
           >
-            {!logoImgFailed ? (
-              <img
-                src={`${import.meta.env.BASE_URL}assets/aistudio/quenvora-logo-on-dark_286bd36f.png`}
-                alt="Quenvora"
-                className="h-6 sm:h-7 w-auto object-contain select-none"
-                decoding="async"
-                onError={() => setLogoImgFailed(true)}
-              />
-            ) : (
-              <span className="font-display text-base sm:text-lg font-bold tracking-tight text-[#F2F6FC]">
-                Quenvora
-              </span>
-            )}
+            {(() => {
+              const logoColors =
+                holidayTheme === 'moonlit_night'
+                  ? { start: '#E0E7FF', mid: '#A5B4FC', end: '#818CF8', dot: '#FDE68A' }
+                  : holidayTheme === 'natal'
+                  ? { start: '#34D399', mid: '#FBBF24', end: '#EF4444', dot: '#FDE047' }
+                  : holidayTheme === 'tahun_baru'
+                  ? { start: '#38BDF8', mid: '#FBBF24', end: '#F59E0B', dot: '#FDE047' }
+                  : holidayTheme === 'imlek'
+                  ? { start: '#FACC15', mid: '#FB7185', end: '#DC2626', dot: '#FEF08A' }
+                  : holidayTheme === 'idul_fitri'
+                  ? { start: '#10B981', mid: '#34D399', end: '#EAB308', dot: '#FDE047' }
+                  : { start: '#2DE2B1', mid: '#4CA8F0', end: '#7C5CFF', dot: '#2DE2B1' };
+              return (
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 38 36"
+                  className="h-6 sm:h-7 w-auto shrink-0 select-none transition-transform duration-200 group-hover:scale-[1.03]"
+                  fill="none"
+                >
+                  <defs>
+                    <linearGradient id="qvHeaderArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor={logoColors.start} />
+                      <stop offset="55%" stopColor={logoColors.mid} />
+                      <stop offset="100%" stopColor={logoColors.end} />
+                    </linearGradient>
+                    <linearGradient id="qvHeaderTailGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+                      <stop offset="0%" stopColor={logoColors.end} />
+                      <stop offset="65%" stopColor={logoColors.mid} />
+                      <stop offset="100%" stopColor={logoColors.dot} />
+                    </linearGradient>
+                  </defs>
+                  <path
+                    d="M24.6 19.5 A10.2 10.2 0 1 0 17.5 25.9"
+                    stroke="url(#qvHeaderArcGrad)"
+                    strokeWidth="3.8"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M17.6 25.8 L19.8 30.2 L23.2 24.4 L25.8 27.8 L31.8 17.8"
+                    stroke="url(#qvHeaderTailGrad)"
+                    strokeWidth="2.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <circle cx="32" cy="17.3" r="2.7" fill={logoColors.dot} />
+                </svg>
+              );
+            })()}
+            <span
+              className={`font-display text-[17px] sm:text-[19px] font-bold tracking-tight leading-none select-none ${
+                holidayTheme === 'moonlit_night'
+                  ? 'text-[#F8FAFC] drop-shadow-[0_1px_8px_rgba(199,210,254,0.28)]'
+                  : 'text-[#F2F6FC]'
+              }`}
+            >
+              Quenvora
+            </span>
           </a>
 
           {/* Zone 2: Clean Single-Line Editorial Navigation Links (Laptop/Desktop) */}
@@ -4815,7 +4751,11 @@ export default function App() {
               rel="noopener noreferrer"
               aria-label="Official Quenvora X Account (@quenvora)"
               title="Follow Quenvora on X (@quenvora)"
-              className="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-md border border-white/15 bg-[#10192B] text-slate-200 hover:border-[#2DE2B1]/60 hover:bg-[#15223B] hover:text-white transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2DE2B1]"
+              className={`inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-md border transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2DE2B1] ${
+                holidayTheme === 'moonlit_night'
+                  ? 'border-indigo-200/30 bg-[#1C2454]/85 text-indigo-100 hover:border-amber-200/60 hover:bg-[#27316E] hover:text-white'
+                  : 'border-white/15 bg-[#10192B] text-slate-200 hover:border-[#2DE2B1]/60 hover:bg-[#15223B] hover:text-white'
+              }`}
             >
               <XSocialLogo className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </a>
@@ -4826,6 +4766,8 @@ export default function App() {
                 className={`inline-flex items-center gap-1.5 sm:gap-2 rounded-md border px-2.5 sm:px-3.5 py-1.5 sm:py-2 font-mono text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   holidayTheme === 'natal'
                     ? 'qv-snow-cap border-amber-300/50 bg-gradient-to-r from-emerald-900/90 to-red-900/80 text-white hover:brightness-110'
+                    : holidayTheme === 'moonlit_night'
+                    ? 'qv-moon-cap border-amber-200/50 bg-gradient-to-r from-[#2D356B]/95 via-[#434B8C]/90 to-[#5E4B9E]/90 text-amber-50 hover:brightness-110'
                     : activeView === 'portfolio'
                     ? 'border-[#2DE2B1]/70 bg-[#111D33] text-[#F2F6FC]'
                     : 'border-white/15 bg-[#10192B] text-[#F2F6FC] hover:border-[#2DE2B1]/50'
@@ -4881,6 +4823,8 @@ export default function App() {
                 activeView === item.id
                   ? holidayTheme === 'natal'
                     ? 'text-amber-300 font-semibold'
+                    : holidayTheme === 'moonlit_night'
+                    ? 'text-amber-200 font-semibold'
                     : 'text-[#2DE2B1] font-semibold'
                   : 'text-slate-400 hover:text-[#F2F6FC]'
               }`}
@@ -5534,10 +5478,8 @@ export default function App() {
           customPriceAlertsCount={customPriceAlertsCount}
           walletSession={walletSession}
           holidayResolution={holidayResolution}
-          holidayAmbientEnabled={holidayAmbientEnabled}
-          onToggleHolidayPreference={handleToggleHolidayPreference}
-          onToggleHolidayAmbient={handleToggleHolidayAmbient}
           onOpenHolidayCalendar={() => setHolidayCalendarOpen(true)}
+          onOpenBackgroundThemes={() => setBackgroundThemesOpen(true)}
           onSelectDailyTrade={handleSelectDailyTradeFromHero}
           onSelectSwingTrade={handleSelectSwingTradeFromHero}
           onToggleSentiment={handleToggleSentimentFromHero}
@@ -5562,7 +5504,13 @@ export default function App() {
 
           {(activeView === 'market' || activeView === 'sentiment') && (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex items-center gap-1 rounded-lg border border-white/[0.10] bg-[#10192B] p-1">
+              <div
+                className={`inline-flex items-center gap-1 rounded-lg border p-1 ${
+                  holidayTheme === 'moonlit_night'
+                    ? 'border-indigo-200/25 bg-[#18204A]/80 backdrop-blur-sm'
+                    : 'border-white/[0.10] bg-[#10192B]'
+                }`}
+              >
                 <button
                   type="button"
                   onClick={() => setActiveView('market')}
@@ -5570,6 +5518,8 @@ export default function App() {
                     activeView === 'market'
                       ? holidayTheme === 'natal'
                         ? 'qv-snow-cap-sm bg-gradient-to-r from-red-600/90 to-emerald-700/90 text-white'
+                        : holidayTheme === 'moonlit_night'
+                        ? 'qv-moon-cap-sm bg-gradient-to-r from-[#434B8C]/95 to-[#6D56B8]/95 text-amber-100 border border-amber-200/35'
                         : 'bg-[#1A2640] text-[#F2F6FC]'
                       : 'text-slate-400 hover:text-[#F2F6FC]'
                   }`}
@@ -5583,6 +5533,8 @@ export default function App() {
                     activeView === 'sentiment'
                       ? holidayTheme === 'natal'
                         ? 'qv-snow-cap-sm bg-gradient-to-r from-emerald-700/90 to-red-600/90 text-white'
+                        : holidayTheme === 'moonlit_night'
+                        ? 'qv-moon-cap-sm bg-gradient-to-r from-[#5B49A8]/95 to-[#3B4685]/95 text-amber-100 border border-amber-200/35'
                         : 'bg-[#1A2640] text-[#F2F6FC]'
                       : 'text-slate-400 hover:text-[#F2F6FC]'
                   }`}
@@ -5975,10 +5927,37 @@ export default function App() {
       </main>
 
       {/* Dedicated Website Official Social Media Footer */}
-      <footer className="relative z-10 border-t border-white/[0.08] bg-[#080E1A]/90 backdrop-blur-sm">
-        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 px-4 sm:px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
+      <footer
+        className={`relative z-10 border-t backdrop-blur-md transition-colors duration-300 ${
+          holidayTheme === 'moonlit_night'
+            ? 'border-indigo-200/20 bg-[#121730]/82'
+            : 'border-white/[0.08] bg-[#080E1A]/90'
+        }`}
+      >
+        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 px-4 sm:px-6 py-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+          <div className="space-y-1 min-w-0 lg:max-w-md">
             <div className="flex items-center gap-2">
+              <svg aria-hidden="true" viewBox="0 0 38 36" className="h-4 w-auto shrink-0" fill="none">
+                <path
+                  d="M24.6 19.5 A10.2 10.2 0 1 0 17.5 25.9"
+                  stroke={holidayTheme === 'moonlit_night' ? '#A5B4FC' : '#2DE2B1'}
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M17.6 25.8 L19.8 30.2 L23.2 24.4 L25.8 27.8 L31.8 17.8"
+                  stroke={holidayTheme === 'moonlit_night' ? '#C4B5FD' : '#7C5CFF'}
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <circle
+                  cx="32"
+                  cy="17.3"
+                  r="2.7"
+                  fill={holidayTheme === 'moonlit_night' ? '#FDE68A' : '#2DE2B1'}
+                />
+              </svg>
               <span className="font-display text-sm font-bold tracking-tight text-[#F2F6FC]">
                 Quenvora
               </span>
@@ -5992,8 +5971,8 @@ export default function App() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+          <div className="flex items-center gap-2 sm:gap-2.5 flex-nowrap overflow-x-auto max-w-full shrink-0 pb-0.5 lg:pb-0">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400 whitespace-nowrap shrink-0">
               Official Socials
             </span>
             <a
@@ -6001,33 +5980,69 @@ export default function App() {
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Visit official Quenvora X account at https://x.com/quenvora"
-              className="group inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#10192B] px-3.5 py-2 text-xs font-semibold text-slate-100 hover:border-[#2DE2B1]/60 hover:bg-[#15223B] hover:text-white transition-colors"
+              className={`group inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold text-slate-100 hover:text-white transition-colors whitespace-nowrap shrink-0 ${
+                holidayTheme === 'moonlit_night'
+                  ? 'border-indigo-200/25 bg-[#1B224D]/90 hover:border-amber-200/55 hover:bg-[#242D64]'
+                  : 'border-white/15 bg-[#10192B] hover:border-[#2DE2B1]/60 hover:bg-[#15223B]'
+              }`}
             >
-              <XSocialLogo className="h-4 w-4 text-white group-hover:text-[#2DE2B1] transition-colors shrink-0" />
+              <XSocialLogo
+                className={`h-3.5 w-3.5 text-white transition-colors shrink-0 ${
+                  holidayTheme === 'moonlit_night' ? 'group-hover:text-amber-200' : 'group-hover:text-[#2DE2B1]'
+                }`}
+              />
               <span className="font-mono">@quenvora</span>
-              <ExternalLink className="h-3.5 w-3.5 text-slate-400 group-hover:text-[#2DE2B1] transition-colors shrink-0" />
+              <ExternalLink
+                className={`h-3 w-3 text-slate-400 transition-colors shrink-0 ${
+                  holidayTheme === 'moonlit_night' ? 'group-hover:text-amber-200' : 'group-hover:text-[#2DE2B1]'
+                }`}
+              />
             </a>
             <a
               href={QUENVORA_TIKTOK_URL}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Visit official Quenvora TikTok account at https://www.tiktok.com/@quenvora.chainlabs"
-              className="group inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#10192B] px-3.5 py-2 text-xs font-semibold text-slate-100 hover:border-[#2DE2B1]/60 hover:bg-[#15223B] hover:text-white transition-colors"
+              className={`group inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold text-slate-100 hover:text-white transition-colors whitespace-nowrap shrink-0 ${
+                holidayTheme === 'moonlit_night'
+                  ? 'border-indigo-200/25 bg-[#1B224D]/90 hover:border-amber-200/55 hover:bg-[#242D64]'
+                  : 'border-white/15 bg-[#10192B] hover:border-[#2DE2B1]/60 hover:bg-[#15223B]'
+              }`}
             >
-              <TikTokSocialLogo className="h-4 w-4 text-white group-hover:text-[#2DE2B1] transition-colors shrink-0" />
+              <TikTokSocialLogo
+                className={`h-3.5 w-3.5 text-white transition-colors shrink-0 ${
+                  holidayTheme === 'moonlit_night' ? 'group-hover:text-amber-200' : 'group-hover:text-[#2DE2B1]'
+                }`}
+              />
               <span className="font-mono">@quenvora.chainlabs</span>
-              <ExternalLink className="h-3.5 w-3.5 text-slate-400 group-hover:text-[#2DE2B1] transition-colors shrink-0" />
+              <ExternalLink
+                className={`h-3 w-3 text-slate-400 transition-colors shrink-0 ${
+                  holidayTheme === 'moonlit_night' ? 'group-hover:text-amber-200' : 'group-hover:text-[#2DE2B1]'
+                }`}
+              />
             </a>
             <a
               href={QUENVORA_INSTAGRAM_URL}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Visit official Quenvora Instagram account at https://www.instagram.com/quenvora.chainlabs/"
-              className="group inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#10192B] px-3.5 py-2 text-xs font-semibold text-slate-100 hover:border-[#2DE2B1]/60 hover:bg-[#15223B] hover:text-white transition-colors"
+              className={`group inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold text-slate-100 hover:text-white transition-colors whitespace-nowrap shrink-0 ${
+                holidayTheme === 'moonlit_night'
+                  ? 'border-indigo-200/25 bg-[#1B224D]/90 hover:border-amber-200/55 hover:bg-[#242D64]'
+                  : 'border-white/15 bg-[#10192B] hover:border-[#2DE2B1]/60 hover:bg-[#15223B]'
+              }`}
             >
-              <InstagramSocialLogo className="h-4 w-4 text-white group-hover:text-[#2DE2B1] transition-colors shrink-0" />
+              <InstagramSocialLogo
+                className={`h-3.5 w-3.5 text-white transition-colors shrink-0 ${
+                  holidayTheme === 'moonlit_night' ? 'group-hover:text-amber-200' : 'group-hover:text-[#2DE2B1]'
+                }`}
+              />
               <span className="font-mono">@quenvora.chainlabs</span>
-              <ExternalLink className="h-3.5 w-3.5 text-slate-400 group-hover:text-[#2DE2B1] transition-colors shrink-0" />
+              <ExternalLink
+                className={`h-3 w-3 text-slate-400 transition-colors shrink-0 ${
+                  holidayTheme === 'moonlit_night' ? 'group-hover:text-amber-200' : 'group-hover:text-[#2DE2B1]'
+                }`}
+              />
             </a>
           </div>
         </div>
@@ -6093,7 +6108,16 @@ export default function App() {
         open={holidayCalendarOpen}
         onClose={() => setHolidayCalendarOpen(false)}
         resolution={holidayResolution}
+        onOpenBackgroundThemes={() => setBackgroundThemesOpen(true)}
+      />
+
+      <BackgroundThemesModal
+        open={backgroundThemesOpen}
+        onClose={() => setBackgroundThemesOpen(false)}
+        resolution={holidayResolution}
+        ambientEnabled={holidayAmbientEnabled}
         onTogglePreference={handleToggleHolidayPreference}
+        onToggleAmbient={handleToggleHolidayAmbient}
       />
 
       {mobileTradeTarget && (
