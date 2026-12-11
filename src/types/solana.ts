@@ -50,6 +50,7 @@ export interface WalletSession {
   totalUsdValue: number;
   tokens: WalletTokenHolding[];
   rpcEndpoint?: string;
+  fetchedAt?: string;
 }
 
 export interface SavedWalletLoginRecord {
@@ -377,6 +378,9 @@ export interface FollowedWhaleTxPreview {
   feeSol: number;
   status: 'Success' | 'Failed';
   explorerUrl: string;
+  coinBuyCount?: number;
+  isEarlyBuy?: boolean;
+  entryStage?: 'early' | 'past_early';
 }
 
 export interface WhaleLookupResult {

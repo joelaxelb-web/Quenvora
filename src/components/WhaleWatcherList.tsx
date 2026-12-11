@@ -9,6 +9,7 @@ import {
   BellOff,
   BookmarkCheck,
   Check,
+  Clock,
   Download,
   Edit3,
   ExternalLink,
@@ -24,6 +25,7 @@ import {
   Upload,
   Wallet,
   X,
+  Zap,
 } from 'lucide-react';
 import type {
   FollowedWhaleLiveActivityItem,
@@ -101,6 +103,78 @@ function getEffectivePositionUsd(pos: WhaleCoinPositionPnl): number {
   return pos.holdingStatus === 'exited' ? pos.totalPnlUsd : pos.unrealizedPnlUsd;
 }
 
+function getWhaleBuyEntryInfo(act: FollowedWhaleLiveActivityItem): {
+  buyCount: number | null;
+  isEarly: boolean;
+  isPastEarly: boolean;
+} {
+  if (act.tradeSide !== 'buy') {
+    return { buyCount: null, isEarly: false, isPastEarly: false };
+  }
+  const count =
+    typeof act.coinBuyCount === 'number' && act.coinBuyCount >= 1
+      ? act.coinBuyCount
+      : null;
+  if (act.entryStage === 'past_early' || act.isEarlyBuy === false || (count !== null && count > 3)) {
+    return { buyCount: count, isEarly: false, isPastEarly: true };
+  }
+  if (act.entryStage === 'early' || act.isEarlyBuy === true || (count !== null && count <= 3)) {
+    return { buyCount: count ?? 1, isEarly: true, isPastEarly: false };
+  }
+  return { buyCount: null, isEarly: false, isPastEarly: false };
+}
+
+function annotateActivitiesEarlyStatus(
+  items: FollowedWhaleLiveActivityItem[]
+): FollowedWhaleLiveActivityItem[] {
+  const deduped = new Map<string, FollowedWhaleLiveActivityItem>();
+  for (const item of items) {
+    const key = `${item.walletAddress.toLowerCase()}:${item.signature}`;
+    const existing = deduped.get(key);
+    if (!existing) {
+      deduped.set(key, item);
+    } else {
+      deduped.set(key, {
+        ...existing,
+        ...item,
+        coinBuyCount: item.coinBuyCount ?? existing.coinBuyCount,
+        isEarlyBuy: item.isEarlyBuy ?? existing.isEarlyBuy,
+        entryStage: item.entryStage ?? existing.entryStage,
+      });
+    }
+  }
+
+  const chronological = Array.from(deduped.values()).sort(
+    (a, b) => (Date.parse(a.timestamp) || 0) - (Date.parse(b.timestamp) || 0)
+  );
+  const buyCounts = new Map<string, number>();
+
+  const annotated = chronological.map((item) => {
+    if (item.tradeSide !== 'buy') return item;
+    const tokenKey = (item.coinMint || item.coinSymbol || '').trim().toLowerCase();
+    if (!tokenKey) return item;
+    const mapKey = `${item.walletAddress.toLowerCase()}::${tokenKey}`;
+    const nextSeq = (buyCounts.get(mapKey) ?? 0) + 1;
+    buyCounts.set(mapKey, nextSeq);
+
+    const buyCount =
+      typeof item.coinBuyCount === 'number' && item.coinBuyCount >= 1
+        ? Math.max(item.coinBuyCount, nextSeq)
+        : nextSeq;
+    const isEarlyBuy = buyCount <= 3;
+    return {
+      ...item,
+      coinBuyCount: buyCount,
+      isEarlyBuy,
+      entryStage: (isEarlyBuy ? 'early' : 'past_early') as 'early' | 'past_early',
+    };
+  });
+
+  return annotated.sort(
+    (a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0)
+  );
+}
+
 export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
   followedWhales,
   onFollowWhale,
@@ -140,7 +214,8 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
 
   const [liveActivities, setLiveActivities] = useState<FollowedWhaleLiveActivityItem[]>([]);
   const [loadingActivity, setLoadingActivity] = useState(false);
-  const [activitySideFilter, setActivitySideFilter] = useState<'all' | 'buy' | 'sell'>('all');
+  const [activitySideFilter, setActivitySideFilter] = useState<'all' | 'early' | 'buy' | 'sell'>('all');
+  const [lastActivitySyncedAt, setLastActivitySyncedAt] = useState<string | null>(null);
 
   const [positionsByWallet, setPositionsByWallet] = useState<
     Record<
@@ -270,9 +345,16 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
       if (!res.ok) return;
       const data = (await res.json()) as {
         activities?: FollowedWhaleLiveActivityItem[];
+        updatedAt?: string;
       };
       const items = data.activities ?? [];
-      const nextSig = items.map((i) => `${i.id}:${i.timestamp}`).join('|');
+      setLastActivitySyncedAt(data.updatedAt ?? new Date().toISOString());
+      const nextSig = items
+        .map(
+          (i) =>
+            `${i.id}:${i.timestamp}:${i.coinBuyCount ?? ''}:${i.entryStage ?? ''}`
+        )
+        .join('|');
       if (nextSig !== lastActivitySigRef.current) {
         lastActivitySigRef.current = nextSig;
         setLiveActivities(items);
@@ -312,8 +394,9 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
   useEffect(() => {
     void fetchFollowActivity(false, true);
     const interval = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       void fetchFollowActivity(false, true);
-    }, 1000);
+    }, 5_000);
     return () => window.clearInterval(interval);
   }, [fetchFollowActivity, followedWhalesKey]);
 
@@ -520,11 +603,68 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
     e.target.value = '';
   };
 
-  const filteredActivities = liveActivities.filter((act) => {
-    if (activitySideFilter === 'buy') return act.tradeSide === 'buy';
-    if (activitySideFilter === 'sell') return act.tradeSide === 'sell';
-    return true;
-  });
+  const annotatedActivities = useMemo(() => {
+    const seededFromWhales: FollowedWhaleLiveActivityItem[] = [];
+    for (const fw of followedWhales) {
+      for (const tx of fw.recentActivities ?? []) {
+        seededFromWhales.push({
+          ...tx,
+          id: `${fw.walletAddress}:${tx.signature}`,
+          walletId: fw.id,
+          walletAddress: fw.walletAddress,
+          walletLabel: fw.label,
+          chainId: tx.chainId ?? fw.chainId,
+        });
+      }
+    }
+    return annotateActivitiesEarlyStatus([...seededFromWhales, ...liveActivities]);
+  }, [followedWhales, liveActivities]);
+
+  const latestActivityByWallet = useMemo(() => {
+    const map = new Map<string, FollowedWhaleLiveActivityItem>();
+    for (const act of annotatedActivities) {
+      const key = act.walletAddress.toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, act);
+      }
+    }
+    return map;
+  }, [annotatedActivities]);
+
+  const activityCounts = useMemo(() => {
+    let early = 0;
+    let buy = 0;
+    let sell = 0;
+    for (const act of annotatedActivities) {
+      if (act.tradeSide === 'buy') {
+        buy += 1;
+        if (getWhaleBuyEntryInfo(act).isEarly) {
+          early += 1;
+        }
+      } else if (act.tradeSide === 'sell') {
+        sell += 1;
+      }
+    }
+    return {
+      all: annotatedActivities.length,
+      early,
+      buy,
+      sell,
+    };
+  }, [annotatedActivities]);
+
+  const filteredActivities = useMemo(
+    () =>
+      annotatedActivities.filter((act) => {
+        if (activitySideFilter === 'early') {
+          return act.tradeSide === 'buy' && getWhaleBuyEntryInfo(act).isEarly;
+        }
+        if (activitySideFilter === 'buy') return act.tradeSide === 'buy';
+        if (activitySideFilter === 'sell') return act.tradeSide === 'sell';
+        return true;
+      }),
+    [annotatedActivities, activitySideFilter]
+  );
 
   return (
     <section className="rounded-xl border border-slate-800 bg-[#0F1623] overflow-hidden">
@@ -927,11 +1067,31 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                       </div>
                     )}
 
-                    <p className="font-mono text-xs text-slate-300 truncate">
-                      {fw.lastActivitySummary
-                        ? `Latest activity: ${fw.lastActivitySummary}`
-                        : `Monitoring upcoming token buys/sells on ${fwChainMeta.label}...`}
-                    </p>
+                    {(() => {
+                      const latestAct = latestActivityByWallet.get(fw.walletAddress.toLowerCase());
+                      const latestEntry = latestAct ? getWhaleBuyEntryInfo(latestAct) : null;
+                      return (
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <p className="font-mono text-xs text-slate-300 truncate">
+                            {fw.lastActivitySummary
+                              ? `Latest activity: ${fw.lastActivitySummary}`
+                              : `Monitoring upcoming token buys/sells on ${fwChainMeta.label}...`}
+                          </p>
+                          {latestEntry?.isEarly && (
+                            <span className="inline-flex items-center gap-1 rounded border border-emerald-400/60 bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-200 shrink-0">
+                              <Zap className="h-2.5 w-2.5 text-emerald-300" />
+                              EARLY · Buy #{latestEntry.buyCount ?? 1}/3
+                            </span>
+                          )}
+                          {latestEntry?.isPastEarly && (
+                            <span className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-300 shrink-0">
+                              <Clock className="h-2.5 w-2.5" />
+                              PAST EARLY · Buy #{latestEntry.buyCount ?? 4}+ (Late)
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -1492,31 +1652,48 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
       {followedWhales.length > 0 && (
         <div className="border-t border-slate-800 bg-[#090D16] p-5 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h4 className="text-xs font-semibold text-slate-200">
-                Followed Whale Buy &amp; Sell Activity Log ({filteredActivities.length})
-              </h4>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h4 className="text-xs font-semibold text-slate-200">
+                  Followed Whale Buy &amp; Sell Activity Log ({filteredActivities.length})
+                </h4>
+                <span className="inline-flex items-center gap-1.5 rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>LIVE · 5s Auto-RPC</span>
+                </span>
+                {lastActivitySyncedAt && (
+                  <span className="font-mono text-[10px] text-slate-500 tabular-nums">
+                    Synced {new Date(lastActivitySyncedAt).toLocaleTimeString('en-US')}
+                  </span>
+                )}
+              </div>
               <p className="text-[11px] text-slate-500">
-                Real-time notifications whenever a whale buys or sells —{' '}
-                <span className="text-red-300 font-medium">SELL alerts are prioritized</span> so you can exit or avoid risky entries.
+                Real-time multi-chain RPC alerts (Solana &amp; EVM) ·{' '}
+                <span className="text-emerald-300 font-semibold">EARLY ENTRY</span> = up to 3rd whale buy on that coin (#1–#3);{' '}
+                <span className="text-amber-300 font-medium">4th+ buy</span> is marked <span className="text-amber-300 font-medium">PAST EARLY (Late)</span>.
               </p>
             </div>
 
-            <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#0F1623] p-1">
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#0F1623] p-1">
               {(
                 [
-                  { id: 'all', label: 'All' },
-                  { id: 'buy', label: 'Token Buys' },
-                  { id: 'sell', label: 'Sell Alerts' },
+                  { id: 'all', label: `All (${activityCounts.all})` },
+                  { id: 'early', label: `Early ≤3 Buys (${activityCounts.early})` },
+                  { id: 'buy', label: `All Buys (${activityCounts.buy})` },
+                  { id: 'sell', label: `Sell Alerts (${activityCounts.sell})` },
                 ] as const
               ).map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => setActivitySideFilter(tab.id)}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
                     activitySideFilter === tab.id
-                      ? 'bg-slate-800 text-slate-50'
+                      ? tab.id === 'early'
+                        ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/50'
+                        : tab.id === 'sell'
+                        ? 'bg-red-500/20 text-red-200 border border-red-400/40'
+                        : 'bg-slate-800 text-slate-50'
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
@@ -1530,22 +1707,31 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
             <p className="text-xs text-slate-500">
               {loadingActivity
                 ? 'Checking latest whale wallet transactions via RPC...'
-                : 'No token buy/sell transactions recorded for this filter yet. Click "Check Live RPC" or wait for the automatic monitor tick.'}
+                : activitySideFilter === 'early'
+                ? 'No early-stage whale buys (1st–3rd buy on a coin) detected in the current window yet.'
+                : 'No token buy/sell transactions recorded for this filter yet. Click "Check Live RPC" or wait for the 5-second auto-sync.'}
             </p>
           ) : (
             <div className="divide-y divide-slate-800/80 rounded-lg border border-slate-800/90 bg-[#0F1623]">
-              {filteredActivities.slice(0, 12).map((act) => {
+              {filteredActivities.slice(0, 20).map((act) => {
                 const isBuy = act.tradeSide === 'buy';
                 const isSell = act.tradeSide === 'sell';
                 const actChain = getPumpFunChainMeta(act.chainId, act.walletAddress);
+                const entryInfo = getWhaleBuyEntryInfo(act);
                 return (
                   <div
                     key={act.id}
-                    className={`flex flex-col gap-2 px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between ${
-                      isSell ? 'bg-red-500/5' : ''
+                    className={`flex flex-col gap-2 px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between transition-colors ${
+                      entryInfo.isEarly
+                        ? 'border-l-2 border-l-emerald-400 bg-emerald-500/[0.08]'
+                        : isSell
+                        ? 'border-l-2 border-l-red-400 bg-red-500/5'
+                        : entryInfo.isPastEarly
+                        ? 'border-l-2 border-l-amber-500/60 bg-amber-500/[0.03]'
+                        : ''
                     }`}
                   >
-                    <div className="space-y-0.5 min-w-0">
+                    <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2 min-w-0">
                         {isBuy ? (
                           <ArrowUpRight className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
@@ -1570,6 +1756,18 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                         >
                           {isSell ? `SELL ALERT · ${act.actionLabel}` : act.actionLabel}
                         </span>
+                        {entryInfo.isEarly && (
+                          <span className="inline-flex items-center gap-1 rounded border border-emerald-400/70 bg-emerald-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.22)]">
+                            <Zap className="h-3 w-3 text-emerald-300" />
+                            <span>EARLY ENTRY · Buy #{entryInfo.buyCount ?? 1}/3</span>
+                          </span>
+                        )}
+                        {entryInfo.isPastEarly && (
+                          <span className="inline-flex items-center gap-1 rounded border border-amber-500/45 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-300">
+                            <Clock className="h-3 w-3" />
+                            <span>PAST EARLY · Buy #{entryInfo.buyCount ?? 4} (Late)</span>
+                          </span>
+                        )}
                         <span className="text-slate-600" aria-hidden="true">·</span>
                         <span className="font-medium text-slate-200">{act.walletLabel}</span>
                         <span className="text-slate-600" aria-hidden="true">·</span>
@@ -1577,6 +1775,16 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                           {shortenAddress(act.walletAddress, 4)}
                         </span>
                       </div>
+                      {entryInfo.isEarly && (
+                        <p className="text-[11px] text-emerald-300/90">
+                          Early whale accumulation window — buy #{entryInfo.buyCount ?? 1} of 3 max early entries on {act.coinSymbol || 'this token'}.
+                        </p>
+                      )}
+                      {entryInfo.isPastEarly && (
+                        <p className="text-[11px] text-amber-300/80">
+                          Whale has already bought {act.coinSymbol || 'this token'} {entryInfo.buyCount ?? '4+'} times (&gt;3 buys) — early entry window has passed.
+                        </p>
+                      )}
                       {isSell && (
                         <p className="text-[11px] text-red-300/90">
                           Whale is selling — watch for downward pressure, delay entry or evaluate taking profit to stay protected.
@@ -1584,7 +1792,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums">
+                    <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums shrink-0">
                       {typeof act.estimatedUsd === 'number' && act.estimatedUsd >= 1 && (
                         <span className="text-slate-200 font-semibold">
                           ≈ ${Math.round(act.estimatedUsd).toLocaleString('en-US')}
@@ -1595,6 +1803,15 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
                           {act.solDelta >= 0 ? '+' : ''}
                           {act.solDelta.toFixed(4)} {actChain.nativeSymbol}
                         </span>
+                      )}
+                      {act.coinMint && onInspectMint && (
+                        <button
+                          type="button"
+                          onClick={() => onInspectMint(act.coinMint as string)}
+                          className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-200 hover:bg-cyan-500/20"
+                        >
+                          Scan
+                        </button>
                       )}
                       <span className="text-slate-500">
                         {new Date(act.timestamp).toLocaleTimeString('en-US')}

@@ -689,7 +689,13 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
       {/* Balance KPI Summary */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-5">
-          <p className="text-xs text-slate-400">Estimated Portfolio Value</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-slate-400">Estimated Portfolio Value</p>
+            <span className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              LIVE · 5s Sync
+            </span>
+          </div>
           <p className="mt-1.5 font-mono text-2xl font-bold text-slate-50 tabular-nums">
             ${session.totalUsdValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </p>
@@ -697,6 +703,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
             {isEvmWallet
               ? `${nativeSymbol} (${chainMeta.label}) + detected assets`
               : 'SOL + all priced SPL tokens'}
+            {session.fetchedAt ? ` · ${new Date(session.fetchedAt).toLocaleTimeString('en-US')}` : ''}
           </p>
         </div>
 

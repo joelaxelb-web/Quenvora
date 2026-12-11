@@ -3,9 +3,11 @@ import {
   Activity,
   ArrowDownRight,
   ArrowUpRight,
+  Clock,
   ExternalLink,
   RefreshCw,
   Users,
+  Zap,
 } from 'lucide-react';
 import type {
   FollowedWhaleLiveActivityItem,
@@ -29,7 +31,7 @@ interface WhaleActivityLogCardProps {
   onInspectMint?: (mint: string) => void;
 }
 
-type ActivitySideFilter = 'all' | 'buy' | 'sell';
+type ActivitySideFilter = 'all' | 'early' | 'buy' | 'sell';
 
 function normalizeActionSide(
   item: Pick<FollowedWhaleLiveActivityItem, 'tradeSide' | 'actionLabel'>
@@ -45,6 +47,35 @@ function normalizeActionSide(
     return 'sell';
   }
   return 'transfer';
+}
+
+function getBuyEntryInfo(item: FollowedWhaleLiveActivityItem): {
+  buyCount: number | null;
+  isEarly: boolean;
+  isPastEarly: boolean;
+} {
+  if (normalizeActionSide(item) !== 'buy') {
+    return { buyCount: null, isEarly: false, isPastEarly: false };
+  }
+  const count =
+    typeof item.coinBuyCount === 'number' && item.coinBuyCount >= 1
+      ? item.coinBuyCount
+      : null;
+  if (
+    item.entryStage === 'past_early' ||
+    item.isEarlyBuy === false ||
+    (count !== null && count > 3)
+  ) {
+    return { buyCount: count, isEarly: false, isPastEarly: true };
+  }
+  if (
+    item.entryStage === 'early' ||
+    item.isEarlyBuy === true ||
+    (count !== null && count <= 3)
+  ) {
+    return { buyCount: count ?? 1, isEarly: true, isPastEarly: false };
+  }
+  return { buyCount: null, isEarly: false, isPastEarly: false };
 }
 
 export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.memo(({
@@ -93,17 +124,17 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.m
     const interval = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       void fetchActivities(false);
-    }, 6000);
+    }, 5_000);
     return () => window.clearInterval(interval);
   }, [fetchActivities, followedWhales.length]);
 
-  // Combine inline followedWhales.recentActivities with live RPC activities, deduplicate by signature, newest first
+  // Combine inline followedWhales.recentActivities with live RPC activities, annotate Early (<=3 buys) vs Past Early (>3), newest first
   const mergedActivities = useMemo<FollowedWhaleLiveActivityItem[]>(() => {
     const map = new Map<string, FollowedWhaleLiveActivityItem>();
 
     for (const whale of followedWhales) {
       for (const tx of whale.recentActivities ?? []) {
-        const key = `${whale.walletAddress}:${tx.signature}`;
+        const key = `${whale.walletAddress.toLowerCase()}:${tx.signature}`;
         map.set(key, {
           ...tx,
           id: key,
@@ -116,34 +147,72 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.m
     }
 
     for (const item of liveActivities) {
-      const key = `${item.walletAddress}:${item.signature}`;
-      map.set(key, item);
+      const key = `${item.walletAddress.toLowerCase()}:${item.signature}`;
+      const existing = map.get(key);
+      map.set(key, {
+        ...existing,
+        ...item,
+        coinBuyCount: item.coinBuyCount ?? existing?.coinBuyCount,
+        isEarlyBuy: item.isEarlyBuy ?? existing?.isEarlyBuy,
+        entryStage: item.entryStage ?? existing?.entryStage,
+      });
     }
 
-    return Array.from(map.values()).sort(
+    const chronological = Array.from(map.values()).sort(
+      (a, b) => (Date.parse(a.timestamp) || 0) - (Date.parse(b.timestamp) || 0)
+    );
+    const buyCounter = new Map<string, number>();
+
+    const annotated = chronological.map((item) => {
+      if (normalizeActionSide(item) !== 'buy') return item;
+      const tokenKey = (item.coinMint || item.coinSymbol || '').trim().toLowerCase();
+      if (!tokenKey) return item;
+      const counterKey = `${item.walletAddress.toLowerCase()}::${tokenKey}`;
+      const nextSeq = (buyCounter.get(counterKey) ?? 0) + 1;
+      buyCounter.set(counterKey, nextSeq);
+
+      const buyCount =
+        typeof item.coinBuyCount === 'number' && item.coinBuyCount >= 1
+          ? Math.max(item.coinBuyCount, nextSeq)
+          : nextSeq;
+      const isEarlyBuy = buyCount <= 3;
+      return {
+        ...item,
+        coinBuyCount: buyCount,
+        isEarlyBuy,
+        entryStage: (isEarlyBuy ? 'early' : 'past_early') as 'early' | 'past_early',
+      };
+    });
+
+    return annotated.sort(
       (a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0)
     );
   }, [followedWhales, liveActivities]);
 
-  // Last 10 transactions (optionally filtered by Buy / Sell)
+  // Last 10 transactions (optionally filtered by Early / Buy / Sell)
   const visibleTransactions = useMemo(() => {
     const filtered = mergedActivities.filter((item) => {
       if (sideFilter === 'all') return true;
+      if (sideFilter === 'early') return getBuyEntryInfo(item).isEarly;
       return normalizeActionSide(item) === sideFilter;
     });
     return filtered.slice(0, 10);
   }, [mergedActivities, sideFilter]);
 
   const counts = useMemo(() => {
-    const lastTen = mergedActivities.slice(0, 10);
+    let early = 0;
     let buy = 0;
     let sell = 0;
-    for (const item of lastTen) {
+    for (const item of mergedActivities) {
       const side = normalizeActionSide(item);
-      if (side === 'buy') buy += 1;
-      else if (side === 'sell') sell += 1;
+      if (side === 'buy') {
+        buy += 1;
+        if (getBuyEntryInfo(item).isEarly) early += 1;
+      } else if (side === 'sell') {
+        sell += 1;
+      }
     }
-    return { total: lastTen.length, buy, sell };
+    return { total: mergedActivities.length, early, buy, sell };
   }, [mergedActivities]);
 
   return (
@@ -162,15 +231,20 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.m
             <span className="rounded border border-slate-700 bg-[#090D16] px-2 py-0.5 font-mono text-[11px] text-slate-300 tabular-nums">
               {followedWhales.length} Followed Whales
             </span>
+            <span className="inline-flex items-center gap-1.5 rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span>LIVE · 5s Auto-RPC</span>
+            </span>
           </div>
           <p className="text-xs text-slate-400">
-            Latest 10 on-chain transactions from your <code className="font-mono text-slate-300">followedWhales</code> list with Buy &amp; Sell action status.
+            Live multi-chain RPC activity from your <code className="font-mono text-slate-300">followedWhales</code> list ·{' '}
+            <span className="text-emerald-300 font-medium">Early ≤3 buys</span> vs <span className="text-amber-300 font-medium">Past Early (4th+ buy)</span>.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {/* Side Filter Tabs */}
-          <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-0.5">
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-0.5">
             <button
               type="button"
               onClick={() => setSideFilter('all')}
@@ -181,6 +255,17 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.m
               }`}
             >
               All ({counts.total})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSideFilter('early')}
+              className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
+                sideFilter === 'early'
+                  ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/50'
+                  : 'text-slate-400 hover:text-emerald-300'
+              }`}
+            >
+              Early ≤3 ({counts.early})
             </button>
             <button
               type="button"
@@ -251,6 +336,8 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.m
         <div className="rounded-xl border border-slate-800 bg-[#090D16] px-5 py-6 text-center text-xs text-slate-400">
           {sideFilter === 'all'
             ? 'Waiting for the latest on-chain transactions from followed whales...'
+            : sideFilter === 'early'
+            ? 'No early-stage whale buys (1st–3rd buy on a coin) found in the latest log yet.'
             : `No ${sideFilter.toUpperCase()} transactions found in the latest log yet.`}
         </div>
       ) : (
@@ -259,6 +346,7 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.m
             <thead>
               <tr className="border-b border-slate-800 text-[11px] font-medium uppercase tracking-wider text-slate-400">
                 <th className="px-4 py-2.5">Action</th>
+                <th className="px-4 py-2.5">Entry Stage</th>
                 <th className="px-4 py-2.5">Whale</th>
                 <th className="px-4 py-2.5">Token / Coin</th>
                 <th className="px-4 py-2.5 text-right">Est. Value</th>
@@ -272,6 +360,7 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.m
                 const side = normalizeActionSide(tx);
                 const isBuy = side === 'buy';
                 const isSell = side === 'sell';
+                const entryInfo = getBuyEntryInfo(tx);
                 const txChain = getPumpFunChainMeta(tx.chainId, tx.coinMint || tx.walletAddress);
                 const dexLabel = tx.coinMint ? getChainDexLabel(tx.chainId, tx.coinMint) : 'DEX';
                 const timeStr = tx.timestamp
@@ -285,7 +374,11 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.m
                 return (
                   <tr
                     key={`${tx.walletAddress}-${tx.signature}`}
-                    className="hover:bg-slate-800/30 transition-colors"
+                    className={`transition-colors ${
+                      entryInfo.isEarly
+                        ? 'bg-emerald-500/[0.07] hover:bg-emerald-500/[0.11]'
+                        : 'hover:bg-slate-800/30'
+                    }`}
                   >
                     <td className="px-4 py-2.5 whitespace-nowrap">
                       {isBuy ? (
@@ -302,6 +395,26 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.m
                         <span className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800/70 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-300">
                           <span>Transfer</span>
                         </span>
+                      )}
+                    </td>
+
+                    <td className="px-4 py-2.5 whitespace-nowrap">
+                      {entryInfo.isEarly ? (
+                        <span className="inline-flex items-center gap-1 rounded border border-emerald-400/70 bg-emerald-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-200 shadow-[0_0_10px_rgba(16,185,129,0.2)]">
+                          <Zap className="h-3 w-3 text-emerald-300" />
+                          <span>EARLY · #{entryInfo.buyCount ?? 1}/3</span>
+                        </span>
+                      ) : entryInfo.isPastEarly ? (
+                        <span className="inline-flex items-center gap-1 rounded border border-amber-500/45 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-300">
+                          <Clock className="h-3 w-3" />
+                          <span>PAST EARLY · #{entryInfo.buyCount ?? 4} (Late)</span>
+                        </span>
+                      ) : isSell ? (
+                        <span className="font-mono text-[10px] text-red-300/85">
+                          Exit / Sell
+                        </span>
+                      ) : (
+                        <span className="font-mono text-[10px] text-slate-500">--</span>
                       )}
                     </td>
 

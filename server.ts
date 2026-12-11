@@ -30,12 +30,17 @@ function parseValidHttpUrl(rawUrl?: string): string | null {
   }
 }
 
-// Real Solana Mainnet RPC endpoints (with automatic failover on 429/timeout)
+// Real Solana Mainnet RPC endpoints (with automatic failover + per-endpoint cooldown on 429/403/timeout)
 const SOLANA_RPC_ENDPOINTS = [
   parseValidHttpUrl(process.env.SOLANA_RPC_URL),
   'https://solana-rpc.publicnode.com',
   'https://api.mainnet-beta.solana.com',
+  'https://solana.drpc.org',
+  'https://rpc.ankr.com/solana',
+  'https://1rpc.io/sol',
 ].filter((url): url is string => Boolean(url));
+
+const solanaRpcCooldownUntil = new Map<string, number>();
 
 const SOL_MINT = 'So11111111111111111111111111111111111111112';
 const STABLE_MINTS_SET = new Set([
@@ -460,11 +465,16 @@ function isValidSolanaPublicKey(address: string): Uint8Array | null {
 
 async function callSolanaRpc<T>(method: string, params: unknown[]): Promise<{ result: T; endpoint: string }> {
   let lastError: Error | null = null;
+  const now = Date.now();
+  const orderedEndpoints = [
+    ...SOLANA_RPC_ENDPOINTS.filter((ep) => (solanaRpcCooldownUntil.get(ep) ?? 0) <= now),
+    ...SOLANA_RPC_ENDPOINTS.filter((ep) => (solanaRpcCooldownUntil.get(ep) ?? 0) > now),
+  ];
 
-  for (const endpoint of SOLANA_RPC_ENDPOINTS) {
+  for (const endpoint of orderedEndpoints) {
     try {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8000);
+      const timeout = setTimeout(() => controller.abort(), 5500);
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -479,11 +489,15 @@ async function callSolanaRpc<T>(method: string, params: unknown[]): Promise<{ re
       clearTimeout(timeout);
 
       if (!response.ok) {
+        if (response.status === 403 || response.status === 429 || response.status >= 500) {
+          solanaRpcCooldownUntil.set(endpoint, Date.now() + 20_000);
+        }
         throw new Error(`RPC HTTP ${response.status} from ${endpoint}`);
       }
 
       const rawText = await response.text();
       if (rawText.trimStart().startsWith('<')) {
+        solanaRpcCooldownUntil.set(endpoint, Date.now() + 20_000);
         throw new Error(`RPC returned HTML instead of JSON from ${endpoint}`);
       }
       const json = JSON.parse(rawText) as { result?: T; error?: { message?: string } };
@@ -494,8 +508,10 @@ async function callSolanaRpc<T>(method: string, params: unknown[]): Promise<{ re
         throw new Error('Empty RPC response');
       }
 
+      solanaRpcCooldownUntil.delete(endpoint);
       return { result: json.result, endpoint };
     } catch (err) {
+      solanaRpcCooldownUntil.set(endpoint, Date.now() + 15_000);
       lastError = err instanceof Error ? err : new Error(String(err));
     }
   }
@@ -3439,33 +3455,36 @@ async function startServer() {
   }
 
   async function queryErc20BalanceOf(
-    rpcUrl: string,
+    rpcUrls: string | string[],
     tokenAddr: string,
     walletAddr: string,
     decimals: number
   ): Promise<number> {
-    try {
-      const padded = walletAddr.toLowerCase().replace(/^0x/, '').padStart(64, '0');
-      const data = `0x70a08231${padded}`;
-      const resp = await fetch(rpcUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          jsonrpc: '2.0',
-          id: 1,
-          method: 'eth_call',
-          params: [{ to: tokenAddr, data }, 'latest'],
-        }),
-        signal: AbortSignal.timeout(3800),
-      });
-      if (!resp.ok) return 0;
-      const json = (await resp.json()) as { result?: string };
-      if (typeof json.result === 'string' && json.result.startsWith('0x') && json.result.length > 2) {
-        const raw = BigInt(json.result);
-        return Number(raw) / Math.pow(10, decimals);
+    const urls = Array.isArray(rpcUrls) ? rpcUrls : [rpcUrls];
+    const padded = walletAddr.toLowerCase().replace(/^0x/, '').padStart(64, '0');
+    const data = `0x70a08231${padded}`;
+    for (const rpcUrl of urls) {
+      try {
+        const resp = await fetch(rpcUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'eth_call',
+            params: [{ to: tokenAddr, data }, 'latest'],
+          }),
+          signal: AbortSignal.timeout(3500),
+        });
+        if (!resp.ok) continue;
+        const json = (await resp.json()) as { result?: string };
+        if (typeof json.result === 'string' && json.result.startsWith('0x') && json.result.length > 2) {
+          const raw = BigInt(json.result);
+          return Number(raw) / Math.pow(10, decimals);
+        }
+      } catch {
+        // Try next RPC
       }
-    } catch {
-      // Ignore single token failure
     }
     return 0;
   }
@@ -3476,12 +3495,18 @@ async function startServer() {
     if (!address || !isValidSupportedTokenAddress(address)) {
       return res.status(400).json({ error: 'Invalid Solana/EVM wallet address.' });
     }
+    const forceRefresh = req.query.refresh === '1';
 
     if (isValidEvmAddress(address)) {
       const chainHint =
         typeof req.query.chain === 'string' && req.query.chain.trim()
           ? req.query.chain.trim().toLowerCase()
           : 'base';
+      const evmCacheKey = `evm:${address.toLowerCase()}:${chainHint}`;
+      const evmCached = walletCache.get(evmCacheKey);
+      if (!forceRefresh && evmCached && Date.now() - evmCached.timestamp < 3_500) {
+        return res.json(evmCached.data);
+      }
       const evmCfg = EVM_CHAIN_RPC_MAP[chainHint] ?? EVM_CHAIN_RPC_MAP.ethereum;
 
       const scanChains = Array.from(
@@ -3547,9 +3572,8 @@ async function startServer() {
         // Direct eth_call balanceOf for canonical stablecoins & wrapped majors (Ethereum, Base, BSC, Arbitrum, Polygon, Optimism)
         ...(['ethereum', 'base', 'bsc', 'arbitrum', 'polygon', 'optimism'] as const).flatMap((ch) => {
           const cfg = EVM_CHAIN_RPC_MAP[ch];
-          const rpc = cfg.rpcUrls[0];
           return (cfg.topTokens ?? []).map(async (tok) => {
-            const amt = await queryErc20BalanceOf(rpc, tok.address, address, tok.decimals);
+            const amt = await queryErc20BalanceOf(cfg.rpcUrls, tok.address, address, tok.decimals);
             if (amt <= 0) return null;
             return {
               chainId: ch,
@@ -3701,7 +3725,7 @@ async function startServer() {
       tokensList.sort((a, b) => b.valueUsd - a.valueUsd || b.amount - a.amount);
       const totalUsdValue = nativeUsdValue + otherNativeUsdTotal + erc20UsdTotal;
 
-      return res.json({
+      const evmPayload = {
         address,
         walletChain: primaryChainId,
         chainId: primaryChainId,
@@ -3717,11 +3741,13 @@ async function startServer() {
         tokens: tokensList,
         rpcEndpoint: `https://${usedRpcHost}`,
         fetchedAt: new Date().toISOString(),
-      });
+      };
+      walletCache.set(evmCacheKey, { data: evmPayload, timestamp: Date.now() });
+      return res.json(evmPayload);
     }
 
     const cached = walletCache.get(address);
-    if (cached && Date.now() - cached.timestamp < 10_000) {
+    if (!forceRefresh && cached && Date.now() - cached.timestamp < 3_500) {
       return res.json(cached.data);
     }
 
@@ -14299,6 +14325,9 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     feeSol: number;
     status: 'Success' | 'Failed';
     explorerUrl: string;
+    coinBuyCount?: number;
+    isEarlyBuy?: boolean;
+    entryStage?: 'early' | 'past_early';
   }
 
   interface StoredFollowedWhale {
@@ -16902,11 +16931,46 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     return result;
   }
 
+  type ParsedSolanaTxActivity = {
+    signature: string;
+    timestamp: string;
+    actionLabel: string;
+    tradeSide: 'buy' | 'sell' | 'transfer';
+    coinSymbol: string;
+    coinMint: string;
+    tokenAmount: number;
+    preTradeTokenAmount?: number;
+    postTradeTokenAmount?: number;
+    soldPortionPct?: number;
+    isSignificantDump: boolean;
+    estimatedUsd: number;
+    solDelta: number;
+    feeSol: number;
+    tokenChangesText: string;
+    explorerUrl: string;
+  };
+
+  const parsedSolanaTxDetailCache = new Map<string, ParsedSolanaTxActivity>();
+
+  function cacheParsedSolanaTxDetail(key: string, val: ParsedSolanaTxActivity): void {
+    if (parsedSolanaTxDetailCache.size >= 2500) {
+      const oldestKey = parsedSolanaTxDetailCache.keys().next().value;
+      if (oldestKey) parsedSolanaTxDetailCache.delete(oldestKey);
+    }
+    parsedSolanaTxDetailCache.set(key, val);
+  }
+
   async function describeWalletSignatureActivity(
     address: string,
     signature: string,
     blockTime?: number | null
-  ) {
+  ): Promise<ParsedSolanaTxActivity> {
+    const cacheKey = `${address}:${signature}`;
+    const cachedDetail = parsedSolanaTxDetailCache.get(cacheKey);
+    if (cachedDetail) {
+      return cachedDetail;
+    }
+
     let actionLabel = 'On-Chain Transaction';
     let tradeSide: 'buy' | 'sell' | 'transfer' = 'transfer';
     let coinSymbol = 'SOL';
@@ -16920,6 +16984,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     let solDelta = 0;
     let feeSol = 0;
     let tokenChangesText = '';
+    let decodedMeta = false;
 
     try {
       const { result: tx } = await callSolanaRpc<{
@@ -16950,6 +17015,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       ]);
 
       if (tx?.meta) {
+        decodedMeta = true;
         feeSol = (tx.meta.fee ?? 0) / 1_000_000_000;
         const keys = (tx.transaction?.message?.accountKeys ?? []).map((k) =>
           typeof k === 'string' ? k : k.pubkey
@@ -17090,7 +17156,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       // Keep base tx metadata
     }
 
-    return {
+    const result: ParsedSolanaTxActivity = {
       signature,
       timestamp: blockTime ? new Date(blockTime * 1000).toISOString() : new Date().toISOString(),
       actionLabel,
@@ -17108,16 +17174,562 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       tokenChangesText,
       explorerUrl: `https://solscan.io/tx/${signature}`,
     };
+    if (decodedMeta) {
+      cacheParsedSolanaTxDetail(cacheKey, result);
+    }
+    return result;
+  }
+
+  const EVM_QUOTE_MINT_LOWER_SET = new Set([
+    '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2', // WETH ETH
+    '0x4200000000000000000000000000000000000006', // WETH Base/OP/Ink
+    '0x82af49447d8a07e3bd95bd0d56f35241523fbab1', // WETH Arb
+    '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c', // WBNB
+    '0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270', // WPOL
+    '0xb31f66aa3c1e785363f0875a1b74e27b85fd66c7', // WAVAX
+    '0x5555555555555555555555555555555555555555', // WHYPE
+    '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48', // USDC ETH
+    '0xdac17f958d2ee523a2206206994597c13d831ec7', // USDT ETH
+    '0x6b175474e89094c44da98b954eedeac495271d0f', // DAI ETH
+    '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', // USDC Base
+    '0xd9aaec86b65d86f6a7b5b1b0c42ffa531710b6ca', // USDbC Base
+    '0x55d398326f99059ff775485246999027b3197955', // USDT BSC
+    '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d', // USDC BSC
+    '0xaf88d065e77c8cc2239327c5edb3a432268e5831', // USDC Arb
+    '0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9', // USDT Arb
+    '0x3c499c542cef5e3811e1192ce70d8cc03d5c3359', // USDC Polygon
+    '0xc2132d05d31c914a87c6611c10748aeb04b58e8f', // USDT Polygon
+    '0x0b2c639c533813f4aa9d7837caf62653d097ff85', // USDC OP
+    '0x94b008aa00579c1307b0ef2c499ad98a8ce58e58', // USDT OP
+  ]);
+  const EVM_QUOTE_SYMBOL_SET = new Set(['USDC', 'USDT', 'USDBC', 'DAI', 'BUSD', 'WETH', 'WBNB', 'WPOL', 'WAVAX', 'WHYPE']);
+  const ERC20_TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+
+  function annotateWhaleActivitiesWithEarlyStatus(
+    freshActivities: StoredFollowedWhaleTxPreview[],
+    existingHistory: StoredFollowedWhaleTxPreview[] = [],
+    maxKeep = 24
+  ): StoredFollowedWhaleTxPreview[] {
+    const mergedBySig = new Map<string, StoredFollowedWhaleTxPreview>();
+    for (const oldAct of existingHistory) {
+      if (oldAct?.signature) mergedBySig.set(oldAct.signature, { ...oldAct });
+    }
+    for (const newAct of freshActivities) {
+      if (newAct?.signature) mergedBySig.set(newAct.signature, { ...newAct });
+    }
+
+    // Sort oldest -> newest so chronological buy #1, #2, #3 (EARLY) vs #4+ (PAST EARLY) is exact
+    const chronological = Array.from(mergedBySig.values()).sort(
+      (a, b) => (Date.parse(a.timestamp) || 0) - (Date.parse(b.timestamp) || 0)
+    );
+
+    const buyCountByCoin = new Map<string, number>();
+    for (const act of chronological) {
+      if (act.tradeSide === 'buy') {
+        const coinKey = (act.coinMint || act.coinSymbol || '').trim().toLowerCase();
+        if (coinKey) {
+          const nextCount = (buyCountByCoin.get(coinKey) ?? 0) + 1;
+          buyCountByCoin.set(coinKey, nextCount);
+          act.coinBuyCount = nextCount;
+          act.isEarlyBuy = nextCount <= 3;
+          act.entryStage = nextCount <= 3 ? 'early' : 'past_early';
+        }
+      } else {
+        delete act.coinBuyCount;
+        delete act.isEarlyBuy;
+        delete act.entryStage;
+      }
+    }
+
+    // Return newest -> oldest
+    return chronological.reverse().slice(0, maxKeep);
+  }
+
+  async function fetchSolanaWhaleLiveActivities(
+    walletAddress: string,
+    existingHistory: StoredFollowedWhaleTxPreview[] = [],
+    sigLimit = 22
+  ): Promise<StoredFollowedWhaleTxPreview[]> {
+    const { result: sigs } = await callSolanaRpc<
+      Array<{ signature: string; blockTime: number | null; err: unknown | null }>
+    >('getSignaturesForAddress', [walletAddress, { limit: sigLimit }]);
+
+    const valid = (sigs ?? []).filter((s) => !s.err).slice(0, Math.min(20, sigLimit));
+    if (valid.length === 0) {
+      return annotateWhaleActivitiesWithEarlyStatus([], existingHistory);
+    }
+
+    const existingMap = new Map(existingHistory.map((a) => [a.signature, a]));
+    const parsedResults: StoredFollowedWhaleTxPreview[] = [];
+    const toFetch: Array<{ signature: string; blockTime: number | null }> = [];
+
+    for (const s of valid) {
+      const prev = existingMap.get(s.signature);
+      const cached = parsedSolanaTxDetailCache.get(`${walletAddress}:${s.signature}`);
+      if (cached) {
+        parsedResults.push({
+          signature: cached.signature,
+          chainId: 'solana',
+          timestamp: cached.timestamp,
+          actionLabel: cached.actionLabel,
+          tradeSide: cached.tradeSide,
+          coinSymbol: cached.coinSymbol,
+          coinMint: cached.coinMint,
+          tokenAmount: cached.tokenAmount,
+          preTradeTokenAmount: cached.preTradeTokenAmount,
+          postTradeTokenAmount: cached.postTradeTokenAmount,
+          soldPortionPct: cached.soldPortionPct,
+          isSignificantDump: cached.isSignificantDump,
+          estimatedUsd: cached.estimatedUsd,
+          solDelta: cached.solDelta,
+          feeSol: cached.feeSol,
+          status: 'Success',
+          explorerUrl: cached.explorerUrl,
+        });
+      } else if (prev && prev.coinMint && prev.actionLabel && prev.actionLabel !== 'On-Chain Transaction') {
+        parsedResults.push(prev);
+      } else {
+        toFetch.push(s);
+      }
+    }
+
+    // Fetch uncached signatures in clean batches of 4 to avoid RPC spikes
+    for (let i = 0; i < toFetch.length; i += 4) {
+      const chunk = toFetch.slice(i, i + 4);
+      const chunkDetails = await Promise.all(
+        chunk.map(async (s) => {
+          const d = await describeWalletSignatureActivity(walletAddress, s.signature, s.blockTime);
+          return {
+            signature: s.signature,
+            chainId: 'solana',
+            timestamp: d.timestamp,
+            actionLabel: d.actionLabel,
+            tradeSide: d.tradeSide,
+            coinSymbol: d.coinSymbol,
+            coinMint: d.coinMint,
+            tokenAmount: d.tokenAmount,
+            preTradeTokenAmount: d.preTradeTokenAmount,
+            postTradeTokenAmount: d.postTradeTokenAmount,
+            soldPortionPct: d.soldPortionPct,
+            isSignificantDump: d.isSignificantDump,
+            estimatedUsd: d.estimatedUsd,
+            solDelta: d.solDelta,
+            feeSol: d.feeSol,
+            status: 'Success' as const,
+            explorerUrl: d.explorerUrl,
+          };
+        })
+      );
+      parsedResults.push(...chunkDetails);
+    }
+
+    return annotateWhaleActivitiesWithEarlyStatus(parsedResults, existingHistory);
+  }
+
+  async function fetchEvmWhaleLiveActivities(
+    walletAddress: string,
+    chainHint?: string,
+    existingHistory: StoredFollowedWhaleTxPreview[] = []
+  ): Promise<StoredFollowedWhaleTxPreview[]> {
+    const ch =
+      chainHint && chainHint !== 'all' && chainHint !== 'solana'
+        ? normalizeServerChainAlias(chainHint)
+        : 'base';
+    const evmCfg = EVM_CHAIN_RPC_MAP[ch] ?? EVM_CHAIN_RPC_MAP.base;
+    const bsCfg = EVM_BLOCKSCOUT_API_MAP[ch];
+    const apiBase = evmCfg?.blockscoutApi || bsCfg?.apiBase || '';
+    const lowerSelf = walletAddress.toLowerCase();
+    const nativePriceUsd = await fetchEvmNativeUsdPrice(evmCfg).catch(() => 0);
+
+    const parsed: StoredFollowedWhaleTxPreview[] = [];
+
+    if (apiBase) {
+      try {
+        const [tokRes, txRes] = await Promise.all([
+          fetch(`${apiBase}/addresses/${encodeURIComponent(walletAddress)}/token-transfers`, {
+            signal: AbortSignal.timeout(5500),
+          }).catch(() => null),
+          fetch(`${apiBase}/addresses/${encodeURIComponent(walletAddress)}/transactions`, {
+            signal: AbortSignal.timeout(5500),
+          }).catch(() => null),
+        ]);
+
+        const txMetaByHash = new Map<
+          string,
+          { timestamp?: string; method?: string; toAddr?: string; toIsContract?: boolean; nativeDelta: number; ok: boolean }
+        >();
+
+        if (txRes && txRes.ok) {
+          const tj = (await txRes.json().catch(() => ({}))) as {
+            items?: Array<{
+              hash?: string;
+              timestamp?: string;
+              method?: string | null;
+              result?: string;
+              from?: { hash?: string };
+              to?: { hash?: string; is_contract?: boolean };
+              value?: string;
+            }>;
+          };
+          for (const tx of (tj.items ?? []).slice(0, 30)) {
+            if (!tx.hash) continue;
+            const fromL = (tx.from?.hash ?? '').toLowerCase();
+            const valEth = Number(tx.value ?? 0) / 1e18;
+            const nativeDelta = fromL === lowerSelf ? -valEth : valEth;
+            txMetaByHash.set(tx.hash.toLowerCase(), {
+              timestamp: tx.timestamp,
+              method: tx.method ?? undefined,
+              toAddr: tx.to?.hash,
+              toIsContract: Boolean(tx.to?.is_contract),
+              nativeDelta: Number.isFinite(nativeDelta) ? nativeDelta : 0,
+              ok: !tx.result || tx.result.toLowerCase() === 'success',
+            });
+          }
+        }
+
+        if (tokRes && tokRes.ok) {
+          const ttj = (await tokRes.json().catch(() => ({}))) as {
+            items?: Array<{
+              tx_hash?: string;
+              timestamp?: string;
+              from?: { hash?: string; is_contract?: boolean };
+              to?: { hash?: string; is_contract?: boolean };
+              token?: {
+                address?: string;
+                address_hash?: string;
+                symbol?: string;
+                decimals?: string;
+                exchange_rate?: string;
+                type?: string;
+              };
+              total?: { value?: string; decimals?: string };
+            }>;
+          };
+
+          const byTx = new Map<
+            string,
+            {
+              txHash: string;
+              timestamp: string;
+              tokenDeltas: Map<string, { mint: string; symbol: string; delta: number; priceUsd: number; usdVal: number }>;
+            }
+          >();
+
+          for (const tr of (ttj.items ?? []).slice(0, 50)) {
+            if (!tr.tx_hash) continue;
+            if (tr.token?.type && tr.token.type !== 'ERC-20') continue;
+            const mint = tr.token?.address_hash || tr.token?.address || '';
+            if (!mint) continue;
+            const fromL = (tr.from?.hash ?? '').toLowerCase();
+            const toL = (tr.to?.hash ?? '').toLowerCase();
+            if (fromL !== lowerSelf && toL !== lowerSelf) continue;
+
+            const dec = Number(tr.total?.decimals ?? tr.token?.decimals ?? 18);
+            const rawVal = Number(tr.total?.value ?? 0);
+            const amt = Number.isFinite(dec) && dec >= 0 && dec <= 36 ? rawVal / Math.pow(10, dec) : 0;
+            if (!Number.isFinite(amt) || amt <= 0) continue;
+
+            const signedAmt = toL === lowerSelf ? amt : -amt;
+            const sym = tr.token?.symbol?.trim() || `${mint.slice(0, 6)}..`;
+            const px = Number(tr.token?.exchange_rate ?? 0) || 0;
+            const txKey = tr.tx_hash.toLowerCase();
+            const grp = byTx.get(txKey) ?? {
+              txHash: tr.tx_hash,
+              timestamp: tr.timestamp || txMetaByHash.get(txKey)?.timestamp || new Date().toISOString(),
+              tokenDeltas: new Map(),
+            };
+            const mKey = mint.toLowerCase();
+            const prev = grp.tokenDeltas.get(mKey);
+            const nextDelta = (prev?.delta ?? 0) + signedAmt;
+            const effPrice = px || prev?.priceUsd || 0;
+            grp.tokenDeltas.set(mKey, {
+              mint,
+              symbol: sym,
+              delta: nextDelta,
+              priceUsd: effPrice,
+              usdVal: Math.abs(nextDelta) * effPrice,
+            });
+            byTx.set(txKey, grp);
+          }
+
+          // Price unpriced ERC-20s via DexScreener in one batch
+          const unpricedMints: string[] = [];
+          for (const grp of byTx.values()) {
+            for (const td of grp.tokenDeltas.values()) {
+              if (td.priceUsd <= 0) unpricedMints.push(td.mint);
+            }
+          }
+          if (unpricedMints.length > 0) {
+            const pairs = await fetchDexPairsByChainMints(ch, unpricedMints.slice(0, 24)).catch(
+              () => [] as DexPairRaw[]
+            );
+            const bestMap = selectBestPairPerMint(pairs);
+            for (const grp of byTx.values()) {
+              for (const td of grp.tokenDeltas.values()) {
+                if (td.priceUsd <= 0) {
+                  const p = bestMap.get(td.mint.toLowerCase()) ?? bestMap.get(td.mint);
+                  if (p?.priceUsd) {
+                    td.priceUsd = Number(p.priceUsd) || 0;
+                    td.usdVal = Math.abs(td.delta) * td.priceUsd;
+                  }
+                }
+              }
+            }
+          }
+
+          for (const [txKey, grp] of byTx.entries()) {
+            const deltas = Array.from(grp.tokenDeltas.values()).filter((d) => Math.abs(d.delta) > 1e-8);
+            if (deltas.length === 0) continue;
+            const meta = txMetaByHash.get(txKey);
+            const nativeDelta = meta?.nativeDelta ?? 0;
+            const methodLower = (meta?.method ?? '').toLowerCase();
+            const isDex =
+              deltas.length > 1 ||
+              Math.abs(nativeDelta) > 0.0001 ||
+              Boolean(meta?.toIsContract) ||
+              methodLower.includes('swap') ||
+              methodLower.includes('execute') ||
+              methodLower.includes('multicall');
+
+            deltas.sort((a, b) => {
+              const aQuote =
+                EVM_QUOTE_MINT_LOWER_SET.has(a.mint.toLowerCase()) ||
+                EVM_QUOTE_SYMBOL_SET.has(a.symbol.toUpperCase());
+              const bQuote =
+                EVM_QUOTE_MINT_LOWER_SET.has(b.mint.toLowerCase()) ||
+                EVM_QUOTE_SYMBOL_SET.has(b.symbol.toUpperCase());
+              if (aQuote !== bQuote) return aQuote ? 1 : -1;
+              return (b.usdVal || Math.abs(b.delta)) - (a.usdVal || Math.abs(a.delta));
+            });
+
+            const primary = deltas[0];
+            const estUsd = Number(
+              (primary.usdVal > 0 ? primary.usdVal : Math.abs(nativeDelta) * nativePriceUsd).toFixed(2)
+            );
+            let tradeSide: 'buy' | 'sell' | 'transfer' = 'transfer';
+            let actionLabel = primary.delta > 0 ? `RECEIVE ${primary.symbol}` : `SEND ${primary.symbol}`;
+            if (primary.delta > 0 && (isDex || nativeDelta < -0.0001 || deltas.some((x) => x.delta < 0))) {
+              tradeSide = 'buy';
+              actionLabel = `BUY ${primary.symbol}`;
+            } else if (primary.delta < 0 && (isDex || nativeDelta > 0.0001 || deltas.some((x) => x.delta > 0))) {
+              tradeSide = 'sell';
+              actionLabel = `SELL ${primary.symbol}`;
+            }
+
+            parsed.push({
+              signature: grp.txHash,
+              chainId: ch,
+              timestamp: grp.timestamp,
+              actionLabel,
+              tradeSide,
+              coinSymbol: primary.symbol,
+              coinMint: primary.mint,
+              tokenAmount: Math.abs(primary.delta),
+              estimatedUsd: estUsd,
+              solDelta: Number(nativeDelta.toFixed(5)),
+              feeSol: 0,
+              status: meta?.ok === false ? 'Failed' : 'Success',
+              explorerUrl: buildServerChainExplorerUrl(grp.txHash, ch, 'tx'),
+            });
+          }
+        }
+      } catch {
+        // Fall through to pure JSON-RPC eth_getLogs fallback below
+      }
+    }
+
+    // Tier 2: Direct EVM JSON-RPC eth_getLogs fallback for chains without Blockscout (e.g. BSC, Avalanche, HyperEVM) or timeout
+    if (parsed.length === 0 && evmCfg?.rpcUrls?.length) {
+      const paddedAddr = `0x${lowerSelf.replace(/^0x/, '').padStart(64, '0')}`;
+      for (const rpcUrl of evmCfg.rpcUrls) {
+        try {
+          const blkResp = await fetch(rpcUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }),
+            signal: AbortSignal.timeout(4000),
+          });
+          if (!blkResp.ok) continue;
+          const blkJson = (await blkResp.json()) as { result?: string };
+          if (!blkJson.result) continue;
+          const latestBlock = Number(BigInt(blkJson.result));
+          const fromBlockHex = `0x${Math.max(0, latestBlock - 2000).toString(16)}`;
+
+          const [inRes, outRes] = await Promise.all([
+            fetch(rpcUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                jsonrpc: '2.0',
+                id: 2,
+                method: 'eth_getLogs',
+                params: [{ fromBlock: fromBlockHex, toBlock: 'latest', topics: [ERC20_TRANSFER_TOPIC, null, paddedAddr] }],
+              }),
+              signal: AbortSignal.timeout(4500),
+            }).catch(() => null),
+            fetch(rpcUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                jsonrpc: '2.0',
+                id: 3,
+                method: 'eth_getLogs',
+                params: [{ fromBlock: fromBlockHex, toBlock: 'latest', topics: [ERC20_TRANSFER_TOPIC, paddedAddr, null] }],
+              }),
+              signal: AbortSignal.timeout(4500),
+            }).catch(() => null),
+          ]);
+
+          type RawLog = { address?: string; transactionHash?: string; blockNumber?: string; data?: string; topics?: string[] };
+          const inLogs: RawLog[] =
+            inRes && inRes.ok ? ((await inRes.json().catch(() => ({}))) as { result?: RawLog[] }).result ?? [] : [];
+          const outLogs: RawLog[] =
+            outRes && outRes.ok ? ((await outRes.json().catch(() => ({}))) as { result?: RawLog[] }).result ?? [] : [];
+
+          if (inLogs.length === 0 && outLogs.length === 0) break;
+
+          const allLogs = [
+            ...inLogs.map((l) => ({ ...l, dir: 1 as const })),
+            ...outLogs.map((l) => ({ ...l, dir: -1 as const })),
+          ].slice(-40);
+
+          const tokenAddrs = Array.from(new Set(allLogs.map((l) => l.address).filter((x): x is string => Boolean(x))));
+          const pairs = await fetchDexPairsByChainMints(ch, tokenAddrs.slice(0, 24)).catch(() => [] as DexPairRaw[]);
+          const bestMap = selectBestPairPerMint(pairs);
+
+          const blockNums = Array.from(new Set(allLogs.map((l) => l.blockNumber).filter((b): b is string => Boolean(b)))).slice(-8);
+          const blockTimes = new Map<string, string>();
+          await Promise.all(
+            blockNums.map(async (bHex) => {
+              try {
+                const br = await fetch(rpcUrl, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'eth_getBlockByNumber', params: [bHex, false] }),
+                  signal: AbortSignal.timeout(3000),
+                });
+                if (br.ok) {
+                  const bj = (await br.json()) as { result?: { timestamp?: string } };
+                  if (bj.result?.timestamp) {
+                    blockTimes.set(bHex, new Date(Number(BigInt(bj.result.timestamp)) * 1000).toISOString());
+                  }
+                }
+              } catch {
+                // Non-fatal
+              }
+            })
+          );
+
+          const byTx = new Map<string, { txHash: string; timestamp: string; deltas: Array<{ mint: string; symbol: string; delta: number; usdVal: number }> }>();
+          for (const lg of allLogs) {
+            if (!lg.transactionHash || !lg.address) continue;
+            const rawHex = lg.data && lg.data !== '0x' ? lg.data : '0x0';
+            let rawBig = 0n;
+            try {
+              rawBig = BigInt(rawHex);
+            } catch {
+              continue;
+            }
+            if (rawBig <= 0n) continue;
+            const pair = bestMap.get(lg.address.toLowerCase()) ?? bestMap.get(lg.address);
+            const approxUi = Number(rawBig) / 1e18;
+            const px = Number(pair?.priceUsd ?? 0) || 0;
+            const sym = pair?.baseToken?.symbol || `${lg.address.slice(0, 6)}..`;
+            const grp = byTx.get(lg.transactionHash) ?? {
+              txHash: lg.transactionHash,
+              timestamp: (lg.blockNumber && blockTimes.get(lg.blockNumber)) || new Date().toISOString(),
+              deltas: [],
+            };
+            grp.deltas.push({
+              mint: lg.address,
+              symbol: sym,
+              delta: lg.dir * approxUi,
+              usdVal: approxUi * px,
+            });
+            byTx.set(lg.transactionHash, grp);
+          }
+
+          for (const grp of byTx.values()) {
+            const deltas = grp.deltas.sort((a, b) => {
+              const aQ = EVM_QUOTE_MINT_LOWER_SET.has(a.mint.toLowerCase()) || EVM_QUOTE_SYMBOL_SET.has(a.symbol.toUpperCase());
+              const bQ = EVM_QUOTE_MINT_LOWER_SET.has(b.mint.toLowerCase()) || EVM_QUOTE_SYMBOL_SET.has(b.symbol.toUpperCase());
+              if (aQ !== bQ) return aQ ? 1 : -1;
+              return (b.usdVal || Math.abs(b.delta)) - (a.usdVal || Math.abs(a.delta));
+            });
+            const primary = deltas[0];
+            if (!primary) continue;
+            const isSwapLike = deltas.length > 1 || Boolean(bestMap.get(primary.mint.toLowerCase()));
+            const tradeSide: 'buy' | 'sell' | 'transfer' =
+              primary.delta > 0 ? (isSwapLike ? 'buy' : 'transfer') : isSwapLike ? 'sell' : 'transfer';
+            parsed.push({
+              signature: grp.txHash,
+              chainId: ch,
+              timestamp: grp.timestamp,
+              actionLabel:
+                tradeSide === 'buy'
+                  ? `BUY ${primary.symbol}`
+                  : tradeSide === 'sell'
+                  ? `SELL ${primary.symbol}`
+                  : primary.delta > 0
+                  ? `RECEIVE ${primary.symbol}`
+                  : `SEND ${primary.symbol}`,
+              tradeSide,
+              coinSymbol: primary.symbol,
+              coinMint: primary.mint,
+              tokenAmount: Math.abs(primary.delta),
+              estimatedUsd: Number(primary.usdVal.toFixed(2)),
+              solDelta: 0,
+              feeSol: 0,
+              status: 'Success',
+              explorerUrl: buildServerChainExplorerUrl(grp.txHash, ch, 'tx'),
+            });
+          }
+          break;
+        } catch {
+          // Try next RPC URL
+        }
+      }
+    }
+
+    return annotateWhaleActivitiesWithEarlyStatus(parsed, existingHistory);
   }
 
   app.get('/api/solana/whale-lookup/:address', async (req, res) => {
     const address = req.params.address?.trim();
-    if (!address || !isValidSolanaPublicKey(address)) {
-      return res.status(400).json({ error: 'Invalid Solana wallet address.' });
+    if (!address || !isValidSupportedTokenAddress(address)) {
+      return res.status(400).json({ error: 'Invalid Solana or EVM whale wallet address.' });
+    }
+
+    if (isValidEvmAddress(address)) {
+      const chHint =
+        typeof req.query.chain === 'string' && req.query.chain.trim()
+          ? normalizeServerChainAlias(req.query.chain)
+          : 'base';
+      try {
+        const cfg = EVM_CHAIN_RPC_MAP[chHint] ?? EVM_CHAIN_RPC_MAP.base;
+        const [balRes, nativePx, recentTransactions] = await Promise.all([
+          queryEvmChainBalance(address, chHint, cfg),
+          fetchEvmNativeUsdPrice(cfg).catch(() => 0),
+          fetchEvmWhaleLiveActivities(address, chHint, []),
+        ]);
+        return res.json({
+          walletAddress: address,
+          solBalance: balRes.nativeBalance,
+          solPriceUsd: nativePx,
+          totalUsdValue: balRes.nativeBalance * nativePx,
+          tokenCount: 0,
+          topTokens: [],
+          recentTransactions: recentTransactions.slice(0, 12),
+          checkedAt: new Date().toISOString(),
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to inspect EVM whale wallet.';
+        return res.status(502).json({ error: msg });
+      }
     }
 
     try {
-      const [balanceRes, splRes, sigsRes] = await Promise.all([
+      const [balanceRes, splRes, recentTransactions] = await Promise.all([
         callSolanaRpc<{ value: number }>('getBalance', [address, { commitment: 'confirmed' }]),
         callSolanaRpc<{
           value: Array<{
@@ -17137,14 +17749,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
           { programId: TOKEN_PROGRAM_ID },
           { encoding: 'jsonParsed', commitment: 'confirmed' },
         ]).catch(() => ({ result: { value: [] }, endpoint: '' })),
-        callSolanaRpc<
-          Array<{
-            signature: string;
-            slot: number;
-            err: unknown | null;
-            blockTime: number | null;
-          }>
-        >('getSignaturesForAddress', [address, { limit: 8 }]),
+        fetchSolanaWhaleLiveActivities(address, [], 18),
       ]);
 
       const solBalance = (balanceRes.result.value ?? 0) / 1_000_000_000;
@@ -17178,26 +17783,6 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         .slice(0, 6);
 
       const tokensUsd = topTokens.reduce((acc, t) => acc + t.valueUsd, 0);
-      const sigList = (sigsRes.result ?? []).slice(0, 6);
-      const recentTransactions = await Promise.all(
-        sigList.map(async (s) => {
-          const detail = await describeWalletSignatureActivity(address, s.signature, s.blockTime);
-          return {
-            signature: s.signature,
-            timestamp: detail.timestamp,
-            actionLabel: detail.actionLabel,
-            tradeSide: detail.tradeSide,
-            coinSymbol: detail.coinSymbol,
-            coinMint: detail.coinMint,
-            tokenAmount: detail.tokenAmount,
-            estimatedUsd: detail.estimatedUsd,
-            solDelta: detail.solDelta,
-            feeSol: detail.feeSol,
-            status: s.err ? ('Failed' as const) : ('Success' as const),
-            explorerUrl: detail.explorerUrl,
-          };
-        })
-      );
 
       return res.json({
         walletAddress: address,
@@ -17206,7 +17791,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         totalUsdValue: solBalance * solPriceUsd + tokensUsd,
         tokenCount: holdingsMap.size,
         topTokens,
-        recentTransactions,
+        recentTransactions: recentTransactions.slice(0, 12),
         checkedAt: new Date().toISOString(),
       });
     } catch (err) {
@@ -17398,69 +17983,90 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     });
   });
 
+  const followActivityInFlightByKey = new Map<string, Promise<void>>();
+
   app.get('/api/whales/follow/activity', async (req, res) => {
     const callerSession = resolveAuthenticatedSession(req);
     const walletKey = resolveRequestWalletKey(req);
     const profile = getMutableWalletProfile(walletKey);
     const forceRefresh = req.query.refresh === '1';
-    if (forceRefresh) {
-      const activeList = profile.followedWhales.filter((w) => w.active).slice(0, 10);
-      for (const fw of activeList) {
-        if (!isValidSolanaPublicKey(fw.walletAddress)) {
-          fw.lastCheckedAt = new Date().toISOString();
-          continue;
-        }
-        try {
-          const { result: sigs } = await callSolanaRpc<
-            Array<{ signature: string; blockTime: number | null; err: unknown | null }>
-          >('getSignaturesForAddress', [fw.walletAddress, { limit: 4 }]);
-          const valid = (sigs ?? []).filter((s) => !s.err).slice(0, 3);
-          if (valid.length > 0) {
-            const parsedList = await Promise.all(
-              valid.map(async (s) => {
-                const d = await describeWalletSignatureActivity(
-                  fw.walletAddress,
-                  s.signature,
-                  s.blockTime
-                );
-                return {
-                  signature: s.signature,
-                  chainId: 'solana',
-                  timestamp: d.timestamp,
-                  actionLabel: d.actionLabel,
-                  tradeSide: d.tradeSide,
-                  coinSymbol: d.coinSymbol,
-                  coinMint: d.coinMint,
-                  tokenAmount: d.tokenAmount,
-                  preTradeTokenAmount: d.preTradeTokenAmount,
-                  postTradeTokenAmount: d.postTradeTokenAmount,
-                  soldPortionPct: d.soldPortionPct,
-                  isSignificantDump: d.isSignificantDump,
-                  estimatedUsd: d.estimatedUsd,
-                  solDelta: d.solDelta,
-                  feeSol: d.feeSol,
-                  status: 'Success' as const,
-                  explorerUrl: d.explorerUrl,
-                };
+
+    const activeList = profile.followedWhales.filter((w) => w.active).slice(0, 10);
+    const nowMs = Date.now();
+    const needsLiveCheck =
+      activeList.length > 0 &&
+      (forceRefresh ||
+        activeList.some((fw) => {
+          const lastMs = fw.lastCheckedAt ? Date.parse(fw.lastCheckedAt) : 0;
+          return !Number.isFinite(lastMs) || nowMs - lastMs >= 4_000 || !(fw.recentActivities?.length);
+        }));
+
+    if (needsLiveCheck) {
+      let pending = followActivityInFlightByKey.get(walletKey);
+      if (!pending) {
+        pending = (async () => {
+          try {
+            await Promise.all(
+              activeList.map(async (fw) => {
+                try {
+                  const isSol = Boolean(isValidSolanaPublicKey(fw.walletAddress));
+                  const annotated = isSol
+                    ? await fetchSolanaWhaleLiveActivities(
+                        fw.walletAddress,
+                        fw.recentActivities ?? [],
+                        22
+                      )
+                    : await fetchEvmWhaleLiveActivities(
+                        fw.walletAddress,
+                        fw.chainId,
+                        fw.recentActivities ?? []
+                      );
+
+                  if (annotated.length > 0) {
+                    fw.lastSeenSignature = annotated[0].signature;
+                    fw.recentActivities = annotated;
+                    const top = annotated[0];
+                    const nativeSym = isSol
+                      ? 'SOL'
+                      : (EVM_CHAIN_RPC_MAP[normalizeServerChainAlias(fw.chainId)]?.nativeSymbol ?? 'ETH');
+                    const earlyTag =
+                      top.tradeSide === 'buy' && typeof top.coinBuyCount === 'number'
+                        ? top.isEarlyBuy
+                          ? ` · EARLY #${top.coinBuyCount}/3`
+                          : ` · LATE #${top.coinBuyCount}`
+                        : '';
+                    fw.lastActivitySummary = `${top.actionLabel}${earlyTag}${
+                      top.estimatedUsd >= 1
+                        ? ` (≈ $${Math.round(top.estimatedUsd).toLocaleString('en-US')})`
+                        : ''
+                    }${
+                      !isSol && top.solDelta === 0
+                        ? ''
+                        : ` · Delta ${top.solDelta >= 0 ? '+' : ''}${top.solDelta.toFixed(3)} ${nativeSym}`
+                    }`;
+                  } else if (fw.recentActivities && fw.recentActivities.length > 0) {
+                    fw.recentActivities = annotateWhaleActivitiesWithEarlyStatus([], fw.recentActivities);
+                  }
+                  fw.lastCheckedAt = new Date().toISOString();
+                } catch {
+                  fw.lastCheckedAt = new Date().toISOString();
+                }
               })
             );
-            fw.lastSeenSignature = valid[0].signature;
-            fw.recentActivities = parsedList;
-            const top = parsedList[0];
-            fw.lastActivitySummary = `${top.actionLabel}${top.estimatedUsd >= 1 ? ` (≈ $${Math.round(top.estimatedUsd).toLocaleString('en-US')})` : ''} · Delta ${top.solDelta >= 0 ? '+' : ''}${top.solDelta.toFixed(3)} SOL`;
-            fw.lastCheckedAt = new Date().toISOString();
+            profile.updatedAt = new Date().toISOString();
+            saveWalletProfiles(walletKey);
+          } finally {
+            followActivityInFlightByKey.delete(walletKey);
           }
-        } catch {
-          // Keep stored activities if RPC throttles
-        }
+        })();
+        followActivityInFlightByKey.set(walletKey, pending);
       }
-      profile.updatedAt = new Date().toISOString();
-      saveWalletProfiles(walletKey);
+      await pending;
     }
 
     const activities = profile.followedWhales
       .flatMap((fw) =>
-        (fw.recentActivities ?? []).map((act) => ({
+        annotateWhaleActivitiesWithEarlyStatus([], fw.recentActivities ?? []).map((act) => ({
           id: `${fw.id}-${act.signature}`,
           chainId: act.chainId ?? fw.chainId,
           walletId: fw.id,
@@ -17470,7 +18076,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         }))
       )
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-      .slice(0, 30);
+      .slice(0, 45);
 
     return res.json({
       walletKey,
@@ -17508,54 +18114,42 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
     const profile = getMutableWalletProfile(walletKey);
 
-    // Grab last 3 transactions for Solana wallets so user immediately sees what coin the whale bought or sold
+    // Immediately pull recent buy/sell history across Solana or EVM and annotate <=3 Early vs >3 Past Early
     let latestSig: string | undefined;
     let lastActivitySummary: string | undefined;
     let recentActivities: StoredFollowedWhaleTxPreview[] = [];
-    if (isSolWallet) {
-      try {
-        const { result: sigs } = await callSolanaRpc<
-          Array<{ signature: string; blockTime: number | null; err: unknown | null }>
-        >('getSignaturesForAddress', [walletAddress, { limit: 4 }]);
-        const valid = (sigs ?? []).filter((s) => !s.err).slice(0, 3);
-        if (valid.length > 0) {
-          latestSig = valid[0].signature;
-          recentActivities = await Promise.all(
-            valid.map(async (s) => {
-              const d = await describeWalletSignatureActivity(
-                walletAddress,
-                s.signature,
-                s.blockTime
-              );
-              return {
-                signature: s.signature,
-                chainId: 'solana',
-                timestamp: d.timestamp,
-                actionLabel: d.actionLabel,
-                tradeSide: d.tradeSide,
-                coinSymbol: d.coinSymbol,
-                coinMint: d.coinMint,
-                tokenAmount: d.tokenAmount,
-                preTradeTokenAmount: d.preTradeTokenAmount,
-                postTradeTokenAmount: d.postTradeTokenAmount,
-                soldPortionPct: d.soldPortionPct,
-                isSignificantDump: d.isSignificantDump,
-                estimatedUsd: d.estimatedUsd,
-                solDelta: d.solDelta,
-                feeSol: d.feeSol,
-                status: 'Success' as const,
-                explorerUrl: d.explorerUrl,
-              };
-            })
-          );
-          const top = recentActivities[0];
-          lastActivitySummary = `${top.actionLabel}${top.estimatedUsd >= 1 ? ` (≈ $${Math.round(top.estimatedUsd).toLocaleString('en-US')})` : ''} · Delta ${top.solDelta >= 0 ? '+' : ''}${top.solDelta.toFixed(3)} SOL`;
-        }
-      } catch {
-        // Optional initial baseline
+    try {
+      recentActivities = isSolWallet
+        ? await fetchSolanaWhaleLiveActivities(walletAddress, [], 22)
+        : await fetchEvmWhaleLiveActivities(walletAddress, resolvedChainId, []);
+      if (recentActivities.length > 0) {
+        latestSig = recentActivities[0].signature;
+        const top = recentActivities[0];
+        const nativeSym = isSolWallet
+          ? 'SOL'
+          : (EVM_CHAIN_RPC_MAP[resolvedChainId]?.nativeSymbol ?? 'ETH');
+        const earlyTag =
+          top.tradeSide === 'buy' && typeof top.coinBuyCount === 'number'
+            ? top.isEarlyBuy
+              ? ` · EARLY #${top.coinBuyCount}/3`
+              : ` · LATE #${top.coinBuyCount}`
+            : '';
+        lastActivitySummary = `${top.actionLabel}${earlyTag}${
+          top.estimatedUsd >= 1
+            ? ` (≈ $${Math.round(top.estimatedUsd).toLocaleString('en-US')})`
+            : ''
+        }${
+          !isSolWallet && top.solDelta === 0
+            ? ''
+            : ` · Delta ${top.solDelta >= 0 ? '+' : ''}${top.solDelta.toFixed(3)} ${nativeSym}`
+        }`;
+      } else if (!isSolWallet) {
+        lastActivitySummary = `Tracked on multi-chain DEX (${resolvedChainId.toUpperCase()})`;
       }
-    } else {
-      lastActivitySummary = `Tracked on multi-chain DEX (${resolvedChainId.toUpperCase()})`;
+    } catch {
+      if (!isSolWallet) {
+        lastActivitySummary = `Tracked on multi-chain DEX (${resolvedChainId.toUpperCase()})`;
+      }
     }
 
     const now = new Date().toISOString();
@@ -19548,7 +20142,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
           }
         }
 
-        // 5. Custom Followed Whale Wallets (Always scan active followed whales for in-app BUY/SELL safety alerts + Telegram push when enabled)
+        // 5. Custom Followed Whale Wallets (Always scan active followed whales across Solana + EVM for in-app BUY/SELL + Early Entry alerts & Telegram push)
         {
           const activeFollowed = monitorProfile.followedWhales
             .filter((w) => w.active)
@@ -19556,54 +20150,65 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
           for (const fw of activeFollowed) {
             try {
-              const { result: sigs } = await callSolanaRpc<
-                Array<{ signature: string; err: unknown | null; blockTime: number | null }>
-              >('getSignaturesForAddress', [fw.walletAddress, { limit: 1 }]);
+              const isSol = Boolean(isValidSolanaPublicKey(fw.walletAddress));
+              const annotated = isSol
+                ? await fetchSolanaWhaleLiveActivities(
+                    fw.walletAddress,
+                    fw.recentActivities ?? [],
+                    22
+                  )
+                : await fetchEvmWhaleLiveActivities(
+                    fw.walletAddress,
+                    fw.chainId,
+                    fw.recentActivities ?? []
+                  );
 
-              const latestSig = sigs?.[0];
-              if (!latestSig || latestSig.err) continue;
+              const newestAct = annotated[0];
+              if (!newestAct) continue;
 
               if (!fw.lastSeenSignature) {
-                fw.lastSeenSignature = latestSig.signature;
+                fw.lastSeenSignature = newestAct.signature;
+                fw.recentActivities = annotated;
                 fw.lastCheckedAt = new Date().toISOString();
                 saveWalletProfiles(monitorWalletKey);
                 continue;
               }
 
-              if (latestSig.signature !== fw.lastSeenSignature) {
-                fw.lastSeenSignature = latestSig.signature;
-                const txDetail = await describeWalletSignatureActivity(
-                  fw.walletAddress,
-                  latestSig.signature,
-                  latestSig.blockTime
-                );
-                const summaryLine = `${txDetail.actionLabel}${txDetail.tokenChangesText ? ` · ${txDetail.tokenChangesText}` : ''} · Delta ${txDetail.solDelta >= 0 ? '+' : ''}${txDetail.solDelta.toFixed(4)} SOL`;
-                const newAct: StoredFollowedWhaleTxPreview = {
-                  signature: latestSig.signature,
-                  timestamp: txDetail.timestamp,
-                  actionLabel: txDetail.actionLabel,
-                  tradeSide: txDetail.tradeSide,
-                  coinSymbol: txDetail.coinSymbol,
-                  coinMint: txDetail.coinMint,
-                  tokenAmount: txDetail.tokenAmount,
-                  preTradeTokenAmount: txDetail.preTradeTokenAmount,
-                  postTradeTokenAmount: txDetail.postTradeTokenAmount,
-                  soldPortionPct: txDetail.soldPortionPct,
-                  isSignificantDump: txDetail.isSignificantDump,
-                  estimatedUsd: txDetail.estimatedUsd,
-                  solDelta: txDetail.solDelta,
-                  feeSol: txDetail.feeSol,
-                  status: 'Success',
-                  explorerUrl: txDetail.explorerUrl,
-                };
-                fw.recentActivities = [
-                  newAct,
-                  ...(fw.recentActivities ?? []).filter((a) => a.signature !== latestSig.signature),
-                ].slice(0, 6);
+              if (newestAct.signature !== fw.lastSeenSignature) {
+                fw.lastSeenSignature = newestAct.signature;
+                fw.recentActivities = annotated;
+                const nativeSym = isSol
+                  ? 'SOL'
+                  : (EVM_CHAIN_RPC_MAP[normalizeServerChainAlias(fw.chainId)]?.nativeSymbol ?? 'ETH');
+                const earlyLabel =
+                  newestAct.tradeSide === 'buy' && typeof newestAct.coinBuyCount === 'number'
+                    ? newestAct.isEarlyBuy
+                      ? ` · EARLY BUY #${newestAct.coinBuyCount}/3`
+                      : ` · PAST EARLY #${newestAct.coinBuyCount} (Late)`
+                    : '';
+                const summaryLine = `${newestAct.actionLabel}${earlyLabel}${
+                  newestAct.estimatedUsd >= 1
+                    ? ` (≈ $${Math.round(newestAct.estimatedUsd).toLocaleString('en-US')})`
+                    : ''
+                }${
+                  !isSol && newestAct.solDelta === 0
+                    ? ''
+                    : ` · Delta ${newestAct.solDelta >= 0 ? '+' : ''}${newestAct.solDelta.toFixed(4)} ${nativeSym}`
+                }`;
                 fw.lastActivitySummary = summaryLine;
                 fw.lastCheckedAt = new Date().toISOString();
                 fw.updatedAt = fw.lastCheckedAt;
                 saveWalletProfiles(monitorWalletKey);
+
+                const txDetail = {
+                  ...newestAct,
+                  tokenChangesText: newestAct.tokenAmount
+                    ? `${newestAct.tradeSide === 'sell' ? '-' : '+'}${newestAct.tokenAmount.toLocaleString('en-US', {
+                        maximumFractionDigits: newestAct.tokenAmount >= 100 ? 0 : 3,
+                      })} ${newestAct.coinSymbol}`
+                    : '',
+                };
+                const latestSig = { signature: newestAct.signature };
 
                 const matchedTok = txDetail.coinMint
                   ? marketTokens.find((t) => t.mint === txDetail.coinMint)
@@ -19613,6 +20218,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
                   // Check if followed whale is accumulating a low-liquidity (<$50K) token -> emit Early Whale Entry push alert
                   let earlyLowLiqPair: NormalizedTokenMarket | null = null;
                   if (
+                    isSol &&
                     txDetail.tradeSide === 'buy' &&
                     txDetail.coinMint &&
                     txDetail.coinMint !== SOL_MINT &&

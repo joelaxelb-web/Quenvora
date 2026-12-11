@@ -1274,7 +1274,7 @@ export default function App() {
         verifiedAt?: string;
         lastActivityAt?: number;
       },
-      options?: { timeoutMs?: number }
+      options?: { timeoutMs?: number; forceRefresh?: boolean }
     ) => {
       const cleanAddress = meta.address?.trim();
       if (!cleanAddress || !isValidSupportedAddress(cleanAddress)) {
@@ -1288,8 +1288,11 @@ export default function App() {
 
       let res: Response;
       try {
-        const query = isEvm ? `?chain=${encodeURIComponent(resolvedChain)}` : '';
-        res = await fetch(`/api/solana/wallet/${encodeURIComponent(cleanAddress)}${query}`, {
+        const params = new URLSearchParams();
+        if (isEvm) params.set('chain', resolvedChain);
+        if (options?.forceRefresh) params.set('refresh', '1');
+        const qs = params.toString();
+        res = await fetch(`/api/solana/wallet/${encodeURIComponent(cleanAddress)}${qs ? `?${qs}` : ''}`, {
           headers: { Accept: 'application/json' },
           signal: controller.signal,
         });
@@ -1328,6 +1331,7 @@ export default function App() {
         signature: meta.signature,
         verifiedAt: meta.verifiedAt,
         lastActivityAt: meta.lastActivityAt ?? Date.now(),
+        fetchedAt: data.fetchedAt ?? new Date().toISOString(),
       });
 
       // Automatically include user's token mints/contracts in market monitoring
@@ -1643,7 +1647,7 @@ export default function App() {
               verifiedAt: walletSession.verifiedAt,
               lastActivityAt: Date.now(),
             },
-            { timeoutMs }
+            { timeoutMs, forceRefresh: true }
           );
           setWalletRefreshError(null);
           return;
@@ -1676,6 +1680,51 @@ export default function App() {
       setWalletRefreshStatus(null);
     }
   };
+
+  const walletSilentSyncInFlightRef = useRef(false);
+
+  // Real-time 5-second automatic RPC balance & USD valuation sync for connected personal wallet
+  useEffect(() => {
+    const connectedAddr = walletSession?.address;
+    if (!connectedAddr) return;
+
+    const runSilentSync = async () => {
+      if (walletSilentSyncInFlightRef.current || walletRefreshing) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const cur = walletSessionRef.current;
+      if (!cur || cur.address !== connectedAddr) return;
+
+      walletSilentSyncInFlightRef.current = true;
+      try {
+        await fetchWalletOnChain(
+          {
+            address: cur.address,
+            provider: cur.provider,
+            walletChain: cur.walletChain,
+            isEvm: cur.isEvm,
+            verified: cur.verified,
+            authMethod: cur.authMethod,
+            onChainVerified: cur.onChainVerified,
+            onChainTxSignature: cur.onChainTxSignature,
+            signature: cur.signature,
+            verifiedAt: cur.verifiedAt,
+            lastActivityAt: cur.lastActivityAt ?? Date.now(),
+          },
+          { timeoutMs: 8_000, forceRefresh: false }
+        );
+      } catch {
+        // Silent background 5s poll preserves last valid USD balance if a public RPC briefly hiccups
+      } finally {
+        walletSilentSyncInFlightRef.current = false;
+      }
+    };
+
+    const interval = window.setInterval(() => {
+      void runSilentSync();
+    }, 5_000);
+
+    return () => window.clearInterval(interval);
+  }, [walletSession?.address, walletRefreshing, fetchWalletOnChain]);
 
   const handleUpgradeAuth = async (provider: 'phantom' | 'solflare' | 'bitget') => {
     setAuthError(null);

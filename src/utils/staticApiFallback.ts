@@ -99,6 +99,9 @@ const SOLANA_PUBLIC_RPCS = [
     ? [String(import.meta.env.VITE_SOLANA_RPC_URL).trim()]
     : []),
   'https://solana-rpc.publicnode.com',
+  'https://solana.drpc.org',
+  'https://rpc.ankr.com/solana',
+  'https://1rpc.io/sol',
 ].filter(Boolean);
 
 const EVM_CHAIN_CONFIG: Record<
@@ -8159,47 +8162,195 @@ async function dispatchStaticApiFallback(
       });
     }
     if (path === '/api/whales/follow/activity') {
+      const forceRefresh = urlObj.searchParams.get('refresh') === '1';
       const cacheKey = `follow-activity:${walletKey}:${list.map((w) => w.walletAddress).join(',')}`;
-      const cached = getCached<{
-        walletKey: string;
-        ownerWalletAddress: string | null;
-        isAuthenticatedOwner: boolean;
-        activities: FollowedWhaleLiveActivityItem[];
-        followedWhales: FollowedWhaleProfile[];
-        updatedAt: string;
-      }>(cacheKey, 15_000);
+      const cached = !forceRefresh
+        ? getCached<{
+            walletKey: string;
+            ownerWalletAddress: string | null;
+            isAuthenticatedOwner: boolean;
+            activities: FollowedWhaleLiveActivityItem[];
+            followedWhales: FollowedWhaleProfile[];
+            updatedAt: string;
+          }>(cacheKey, 4_000)
+        : null;
       if (cached) return jsonResponse(cached);
 
-      const activeSolWallets = list.filter((w) => w.active && isValidSolAddr(w.walletAddress)).slice(0, 5);
-      const activityLists = await runWithConcurrency(activeSolWallets, 2, async (fw) => {
+      const activeWallets = list.filter((w) => w.active).slice(0, 6);
+      const activityLists = await runWithConcurrency(activeWallets, 2, async (fw) => {
+        if (isValidEvmAddr(fw.walletAddress)) {
+          const ch = (fw.chainId || 'base').toLowerCase();
+          const bsHosts: Record<string, string> = {
+            ethereum: 'https://eth.blockscout.com/api/v2',
+            base: 'https://base.blockscout.com/api/v2',
+            arbitrum: 'https://arbitrum.blockscout.com/api/v2',
+            polygon: 'https://polygon.blockscout.com/api/v2',
+            optimism: 'https://optimism.blockscout.com/api/v2',
+            elysium: 'https://blockscout.l1.elysiumchain.tech/api/v2',
+            ink: 'https://explorer.inkonchain.com/api/v2',
+          };
+          const apiBase = bsHosts[ch] || bsHosts.base;
+          try {
+            const trRes = await baseFetch(`${apiBase}/addresses/${encodeURIComponent(fw.walletAddress)}/token-transfers`, undefined, 4500);
+            if (!trRes.ok) return [] as FollowedWhaleLiveActivityItem[];
+            const tj = (await trRes.json()) as {
+              items?: Array<{
+                tx_hash?: string;
+                timestamp?: string;
+                from?: { hash?: string };
+                to?: { hash?: string };
+                token?: { address?: string; address_hash?: string; symbol?: string; decimals?: string; exchange_rate?: string };
+                total?: { value?: string; decimals?: string };
+              }>;
+            };
+            const selfL = fw.walletAddress.toLowerCase();
+            return (tj.items ?? []).slice(0, 16).map<FollowedWhaleLiveActivityItem>((tr, idx) => {
+              const mint = tr.token?.address_hash || tr.token?.address || '';
+              const sym = tr.token?.symbol || 'ERC20';
+              const isIn = (tr.to?.hash ?? '').toLowerCase() === selfL;
+              const dec = Number(tr.total?.decimals ?? tr.token?.decimals ?? 18);
+              const amt = Number(tr.total?.value ?? 0) / Math.pow(10, Number.isFinite(dec) ? dec : 18);
+              const px = Number(tr.token?.exchange_rate ?? 0) || 0;
+              const sig = tr.tx_hash || `${fw.walletAddress}-${idx}`;
+              const side: 'buy' | 'sell' = isIn ? 'buy' : 'sell';
+              return {
+                id: `${fw.id}-${sig}`,
+                walletId: fw.id,
+                walletAddress: fw.walletAddress,
+                walletLabel: fw.label,
+                signature: sig,
+                chainId: ch,
+                timestamp: tr.timestamp || new Date().toISOString(),
+                actionLabel: `${side === 'buy' ? 'BUY' : 'SELL'} ${sym}`,
+                tradeSide: side,
+                coinSymbol: sym,
+                coinMint: mint,
+                tokenAmount: amt,
+                estimatedUsd: Number((amt * px).toFixed(2)),
+                solDelta: 0,
+                feeSol: 0,
+                status: 'Success',
+                explorerUrl: buildStaticChainExplorerUrl(sig, ch, 'tx'),
+              };
+            });
+          } catch {
+            return [] as FollowedWhaleLiveActivityItem[];
+          }
+        }
+        if (!isValidSolAddr(fw.walletAddress)) return [] as FollowedWhaleLiveActivityItem[];
         try {
           const sigsRes = await callSolanaPublicRpc<
             Array<{ signature: string; slot?: number; err?: unknown; blockTime?: number }>
-          >('getSignaturesForAddress', [fw.walletAddress, { limit: 4 }]);
-          return (sigsRes.result ?? []).map<FollowedWhaleLiveActivityItem>((s) => ({
-            id: `${fw.walletAddress}:${s.signature}`,
-            walletId: fw.id,
-            walletAddress: fw.walletAddress,
-            walletLabel: fw.label,
-            signature: s.signature,
-            chainId: fw.chainId || 'solana',
-            timestamp: s.blockTime ? new Date(s.blockTime * 1000).toISOString() : new Date().toISOString(),
-            actionLabel: s.err ? 'Failed On-Chain Tx' : 'On-Chain Activity Detected',
-            tradeSide: 'transfer',
-            solDelta: 0,
-            feeSol: 0.000005,
-            status: s.err ? 'Failed' : 'Success',
-            explorerUrl: `https://solscan.io/tx/${encodeURIComponent(s.signature)}`,
-          }));
+          >('getSignaturesForAddress', [fw.walletAddress, { limit: 12 }]);
+          const valid = (sigsRes.result ?? []).filter((s) => !s.err).slice(0, 10);
+          return await runWithConcurrency(valid, 3, async (s): Promise<FollowedWhaleLiveActivityItem> => {
+            try {
+              const txRes = await callSolanaPublicRpc<{
+                meta?: {
+                  fee?: number;
+                  preBalances?: number[];
+                  postBalances?: number[];
+                  preTokenBalances?: Array<{ owner?: string; mint?: string; uiTokenAmount?: { uiAmount?: number | null } }>;
+                  postTokenBalances?: Array<{ owner?: string; mint?: string; uiTokenAmount?: { uiAmount?: number | null } }>;
+                } | null;
+                transaction?: { message?: { accountKeys?: Array<string | { pubkey: string }> } };
+              } | null>('getTransaction', [s.signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 1 }]);
+              const tx = txRes.result;
+              const keys = (tx?.transaction?.message?.accountKeys ?? []).map((k) => (typeof k === 'string' ? k : k.pubkey));
+              const wIdx = keys.indexOf(fw.walletAddress);
+              const solDelta =
+                wIdx >= 0 && tx?.meta?.preBalances?.[wIdx] !== undefined && tx?.meta?.postBalances?.[wIdx] !== undefined
+                  ? (tx.meta.postBalances[wIdx] - tx.meta.preBalances[wIdx]) / 1_000_000_000
+                  : 0;
+              const WSOL_MINT_ADDR = 'So11111111111111111111111111111111111111112';
+              const preM = new Map<string, number>();
+              const postM = new Map<string, number>();
+              for (const b of tx?.meta?.preTokenBalances ?? []) {
+                if (b.owner === fw.walletAddress && b.mint && b.mint !== WSOL_MINT_ADDR) {
+                  preM.set(b.mint, (preM.get(b.mint) ?? 0) + (b.uiTokenAmount?.uiAmount ?? 0));
+                }
+              }
+              for (const b of tx?.meta?.postTokenBalances ?? []) {
+                if (b.owner === fw.walletAddress && b.mint && b.mint !== WSOL_MINT_ADDR) {
+                  postM.set(b.mint, (postM.get(b.mint) ?? 0) + (b.uiTokenAmount?.uiAmount ?? 0));
+                }
+              }
+              let primaryMint = WSOL_MINT_ADDR;
+              let primaryDelta = solDelta;
+              for (const m of new Set([...preM.keys(), ...postM.keys()])) {
+                const d = (postM.get(m) ?? 0) - (preM.get(m) ?? 0);
+                if (Math.abs(d) > 0.0001) {
+                  primaryMint = m;
+                  primaryDelta = d;
+                  break;
+                }
+              }
+              const sym = primaryMint === WSOL_MINT_ADDR ? 'SOL' : `${primaryMint.slice(0, 4)}..${primaryMint.slice(-4)}`;
+              const side: 'buy' | 'sell' | 'transfer' =
+                primaryMint !== WSOL_MINT_ADDR
+                  ? primaryDelta > 0 && solDelta < -0.0005
+                    ? 'buy'
+                    : primaryDelta < 0 && solDelta > 0.0005
+                    ? 'sell'
+                    : 'transfer'
+                  : 'transfer';
+              return {
+                id: `${fw.id}-${s.signature}`,
+                walletId: fw.id,
+                walletAddress: fw.walletAddress,
+                walletLabel: fw.label,
+                signature: s.signature,
+                chainId: fw.chainId || 'solana',
+                timestamp: s.blockTime ? new Date(s.blockTime * 1000).toISOString() : new Date().toISOString(),
+                actionLabel: side === 'buy' ? `BUY ${sym}` : side === 'sell' ? `SELL ${sym}` : `TX ${sym}`,
+                tradeSide: side,
+                coinSymbol: sym,
+                coinMint: primaryMint,
+                tokenAmount: Math.abs(primaryDelta),
+                solDelta: Number(solDelta.toFixed(6)),
+                feeSol: (tx?.meta?.fee ?? 5000) / 1_000_000_000,
+                status: 'Success',
+                explorerUrl: `https://solscan.io/tx/${encodeURIComponent(s.signature)}`,
+              };
+            } catch {
+              return {
+                id: `${fw.id}-${s.signature}`,
+                walletId: fw.id,
+                walletAddress: fw.walletAddress,
+                walletLabel: fw.label,
+                signature: s.signature,
+                chainId: fw.chainId || 'solana',
+                timestamp: s.blockTime ? new Date(s.blockTime * 1000).toISOString() : new Date().toISOString(),
+                actionLabel: 'On-Chain Activity Detected',
+                tradeSide: 'transfer',
+                solDelta: 0,
+                feeSol: 0.000005,
+                status: 'Success',
+                explorerUrl: `https://solscan.io/tx/${encodeURIComponent(s.signature)}`,
+              };
+            }
+          });
         } catch {
           return [] as FollowedWhaleLiveActivityItem[];
         }
       });
 
-      const activities = activityLists
+      // Annotate Early (<=3 buys) vs Past Early (>3 buys) per wallet & coinMint chronologically
+      const allChronological = activityLists
         .flat()
-        .sort((a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0))
-        .slice(0, 30);
+        .sort((a, b) => (Date.parse(a.timestamp) || 0) - (Date.parse(b.timestamp) || 0));
+      const buyCounters = new Map<string, number>();
+      for (const item of allChronological) {
+        if (item.tradeSide === 'buy') {
+          const k = `${item.walletAddress.toLowerCase()}:${(item.coinMint || item.coinSymbol || '').toLowerCase()}`;
+          const next = (buyCounters.get(k) ?? 0) + 1;
+          buyCounters.set(k, next);
+          item.coinBuyCount = next;
+          item.isEarlyBuy = next <= 3;
+          item.entryStage = next <= 3 ? 'early' : 'past_early';
+        }
+      }
+      const activities = allChronological.reverse().slice(0, 45);
 
       return jsonResponse(
         setCached(cacheKey, {
