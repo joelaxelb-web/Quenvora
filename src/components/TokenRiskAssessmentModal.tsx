@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   BarChart2,
@@ -146,8 +147,16 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
         onClose();
       }
     };
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [token, onClose]);
 
   useEffect(() => {
@@ -335,7 +344,6 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
       }
     }
 
-    // Blend baseline safety hint if no live antiRug candidate yet
     const hintSafety =
       antiRugCandidate?.rugSafetyScore ??
       initialRiskHint?.score ??
@@ -404,7 +412,6 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
     }
     concentrationRisk = clampScore(concentrationRisk);
 
-    // Weighted Composite Risk Score (0 = safest, 100 = highest risk)
     const compositeRiskScore = clampScore(
       liqRisk * 0.35 + rugRisk * 0.4 + concentrationRisk * 0.25
     );
@@ -422,7 +429,7 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
       },
       {
         key: 'rugpull',
-        label: 'Rugpull History & Contract Authority',
+        label: 'Rugpull History & Contract',
         weightPct: 40,
         riskScore: rugRisk,
         statusLabel: getRiskTier(rugRisk).label,
@@ -473,20 +480,20 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
   const dexLabel = getChainDexLabel(token.chainId, token.mint);
   const explorerLabel = getChainExplorerLabel(token.chainId, token.mint);
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-5 backdrop-blur-sm"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-4 sm:p-6 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="risk-modal-title"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-slate-800 bg-[#0F1623] text-[#F2F6FC] shadow-2xl"
+        className="flex max-h-[calc(100dvh-2.5rem)] sm:max-h-[min(86dvh,760px)] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-slate-800 bg-[#0F1623] text-[#F2F6FC] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-slate-800 bg-[#0B1220] px-4 py-3.5 sm:px-5">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-[#0B1220] px-4 py-3.5 sm:px-5">
           <div className="flex items-center gap-3 min-w-0">
             {token.logoUri ? (
               <img
@@ -545,7 +552,7 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 sm:px-5 space-y-4">
           {auditError && (
             <div
               role="status"
@@ -557,7 +564,7 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
 
           {/* Composite Score Banner */}
           <div className="rounded-xl border border-slate-800 bg-[#10192B] p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
               <div className="space-y-1">
                 <p className="text-xs font-medium text-slate-400">
                   Composite Risk Score (Liquidity 35% · Rugpull &amp; Contract 40% · Concentration 25%)
@@ -587,7 +594,7 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-4 border-t border-slate-800 pt-3 sm:border-t-0 sm:pt-0 font-mono text-xs tabular-nums">
+              <div className="grid grid-cols-3 gap-4 border-t border-slate-800 pt-3 md:border-t-0 md:pt-0 shrink-0 font-mono text-xs tabular-nums">
                 <div>
                   <span className="block text-[11px] text-slate-400">Liquidity</span>
                   <strong className="text-slate-100">{formatCompactUsd(assessment.liq)}</strong>
@@ -636,15 +643,15 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
               return (
                 <div
                   key={factor.key}
-                  className="rounded-xl border border-slate-800 bg-[#0B1220] p-3.5 space-y-2.5"
+                  className="rounded-xl border border-slate-800 bg-[#0B1220] p-3.5 space-y-2.5 flex flex-col"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-0.5 min-w-0">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-100">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-100 whitespace-nowrap">
                         <Icon className="h-3.5 w-3.5 text-slate-300 shrink-0" />
                         <span className="truncate">{factor.label}</span>
                       </div>
-                      <p className="font-mono text-[11px] text-slate-400 tabular-nums">
+                      <p className="font-mono text-[11px] text-slate-400 tabular-nums truncate">
                         Weight {factor.weightPct}% · {factor.headlineMetric}
                       </p>
                     </div>
@@ -834,7 +841,7 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
         </div>
 
         {/* Footer Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-800 bg-[#0B1220] px-4 py-3 sm:px-5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-t border-slate-800 bg-[#0B1220] px-4 py-3 sm:px-5">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -887,4 +894,10 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') {
+    return modalContent;
+  }
+
+  return createPortal(modalContent, document.body);
 };

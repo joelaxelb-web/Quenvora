@@ -27236,6 +27236,33 @@ Return ONLY VALID JSON inside \`\`\`json ... \`\`\`:
   );
 
   if (process.env.NODE_ENV !== 'production') {
+    app.use((req, res, next) => {
+      if (
+        req.path === '/' ||
+        req.path.endsWith('.html') ||
+        req.path.startsWith('/src/')
+      ) {
+        delete req.headers['if-none-match'];
+        delete req.headers['if-modified-since'];
+        const originalSetHeader = res.setHeader.bind(res);
+        res.setHeader = ((name: string, value: number | string | readonly string[]) => {
+          if (name.toLowerCase() === 'cache-control') {
+            return originalSetHeader(
+              'Cache-Control',
+              'no-store, no-cache, must-revalidate, max-age=0'
+            );
+          }
+          if (name.toLowerCase() === 'etag') {
+            return res;
+          }
+          return originalSetHeader(name, value);
+        }) as typeof res.setHeader;
+        originalSetHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+        originalSetHeader('Pragma', 'no-cache');
+        originalSetHeader('Expires', '0');
+      }
+      next();
+    });
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -27244,8 +27271,17 @@ Return ONLY VALID JSON inside \`\`\`json ... \`\`\`:
   } else {
     const distPath = path.resolve(__dirname, 'dist');
     if (fs.existsSync(distPath)) {
-      app.use(express.static(distPath));
+      app.use(
+        express.static(distPath, {
+          setHeaders: (res, filePath) => {
+            if (filePath.endsWith('index.html')) {
+              res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+            }
+          },
+        })
+      );
       app.get('*', (_req, res) => {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
         res.sendFile(path.join(distPath, 'index.html'));
       });
     }
