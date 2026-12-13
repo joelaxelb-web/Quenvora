@@ -2118,6 +2118,7 @@ export async function connectAndAuthenticateWallet(
   try {
     verifyRes = await fetch('/api/auth/verify', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         address,
@@ -2171,6 +2172,7 @@ export async function connectAndAuthenticateWallet(
         signatureBase58 = freshSig;
         verifyRes = await fetch('/api/auth/verify', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             address,
@@ -2219,6 +2221,10 @@ export async function connectAndAuthenticateWallet(
       providerType,
       address
     );
+  }
+
+  if (verifiedPayload.sessionToken) {
+    setInMemorySessionToken(verifiedPayload.sessionToken);
   }
 
   return {
@@ -2448,6 +2454,7 @@ export async function connectAndAuthenticateWalletOnChain(
   options?.onStep?.('Confirming transaction proof directly on Solana Mainnet RPC...');
   const verifyRes = await fetch('/api/auth/verify-onchain', {
     method: 'POST',
+    credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       address,
@@ -2469,6 +2476,10 @@ export async function connectAndAuthenticateWalletOnChain(
     sessionToken?: string;
     profile?: WalletProfileState;
   }>(verifyRes, 'On-chain transaction verification failed');
+
+  if (verifiedPayload.sessionToken) {
+    setInMemorySessionToken(verifiedPayload.sessionToken);
+  }
 
   return {
     address: verifiedPayload.address,
@@ -2585,6 +2596,7 @@ export async function fetchSavedWalletsRegistry(): Promise<SavedWalletLoginRecor
   }
   try {
     const res = await fetch('/api/auth/saved-wallets', {
+      credentials: 'same-origin',
       headers: { Accept: 'application/json', ...headers },
     });
     const data = await safeParseJsonResponse<{ wallets?: SavedWalletLoginRecord[] }>(
@@ -2619,6 +2631,7 @@ export async function updateSavedWalletLabel(
   try {
     const res = await fetch(`/api/auth/saved-wallets/${encodeURIComponent(cleanAddr)}`, {
       method: 'PATCH',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', ...headers },
       body: JSON.stringify({ label }),
     });
@@ -2654,6 +2667,7 @@ export async function deleteSavedWalletRecord(address: string): Promise<SavedWal
   try {
     const res = await fetch(`/api/auth/saved-wallets/${encodeURIComponent(cleanAddr)}`, {
       method: 'DELETE',
+      credentials: 'same-origin',
       headers,
     });
     if (res.ok) {
@@ -3213,6 +3227,7 @@ export async function connectAndAuthenticateEvmWallet(
   );
   let verifyRes = await fetch('/api/auth/verify', {
     method: 'POST',
+    credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       address,
@@ -3296,6 +3311,7 @@ export async function connectAndAuthenticateEvmWallet(
         usedAuthMethod = freshMethod;
         verifyRes = await fetch('/api/auth/verify', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             address,
@@ -3346,6 +3362,10 @@ export async function connectAndAuthenticateEvmWallet(
       resolvedChain,
       address
     );
+  }
+
+  if (verifiedPayload.sessionToken) {
+    setInMemorySessionToken(verifiedPayload.sessionToken);
   }
 
   return {
@@ -3444,16 +3464,32 @@ export const STORAGE_SESSION_TOKEN_KEY = 'solscope_session_token_v1';
 export const STORAGE_PRICE_ALERTS_KEY = 'solscope_price_alerts_v1';
 export const STORAGE_FOLLOWED_WHALES_KEY = 'solscope_followed_whales_v1';
 
-export function getSessionAuthHeaders(tokenOverride?: string | null): Record<string, string> {
+// Keep verified bearer tokens strictly in JS memory (never long-lived in localStorage);
+// HttpOnly Secure SameSite=None Partitioned cookies handle reload persistence.
+let inMemorySessionToken: string | null = null;
+
+export function setInMemorySessionToken(token: string | null | undefined): void {
+  const clean = typeof token === 'string' ? token.trim() : '';
+  inMemorySessionToken = clean || null;
   try {
-    const token =
-      typeof tokenOverride === 'string' && tokenOverride.trim()
-        ? tokenOverride.trim()
-        : localStorage.getItem(STORAGE_SESSION_TOKEN_KEY) ?? '';
-    return token ? { 'X-SolScope-Session': token } : {};
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(STORAGE_SESSION_TOKEN_KEY);
+    }
   } catch {
-    return {};
+    // Ignore storage error
   }
+}
+
+export function getInMemorySessionToken(): string | null {
+  return inMemorySessionToken;
+}
+
+export function getSessionAuthHeaders(tokenOverride?: string | null): Record<string, string> {
+  const token =
+    typeof tokenOverride === 'string' && tokenOverride.trim()
+      ? tokenOverride.trim()
+      : inMemorySessionToken ?? '';
+  return token ? { 'X-SolScope-Session': token } : {};
 }
 
 // ============================================================================

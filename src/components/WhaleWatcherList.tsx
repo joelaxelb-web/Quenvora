@@ -340,7 +340,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
     try {
       const res = await fetch(
         `/api/whales/follow/activity${forceRefresh ? '?refresh=1' : ''}`,
-        { headers: getSessionAuthHeaders() }
+        { credentials: 'same-origin', headers: getSessionAuthHeaders() }
       );
       if (!res.ok) return;
       const data = (await res.json()) as {
@@ -491,6 +491,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
       } else {
         const res = await fetch('/api/whales/follow/save', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: {
             'Content-Type': 'application/json',
             ...getSessionAuthHeaders(),
@@ -566,6 +567,7 @@ export const WhaleWatcherList: React.FC<WhaleWatcherListProps> = ({
       } else {
         const res = await fetch('/api/whales/follow/import', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: {
             'Content-Type': 'application/json',
             ...getSessionAuthHeaders(),

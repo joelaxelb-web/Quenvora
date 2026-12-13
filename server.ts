@@ -488,21 +488,28 @@ async function callSolanaRpc<T>(method: string, params: unknown[]): Promise<{ re
       });
       clearTimeout(timeout);
 
+      let safeHost = 'rpc-node';
+      try {
+        safeHost = new URL(endpoint).hostname;
+      } catch {
+        safeHost = 'rpc-node';
+      }
+
       if (!response.ok) {
         if (response.status === 403 || response.status === 429 || response.status >= 500) {
           solanaRpcCooldownUntil.set(endpoint, Date.now() + 20_000);
         }
-        throw new Error(`RPC HTTP ${response.status} from ${endpoint}`);
+        throw new Error(`RPC HTTP ${response.status} from ${safeHost}`);
       }
 
       const rawText = await response.text();
       if (rawText.trimStart().startsWith('<')) {
         solanaRpcCooldownUntil.set(endpoint, Date.now() + 20_000);
-        throw new Error(`RPC returned HTML instead of JSON from ${endpoint}`);
+        throw new Error(`RPC returned HTML instead of JSON from ${safeHost}`);
       }
       const json = JSON.parse(rawText) as { result?: T; error?: { message?: string } };
       if (json.error) {
-        throw new Error(json.error.message || 'Solana RPC returned an error');
+        throw new Error('Solana RPC returned an upstream error');
       }
       if (json.result === undefined) {
         throw new Error('Empty RPC response');
@@ -512,7 +519,7 @@ async function callSolanaRpc<T>(method: string, params: unknown[]): Promise<{ re
       return { result: json.result, endpoint };
     } catch (err) {
       solanaRpcCooldownUntil.set(endpoint, Date.now() + 15_000);
-      lastError = err instanceof Error ? err : new Error(String(err));
+      lastError = err instanceof Error ? err : new Error('Solana RPC request failed');
     }
   }
 
@@ -1413,9 +1420,9 @@ function normalizePair(pair: DexPairRaw): NormalizedTokenMarket {
 }
 
 function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
-    throw new Error('GEMINI_API_KEY is not configured in the server environment.');
+    throw new Error('AI analysis service is not configured on this server.');
   }
   return new GoogleGenAI({
     apiKey,
@@ -1431,18 +1438,18 @@ function getGeminiClient(): GoogleGenAI {
 function formatGeminiErrorMessage(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
   if (raw.includes('API_KEY_INVALID') || raw.includes('PERMISSION_DENIED') || raw.includes('403') || raw.includes('400')) {
-    return 'Invalid Gemini API Key or insufficient permissions. Check your Secrets configuration.';
+    return 'AI analysis service is currently unavailable due to server credentials.';
   }
   if (raw.includes('RESOURCE_EXHAUSTED') || raw.includes('429')) {
-    return 'Gemini AI request quota exceeded (429). Please wait a moment and try again.';
+    return 'AI analysis quota temporarily reached. Please wait a moment and try again.';
   }
   if (raw.includes('504') || raw.includes('DEADLINE_EXCEEDED') || raw.includes('timeout')) {
-    return 'Gemini AI response timed out (504). Please click retry.';
+    return 'AI analysis response timed out. Please click retry.';
   }
   if (raw.includes('503') || raw.includes('UNAVAILABLE') || raw.includes('high demand')) {
-    return 'Gemini AI servers are experiencing temporary high demand (503). Please try again in a few seconds.';
+    return 'AI analysis service is experiencing temporary high demand. Please try again shortly.';
   }
-  return raw;
+  return 'AI analysis service is temporarily unavailable.';
 }
 
 function extractJsonText(rawText: string | undefined): string {
@@ -1845,9 +1852,24 @@ async function fetchGeckoTerminalJson<T>(
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
 
+  const BLOCKED_SENSITIVE_PATH_RE =
+    /^\/(?:data(?:\/|$)|\.env|\.git|server\.ts$|package(?:-lock)?\.json$|tsconfig\.json$|vite\.config\.[jt]s$|metadata\.json$|\.aistudio(?:\/|$))/i;
+
   app.use((req, res, next) => {
+    const rawPath = req.path || '/';
+    let decodedPath = rawPath;
+    try {
+      decodedPath = decodeURIComponent(rawPath);
+    } catch {
+      return res.status(400).json({ error: 'Malformed request path.' });
+    }
+    if (decodedPath.includes('..') || BLOCKED_SENSITIVE_PATH_RE.test(decodedPath)) {
+      return res.status(404).send('Not found');
+    }
+
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
@@ -1856,12 +1878,112 @@ async function startServer() {
       req.path.startsWith('/api/auth') ||
       req.path.startsWith('/api/wallet') ||
       req.path.startsWith('/api/whales/follow') ||
+      req.path.startsWith('/api/copytrade') ||
       req.path.startsWith('/api/telegram')
     ) {
       res.setHeader('Cache-Control', 'no-store, private, max-age=0');
       res.setHeader('Pragma', 'no-cache');
     }
     next();
+  });
+
+  function resolveRequestAllowedHosts(req: express.Request): Set<string> {
+    const hosts = new Set<string>();
+    const rawForwarded = typeof req.headers['x-forwarded-host'] === 'string' ? req.headers['x-forwarded-host'] : '';
+    const rawHost = typeof req.headers.host === 'string' ? req.headers.host : '';
+    const appUrl = parseValidHttpUrl(process.env.APP_URL);
+    if (appUrl) {
+      try {
+        hosts.add(new URL(appUrl).host.toLowerCase());
+      } catch {
+        // Ignore invalid APP_URL
+      }
+    }
+    for (const part of `${rawForwarded},${rawHost}`.split(',')) {
+      const cleaned = part.trim().toLowerCase();
+      if (!cleaned) continue;
+      hosts.add(cleaned);
+      if (cleaned.startsWith('localhost:')) {
+        hosts.add(`127.0.0.1:${cleaned.slice('localhost:'.length)}`);
+      } else if (cleaned.startsWith('127.0.0.1:')) {
+        hosts.add(`localhost:${cleaned.slice('127.0.0.1:'.length)}`);
+      } else if (cleaned === 'localhost') {
+        hosts.add('127.0.0.1');
+      } else if (cleaned === '127.0.0.1') {
+        hosts.add('localhost');
+      }
+    }
+    return hosts;
+  }
+
+  const apiRateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+  function getClientIpKey(req: express.Request): string {
+    const xff = typeof req.headers['x-forwarded-for'] === 'string' ? req.headers['x-forwarded-for'].split(',')[0].trim() : '';
+    return xff || req.ip || req.socket.remoteAddress || 'unknown';
+  }
+
+  app.use('/api', (req, res, next) => {
+    const now = Date.now();
+    if (apiRateBuckets.size > 5000) {
+      for (const [k, v] of apiRateBuckets.entries()) {
+        if (v.resetAt <= now) apiRateBuckets.delete(k);
+      }
+    }
+
+    const secFetchSite = typeof req.headers['sec-fetch-site'] === 'string' ? req.headers['sec-fetch-site'].toLowerCase() : '';
+    if (secFetchSite === 'cross-site') {
+      return res.status(403).json({ error: 'Cross-site API requests are not permitted.' });
+    }
+
+    const isMutating = req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS';
+    const allowedHosts = resolveRequestAllowedHosts(req);
+    const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+    if (originHeader && allowedHosts.size > 0) {
+      try {
+        const originHost = new URL(originHeader).host.toLowerCase();
+        if (!allowedHosts.has(originHost)) {
+          return res.status(403).json({ error: 'Cross-origin API access is denied.' });
+        }
+      } catch {
+        return res.status(403).json({ error: 'Invalid request origin.' });
+      }
+    }
+
+    if (isMutating && !originHeader && typeof req.headers.referer === 'string' && req.headers.referer.trim() && allowedHosts.size > 0) {
+      try {
+        const refHost = new URL(req.headers.referer.trim()).host.toLowerCase();
+        if (!allowedHosts.has(refHost)) {
+          return res.status(403).json({ error: 'Cross-origin request rejected.' });
+        }
+      } catch {
+        return res.status(403).json({ error: 'Invalid request referer.' });
+      }
+    }
+
+    const isSensitiveQuotaRoute =
+      req.path.startsWith('/ai/') ||
+      req.path.startsWith('/market/heat') ||
+      req.path.startsWith('/swing-trade/sentiment') ||
+      req.path.startsWith('/news/') ||
+      req.path.startsWith('/telegram/') ||
+      req.path.startsWith('/swing-trade/telegram/') ||
+      req.path.startsWith('/solana/send-raw-tx') ||
+      req.path.startsWith('/auth/');
+
+    const bucketScope = isSensitiveQuotaRoute ? 'strict' : 'general';
+    const limitMax = isSensitiveQuotaRoute ? 45 : 240;
+    const bucketKey = `${bucketScope}:${getClientIpKey(req)}`;
+    const existing = apiRateBuckets.get(bucketKey);
+    if (!existing || existing.resetAt <= now) {
+      apiRateBuckets.set(bucketKey, { count: 1, resetAt: now + 60_000 });
+    } else if (existing.count >= limitMax) {
+      return res.status(429).json({ error: 'Too many requests. Please wait a moment and try again.' });
+    } else {
+      existing.count += 1;
+    }
+
+    return next();
   });
 
   const usedAuthNonces = new Set<string>();
@@ -1890,27 +2012,6 @@ async function startServer() {
     const nonceToken = `${noncePayload}.${nonceSig}`;
     return res.json({ nonce, nonceToken, expiresAt });
   });
-
-  function resolveRequestAllowedHosts(req: express.Request): Set<string> {
-    const hosts = new Set<string>();
-    const rawForwarded = typeof req.headers['x-forwarded-host'] === 'string' ? req.headers['x-forwarded-host'] : '';
-    const rawHost = typeof req.headers.host === 'string' ? req.headers.host : '';
-    for (const part of `${rawForwarded},${rawHost}`.split(',')) {
-      const cleaned = part.trim().toLowerCase();
-      if (!cleaned) continue;
-      hosts.add(cleaned);
-      if (cleaned.startsWith('localhost:')) {
-        hosts.add(`127.0.0.1:${cleaned.slice('localhost:'.length)}`);
-      } else if (cleaned.startsWith('127.0.0.1:')) {
-        hosts.add(`localhost:${cleaned.slice('127.0.0.1:'.length)}`);
-      } else if (cleaned === 'localhost') {
-        hosts.add('127.0.0.1');
-      } else if (cleaned === '127.0.0.1') {
-        hosts.add('localhost');
-      }
-    }
-    return hosts;
-  }
 
   // 1. Cryptographic Challenge for Phantom / Solflare / Bitget / EVM Multi-Chain Authentication (supports CAIP-122 SIWx)
   app.post('/api/auth/challenge', (req, res) => {
@@ -2059,11 +2160,73 @@ async function startServer() {
       fs.writeFileSync(SESSION_SECRET_PATH, generated, { encoding: 'utf8', mode: 0o600 });
       return generated;
     } catch {
-      return crypto.createHash('sha256').update(__dirname).digest('hex');
+      return crypto.randomBytes(32).toString('hex');
     }
   }
 
   const SERVER_SESSION_SECRET = getOrCreateSessionSecret();
+  const DATA_VAULT_ENCRYPTION_KEY = crypto
+    .createHmac('sha256', process.env.DATA_ENCRYPTION_KEY?.trim() || SERVER_SESSION_SECRET)
+    .update('quenvora-encrypted-profiles-aes256gcm-v2')
+    .digest();
+  const revokedSessionIds = new Set<string>();
+
+  function encryptVaultJson(payload: unknown): {
+    version: 2;
+    encrypted: true;
+    format: 'quenvora-vault-v2';
+    iv: string;
+    authTag: string;
+    ciphertext: string;
+  } {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', DATA_VAULT_ENCRYPTION_KEY, iv);
+    const plaintext = Buffer.from(JSON.stringify(payload), 'utf8');
+    const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+    const authTag = cipher.getAuthTag();
+    return {
+      version: 2,
+      encrypted: true,
+      format: 'quenvora-vault-v2',
+      iv: iv.toString('base64url'),
+      authTag: authTag.toString('base64url'),
+      ciphertext: encrypted.toString('base64url'),
+    };
+  }
+
+  function decryptVaultJson<T>(envelope: unknown): T | null {
+    if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) return null;
+    const obj = envelope as {
+      version?: number;
+      encrypted?: boolean;
+      format?: string;
+      iv?: string;
+      authTag?: string;
+      ciphertext?: string;
+    };
+    if (
+      obj.version !== 2 ||
+      obj.encrypted !== true ||
+      obj.format !== 'quenvora-vault-v2' ||
+      typeof obj.iv !== 'string' ||
+      typeof obj.authTag !== 'string' ||
+      typeof obj.ciphertext !== 'string'
+    ) {
+      return null;
+    }
+    try {
+      const iv = Buffer.from(obj.iv, 'base64url');
+      const authTag = Buffer.from(obj.authTag, 'base64url');
+      const ciphertext = Buffer.from(obj.ciphertext, 'base64url');
+      if (iv.length !== 12 || authTag.length !== 16) return null;
+      const decipher = crypto.createDecipheriv('aes-256-gcm', DATA_VAULT_ENCRYPTION_KEY, iv);
+      decipher.setAuthTag(authTag);
+      const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+      return JSON.parse(decrypted) as T;
+    } catch {
+      return null;
+    }
+  }
 
   type ServerWalletProvider =
     | 'phantom'
@@ -2086,6 +2249,7 @@ async function startServer() {
     | 'manual';
 
   interface PersistedWalletSession {
+    sessionId?: string;
     address: string;
     provider: ServerWalletProvider;
     walletChain?: string;
@@ -2230,6 +2394,7 @@ async function startServer() {
   function signSessionPayload(payload: PersistedWalletSession): string {
     const withActivity: PersistedWalletSession = {
       ...payload,
+      sessionId: payload.sessionId || crypto.randomBytes(12).toString('base64url'),
       lastActivityAt: payload.lastActivityAt ?? Date.now(),
     };
     const encoded = Buffer.from(JSON.stringify(withActivity), 'utf8').toString('base64url');
@@ -2254,6 +2419,17 @@ async function startServer() {
       if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
       const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as PersistedWalletSession;
       if (!parsed.address || !isValidSupportedTokenAddress(parsed.address)) return null;
+      // Strict security check: NEVER accept unverified or manual sessions as authenticated
+      if (parsed.verified !== true || parsed.provider === 'manual' || parsed.authMethod === 'manual') {
+        return null;
+      }
+      if (parsed.sessionId && revokedSessionIds.has(parsed.sessionId)) {
+        return null;
+      }
+      const savedMs = Date.parse(parsed.savedAt);
+      if (!Number.isFinite(savedMs) || Date.now() - savedMs > PERSISTENT_COOKIE_MAX_AGE_SEC * 1000) {
+        return null;
+      }
       return parsed;
     } catch {
       return null;
@@ -2280,7 +2456,7 @@ async function startServer() {
 
   function attachSessionCookie(res: express.Response, token: string, req?: express.Request): void {
     const cookieAttrs = isHttpsRequest(req)
-      ? 'Path=/; HttpOnly; Secure; SameSite=None'
+      ? 'Path=/; HttpOnly; Secure; SameSite=None; Partitioned'
       : 'Path=/; HttpOnly; SameSite=Lax';
     res.setHeader(
       'Set-Cookie',
@@ -2307,13 +2483,28 @@ async function startServer() {
     );
   }
 
+  function requireAuthenticatedSession(
+    req: express.Request,
+    res: express.Response
+  ): PersistedWalletSession | null {
+    const session = resolveAuthenticatedSession(req);
+    if (!session) {
+      res.status(401).json({
+        error: 'Verified wallet signature authentication is required to access private account data.',
+      });
+      return null;
+    }
+    return session;
+  }
+
   function resolveRequestWalletKey(req: express.Request): string {
     const session = resolveAuthenticatedSession(req);
     return normalizeProfileWalletKey(session?.address || 'guest');
   }
 
   function getMonitorWalletKey(): string {
-    return 'guest';
+    const owner = telegramSubscription?.ownerWalletKey;
+    return owner && owner !== 'guest' ? normalizeProfileWalletKey(owner) : 'guest';
   }
 
   // 1c. Solana RPC Relay Helpers for On-Chain Memo Signing
@@ -2340,8 +2531,14 @@ async function startServer() {
   app.post('/api/solana/send-raw-tx', async (req, res) => {
     try {
       const { signedTxBase64 } = (req.body ?? {}) as { signedTxBase64?: string };
-      if (!signedTxBase64 || typeof signedTxBase64 !== 'string' || signedTxBase64.length < 32) {
-        return res.status(400).json({ error: 'Invalid signed transaction.' });
+      if (
+        !signedTxBase64 ||
+        typeof signedTxBase64 !== 'string' ||
+        signedTxBase64.length < 32 ||
+        signedTxBase64.length > 8192 ||
+        !/^[A-Za-z0-9+/=]+$/.test(signedTxBase64)
+      ) {
+        return res.status(400).json({ error: 'Invalid signed transaction payload.' });
       }
       const { result: txSignature, endpoint } = await callSolanaRpc<string>('sendTransaction', [
         signedTxBase64,
@@ -3070,9 +3267,9 @@ async function startServer() {
         sessionToken,
         profile: readWalletProfile(ownerKey),
       });
-    } catch (err) {
+    } catch {
       return res.status(500).json({
-        error: err instanceof Error ? err.message : 'Failed to verify on-chain signature.',
+        error: 'Failed to verify on-chain signature.',
       });
     }
   });
@@ -3118,12 +3315,10 @@ async function startServer() {
       address,
       provider,
       walletChain,
-      verified,
     } = req.body as {
       address?: string;
       provider?: ServerWalletProvider;
       walletChain?: string;
-      verified?: boolean;
     };
 
     const trimmedAddress = typeof address === 'string' ? address.trim() : '';
@@ -3132,60 +3327,64 @@ async function startServer() {
       return res.status(400).json({ error: 'Invalid Solana or EVM wallet address.' });
     }
 
-    // Security isolation: never accept client-asserted `verified: true` without an already signed session token for this exact address
+    // Security isolation: NEVER mint a server session token or profile record without an already-verified cryptographic signature
     const callerSession = resolveAuthenticatedSession(req);
-    const keepVerified =
-      Boolean(verified) &&
-      callerSession?.address.toLowerCase() === trimmedAddress.toLowerCase() &&
-      callerSession?.verified === true;
+    if (
+      !callerSession ||
+      callerSession.verified !== true ||
+      callerSession.provider === 'manual' ||
+      callerSession.address.toLowerCase() !== trimmedAddress.toLowerCase()
+    ) {
+      return res.status(401).json({
+        error: 'Cryptographic wallet signature verification is required to establish a private session.',
+      });
+    }
 
     const allowedProviders: ServerWalletProvider[] = [
       'phantom',
       'solflare',
       'bitget',
       'metamask',
+      'rabby',
       'okx',
       'coinbase',
+      'trust',
+      'backpack',
       'evm',
     ];
-    const requestedProvider: ServerWalletProvider =
-      provider && allowedProviders.includes(provider) ? provider : 'manual';
-    const normalizedProvider: ServerWalletProvider = keepVerified ? requestedProvider : 'manual';
-    const resolvedVerified = keepVerified;
-    const resolvedOnChain = Boolean(keepVerified && callerSession?.onChainVerified);
-    const resolvedAuthMethod: ServerAuthMethod = keepVerified
-      ? callerSession?.authMethod ?? (isEvmAddr ? 'evm_typed_data_v4' : 'ed25519_sig')
-      : 'manual';
+    const normalizedProvider: ServerWalletProvider =
+      provider && allowedProviders.includes(provider) ? provider : callerSession.provider;
     const resolvedChain = isEvmAddr
-      ? (walletChain && walletChain.trim().toLowerCase()) ||
-        (keepVerified ? callerSession?.walletChain : undefined) ||
-        'ethereum'
+      ? (walletChain && walletChain.trim().toLowerCase()) || callerSession.walletChain || 'ethereum'
       : 'solana';
 
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
     const sessionMeta: PersistedWalletSession = {
-      address: trimmedAddress,
+      sessionId: callerSession.sessionId || crypto.randomBytes(12).toString('base64url'),
+      address: callerSession.address,
       provider: normalizedProvider,
       walletChain: resolvedChain,
       isEvm: isEvmAddr,
-      verified: resolvedVerified,
-      authMethod: resolvedAuthMethod,
-      onChainVerified: resolvedOnChain,
-      onChainTxSignature: keepVerified ? callerSession?.onChainTxSignature : undefined,
-      signature: keepVerified ? callerSession?.signature : undefined,
-      verifiedAt: keepVerified ? callerSession?.verifiedAt : undefined,
+      verified: true,
+      authMethod: callerSession.authMethod ?? (isEvmAddr ? 'evm_typed_data_v4' : 'ed25519_sig'),
+      siwxVerified: callerSession.siwxVerified,
+      siwxStandard: callerSession.siwxStandard,
+      onChainVerified: Boolean(callerSession.onChainVerified),
+      onChainTxSignature: callerSession.onChainTxSignature,
+      signature: callerSession.signature,
+      verifiedAt: callerSession.verifiedAt,
       lastActivityAt: nowMs,
       savedAt: nowIso,
     };
 
     const sessionToken = signSessionPayload(sessionMeta);
     recordPrivateWalletMetaInProfile({
-      address: trimmedAddress,
+      address: callerSession.address,
       provider: normalizedProvider,
       walletChain: resolvedChain,
-      authMethod: resolvedAuthMethod,
-      onChainVerified: resolvedOnChain,
+      authMethod: sessionMeta.authMethod ?? 'ed25519_sig',
+      onChainVerified: Boolean(sessionMeta.onChainVerified),
       onChainTxSignature: sessionMeta.onChainTxSignature,
     });
     attachSessionCookie(res, sessionToken, req);
@@ -3193,9 +3392,10 @@ async function startServer() {
     return res.json({ session: sessionMeta, sessionToken });
   });
 
-  // Strictly Private Saved Wallets Endpoint (caller can ONLY see & edit their own authenticated wallet; never reveals other users' wallets)
+  // Strictly Private Saved Wallets Endpoint (caller must be cryptographically authenticated; never reveals other users' wallets)
   app.get('/api/auth/saved-wallets', (req, res) => {
-    const callerSession = resolveAuthenticatedSession(req);
+    const callerSession = requireAuthenticatedSession(req, res);
+    if (!callerSession) return;
     return res.json({ wallets: getCallerOwnSavedWalletList(callerSession) });
   });
 
@@ -3219,7 +3419,7 @@ async function startServer() {
       address: callerSession.address,
       provider: profile.privateWalletMeta?.provider ?? callerSession.provider,
       walletChain: profile.privateWalletMeta?.walletChain ?? callerSession.walletChain,
-      authMethod: profile.privateWalletMeta?.authMethod ?? callerSession.authMethod ?? 'manual',
+      authMethod: profile.privateWalletMeta?.authMethod ?? callerSession.authMethod ?? 'ed25519_sig',
       onChainVerified: Boolean(profile.privateWalletMeta?.onChainVerified ?? callerSession.onChainVerified),
       onChainTxSignature: profile.privateWalletMeta?.onChainTxSignature ?? callerSession.onChainTxSignature,
       label: cleanLabel || undefined,
@@ -3252,10 +3452,15 @@ async function startServer() {
   });
 
   app.post('/api/auth/logout', (req, res) => {
+    const activeSession = resolveAuthenticatedSession(req);
+    if (activeSession?.sessionId) {
+      if (revokedSessionIds.size > 5000) revokedSessionIds.clear();
+      revokedSessionIds.add(activeSession.sessionId);
+    }
     const activeKey = resolveRequestWalletKey(req);
     preserveFollowedWhalesOnLogout(activeKey);
     const clearAttrs = isHttpsRequest(req)
-      ? 'Path=/; HttpOnly; Secure; SameSite=None; Max-Age=0'
+      ? 'Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0'
       : 'Path=/; HttpOnly; SameSite=Lax; Max-Age=0';
     res.setHeader('Set-Cookie', `solscope_session=; ${clearAttrs}`);
     return res.json({ ok: true });
@@ -14280,6 +14485,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
   }
 
   interface StoredTelegramSubscription {
+    ownerWalletKey?: string;
     enabled: boolean;
     chatId: string;
     notifyVolumeSpike: boolean;
@@ -14519,13 +14725,13 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
   function atomicWriteJsonFile(filePath: string, payload: unknown): void {
     const dir = path.dirname(filePath);
-    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const tmpPath = `${filePath}.${process.pid}.tmp`;
     try {
-      fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o644 });
+      fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o600 });
       fs.renameSync(tmpPath, filePath);
       try {
-        fs.chmodSync(filePath, 0o644);
+        fs.chmodSync(filePath, 0o600);
       } catch {
         // Ignore chmod failure on unsupported fs
       }
@@ -14561,29 +14767,94 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     };
   }
 
-  function loadLegacyFollowedWhales(): StoredFollowedWhale[] {
-    try {
-      if (fs.existsSync(FOLLOWED_WHALES_STORE_PATH)) {
-        const raw = fs.readFileSync(FOLLOWED_WHALES_STORE_PATH, 'utf8');
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {
-      // Ignore legacy read error
-    }
-    return [];
+  function isValidTelegramChatId(raw: string): boolean {
+    const clean = raw.trim();
+    return /^(?:-?\d{5,20}|@[A-Za-z0-9_]{4,32})$/.test(clean);
   }
 
-  function loadSavedWhalesVault(): StoredFollowedWhale[] {
-    return loadLegacyFollowedWhales();
+  function sanitizeWalletAlertConfig(raw: unknown): StoredWalletAlertConfig | undefined {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+    const cfg = raw as Partial<StoredWalletAlertConfig>;
+    return {
+      enabled: cfg.enabled !== false,
+      multiplierThreshold:
+        typeof cfg.multiplierThreshold === 'number' && Number.isFinite(cfg.multiplierThreshold)
+          ? Math.min(20, Math.max(1.1, cfg.multiplierThreshold))
+          : 2.0,
+      minLiquidityUsd:
+        typeof cfg.minLiquidityUsd === 'number' && Number.isFinite(cfg.minLiquidityUsd)
+          ? Math.min(50_000_000, Math.max(0, cfg.minLiquidityUsd))
+          : 25000,
+      minVolume5mUsd:
+        typeof cfg.minVolume5mUsd === 'number' && Number.isFinite(cfg.minVolume5mUsd)
+          ? Math.min(50_000_000, Math.max(0, cfg.minVolume5mUsd))
+          : 5000,
+      soundEnabled: cfg.soundEnabled !== false,
+      browserNotifyEnabled: Boolean(cfg.browserNotifyEnabled),
+      frequencyMode:
+        cfg.frequencyMode === 'vol_100k' || cfg.frequencyMode === 'whale_70'
+          ? cfg.frequencyMode
+          : 'all',
+      minWhaleWinRatePct:
+        typeof cfg.minWhaleWinRatePct === 'number' && Number.isFinite(cfg.minWhaleWinRatePct)
+          ? Math.min(100, Math.max(0, Math.round(cfg.minWhaleWinRatePct)))
+          : 0,
+      onlyOptimalEntry: cfg.onlyOptimalEntry !== false,
+    };
   }
 
-  function saveWhalesVault(list: StoredFollowedWhale[]): void {
-    try {
-      atomicWriteJsonFile(FOLLOWED_WHALES_STORE_PATH, list.slice(0, 50));
-    } catch {
-      // Ignore write failure on read-only fs
+  function sanitizeStoredWhaleRecentActivities(
+    raw: unknown,
+    fallbackChainId: string
+  ): StoredFollowedWhaleTxPreview[] {
+    if (!Array.isArray(raw)) return [];
+    const out: StoredFollowedWhaleTxPreview[] = [];
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue;
+      const act = item as Partial<StoredFollowedWhaleTxPreview>;
+      if (typeof act.signature !== 'string' || !act.signature.trim()) continue;
+      const side = act.tradeSide === 'buy' || act.tradeSide === 'sell' ? act.tradeSide : 'transfer';
+      const resolvedActChain =
+        typeof act.chainId === 'string' && PUMPFUN_SUPPORTED_CHAINS.has(act.chainId.trim().toLowerCase())
+          ? act.chainId.trim().toLowerCase()
+          : fallbackChainId;
+      out.push({
+        signature: act.signature.trim().slice(0, 128),
+        chainId: resolvedActChain,
+        timestamp: typeof act.timestamp === 'string' ? act.timestamp : new Date().toISOString(),
+        actionLabel: typeof act.actionLabel === 'string' ? act.actionLabel.slice(0, 96) : 'Token Swap',
+        tradeSide: side,
+        coinSymbol: typeof act.coinSymbol === 'string' ? act.coinSymbol.slice(0, 24) : 'TOKEN',
+        coinMint: typeof act.coinMint === 'string' ? act.coinMint.trim().slice(0, 64) : '',
+        tokenAmount: typeof act.tokenAmount === 'number' && Number.isFinite(act.tokenAmount) ? act.tokenAmount : 0,
+        preTradeTokenAmount:
+          typeof act.preTradeTokenAmount === 'number' && Number.isFinite(act.preTradeTokenAmount)
+            ? act.preTradeTokenAmount
+            : undefined,
+        postTradeTokenAmount:
+          typeof act.postTradeTokenAmount === 'number' && Number.isFinite(act.postTradeTokenAmount)
+            ? act.postTradeTokenAmount
+            : undefined,
+        soldPortionPct:
+          typeof act.soldPortionPct === 'number' && Number.isFinite(act.soldPortionPct)
+            ? act.soldPortionPct
+            : undefined,
+        isSignificantDump: Boolean(act.isSignificantDump),
+        estimatedUsd: typeof act.estimatedUsd === 'number' && Number.isFinite(act.estimatedUsd) ? act.estimatedUsd : 0,
+        solDelta: typeof act.solDelta === 'number' && Number.isFinite(act.solDelta) ? act.solDelta : 0,
+        feeSol: typeof act.feeSol === 'number' && Number.isFinite(act.feeSol) ? act.feeSol : 0,
+        status: act.status === 'Failed' ? 'Failed' : 'Success',
+        explorerUrl: typeof act.explorerUrl === 'string' ? act.explorerUrl.slice(0, 220) : '',
+        coinBuyCount:
+          typeof act.coinBuyCount === 'number' && Number.isFinite(act.coinBuyCount)
+            ? Math.max(0, Math.round(act.coinBuyCount))
+            : undefined,
+        isEarlyBuy: typeof act.isEarlyBuy === 'boolean' ? act.isEarlyBuy : undefined,
+        entryStage: act.entryStage === 'early' || act.entryStage === 'past_early' ? act.entryStage : undefined,
+      });
+      if (out.length >= 25) break;
     }
+    return out;
   }
 
   function mergeFollowedWhaleLists(
@@ -14607,11 +14878,19 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
           continue;
         }
       }
+      const resolvedChain =
+        typeof item.chainId === 'string' && PUMPFUN_SUPPORTED_CHAINS.has(item.chainId.trim().toLowerCase())
+          ? item.chainId.trim().toLowerCase()
+          : isValidEvmAddress(cleanAddr)
+          ? 'base'
+          : 'solana';
       const dedupeKey = normalizeWhaleAddressKey(cleanAddr);
       const itemWithOwner: StoredFollowedWhale = {
         ...item,
+        chainId: resolvedChain,
         walletAddress: cleanAddr,
         ownerWalletAddress: normalizedOwner ?? item.ownerWalletAddress,
+        recentActivities: sanitizeStoredWhaleRecentActivities(item.recentActivities, resolvedChain),
       };
       const prev = byAddr.get(dedupeKey);
       if (!prev) {
@@ -14637,62 +14916,69 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     return Array.from(byAddr.values()).slice(0, 50);
   }
 
-  function loadLegacyCopyTradeStrategies(): StoredCopyTradeStrategy[] {
-    try {
-      if (fs.existsSync(COPYTRADE_STORE_PATH)) {
-        const raw = fs.readFileSync(COPYTRADE_STORE_PATH, 'utf8');
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {
-      // Ignore legacy read error
-    }
-    return [];
-  }
-
   function loadWalletProfiles(): Record<string, StoredWalletProfile> {
     try {
       if (fs.existsSync(WALLET_PROFILES_STORE_PATH)) {
         const raw = fs.readFileSync(WALLET_PROFILES_STORE_PATH, 'utf8');
-        const parsed = JSON.parse(raw) as Record<string, Partial<StoredWalletProfile>>;
+        const rawJson = JSON.parse(raw) as unknown;
+        const decrypted = decryptVaultJson<Record<string, Partial<StoredWalletProfile>>>(rawJson);
+        const parsed =
+          decrypted ??
+          (rawJson && typeof rawJson === 'object' && !Array.isArray(rawJson)
+            ? (rawJson as Record<string, Partial<StoredWalletProfile>>)
+            : null);
+
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
           const normalized: Record<string, StoredWalletProfile> = {};
           for (const [rawKey, val] of Object.entries(parsed)) {
             if (!val || typeof val !== 'object') continue;
-            if (rawKey !== 'guest' && !isValidSupportedTokenAddress(rawKey)) continue;
+            // Never hydrate a public 'guest' profile from shared disk storage
+            if (rawKey === 'guest' || !isValidSupportedTokenAddress(rawKey)) continue;
             const key = normalizeProfileWalletKey(rawKey);
+            if (key === 'guest') continue;
             const incomingWhales = Array.isArray(val.followedWhales) ? val.followedWhales : [];
+            const sanitizedStrats = Array.isArray(val.copyTradeStrategies)
+              ? val.copyTradeStrategies
+                  .filter(
+                    (s): s is StoredCopyTradeStrategy =>
+                      Boolean(
+                        s &&
+                          typeof s === 'object' &&
+                          typeof s.id === 'string' &&
+                          typeof s.walletAddress === 'string' &&
+                          isValidSupportedTokenAddress(s.walletAddress)
+                      )
+                  )
+                  .slice(0, 25)
+              : [];
             const prevEntry = normalized[key];
             if (!prevEntry) {
               normalized[key] = {
                 walletKey: key,
                 followedWhales: mergeFollowedWhaleLists(incomingWhales, [], key),
-                copyTradeStrategies: Array.isArray(val.copyTradeStrategies)
-                  ? val.copyTradeStrategies
-                  : [],
+                copyTradeStrategies: sanitizedStrats,
                 watchlistMints: sanitizeMintArray(val.watchlistMints, 60),
                 customMints: sanitizeMintArray(val.customMints, 40),
                 dismissedEntryCoins: sanitizeDismissedEntryCoins(val.dismissedEntryCoins, 150),
                 customPriceAlerts: sanitizePriceAlertsRecord(val.customPriceAlerts),
-                alertConfig: val.alertConfig,
+                alertConfig: sanitizeWalletAlertConfig(val.alertConfig),
                 earlyPushEnabled: val.earlyPushEnabled !== false,
                 privateWalletMeta:
-                  key !== 'guest' && val.privateWalletMeta && typeof val.privateWalletMeta === 'object'
+                  val.privateWalletMeta && typeof val.privateWalletMeta === 'object'
                     ? val.privateWalletMeta
                     : undefined,
                 updatedAt: typeof val.updatedAt === 'string' ? val.updatedAt : new Date().toISOString(),
               };
             } else {
-              // Merge legacy mixed-case EVM profile keys into the normalized lowercase key cleanly
               prevEntry.followedWhales = mergeFollowedWhaleLists(
                 prevEntry.followedWhales,
                 incomingWhales,
                 key
               );
-              if (Array.isArray(val.copyTradeStrategies) && val.copyTradeStrategies.length > 0) {
+              if (sanitizedStrats.length > 0) {
                 const seenIds = new Set(prevEntry.copyTradeStrategies.map((s) => s.id));
-                for (const strat of val.copyTradeStrategies) {
-                  if (strat && !seenIds.has(strat.id)) {
+                for (const strat of sanitizedStrats) {
+                  if (!seenIds.has(strat.id)) {
                     seenIds.add(strat.id);
                     prevEntry.copyTradeStrategies.push(strat);
                   }
@@ -14718,38 +15004,19 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
                   ...prevEntry.customPriceAlerts,
                 };
               }
-              if (!prevEntry.privateWalletMeta && key !== 'guest' && val.privateWalletMeta) {
+              if (!prevEntry.privateWalletMeta && val.privateWalletMeta) {
                 prevEntry.privateWalletMeta = val.privateWalletMeta;
               }
             }
-          }
-          const legacyWhales = loadLegacyFollowedWhales();
-          if (legacyWhales.length > 0 && (!normalized.guest || normalized.guest.followedWhales.length === 0)) {
-            const baseGuest = normalized.guest ?? createEmptyWalletProfile('guest');
-            normalized.guest = {
-              ...baseGuest,
-              followedWhales: mergeFollowedWhaleLists(legacyWhales, [], 'guest'),
-            };
           }
           return normalized;
         }
       }
     } catch {
-      // Fallback to empty / migrated profiles
+      // Fallback to empty isolated profile map
     }
 
-    // One-time migration from legacy global stores strictly into guest profile (never into authenticated wallet profiles)
-    const initial: Record<string, StoredWalletProfile> = {};
-    const legacyWhales = loadLegacyFollowedWhales();
-    const legacyStrategies = loadLegacyCopyTradeStrategies();
-    if (legacyWhales.length > 0 || legacyStrategies.length > 0) {
-      initial.guest = {
-        ...createEmptyWalletProfile('guest'),
-        followedWhales: mergeFollowedWhaleLists(legacyWhales, [], 'guest'),
-        copyTradeStrategies: legacyStrategies,
-      };
-    }
-    return initial;
+    return {};
   }
 
   const walletProfiles: Record<string, StoredWalletProfile> = loadWalletProfiles();
@@ -14788,6 +15055,9 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
   function readWalletProfile(walletKey: string): StoredWalletProfile {
     const normalizedKey = normalizeProfileWalletKey(walletKey);
+    if (!normalizedKey || normalizedKey === 'guest') {
+      return createEmptyWalletProfile('guest');
+    }
     const existing = Object.prototype.hasOwnProperty.call(walletProfiles, normalizedKey)
       ? walletProfiles[normalizedKey]
       : createEmptyWalletProfile(normalizedKey);
@@ -14796,6 +15066,9 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
   function getMutableWalletProfile(walletKey: string): StoredWalletProfile {
     const normalizedKey = normalizeProfileWalletKey(walletKey);
+    if (!normalizedKey || normalizedKey === 'guest') {
+      return createEmptyWalletProfile('guest');
+    }
     if (!Object.prototype.hasOwnProperty.call(walletProfiles, normalizedKey)) {
       walletProfiles[normalizedKey] = createEmptyWalletProfile(normalizedKey);
     }
@@ -14811,7 +15084,13 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       whaleLeaderboardCache.clear();
     }
     try {
-      atomicWriteJsonFile(WALLET_PROFILES_STORE_PATH, walletProfiles);
+      // Never persist unauthenticated guest state or plaintext wallet addresses to disk
+      const persistedEntries = Object.entries(walletProfiles).filter(([k]) => k !== 'guest');
+      const payloadToWrite =
+        persistedEntries.length === 0
+          ? {}
+          : encryptVaultJson(Object.fromEntries(persistedEntries));
+      atomicWriteJsonFile(WALLET_PROFILES_STORE_PATH, payloadToWrite);
     } catch {
       // Ignore write failure on read-only fs
     }
@@ -14908,20 +15187,32 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
   // Unified Per-Wallet Profile Endpoints (Isolates Followed Whales, Watchlist, Price Alerts & Preferences by Logged-In Wallet)
   app.get('/api/wallet/profile', (req, res) => {
     const callerSession = resolveAuthenticatedSession(req);
-    const walletKey = resolveRequestWalletKey(req);
+    if (!callerSession) {
+      return res.json({
+        walletKey: 'guest',
+        isAuthenticated: false,
+        ownerWalletAddress: null,
+        ownerProvider: null,
+        ownerWalletChain: null,
+        profile: createEmptyWalletProfile('guest'),
+      });
+    }
+    const walletKey = normalizeProfileWalletKey(callerSession.address);
     const profile = readWalletProfile(walletKey);
     return res.json({
       walletKey,
-      isAuthenticated: walletKey !== 'guest',
-      ownerWalletAddress: callerSession?.address ?? (walletKey === 'guest' ? null : walletKey),
-      ownerProvider: callerSession?.provider ?? profile.privateWalletMeta?.provider ?? null,
-      ownerWalletChain: callerSession?.walletChain ?? profile.privateWalletMeta?.walletChain ?? null,
+      isAuthenticated: true,
+      ownerWalletAddress: callerSession.address,
+      ownerProvider: callerSession.provider ?? profile.privateWalletMeta?.provider ?? null,
+      ownerWalletChain: callerSession.walletChain ?? profile.privateWalletMeta?.walletChain ?? null,
       profile,
     });
   });
 
   app.put('/api/wallet/profile', (req, res) => {
-    const walletKey = resolveRequestWalletKey(req);
+    const callerSession = requireAuthenticatedSession(req, res);
+    if (!callerSession) return;
+    const walletKey = normalizeProfileWalletKey(callerSession.address);
     const body = req.body as Partial<{
       watchlistMints: string[];
       customMints: string[];
@@ -14946,33 +15237,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       profile.customPriceAlerts = sanitizePriceAlertsRecord(body.customPriceAlerts);
     }
     if (body.alertConfig && typeof body.alertConfig === 'object') {
-      const cfg = body.alertConfig;
-      profile.alertConfig = {
-        enabled: cfg.enabled !== false,
-        multiplierThreshold:
-          typeof cfg.multiplierThreshold === 'number' && Number.isFinite(cfg.multiplierThreshold)
-            ? Math.min(20, Math.max(1.1, cfg.multiplierThreshold))
-            : 2.0,
-        minLiquidityUsd:
-          typeof cfg.minLiquidityUsd === 'number' && Number.isFinite(cfg.minLiquidityUsd)
-            ? Math.max(0, cfg.minLiquidityUsd)
-            : 25000,
-        minVolume5mUsd:
-          typeof cfg.minVolume5mUsd === 'number' && Number.isFinite(cfg.minVolume5mUsd)
-            ? Math.max(0, cfg.minVolume5mUsd)
-            : 5000,
-        soundEnabled: cfg.soundEnabled !== false,
-        browserNotifyEnabled: Boolean(cfg.browserNotifyEnabled),
-        frequencyMode:
-          cfg.frequencyMode === 'vol_100k' || cfg.frequencyMode === 'whale_70'
-            ? cfg.frequencyMode
-            : 'all',
-        minWhaleWinRatePct:
-          typeof cfg.minWhaleWinRatePct === 'number' && Number.isFinite(cfg.minWhaleWinRatePct)
-            ? Math.min(100, Math.max(0, cfg.minWhaleWinRatePct))
-            : 0,
-        onlyOptimalEntry: cfg.onlyOptimalEntry !== false,
-      };
+      profile.alertConfig = sanitizeWalletAlertConfig(body.alertConfig);
     }
     if (typeof body.earlyPushEnabled === 'boolean') {
       profile.earlyPushEnabled = body.earlyPushEnabled;
@@ -14982,15 +15247,145 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     saveWalletProfiles(walletKey);
     return res.json({
       walletKey,
-      isAuthenticated: walletKey !== 'guest',
+      isAuthenticated: true,
       profile,
     });
   });
 
+  function sanitizeTelegramDeliveryLogs(raw: unknown): StoredTelegramLog[] {
+    if (!Array.isArray(raw)) return [];
+    const allowedKinds = new Set([
+      'volume_spike',
+      'price_target',
+      'whale_repeat_buy',
+      'copy_trade_signal',
+      'followed_whale_activity',
+      'watchlist_activity',
+      'portfolio_activity',
+      'whale_early_safe',
+      'early_whale_entry',
+      'swing_fib_oversold',
+      'test',
+    ]);
+    const out: StoredTelegramLog[] = [];
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue;
+      const log = item as Partial<StoredTelegramLog>;
+      if (typeof log.id !== 'string' || !log.id.trim()) continue;
+      const kind =
+        typeof log.kind === 'string' && allowedKinds.has(log.kind)
+          ? (log.kind as StoredTelegramLog['kind'])
+          : 'test';
+      out.push({
+        id: log.id.trim().slice(0, 64),
+        kind,
+        symbol: typeof log.symbol === 'string' ? log.symbol.trim().slice(0, 32) : 'TOKEN',
+        messagePreview:
+          typeof log.messagePreview === 'string'
+            ? log.messagePreview.replace(/bot\d+:[A-Za-z0-9_-]+/g, '[redacted]').trim().slice(0, 180)
+            : '',
+        status: log.status === 'failed' ? 'failed' : 'sent',
+        error:
+          typeof log.error === 'string' && log.error.trim()
+            ? log.error.replace(/bot\d+:[A-Za-z0-9_-]+/g, '[redacted]').trim().slice(0, 140)
+            : undefined,
+        sentAt: typeof log.sentAt === 'string' ? log.sentAt : new Date().toISOString(),
+      });
+      if (out.length >= 15) break;
+    }
+    return out;
+  }
+
+  function sanitizeStoredServerAlertsForPersistence(
+    raw: unknown,
+    stripWalletPii: boolean
+  ): StoredServerAlert[] {
+    if (!Array.isArray(raw)) return [];
+    const allowedKinds = new Set([
+      'volume_spike',
+      'whale_repeat_buy',
+      'price_target',
+      'copy_trade_signal',
+      'followed_whale_activity',
+      'watchlist_activity',
+      'portfolio_activity',
+      'whale_early_safe',
+      'early_whale_entry',
+      'swing_fib_oversold',
+    ]);
+    const out: StoredServerAlert[] = [];
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue;
+      const a = item as Partial<StoredServerAlert>;
+      if (typeof a.id !== 'string' || !a.id.trim() || typeof a.mint !== 'string' || !a.mint.trim()) {
+        continue;
+      }
+      const alertKind =
+        typeof a.alertKind === 'string' && allowedKinds.has(a.alertKind)
+          ? (a.alertKind as StoredServerAlert['alertKind'])
+          : 'volume_spike';
+      const hasPrivateWhaleDetails =
+        stripWalletPii &&
+        (Boolean(a.walletAddress) ||
+          alertKind === 'followed_whale_activity' ||
+          alertKind === 'early_whale_entry' ||
+          alertKind === 'copy_trade_signal');
+      out.push({
+        id: a.id.trim().slice(0, 96),
+        mint: a.mint.trim().slice(0, 64),
+        pairAddress: typeof a.pairAddress === 'string' ? a.pairAddress.slice(0, 64) : undefined,
+        symbol: typeof a.symbol === 'string' ? a.symbol.trim().slice(0, 24) : 'TOKEN',
+        name: hasPrivateWhaleDetails
+          ? 'Tracked Wallet Activity'
+          : typeof a.name === 'string'
+          ? a.name.trim().slice(0, 64)
+          : 'Token Alert',
+        dexId: typeof a.dexId === 'string' ? a.dexId.trim().slice(0, 32) : 'dex',
+        priceUsd: typeof a.priceUsd === 'number' && Number.isFinite(a.priceUsd) ? a.priceUsd : 0,
+        priceChange5m: typeof a.priceChange5m === 'number' && Number.isFinite(a.priceChange5m) ? a.priceChange5m : 0,
+        volume5m: typeof a.volume5m === 'number' && Number.isFinite(a.volume5m) ? a.volume5m : 0,
+        avg5mBaseline: typeof a.avg5mBaseline === 'number' && Number.isFinite(a.avg5mBaseline) ? a.avg5mBaseline : 0,
+        spikeMultiplier: typeof a.spikeMultiplier === 'number' && Number.isFinite(a.spikeMultiplier) ? a.spikeMultiplier : 1,
+        buyRatio: typeof a.buyRatio === 'number' && Number.isFinite(a.buyRatio) ? a.buyRatio : 50,
+        timestamp: typeof a.timestamp === 'string' ? a.timestamp : new Date().toISOString(),
+        read: Boolean(a.read),
+        alertKind,
+        note: hasPrivateWhaleDetails
+          ? 'Protected activity alert'
+          : typeof a.note === 'string'
+          ? a.note.trim().slice(0, 220)
+          : undefined,
+        tradeSide: a.tradeSide === 'buy' || a.tradeSide === 'sell' || a.tradeSide === 'transfer' ? a.tradeSide : undefined,
+        walletAddress: stripWalletPii ? undefined : typeof a.walletAddress === 'string' ? a.walletAddress.trim().slice(0, 64) : undefined,
+        walletLabel: stripWalletPii ? undefined : typeof a.walletLabel === 'string' ? a.walletLabel.trim().slice(0, 48) : undefined,
+        whaleEstimatedUsd:
+          typeof a.whaleEstimatedUsd === 'number' && Number.isFinite(a.whaleEstimatedUsd)
+            ? a.whaleEstimatedUsd
+            : undefined,
+        preTradeTokenAmount:
+          typeof a.preTradeTokenAmount === 'number' && Number.isFinite(a.preTradeTokenAmount)
+            ? a.preTradeTokenAmount
+            : undefined,
+        postTradeTokenAmount:
+          typeof a.postTradeTokenAmount === 'number' && Number.isFinite(a.postTradeTokenAmount)
+            ? a.postTradeTokenAmount
+            : undefined,
+        soldPortionPct:
+          typeof a.soldPortionPct === 'number' && Number.isFinite(a.soldPortionPct)
+            ? a.soldPortionPct
+            : undefined,
+        isSignificantDump: typeof a.isSignificantDump === 'boolean' ? a.isSignificantDump : undefined,
+      });
+      if (out.length >= 25) break;
+    }
+    return out;
+  }
+
   function loadTelegramSubscription(): StoredTelegramSubscription {
+    const envChat = process.env.TELEGRAM_CHAT_ID?.trim() ?? '';
     const defaultState: StoredTelegramSubscription = {
-      enabled: Boolean(process.env.TELEGRAM_CHAT_ID?.trim()),
-      chatId: process.env.TELEGRAM_CHAT_ID?.trim() ?? '',
+      enabled: Boolean(envChat && isValidTelegramChatId(envChat)),
+      chatId: envChat && isValidTelegramChatId(envChat) ? envChat : '',
       notifyVolumeSpike: true,
       notifyPriceTarget: true,
       notifyWhaleRepeat: true,
@@ -15019,10 +15414,39 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     try {
       if (fs.existsSync(TELEGRAM_STORE_PATH)) {
         const raw = fs.readFileSync(TELEGRAM_STORE_PATH, 'utf8');
-        const parsed = JSON.parse(raw) as Partial<StoredTelegramSubscription>;
+        const parsed = JSON.parse(raw) as Partial<StoredTelegramSubscription> & {
+          encryptedVault?: unknown;
+        };
+        const vaultData = parsed.encryptedVault
+          ? decryptVaultJson<{ chatId?: string; ownerWalletKey?: string }>(parsed.encryptedVault)
+          : null;
+        const resolvedChatIdRaw =
+          typeof vaultData?.chatId === 'string'
+            ? vaultData.chatId.trim()
+            : typeof parsed.chatId === 'string'
+            ? parsed.chatId.trim()
+            : defaultState.chatId;
+        const resolvedChatId =
+          resolvedChatIdRaw && isValidTelegramChatId(resolvedChatIdRaw) ? resolvedChatIdRaw : '';
+        const resolvedOwner =
+          typeof vaultData?.ownerWalletKey === 'string' &&
+          isValidSupportedTokenAddress(vaultData.ownerWalletKey)
+            ? normalizeProfileWalletKey(vaultData.ownerWalletKey)
+            : typeof parsed.ownerWalletKey === 'string' &&
+              isValidSupportedTokenAddress(parsed.ownerWalletKey)
+            ? normalizeProfileWalletKey(parsed.ownerWalletKey)
+            : undefined;
+
         return {
           ...defaultState,
-          ...parsed,
+          ownerWalletKey: resolvedOwner,
+          enabled: Boolean(parsed.enabled) && Boolean(resolvedChatId),
+          chatId: resolvedChatId,
+          notifyVolumeSpike: parsed.notifyVolumeSpike !== false,
+          notifyPriceTarget: parsed.notifyPriceTarget !== false,
+          notifyWhaleRepeat: parsed.notifyWhaleRepeat !== false,
+          notifyFollowedWhales: parsed.notifyFollowedWhales !== false,
+          notifyWatchlistPortfolio: parsed.notifyWatchlistPortfolio !== false,
           notifySwingFibOversold: parsed.notifySwingFibOversold !== false,
           swingTimeframe:
             parsed.swingTimeframe === '1h' || parsed.swingTimeframe === '1d'
@@ -15039,20 +15463,42 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
               ? Math.min(45, Math.max(20, Math.round(parsed.swingRsiOversoldThreshold)))
               : 35,
           swingWatchSymbols: Array.isArray(parsed.swingWatchSymbols)
-            ? parsed.swingWatchSymbols.filter((s): s is string => typeof s === 'string').slice(0, 20)
+            ? parsed.swingWatchSymbols
+                .filter((s): s is string => typeof s === 'string')
+                .map((s) => s.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''))
+                .filter((s) => s.length >= 2 && s.length <= 12)
+                .slice(0, 20)
             : [],
           frequencyMode:
             parsed.frequencyMode === 'vol_100k' || parsed.frequencyMode === 'whale_70'
               ? parsed.frequencyMode
               : 'all',
+          minWhaleWinRatePct:
+            typeof parsed.minWhaleWinRatePct === 'number' &&
+            Number.isFinite(parsed.minWhaleWinRatePct)
+              ? Math.min(95, Math.max(0, Math.round(parsed.minWhaleWinRatePct)))
+              : 0,
+          onlyOptimalEntry: parsed.onlyOptimalEntry !== false,
+          multiplierThreshold:
+            typeof parsed.multiplierThreshold === 'number' &&
+            Number.isFinite(parsed.multiplierThreshold)
+              ? Math.min(20, Math.max(1.1, parsed.multiplierThreshold))
+              : 2.0,
+          minLiquidityUsd:
+            typeof parsed.minLiquidityUsd === 'number' && Number.isFinite(parsed.minLiquidityUsd)
+              ? Math.min(50_000_000, Math.max(0, parsed.minLiquidityUsd))
+              : 25000,
+          minVolume5mUsd:
+            typeof parsed.minVolume5mUsd === 'number' && Number.isFinite(parsed.minVolume5mUsd)
+              ? Math.min(50_000_000, Math.max(0, parsed.minVolume5mUsd))
+              : 5000,
           priceTargets: sanitizePriceAlertsRecord(parsed.priceTargets),
           trackedMints: sanitizeMintArray(parsed.trackedMints, 30),
           watchlistMints: sanitizeMintArray(parsed.watchlistMints, 25),
           portfolioMints: sanitizeMintArray(parsed.portfolioMints, 25),
-          deliveryLogs: Array.isArray(parsed.deliveryLogs) ? parsed.deliveryLogs.slice(0, 15) : [],
-          recentServerAlerts: Array.isArray(parsed.recentServerAlerts)
-            ? parsed.recentServerAlerts.slice(0, 25)
-            : [],
+          deliveryLogs: sanitizeTelegramDeliveryLogs(parsed.deliveryLogs),
+          recentServerAlerts: sanitizeStoredServerAlertsForPersistence(parsed.recentServerAlerts, false),
+          lastTickAt: typeof parsed.lastTickAt === 'string' ? parsed.lastTickAt : null,
         };
       }
     } catch {
@@ -15069,7 +15515,46 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
   function saveTelegramSubscription(): void {
     try {
-      atomicWriteJsonFile(TELEGRAM_STORE_PATH, telegramSubscription);
+      const hasSecretContact = Boolean(telegramSubscription.chatId || telegramSubscription.ownerWalletKey);
+      const diskPayload = {
+        enabled: telegramSubscription.enabled,
+        chatId: '',
+        ...(hasSecretContact
+          ? {
+              encryptedVault: encryptVaultJson({
+                chatId: telegramSubscription.chatId,
+                ownerWalletKey: telegramSubscription.ownerWalletKey,
+              }),
+            }
+          : {}),
+        notifyVolumeSpike: telegramSubscription.notifyVolumeSpike,
+        notifyPriceTarget: telegramSubscription.notifyPriceTarget,
+        notifyWhaleRepeat: telegramSubscription.notifyWhaleRepeat,
+        notifyFollowedWhales: telegramSubscription.notifyFollowedWhales,
+        notifyWatchlistPortfolio: telegramSubscription.notifyWatchlistPortfolio,
+        notifySwingFibOversold: telegramSubscription.notifySwingFibOversold,
+        swingTimeframe: telegramSubscription.swingTimeframe,
+        swingStochOversoldThreshold: telegramSubscription.swingStochOversoldThreshold,
+        swingRsiOversoldThreshold: telegramSubscription.swingRsiOversoldThreshold,
+        swingWatchSymbols: telegramSubscription.swingWatchSymbols,
+        frequencyMode: telegramSubscription.frequencyMode,
+        minWhaleWinRatePct: telegramSubscription.minWhaleWinRatePct,
+        onlyOptimalEntry: telegramSubscription.onlyOptimalEntry,
+        multiplierThreshold: telegramSubscription.multiplierThreshold,
+        minLiquidityUsd: telegramSubscription.minLiquidityUsd,
+        minVolume5mUsd: telegramSubscription.minVolume5mUsd,
+        priceTargets: telegramSubscription.priceTargets,
+        trackedMints: telegramSubscription.trackedMints,
+        watchlistMints: telegramSubscription.watchlistMints,
+        portfolioMints: telegramSubscription.portfolioMints,
+        deliveryLogs: sanitizeTelegramDeliveryLogs(telegramSubscription.deliveryLogs),
+        recentServerAlerts: sanitizeStoredServerAlertsForPersistence(
+          telegramSubscription.recentServerAlerts,
+          true
+        ),
+        lastTickAt: telegramSubscription.lastTickAt,
+      };
+      atomicWriteJsonFile(TELEGRAM_STORE_PATH, diskPayload);
       telegramStateDirty = false;
       lastTelegramDiskFlushAt = Date.now();
     } catch {
@@ -15158,7 +15643,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
   }): Promise<{ ok: boolean; error?: string }> {
     const token = getTelegramBotToken();
     if (!token) {
-      const errMsg = 'TELEGRAM_BOT_TOKEN is not configured in server Secrets settings.';
+      const errMsg = 'Telegram bot integration is not configured on this server.';
       recordTelegramDelivery({
         id: `tg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         kind: options.kind,
@@ -16069,7 +16554,11 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
   }
 
   app.get('/api/copytrade/strategies', (req, res) => {
-    const walletKey = resolveRequestWalletKey(req);
+    const callerSession = resolveAuthenticatedSession(req);
+    if (!callerSession) {
+      return res.json({ walletKey: 'guest', strategies: [] });
+    }
+    const walletKey = normalizeProfileWalletKey(callerSession.address);
     return res.json({
       walletKey,
       strategies: readWalletProfile(walletKey).copyTradeStrategies,
@@ -16077,7 +16566,9 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
   });
 
   app.post('/api/copytrade/strategies', (req, res) => {
-    const walletKey = resolveRequestWalletKey(req);
+    const callerSession = requireAuthenticatedSession(req, res);
+    if (!callerSession) return;
+    const walletKey = normalizeProfileWalletKey(callerSession.address);
     const body = req.body as Partial<StoredCopyTradeStrategy>;
     if (!body.walletAddress || !isValidSolanaPublicKey(body.walletAddress)) {
       return res.status(400).json({ error: 'Invalid whale wallet address.' });
@@ -16098,7 +16589,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     const strategy: StoredCopyTradeStrategy = {
       id: existingIdx >= 0 ? profile.copyTradeStrategies[existingIdx].id : `ct-${Date.now()}`,
       walletAddress: body.walletAddress.trim(),
-      whaleLabel: body.whaleLabel || 'Active Whale',
+      whaleLabel: typeof body.whaleLabel === 'string' && body.whaleLabel.trim() ? body.whaleLabel.trim().slice(0, 60) : 'Active Whale',
       trackRecordScore: Number(body.trackRecordScore ?? 70),
       winRatePct: Number(body.winRatePct ?? 65),
       allocationSol: Math.max(0.01, Number(body.allocationSol ?? 0.5)),
@@ -16131,7 +16622,9 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
   });
 
   app.patch('/api/copytrade/strategies/:id', (req, res) => {
-    const walletKey = resolveRequestWalletKey(req);
+    const callerSession = requireAuthenticatedSession(req, res);
+    if (!callerSession) return;
+    const walletKey = normalizeProfileWalletKey(callerSession.address);
     const profile = getMutableWalletProfile(walletKey);
     const { id } = req.params;
     const idx = profile.copyTradeStrategies.findIndex((s) => s.id === id);
@@ -16187,7 +16680,9 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
   });
 
   app.delete('/api/copytrade/strategies/:id', (req, res) => {
-    const walletKey = resolveRequestWalletKey(req);
+    const callerSession = requireAuthenticatedSession(req, res);
+    if (!callerSession) return;
+    const walletKey = normalizeProfileWalletKey(callerSession.address);
     const profile = getMutableWalletProfile(walletKey);
     const { id } = req.params;
     profile.copyTradeStrategies = profile.copyTradeStrategies.filter((s) => s.id !== id);
@@ -17802,36 +18297,45 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
   app.get('/api/whales/follow', (req, res) => {
     const callerSession = resolveAuthenticatedSession(req);
-    const walletKey = resolveRequestWalletKey(req);
+    if (!callerSession) {
+      return res.json({
+        walletKey: 'guest',
+        ownerWalletAddress: null,
+        isAuthenticatedOwner: false,
+        ownerProvider: null,
+        ownerWalletChain: null,
+        followedWhales: [],
+      });
+    }
+    const walletKey = normalizeProfileWalletKey(callerSession.address);
     const profile = readWalletProfile(walletKey);
     return res.json({
       walletKey,
-      ownerWalletAddress: callerSession?.address ?? (walletKey === 'guest' ? null : walletKey),
-      isAuthenticatedOwner: walletKey !== 'guest',
-      ownerProvider: callerSession?.provider ?? profile.privateWalletMeta?.provider ?? null,
-      ownerWalletChain: callerSession?.walletChain ?? profile.privateWalletMeta?.walletChain ?? null,
+      ownerWalletAddress: callerSession.address,
+      isAuthenticatedOwner: true,
+      ownerProvider: callerSession.provider ?? profile.privateWalletMeta?.provider ?? null,
+      ownerWalletChain: callerSession.walletChain ?? profile.privateWalletMeta?.walletChain ?? null,
       followedWhales: profile.followedWhales,
     });
   });
 
   function persistPrivateWalletWhales(sourceKey: string, list: StoredFollowedWhale[]): void {
     const normalizedSource = normalizeProfileWalletKey(sourceKey);
+    if (!normalizedSource || normalizedSource === 'guest') return;
     const current = getMutableWalletProfile(normalizedSource);
     current.followedWhales = list.map((item) => ({
       ...item,
       ownerWalletAddress: normalizedSource,
     }));
     current.updatedAt = new Date().toISOString();
-    if (normalizedSource === 'guest') {
-      saveWhalesVault(current.followedWhales);
-    }
     saveWalletProfiles(normalizedSource);
   }
 
-  // Explicit Save Endpoint ("Simpan Daftar Whale") — strictly isolated per logged-in wallet
+  // Explicit Save Endpoint ("Save Followed Whales") — strictly isolated per authenticated wallet
   app.post('/api/whales/follow/save', (req, res) => {
-    const callerSession = resolveAuthenticatedSession(req);
-    const walletKey = resolveRequestWalletKey(req);
+    const callerSession = requireAuthenticatedSession(req, res);
+    if (!callerSession) return;
+    const walletKey = normalizeProfileWalletKey(callerSession.address);
     const body = req.body as { whales?: Array<Partial<StoredFollowedWhale>> };
     const profile = getMutableWalletProfile(walletKey);
 
@@ -17870,7 +18374,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
           typeof item.autoTelegramNotify === 'boolean' ? item.autoTelegramNotify : true,
         lastSeenSignature: item.lastSeenSignature,
         lastActivitySummary: item.lastActivitySummary,
-        recentActivities: Array.isArray(item.recentActivities) ? item.recentActivities : [],
+        recentActivities: sanitizeStoredWhaleRecentActivities(item.recentActivities, inferredChain),
         lastCheckedAt: item.lastCheckedAt,
         createdAt: typeof item.createdAt === 'string' ? item.createdAt : now,
         updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : now,
@@ -17883,8 +18387,8 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     return res.json({
       ok: true,
       walletKey,
-      ownerWalletAddress: callerSession?.address ?? (walletKey === 'guest' ? null : walletKey),
-      isAuthenticatedOwner: walletKey !== 'guest',
+      ownerWalletAddress: callerSession.address,
+      isAuthenticatedOwner: true,
       savedCount: merged.length,
       savedAt: now,
       followedWhales: merged,
@@ -17893,8 +18397,9 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
   // Restore / Import Followed Whales Backup (JSON export or wallet address list, Solana + EVM)
   app.post('/api/whales/follow/import', (req, res) => {
-    const callerSession = resolveAuthenticatedSession(req);
-    const walletKey = resolveRequestWalletKey(req);
+    const callerSession = requireAuthenticatedSession(req, res);
+    if (!callerSession) return;
+    const walletKey = normalizeProfileWalletKey(callerSession.address);
     const body = req.body as {
       whales?: Array<string | Partial<StoredFollowedWhale>>;
     };
@@ -17957,7 +18462,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
             typeof raw.autoTelegramNotify === 'boolean' ? raw.autoTelegramNotify : true,
           lastSeenSignature: raw.lastSeenSignature,
           lastActivitySummary: raw.lastActivitySummary,
-          recentActivities: Array.isArray(raw.recentActivities) ? raw.recentActivities : [],
+          recentActivities: sanitizeStoredWhaleRecentActivities(raw.recentActivities, inferredChain),
           lastCheckedAt: raw.lastCheckedAt,
           createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : now,
           updatedAt: now,
@@ -17975,8 +18480,8 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     return res.json({
       ok: true,
       walletKey,
-      ownerWalletAddress: callerSession?.address ?? (walletKey === 'guest' ? null : walletKey),
-      isAuthenticatedOwner: walletKey !== 'guest',
+      ownerWalletAddress: callerSession.address,
+      isAuthenticatedOwner: true,
       importedCount: toMerge.length,
       totalCount: merged.length,
       followedWhales: merged,
@@ -17987,7 +18492,17 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
   app.get('/api/whales/follow/activity', async (req, res) => {
     const callerSession = resolveAuthenticatedSession(req);
-    const walletKey = resolveRequestWalletKey(req);
+    if (!callerSession) {
+      return res.json({
+        walletKey: 'guest',
+        ownerWalletAddress: null,
+        isAuthenticatedOwner: false,
+        activities: [],
+        followedWhales: [],
+        updatedAt: new Date().toISOString(),
+      });
+    }
+    const walletKey = normalizeProfileWalletKey(callerSession.address);
     const profile = getMutableWalletProfile(walletKey);
     const forceRefresh = req.query.refresh === '1';
 
@@ -18080,8 +18595,8 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
     return res.json({
       walletKey,
-      ownerWalletAddress: callerSession?.address ?? (walletKey === 'guest' ? null : walletKey),
-      isAuthenticatedOwner: walletKey !== 'guest',
+      ownerWalletAddress: callerSession.address,
+      isAuthenticatedOwner: true,
       activities,
       followedWhales: profile.followedWhales,
       updatedAt: new Date().toISOString(),
@@ -18089,8 +18604,9 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
   });
 
   app.post('/api/whales/follow', async (req, res) => {
-    const callerSession = resolveAuthenticatedSession(req);
-    const walletKey = resolveRequestWalletKey(req);
+    const callerSession = requireAuthenticatedSession(req, res);
+    if (!callerSession) return;
+    const walletKey = normalizeProfileWalletKey(callerSession.address);
     const body = req.body as {
       chainId?: string;
       walletAddress?: string;
@@ -18196,12 +18712,13 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     profile.updatedAt = now;
     persistPrivateWalletWhales(walletKey, profile.followedWhales);
 
-    // Immediately notify Telegram with the whale's latest buy/sell coin activity when followed
+    // Immediately notify Telegram with the whale's latest buy/sell coin activity when followed (owner-scoped)
     if (
       entry.autoTelegramNotify &&
       telegramSubscription.enabled &&
       telegramSubscription.notifyFollowedWhales &&
       telegramSubscription.chatId.trim() &&
+      (!telegramSubscription.ownerWalletKey || telegramSubscription.ownerWalletKey === walletKey) &&
       getTelegramBotToken()
     ) {
       const latestAct = recentActivities[0];
@@ -18245,16 +18762,17 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
     return res.json({
       walletKey,
-      ownerWalletAddress: callerSession?.address ?? (walletKey === 'guest' ? null : walletKey),
-      isAuthenticatedOwner: walletKey !== 'guest',
+      ownerWalletAddress: callerSession.address,
+      isAuthenticatedOwner: true,
       whale: entry,
       followedWhales: profile.followedWhales,
     });
   });
 
   app.patch('/api/whales/follow/:id', (req, res) => {
-    const callerSession = resolveAuthenticatedSession(req);
-    const walletKey = resolveRequestWalletKey(req);
+    const callerSession = requireAuthenticatedSession(req, res);
+    if (!callerSession) return;
+    const walletKey = normalizeProfileWalletKey(callerSession.address);
     const profile = getMutableWalletProfile(walletKey);
     const { id } = req.params;
     const idNorm = normalizeWhaleAddressKey(id);
@@ -18287,16 +18805,17 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     persistPrivateWalletWhales(walletKey, profile.followedWhales);
     return res.json({
       walletKey,
-      ownerWalletAddress: callerSession?.address ?? (walletKey === 'guest' ? null : walletKey),
-      isAuthenticatedOwner: walletKey !== 'guest',
+      ownerWalletAddress: callerSession.address,
+      isAuthenticatedOwner: true,
       whale: profile.followedWhales[idx],
       followedWhales: profile.followedWhales,
     });
   });
 
   app.delete('/api/whales/follow/:id', (req, res) => {
-    const callerSession = resolveAuthenticatedSession(req);
-    const walletKey = resolveRequestWalletKey(req);
+    const callerSession = requireAuthenticatedSession(req, res);
+    if (!callerSession) return;
+    const walletKey = normalizeProfileWalletKey(callerSession.address);
     const profile = getMutableWalletProfile(walletKey);
     const { id } = req.params;
     const targetAddr = isValidSupportedTokenAddress(id) ? normalizeWhaleAddressKey(id) : null;
@@ -18310,25 +18829,21 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
     profile.followedWhales = profile.followedWhales.filter(filterFn);
     profile.updatedAt = new Date().toISOString();
-
-    if (walletKey === 'guest') {
-      const nextVault = loadSavedWhalesVault().filter(filterFn);
-      saveWhalesVault(nextVault);
-    }
     saveWalletProfiles(walletKey);
 
     return res.json({
       ok: true,
       walletKey,
-      ownerWalletAddress: callerSession?.address ?? (walletKey === 'guest' ? null : walletKey),
-      isAuthenticatedOwner: walletKey !== 'guest',
+      ownerWalletAddress: callerSession.address,
+      isAuthenticatedOwner: true,
       followedWhales: profile.followedWhales,
     });
   });
 
   // 14c-2. Early Whale Entry Dashboard Widget (< $50k liquidity new coins accumulated by followed whales + strict Expectancy EV+ 25%-50% filter)
   app.get('/api/whales/followed-early-entries', async (req, res) => {
-    const walletKey = resolveRequestWalletKey(req);
+    const callerSession = resolveAuthenticatedSession(req);
+    const walletKey = callerSession ? normalizeProfileWalletKey(callerSession.address) : 'guest';
     const rawChain =
       typeof req.query.chain === 'string' && req.query.chain.trim()
         ? req.query.chain.trim().toLowerCase()
@@ -18336,7 +18851,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     const targetChains = resolveTargetPumpFunChains(rawChain);
     const chainKey = Array.from(targetChains).sort().join(',');
     const cacheLookupKey = `${walletKey}::${chainKey}`;
-    const walletFollowedWhales = readWalletProfile(walletKey).followedWhales;
+    const walletFollowedWhales = callerSession ? readWalletProfile(walletKey).followedWhales : [];
     const forceRefresh = req.query.refresh === '1';
     const cachedEarly = followedEarlyEntriesCacheMap.get(cacheLookupKey);
     if (
@@ -19515,6 +20030,8 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
   });
 
   app.put('/api/whales/early-config', (req, res) => {
+    const callerSession = requireAuthenticatedSession(req, res);
+    if (!callerSession) return;
     const body = req.body as Partial<StoredWhaleEarlyConfig>;
     const next: StoredWhaleEarlyConfig = { ...whaleEarlyConfig };
 
@@ -20758,23 +21275,80 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     }
   }
 
-  app.get('/api/telegram/status', async (_req, res) => {
+  app.get('/api/telegram/status', async (req, res) => {
+    const callerSession = resolveAuthenticatedSession(req);
+    const callerKey = callerSession ? normalizeProfileWalletKey(callerSession.address) : null;
+    const isAuthorizedOwner = Boolean(
+      callerKey &&
+        (!telegramSubscription.ownerWalletKey ||
+          telegramSubscription.ownerWalletKey === callerKey)
+    );
     const botConfigured = Boolean(getTelegramBotToken());
     const botUsername = botConfigured ? await fetchTelegramBotUsername() : null;
+
+    if (!isAuthorizedOwner) {
+      const redactedSubscription: StoredTelegramSubscription = {
+        ...telegramSubscription,
+        ownerWalletKey: undefined,
+        chatId: '',
+        swingWatchSymbols: [],
+        priceTargets: {},
+        trackedMints: [],
+        watchlistMints: [],
+        portfolioMints: [],
+        deliveryLogs: [],
+        recentServerAlerts: [],
+      };
+      return res.json({
+        botConfigured,
+        botUsername,
+        monitorIntervalSec: 3,
+        subscription: redactedSubscription,
+        recentServerAlerts: [],
+      });
+    }
+
+    const { ownerWalletKey: _hiddenOwner, ...publicSub } = telegramSubscription;
     return res.json({
       botConfigured,
       botUsername,
       monitorIntervalSec: 3,
-      subscription: telegramSubscription,
+      subscription: publicSub,
       recentServerAlerts: telegramSubscription.recentServerAlerts,
     });
   });
 
   app.post('/api/telegram/subscription', async (req, res) => {
+    const callerSession = requireAuthenticatedSession(req, res);
+    if (!callerSession) return;
+    const callerKey = normalizeProfileWalletKey(callerSession.address);
+    if (
+      telegramSubscription.ownerWalletKey &&
+      telegramSubscription.ownerWalletKey !== callerKey &&
+      telegramSubscription.enabled &&
+      telegramSubscription.chatId.trim()
+    ) {
+      return res.status(403).json({
+        error: 'Telegram push alerts are currently managed by another signed-in wallet.',
+      });
+    }
+
     const body = req.body as Partial<StoredTelegramSubscription>;
 
-    if (typeof body.enabled === 'boolean') telegramSubscription.enabled = body.enabled;
-    if (typeof body.chatId === 'string') telegramSubscription.chatId = body.chatId.trim();
+    if (typeof body.chatId === 'string') {
+      const cleanChat = body.chatId.trim();
+      if (cleanChat && !isValidTelegramChatId(cleanChat)) {
+        return res.status(400).json({
+          error: 'Invalid Telegram Chat ID format. Use numeric ID (e.g. 123456789) or @channel_username.',
+        });
+      }
+      telegramSubscription.chatId = cleanChat;
+    }
+    if (typeof body.enabled === 'boolean') {
+      telegramSubscription.enabled = body.enabled && Boolean(telegramSubscription.chatId.trim());
+    }
+    telegramSubscription.ownerWalletKey = callerKey;
+
     if (typeof body.notifyVolumeSpike === 'boolean') {
       telegramSubscription.notifyVolumeSpike = body.notifyVolumeSpike;
     }
@@ -20838,13 +21412,13 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       telegramSubscription.onlyOptimalEntry = body.onlyOptimalEntry;
     }
     if (typeof body.multiplierThreshold === 'number' && Number.isFinite(body.multiplierThreshold)) {
-      telegramSubscription.multiplierThreshold = body.multiplierThreshold;
+      telegramSubscription.multiplierThreshold = Math.min(20, Math.max(1.1, body.multiplierThreshold));
     }
     if (typeof body.minLiquidityUsd === 'number' && Number.isFinite(body.minLiquidityUsd)) {
-      telegramSubscription.minLiquidityUsd = body.minLiquidityUsd;
+      telegramSubscription.minLiquidityUsd = Math.min(50_000_000, Math.max(0, body.minLiquidityUsd));
     }
     if (typeof body.minVolume5mUsd === 'number' && Number.isFinite(body.minVolume5mUsd)) {
-      telegramSubscription.minVolume5mUsd = body.minVolume5mUsd;
+      telegramSubscription.minVolume5mUsd = Math.min(50_000_000, Math.max(0, body.minVolume5mUsd));
     }
     if (body.priceTargets && typeof body.priceTargets === 'object') {
       telegramSubscription.priceTargets = sanitizePriceAlertsRecord(body.priceTargets);
@@ -20862,21 +21436,24 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     saveTelegramSubscription();
     const botConfigured = Boolean(getTelegramBotToken());
     const botUsername = botConfigured ? await fetchTelegramBotUsername() : null;
+    const { ownerWalletKey: _hiddenOwner, ...publicSub } = telegramSubscription;
 
     return res.json({
       botConfigured,
       botUsername,
       monitorIntervalSec: 3,
-      subscription: telegramSubscription,
+      subscription: publicSub,
       recentServerAlerts: telegramSubscription.recentServerAlerts,
     });
   });
 
-  app.post('/api/telegram/detect-chat', async (_req, res) => {
+  app.post('/api/telegram/detect-chat', async (req, res) => {
+    const callerSession = requireAuthenticatedSession(req, res);
+    if (!callerSession) return;
     const token = getTelegramBotToken();
     if (!token) {
       return res.status(400).json({
-        error: 'TELEGRAM_BOT_TOKEN is not configured in server Secrets settings.',
+        error: 'Telegram bot integration is not configured on this server.',
       });
     }
 
@@ -20946,18 +21523,24 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       }
 
       return res.json({ chats });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to detect Telegram Chat ID.';
-      return res.status(502).json({ error: msg });
+    } catch {
+      return res.status(502).json({ error: 'Failed to detect Telegram Chat ID.' });
     }
   });
 
   app.post('/api/telegram/test', async (req, res) => {
+    const callerSession = requireAuthenticatedSession(req, res);
+    if (!callerSession) return;
     const { chatId } = req.body as { chatId?: string };
     const targetChat = (chatId ?? telegramSubscription.chatId).trim();
 
     if (!targetChat) {
       return res.status(400).json({ error: 'Please enter your Telegram Chat ID first.' });
+    }
+    if (!isValidTelegramChatId(targetChat)) {
+      return res.status(400).json({
+        error: 'Invalid Telegram Chat ID format. Use numeric ID (e.g. 123456789) or @channel_username.',
+      });
     }
 
     const botUsername = await fetchTelegramBotUsername();
@@ -20986,10 +21569,21 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       return res.status(502).json({ error: result.error || 'Failed to send Telegram test message.' });
     }
 
-    return res.json({ ok: true, subscription: telegramSubscription });
+    const { ownerWalletKey: _hiddenOwner, ...publicSub } = telegramSubscription;
+    return res.json({ ok: true, subscription: publicSub });
   });
 
   app.post('/api/telegram/notify', async (req, res) => {
+    const callerSession = requireAuthenticatedSession(req, res);
+    if (!callerSession) return;
+    const callerKey = normalizeProfileWalletKey(callerSession.address);
+    if (
+      telegramSubscription.ownerWalletKey &&
+      telegramSubscription.ownerWalletKey !== callerKey
+    ) {
+      return res.json({ skipped: true, reason: 'Telegram subscription belongs to another wallet.' });
+    }
+
     const { kind, mint, symbol, name, priceUsd, note, url } = req.body as {
       kind?:
         | 'volume_spike'
@@ -21009,7 +21603,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       return res.json({ skipped: true, reason: 'Telegram push disabled or Chat ID is empty.' });
     }
     if (!getTelegramBotToken()) {
-      return res.json({ skipped: true, reason: 'TELEGRAM_BOT_TOKEN is not set on server.' });
+      return res.json({ skipped: true, reason: 'Telegram bot integration is not configured on this server.' });
     }
     if (!kind || !mint || !symbol) {
       return res.status(400).json({ error: 'Incomplete notification payload.' });
@@ -21043,13 +21637,16 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         ? `⭐ Tracked Watchlist Coins (${telegramSubscription.watchlistMints.length} coins): ${inWatchlist ? `${escapeTelegramHtml(symbol)} is in your watchlist` : `${telegramSubscription.watchlistMints.slice(0, 3).map((m) => `${m.slice(0, 4)}...${m.slice(-4)}`).join(', ')}`}`
         : '⭐ Watchlist Coins: No coins in watchlist yet';
 
+    const safeHref =
+      typeof url === 'string' && /^https?:\/\//i.test(url.trim()) ? url.trim() : '';
+
     const html = [
       header,
       name ? `🪙 Token: ${escapeTelegramHtml(name)}` : '',
       priceUsd ? `💵 Price: <b>${formatUsdTelegram(priceUsd)}</b>` : '',
       note ? `⚡ ${escapeTelegramHtml(note)}` : '',
       watchlistFooter,
-      `${url ? `<a href="${escapeTelegramHtml(url)}">DexScreener</a> · ` : ''}<a href="https://solscan.io/token/${mint}">Solscan</a>`,
+      `${safeHref ? `<a href="${escapeTelegramHtml(safeHref)}">DexScreener</a> · ` : ''}<a href="https://solscan.io/token/${escapeTelegramHtml(mint)}">Solscan</a>`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -21062,7 +21659,8 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       html,
     });
 
-    return res.json({ ok: sent.ok, error: sent.error, subscription: telegramSubscription });
+    const { ownerWalletKey: _hiddenOwner, ...publicSub } = telegramSubscription;
+    return res.json({ ok: sent.ok, error: sent.error, subscription: publicSub });
   });
 
   // ── AI Market Heat (1H Volume & Sentiment) ────────────────────────────────
@@ -24524,7 +25122,7 @@ Respond IN VALID JSON FORMAT ONLY (wrapped in \`\`\`json ... \`\`\`) with no ext
           )}); displaying live RSS news feed.`;
         }
       } else {
-        warning = 'GEMINI_API_KEY is not configured; displaying live RSS Wire market news & X search links.';
+        warning = 'AI grounding service is unavailable; displaying live RSS Wire market news & X search links.';
       }
 
       const mergedItems = [...aiItems, ...rssItems].slice(0, 10);
@@ -24759,7 +25357,7 @@ Respond IN VALID JSON FORMAT ONLY (wrapped in \`\`\`json ... \`\`\`) with no ext
           warning = `Google/X AI search temporarily unavailable (${formatGeminiErrorMessage(err)}); displaying live RSS feed summary.`;
         }
       } else {
-        warning = 'GEMINI_API_KEY is not configured; displaying live X & crypto media RSS sentiment aggregation.';
+        warning = 'AI grounding service is unavailable; displaying live X & crypto media RSS sentiment aggregation.';
       }
 
       const payload = {
@@ -24983,7 +25581,7 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
         }
       } else {
         warning =
-          'GEMINI_API_KEY is not configured; displaying real-time headlines from X feeds & crypto news portals.';
+          'AI grounding service is unavailable; displaying real-time headlines from X feeds & crypto news portals.';
       }
 
       const headlines = [...aiHeadlines, ...rssHeadlines].slice(0, 16);
@@ -24998,15 +25596,17 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
 
       swingSupportNewsCache.set(cacheKey, { timestamp: Date.now(), payload });
       return res.json(payload);
-    } catch (err) {
+    } catch {
       return res.status(500).json({
-        error: err instanceof Error ? err.message : 'Failed to load support/oversold coin news integration.',
+        error: 'Failed to load support/oversold coin news integration.',
       });
     }
   });
 
   // Swing Trade Telegram Test Push Endpoint
   app.post('/api/swing-trade/telegram/test', async (req, res) => {
+    const callerSession = requireAuthenticatedSession(req, res);
+    if (!callerSession) return;
     const body = (req.body ?? {}) as {
       chatId?: string;
       symbol?: string;
@@ -25017,6 +25617,11 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
     const targetChat = (body.chatId ?? telegramSubscription.chatId).trim();
     if (!targetChat) {
       return res.status(400).json({ error: 'Please enter a Telegram Chat ID first.' });
+    }
+    if (!isValidTelegramChatId(targetChat)) {
+      return res.status(400).json({
+        error: 'Invalid Telegram Chat ID format. Use numeric ID (e.g. 123456789) or @channel_username.',
+      });
     }
     const sym = (body.symbol ?? 'HYPE').trim().toUpperCase().replace(/[^A-Z0-9]/g, '') || 'HYPE';
     const tf = body.timeframe === '1h' || body.timeframe === '1d' ? body.timeframe : '4h';
@@ -25045,7 +25650,8 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
     if (!result.ok) {
       return res.status(502).json({ error: result.error || 'Failed to send Swing Telegram test message.' });
     }
-    return res.json({ ok: true, subscription: telegramSubscription });
+    const { ownerWalletKey: _hiddenOwner, ...publicSub } = telegramSubscription;
+    return res.json({ ok: true, subscription: publicSub });
   });
 
   // 30-Day Historical OHLCV Fetcher & Walk-Forward Backtest Simulator for SwingTradeView

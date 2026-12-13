@@ -429,6 +429,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
       if (followedWhales.length > 0) {
         try {
           const res = await fetch('/api/whales/follow/activity', {
+            credentials: 'same-origin',
             headers: getSessionAuthHeaders(),
           });
           if (res.ok) {

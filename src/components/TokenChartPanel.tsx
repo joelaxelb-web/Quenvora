@@ -49,6 +49,7 @@ import {
   getChainDexLabel,
   getChainExplorerLabel,
   getPumpFunChainMeta,
+  getSessionAuthHeaders,
   shortenAddress,
 } from '../utils/solanaWallet';
 import { shouldUseRealtimeSseStream } from '../utils/staticApiFallback';
@@ -994,9 +995,14 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
     );
 
     try {
+      const authHeaders = getSessionAuthHeaders();
       const res = await fetch('/api/telegram/subscription', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders,
+        },
         body: JSON.stringify({
           priceTargets: all,
           notifyPriceTarget: true,
@@ -1237,7 +1243,11 @@ export const TokenChartModal: React.FC<TokenChartModalProps> = ({
     );
     await fetch('/api/telegram/subscription', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getSessionAuthHeaders(),
+      },
       body: JSON.stringify({
         priceTargets: all,
         notifyPriceTarget: true,

@@ -95,7 +95,10 @@ export const WhaleActivityLogCard: React.FC<WhaleActivityLogCardProps> = React.m
     if (forceRefresh) setLoading(true);
     try {
       const url = `/api/whales/follow/activity${forceRefresh ? '?refresh=1' : ''}`;
-      const res = await fetch(url, { headers: getSessionAuthHeaders() });
+      const res = await fetch(url, {
+        credentials: 'same-origin',
+        headers: getSessionAuthHeaders(),
+      });
       if (!res.ok) return;
       const json = (await res.json()) as {
         activities?: FollowedWhaleLiveActivityItem[];

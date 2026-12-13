@@ -68,8 +68,9 @@ import {
   safeParseJsonResponse,
   scheduleIdleWork,
   shortenAddress,
+  getInMemorySessionToken,
+  setInMemorySessionToken,
   STORAGE_PRICE_ALERTS_KEY,
-  STORAGE_SESSION_TOKEN_KEY,
   trySilentReconnectProvider,
   type EvmChainKey,
   type EvmWalletType,
@@ -1019,6 +1020,7 @@ export default function App() {
 
   const activeProfileWalletRef = useRef<string | null>(null);
   const walletSessionAddressRef = useRef<string | null>(null);
+  const walletSessionVerifiedRef = useRef<boolean>(false);
   const profileSyncReadyRef = useRef(false);
   const sessionBootDoneRef = useRef(false);
   const tokensRef = useRef<SolanaTokenMarket[]>(tokens);
@@ -1108,8 +1110,21 @@ export default function App() {
       const fallbackKey = normalizeClientWalletKey(
         targetWalletHint ?? walletSessionAddressRef.current ?? 'guest'
       );
+      const hasVerifiedSession = Boolean(
+        (typeof sessionTokenOverride === 'string' && sessionTokenOverride.trim()) ||
+          getInMemorySessionToken() ||
+          walletSessionVerifiedRef.current
+      );
+      if (!hasVerifiedSession) {
+        const localFallback = filterDeletedClientWhales(readAnyLocalBackupWhales(fallbackKey));
+        setFollowedWhales(localFallback);
+        activeProfileWalletRef.current = fallbackKey;
+        profileSyncReadyRef.current = true;
+        return;
+      }
       try {
         const res = await fetch('/api/wallet/profile', {
+          credentials: 'same-origin',
           headers: getSessionAuthHeaders(sessionTokenOverride),
         });
         if (!res.ok) {
@@ -1143,10 +1158,15 @@ export default function App() {
           (w) => !serverAddrs.has(normalizeClientWhaleAddrKey(w.walletAddress))
         );
 
-        if (mergedWhales.length > 0 && (serverWhales.length === 0 || missingOnServer)) {
+        if (
+          data.isAuthenticated &&
+          mergedWhales.length > 0 &&
+          (serverWhales.length === 0 || missingOnServer)
+        ) {
           try {
             const saveRes = await fetch('/api/whales/follow/save', {
               method: 'POST',
+              credentials: 'same-origin',
               headers: {
                 'Content-Type': 'application/json',
                 ...getSessionAuthHeaders(sessionTokenOverride),
@@ -1213,16 +1233,21 @@ export default function App() {
 
   useEffect(() => {
     walletSessionAddressRef.current = walletSession?.address ?? null;
-  }, [walletSession?.address]);
+    walletSessionVerifiedRef.current = Boolean(
+      walletSession?.verified && walletSession.provider !== 'manual'
+    );
+  }, [walletSession?.address, walletSession?.verified, walletSession?.provider]);
 
   useEffect(() => {
+    const isVerified = Boolean(walletSession?.verified && walletSession.provider !== 'manual');
     const expectedKey = normalizeClientWalletKey(walletSession?.address ?? 'guest');
-    if (!profileSyncReadyRef.current || activeProfileWalletRef.current !== expectedKey) {
+    if (!isVerified || !profileSyncReadyRef.current || activeProfileWalletRef.current !== expectedKey) {
       return;
     }
     const timer = window.setTimeout(() => {
       void fetch('/api/wallet/profile', {
         method: 'PUT',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
           ...getSessionAuthHeaders(),
@@ -1242,6 +1267,8 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [
     walletSession?.address,
+    walletSession?.verified,
+    walletSession?.provider,
     watchlistMints,
     customMints,
     customPriceAlerts,
@@ -1359,12 +1386,16 @@ export default function App() {
         sessionToken?: string;
       }
     ): Promise<string | undefined> => {
+      if (!meta.verified || meta.provider === 'manual' || meta.authMethod === 'manual') {
+        return undefined;
+      }
       try {
         if (meta.sessionToken) {
-          localStorage.setItem(STORAGE_SESSION_TOKEN_KEY, meta.sessionToken);
+          setInMemorySessionToken(meta.sessionToken);
         }
         const res = await fetch('/api/auth/session', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: {
             'Content-Type': 'application/json',
             Accept: 'application/json',
@@ -1389,7 +1420,7 @@ export default function App() {
             'Failed to save wallet session.'
           );
           if (data.sessionToken) {
-            localStorage.setItem(STORAGE_SESSION_TOKEN_KEY, data.sessionToken);
+            setInMemorySessionToken(data.sessionToken);
             return data.sessionToken;
           }
         }
@@ -1431,21 +1462,25 @@ export default function App() {
             ? 'evm_typed_data_v4'
             : 'ed25519_sig'
           : 'manual');
+      const isCryptographicallyVerified = Boolean(
+        payload.verified && payload.provider !== 'manual' && resolvedAuthMethod !== 'manual'
+      );
 
       let effectiveToken = payload.sessionToken;
-      if (effectiveToken) {
-        try {
-          localStorage.setItem(STORAGE_SESSION_TOKEN_KEY, effectiveToken);
-        } catch {
-          // Ignore storage quota errors
+      if (isCryptographicallyVerified) {
+        if (effectiveToken) {
+          setInMemorySessionToken(effectiveToken);
+        } else {
+          effectiveToken = await persistWalletSessionMeta({
+            ...payload,
+            authMethod: resolvedAuthMethod,
+            walletChain: resolvedChain,
+            isEvm,
+          });
         }
       } else {
-        effectiveToken = await persistWalletSessionMeta({
-          ...payload,
-          authMethod: resolvedAuthMethod,
-          walletChain: resolvedChain,
-          isEvm,
-        });
+        setInMemorySessionToken(null);
+        effectiveToken = undefined;
       }
 
       recordPrivateDeviceWallet({
@@ -1458,6 +1493,7 @@ export default function App() {
       });
 
       walletSessionAddressRef.current = payload.address;
+      walletSessionVerifiedRef.current = isCryptographicallyVerified;
       const loginOwnerKey = normalizeClientWalletKey(payload.address);
       const guestDrafts =
         activeProfileWalletRef.current === 'guest' || !activeProfileWalletRef.current
@@ -1484,7 +1520,7 @@ export default function App() {
         provider: payload.provider,
         walletChain: resolvedChain,
         isEvm,
-        verified: payload.verified,
+        verified: isCryptographicallyVerified,
         authMethod: resolvedAuthMethod,
         onChainVerified: Boolean(payload.onChainVerified),
         onChainTxSignature: payload.onChainTxSignature,
@@ -1517,32 +1553,35 @@ export default function App() {
           if (preLoginWhales.length > 0) {
             writeScopedSavedWhales(loginOwnerKey, preLoginWhales);
             writeBrowserWhalesVault(preLoginWhales);
-            try {
-              const saveRes = await fetch('/api/whales/follow/save', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  ...getSessionAuthHeaders(effectiveToken),
-                },
-                body: JSON.stringify({ whales: preLoginWhales }),
-              });
-              if (saveRes.ok) {
-                const saveData = (await saveRes.json()) as {
-                  followedWhales?: FollowedWhaleProfile[];
-                };
-                if (Array.isArray(saveData.followedWhales)) {
-                  const synced = filterDeletedClientWhales(saveData.followedWhales);
-                  setFollowedWhales(synced);
-                  writeScopedSavedWhales(loginOwnerKey, synced);
-                  writeBrowserWhalesVault(synced);
+            if (isCryptographicallyVerified) {
+              try {
+                const saveRes = await fetch('/api/whales/follow/save', {
+                  method: 'POST',
+                  credentials: 'same-origin',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    ...getSessionAuthHeaders(effectiveToken),
+                  },
+                  body: JSON.stringify({ whales: preLoginWhales }),
+                });
+                if (saveRes.ok) {
+                  const saveData = (await saveRes.json()) as {
+                    followedWhales?: FollowedWhaleProfile[];
+                  };
+                  if (Array.isArray(saveData.followedWhales)) {
+                    const synced = filterDeletedClientWhales(saveData.followedWhales);
+                    setFollowedWhales(synced);
+                    writeScopedSavedWhales(loginOwnerKey, synced);
+                    writeBrowserWhalesVault(synced);
+                  }
                 }
+              } catch {
+                // Non-blocking pre-login whale sync
               }
-            } catch {
-              // Non-blocking pre-login whale sync
             }
           }
           if (!payload.profile) {
-            await loadWalletProfile(effectiveToken, payload.address);
+            await loadWalletProfile(isCryptographicallyVerified ? effectiveToken : undefined, payload.address);
           }
           await fetchWalletOnChain({
             ...payload,
@@ -1753,11 +1792,7 @@ export default function App() {
       };
       let effectiveToken = auth.sessionToken;
       if (effectiveToken) {
-        try {
-          localStorage.setItem(STORAGE_SESSION_TOKEN_KEY, effectiveToken);
-        } catch {
-          // Ignore storage quota errors
-        }
+        setInMemorySessionToken(effectiveToken);
       } else {
         effectiveToken = await persistWalletSessionMeta(nextMeta);
       }
@@ -1769,6 +1804,7 @@ export default function App() {
         onChainVerified: false,
       });
       walletSessionAddressRef.current = auth.address;
+      walletSessionVerifiedRef.current = true;
       if (auth.profile) {
         profileSyncReadyRef.current = false;
         applyWalletProfileSnapshot(auth.address, auth.profile);
@@ -1777,6 +1813,7 @@ export default function App() {
           try {
             await fetch('/api/whales/follow/save', {
               method: 'POST',
+              credentials: 'same-origin',
               headers: {
                 'Content-Type': 'application/json',
                 ...getSessionAuthHeaders(effectiveToken),
@@ -1841,11 +1878,7 @@ export default function App() {
         sessionToken: auth.sessionToken,
       };
       if (auth.sessionToken) {
-        try {
-          localStorage.setItem(STORAGE_SESSION_TOKEN_KEY, auth.sessionToken);
-        } catch {
-          // Ignore storage quota errors
-        }
+        setInMemorySessionToken(auth.sessionToken);
       }
       recordPrivateDeviceWallet({
         address: auth.address,
@@ -1855,6 +1888,7 @@ export default function App() {
         onChainVerified: false,
       });
       walletSessionAddressRef.current = auth.address;
+      walletSessionVerifiedRef.current = true;
       if (auth.profile) {
         profileSyncReadyRef.current = false;
         applyWalletProfileSnapshot(auth.address, auth.profile);
@@ -1922,13 +1956,10 @@ export default function App() {
         sessionToken: auth.sessionToken,
       };
       if (auth.sessionToken) {
-        try {
-          localStorage.setItem(STORAGE_SESSION_TOKEN_KEY, auth.sessionToken);
-        } catch {
-          // Ignore storage errors
-        }
+        setInMemorySessionToken(auth.sessionToken);
       }
       walletSessionAddressRef.current = auth.address;
+      walletSessionVerifiedRef.current = true;
       if (auth.profile) {
         profileSyncReadyRef.current = false;
         applyWalletProfileSnapshot(auth.address, auth.profile);
@@ -1967,6 +1998,7 @@ export default function App() {
   const handleDisconnect = useCallback(
     async (reasonNotice?: string) => {
       const disconnectingKey = normalizeClientWalletKey(walletSession?.address ?? 'guest');
+      const wasVerifiedSession = Boolean(walletSession?.verified && walletSession.provider !== 'manual');
       const whalesToPreserve = filterDeletedClientWhales(
         mergeClientFollowedWhales(
           followedWhalesRef.current,
@@ -1977,17 +2009,20 @@ export default function App() {
       if (whalesToPreserve.length > 0) {
         writeScopedSavedWhales(disconnectingKey, whalesToPreserve);
         writeBrowserWhalesVault(whalesToPreserve);
-        try {
-          await fetch('/api/whales/follow/save', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...getSessionAuthHeaders(),
-            },
-            body: JSON.stringify({ whales: whalesToPreserve }),
-          });
-        } catch {
-          // Ignore network errors while preserving wallet-scoped local backup
+        if (wasVerifiedSession) {
+          try {
+            await fetch('/api/whales/follow/save', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {
+                'Content-Type': 'application/json',
+                ...getSessionAuthHeaders(),
+              },
+              body: JSON.stringify({ whales: whalesToPreserve }),
+            });
+          } catch {
+            // Ignore network errors while preserving wallet-scoped local backup
+          }
         }
       }
 
@@ -2005,17 +2040,15 @@ export default function App() {
       try {
         await fetch('/api/auth/logout', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: getSessionAuthHeaders(),
         });
       } catch {
         // Ignore network failure
       }
-      try {
-        localStorage.removeItem(STORAGE_SESSION_TOKEN_KEY);
-      } catch {
-        // Ignore storage failures
-      }
+      setInMemorySessionToken(null);
       walletSessionAddressRef.current = null;
+      walletSessionVerifiedRef.current = false;
       lastFollowedWhalesSigRef.current = '';
       setWalletSession(null);
       setWalletRefreshStatus(null);
@@ -2298,17 +2331,23 @@ export default function App() {
                   // Ignore browser notification failure
                 }
               }
-              fetch('/api/telegram/notify', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  kind: 'price_target',
-                  symbol: token.symbol,
-                  mint: token.mint,
-                  priceUsd: token.priceUsd,
-                  note: `Technical Support Re-test ~ ${formatPrice(retestZone)} triggered (pullback to saved support zone)`,
-                }),
-              }).catch(() => {});
+              if (walletSessionVerifiedRef.current) {
+                fetch('/api/telegram/notify', {
+                  method: 'POST',
+                  credentials: 'same-origin',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    ...getSessionAuthHeaders(),
+                  },
+                  body: JSON.stringify({
+                    kind: 'price_target',
+                    symbol: token.symbol,
+                    mint: token.mint,
+                    priceUsd: token.priceUsd,
+                    note: `Technical Support Re-test ~ ${formatPrice(retestZone)} triggered (pullback to saved support zone)`,
+                  }),
+                }).catch(() => {});
+              }
             }
           }
         } else if (target.belowPrice && token.priceUsd <= target.belowPrice) {
@@ -2928,29 +2967,35 @@ export default function App() {
               tp2PctOverride: 50,
               slPctOverride: 10,
             });
-          void fetch('/api/telegram/notify', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              kind: 'early_whale_entry',
-              symbol: coin.symbol,
-              mint: coin.mint,
-              pairAddress: coin.pairAddress,
-              priceUsd: coin.priceUsd,
-              priceChange5m: coin.priceChange5m,
-              volume5m: coin.volume5m,
-              note: `Followed Whale ${coin.accumulatedByWhale.walletLabel} (${shortenAddress(
-                coin.accumulatedByWhale.walletAddress,
-                4
-              )}, WR ${whaleWinRate}%) accumulated ${coin.symbol} total ${formatCompactUsd(
-                totalAccumUsd
-              )} · Liquidity ${formatCompactUsd(
-                coin.liquidityUsd
-              )} (<$50K) · E=+${coinEv.expectedPct.toFixed(2)}% (TP +25%..+50%) · Risk ${coin.riskLevel} (${coin.rugSafetyScore}/100).`,
-            }),
-          }).catch(() => {
-            // Non-blocking Telegram relay
-          });
+          if (walletSessionVerifiedRef.current) {
+            void fetch('/api/telegram/notify', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {
+                'Content-Type': 'application/json',
+                ...getSessionAuthHeaders(),
+              },
+              body: JSON.stringify({
+                kind: 'early_whale_entry',
+                symbol: coin.symbol,
+                mint: coin.mint,
+                pairAddress: coin.pairAddress,
+                priceUsd: coin.priceUsd,
+                priceChange5m: coin.priceChange5m,
+                volume5m: coin.volume5m,
+                note: `Followed Whale ${coin.accumulatedByWhale.walletLabel} (${shortenAddress(
+                  coin.accumulatedByWhale.walletAddress,
+                  4
+                )}, WR ${whaleWinRate}%) accumulated ${coin.symbol} total ${formatCompactUsd(
+                  totalAccumUsd
+                )} · Liquidity ${formatCompactUsd(
+                  coin.liquidityUsd
+                )} (<$50K) · E=+${coinEv.expectedPct.toFixed(2)}% (TP +25%..+50%) · Risk ${coin.riskLevel} (${coin.rugSafetyScore}/100).`,
+              }),
+            }).catch(() => {
+              // Non-blocking Telegram relay
+            });
+          }
         }
       }
     },
@@ -2965,7 +3010,10 @@ export default function App() {
     }
     const endGlobal = forceSpin ? beginGlobalRefresh() : null;
     try {
-      const res = await fetch('/api/telegram/status');
+      const res = await fetch('/api/telegram/status', {
+        credentials: 'same-origin',
+        headers: getSessionAuthHeaders(),
+      });
       if (!res.ok) return;
       const data = (await res.json()) as TelegramStatusResponse;
       const nextSig = JSON.stringify({
@@ -3031,7 +3079,11 @@ export default function App() {
     }) => {
       const res = await fetch('/api/telegram/subscription', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          ...getSessionAuthHeaders(),
+        },
         body: JSON.stringify({
           ...payload,
           frequencyMode: alertConfig.frequencyMode,
@@ -3067,7 +3119,11 @@ export default function App() {
   );
 
   const handleDetectTelegramChats = useCallback(async () => {
-    const res = await fetch('/api/telegram/detect-chat', { method: 'POST' });
+    const res = await fetch('/api/telegram/detect-chat', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: getSessionAuthHeaders(),
+    });
     const data = (await res.json().catch(() => ({}))) as {
       chats?: TelegramDetectedChat[];
       error?: string;
@@ -3081,7 +3137,11 @@ export default function App() {
   const handleTestTelegramPush = useCallback(async (chatId: string) => {
     const res = await fetch('/api/telegram/test', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getSessionAuthHeaders(),
+      },
       body: JSON.stringify({ chatId }),
     });
     const data = (await res.json().catch(() => ({}))) as {
@@ -3112,9 +3172,9 @@ export default function App() {
     });
   }, []);
 
-  // Automatically sync alert rules, tracked mints, watchlist, portfolio & custom price targets to server for 24/7 Telegram monitoring
+  // Automatically sync alert rules, tracked mints, watchlist, portfolio & custom price targets to server for verified wallets
   useEffect(() => {
-    if (!telegramLoadedRef.current) return;
+    if (!telegramLoadedRef.current || !walletSessionVerifiedRef.current) return;
     const bodyPayload = {
       frequencyMode: alertConfig.frequencyMode,
       minWhaleWinRatePct: alertConfig.minWhaleWinRatePct ?? 0,
@@ -3134,7 +3194,11 @@ export default function App() {
       lastSyncedTgPayloadRef.current = serialized;
       void fetch('/api/telegram/subscription', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          ...getSessionAuthHeaders(),
+        },
         body: serialized,
       })
         .then((res) => (res.ok ? (res.json() as Promise<TelegramStatusResponse>) : null))
@@ -3320,8 +3384,10 @@ export default function App() {
   }, []);
 
   const fetchCopyStrategies = useCallback(async () => {
+    if (!walletSessionVerifiedRef.current) return;
     try {
       const res = await fetch('/api/copytrade/strategies', {
+        credentials: 'same-origin',
         headers: getSessionAuthHeaders(),
       });
       if (!res.ok) return;
@@ -3357,6 +3423,7 @@ export default function App() {
     }) => {
       const res = await fetch('/api/copytrade/strategies', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
           ...getSessionAuthHeaders(),
@@ -3391,6 +3458,7 @@ export default function App() {
     ) => {
       const res = await fetch(`/api/copytrade/strategies/${encodeURIComponent(id)}`, {
         method: 'PATCH',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
           ...getSessionAuthHeaders(),
@@ -3412,6 +3480,7 @@ export default function App() {
   const handleDeleteCopyStrategy = useCallback(async (id: string) => {
     const res = await fetch(`/api/copytrade/strategies/${encodeURIComponent(id)}`, {
       method: 'DELETE',
+      credentials: 'same-origin',
       headers: getSessionAuthHeaders(),
     });
     const data = (await res.json().catch(() => ({}))) as {
@@ -3427,8 +3496,29 @@ export default function App() {
   const fetchFollowedWhales = useCallback(async () => {
     if (!sessionBootDoneRef.current || !profileSyncReadyRef.current) return;
     const expectedKey = normalizeClientWalletKey(walletSessionAddressRef.current ?? 'guest');
+    if (!walletSessionVerifiedRef.current) {
+      const localList = filterDeletedClientWhales(readAnyLocalBackupWhales(expectedKey));
+      const nextSig = JSON.stringify(
+        localList.map((fw) => ({
+          id: fw.id,
+          addr: fw.walletAddress,
+          owner: fw.ownerWalletAddress ?? expectedKey,
+          active: fw.active,
+          tg: fw.autoTelegramNotify,
+          label: fw.label,
+          summary: fw.lastActivitySummary,
+          act: fw.recentActivities?.[0]?.signature ?? '',
+        }))
+      );
+      if (nextSig !== lastFollowedWhalesSigRef.current) {
+        lastFollowedWhalesSigRef.current = nextSig;
+        setFollowedWhales(localList);
+      }
+      return;
+    }
     try {
       const res = await fetch('/api/whales/follow', {
+        credentials: 'same-origin',
         headers: {
           Accept: 'application/json',
           ...getSessionAuthHeaders(),
@@ -3469,6 +3559,7 @@ export default function App() {
         if (mergedList.length > list.length) {
           void fetch('/api/whales/follow/save', {
             method: 'POST',
+            credentials: 'same-origin',
             headers: {
               'Content-Type': 'application/json',
               ...getSessionAuthHeaders(),
@@ -3519,6 +3610,7 @@ export default function App() {
         writeBrowserWhalesVault(localBackup);
         void fetch('/api/whales/follow/save', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: {
             'Content-Type': 'application/json',
             ...getSessionAuthHeaders(),
@@ -3550,8 +3642,40 @@ export default function App() {
       const cleanAddr = payload.walletAddress.trim();
       unmarkWhaleDeletedKeys([cleanAddr]);
       const activeKey = normalizeClientWalletKey(walletSessionAddressRef.current ?? 'guest');
+      if (!walletSessionVerifiedRef.current) {
+        const now = new Date().toISOString();
+        const isEvmAddr = isValidEvmAddress(cleanAddr);
+        const resolvedChain = payload.chainId?.trim().toLowerCase() || (isEvmAddr ? 'base' : 'solana');
+        const entry: FollowedWhaleProfile = {
+          id: `fw-${Date.now()}`,
+          chainId: resolvedChain,
+          ownerWalletAddress: activeKey,
+          walletAddress: cleanAddr,
+          label: payload.label?.trim() || `Whale ${cleanAddr.slice(0, 4)}...${cleanAddr.slice(-4)}`,
+          tags: payload.tags ?? [],
+          notes: payload.notes,
+          active: true,
+          autoTelegramNotify: payload.autoTelegramNotify ?? true,
+          recentActivities: [],
+          lastCheckedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        };
+        const next = mergeClientFollowedWhales([entry], followedWhalesRef.current, activeKey);
+        setFollowedWhales(next);
+        writeScopedSavedWhales(activeKey, next);
+        writeBrowserWhalesVault(next);
+        setWhaleFollowToast({
+          label: entry.label,
+          walletAddress: entry.walletAddress,
+          lastActivitySummary: 'Saved locally in browser (sign in with wallet for 24/7 server sync)',
+          autoTelegramNotify: false,
+        });
+        return;
+      }
       const res = await fetch('/api/whales/follow', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
           ...getSessionAuthHeaders(),
@@ -3615,8 +3739,21 @@ export default function App() {
       }>
     ) => {
       const activeKey = normalizeClientWalletKey(walletSessionAddressRef.current ?? 'guest');
+      if (!walletSessionVerifiedRef.current) {
+        const idNorm = normalizeClientWhaleAddrKey(id);
+        const next = followedWhalesRef.current.map((fw) =>
+          fw.id === id || normalizeClientWhaleAddrKey(fw.walletAddress) === idNorm
+            ? { ...fw, ...patch, updatedAt: new Date().toISOString() }
+            : fw
+        );
+        setFollowedWhales(next);
+        writeScopedSavedWhales(activeKey, next);
+        writeBrowserWhalesVault(next);
+        return;
+      }
       const res = await fetch(`/api/whales/follow/${encodeURIComponent(id)}`, {
         method: 'PATCH',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
           ...getSessionAuthHeaders(),
@@ -3659,8 +3796,18 @@ export default function App() {
     );
     markWhaleDeletedKeys([id, matched?.walletAddress, matched?.id]);
 
+    if (!walletSessionVerifiedRef.current) {
+      const next = filterDeletedClientWhales(followedWhalesRef.current);
+      setFollowedWhales(next);
+      writeScopedSavedWhales(activeKey, next);
+      writeBrowserWhalesVault(next);
+      writeScopedSavedWhales('guest', next);
+      return;
+    }
+
     const res = await fetch(`/api/whales/follow/${encodeURIComponent(id)}`, {
       method: 'DELETE',
+      credentials: 'same-origin',
       headers: getSessionAuthHeaders(),
     });
     const data = (await res.json().catch(() => ({}))) as {
@@ -3710,8 +3857,18 @@ export default function App() {
         activeKey
       )
     );
+    if (!walletSessionVerifiedRef.current) {
+      setFollowedWhales(payloadWhales);
+      writeScopedSavedWhales(activeKey, payloadWhales);
+      writeBrowserWhalesVault(payloadWhales);
+      return {
+        savedCount: payloadWhales.length,
+        savedAt: new Date().toISOString(),
+      };
+    }
     const res = await fetch('/api/whales/follow/save', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: {
         'Content-Type': 'application/json',
         ...getSessionAuthHeaders(),
@@ -3749,8 +3906,43 @@ export default function App() {
         )
       );
       const activeKey = normalizeClientWalletKey(walletSessionAddressRef.current ?? 'guest');
+      if (!walletSessionVerifiedRef.current) {
+        const now = new Date().toISOString();
+        const converted: FollowedWhaleProfile[] = [];
+        for (const item of whalesToImport) {
+          const addr = typeof item === 'string' ? item.trim() : item?.walletAddress?.trim() ?? '';
+          if (!addr || !isValidSupportedAddress(addr)) continue;
+          const isEvmAddr = isValidEvmAddress(addr);
+          converted.push({
+            id: typeof item === 'object' && item?.id ? item.id : `fw-${Date.now()}-${addr.slice(0, 4)}`,
+            chainId:
+              (typeof item === 'object' && item?.chainId) || (isEvmAddr ? 'base' : 'solana'),
+            ownerWalletAddress: activeKey,
+            walletAddress: addr,
+            label:
+              (typeof item === 'object' && item?.label?.trim()) ||
+              `Whale ${addr.slice(0, 4)}...${addr.slice(-4)}`,
+            tags: typeof item === 'object' ? item?.tags ?? [] : [],
+            notes: typeof item === 'object' ? item?.notes : undefined,
+            active: typeof item === 'object' && typeof item?.active === 'boolean' ? item.active : true,
+            autoTelegramNotify:
+              typeof item === 'object' && typeof item?.autoTelegramNotify === 'boolean'
+                ? item.autoTelegramNotify
+                : true,
+            recentActivities: typeof item === 'object' ? item?.recentActivities ?? [] : [],
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+        const next = mergeClientFollowedWhales(converted, followedWhalesRef.current, activeKey);
+        setFollowedWhales(next);
+        writeScopedSavedWhales(activeKey, next);
+        writeBrowserWhalesVault(next);
+        return { importedCount: converted.length, totalCount: next.length };
+      }
       const res = await fetch('/api/whales/follow/import', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
           ...getSessionAuthHeaders(),
@@ -3935,23 +4127,29 @@ export default function App() {
               }
             }
 
-            // Relay whale repeat-buy alert to Telegram if configured & enabled
-            const matchingCandidate = list.find((item) => item.mint === first.mint);
-            void fetch('/api/telegram/notify', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                kind: 'whale_repeat_buy',
-                mint: first.mint,
-                symbol: first.symbol,
-                name: first.name,
-                priceUsd: first.priceUsd,
-                note: first.note,
-                url: matchingCandidate?.url,
-              }),
-            }).catch(() => {
-              // Non-blocking Telegram relay
-            });
+            // Relay whale repeat-buy alert to Telegram if configured & authenticated
+            if (walletSessionVerifiedRef.current) {
+              const matchingCandidate = list.find((item) => item.mint === first.mint);
+              void fetch('/api/telegram/notify', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                  'Content-Type': 'application/json',
+                  ...getSessionAuthHeaders(),
+                },
+                body: JSON.stringify({
+                  kind: 'whale_repeat_buy',
+                  mint: first.mint,
+                  symbol: first.symbol,
+                  name: first.name,
+                  priceUsd: first.priceUsd,
+                  note: first.note,
+                  url: matchingCandidate?.url,
+                }),
+              }).catch(() => {
+                // Non-blocking Telegram relay
+              });
+            }
           }
         }
       } catch (err) {
@@ -4007,29 +4205,16 @@ export default function App() {
 
     const restoreSession = async () => {
       try {
-        let token = '';
-        try {
-          token = (localStorage.getItem(STORAGE_SESSION_TOKEN_KEY) ?? '').trim();
-        } catch {
-          token = '';
-        }
-
-        if (!token) {
-          await loadWalletProfile('');
-          if (active) {
-            sessionBootDoneRef.current = true;
-            void fetchFollowedWhales();
-          }
-          return;
-        }
-
+        // Restore via HttpOnly session cookie (and clean up any legacy localStorage token)
         const res = await fetch('/api/auth/session', {
+          credentials: 'same-origin',
           headers: {
             Accept: 'application/json',
-            'X-SolScope-Session': token,
+            ...getSessionAuthHeaders(),
           },
         });
         if (!res.ok || !active) {
+          setInMemorySessionToken(null);
           await loadWalletProfile('');
           sessionBootDoneRef.current = true;
           return;
@@ -4041,7 +4226,9 @@ export default function App() {
         if (
           data.session &&
           data.session.address &&
+          data.session.verified === true &&
           data.session.provider !== 'manual' &&
+          data.session.authMethod !== 'manual' &&
           active
         ) {
           const restoredSession = data.session;
@@ -4050,15 +4237,12 @@ export default function App() {
           const chainMeta = getPumpFunChainMeta(resolvedChain, restoredSession.address);
 
           if (data.sessionToken) {
-            try {
-              localStorage.setItem(STORAGE_SESSION_TOKEN_KEY, data.sessionToken);
-            } catch {
-              // Ignore storage errors
-            }
+            setInMemorySessionToken(data.sessionToken);
           }
 
           // Immediately bind address ref and optimistic session before RPC resolves so profile/whales never mismatch
           walletSessionAddressRef.current = restoredSession.address;
+          walletSessionVerifiedRef.current = true;
           setWalletSession((prev) =>
             prev && prev.address === restoredSession.address
               ? prev
@@ -4086,7 +4270,7 @@ export default function App() {
                 }
           );
 
-          await loadWalletProfile(data.sessionToken ?? token, restoredSession.address);
+          await loadWalletProfile(data.sessionToken ?? undefined, restoredSession.address);
           sessionBootDoneRef.current = true;
           void fetchFollowedWhales();
 
@@ -4104,11 +4288,8 @@ export default function App() {
             await fetchWalletOnChain(restoredSession);
           }
         } else if (active) {
-          try {
-            localStorage.removeItem(STORAGE_SESSION_TOKEN_KEY);
-          } catch {
-            // Ignore storage error
-          }
+          setInMemorySessionToken(null);
+          walletSessionVerifiedRef.current = false;
           await loadWalletProfile('');
           sessionBootDoneRef.current = true;
           void fetchFollowedWhales();
@@ -4116,6 +4297,8 @@ export default function App() {
       } catch {
         // Non-blocking: fall back to guest profile cleanly
         if (active) {
+          setInMemorySessionToken(null);
+          walletSessionVerifiedRef.current = false;
           await loadWalletProfile('');
           sessionBootDoneRef.current = true;
         }

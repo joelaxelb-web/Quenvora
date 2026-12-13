@@ -29,6 +29,7 @@ import {
   getChainDexLabel,
   getChainExplorerLabel,
   getPumpFunChainMeta,
+  getSessionAuthHeaders,
   shortenAddress,
 } from '../utils/solanaWallet';
 import { evaluateCoinExpectancyProfile } from '../utils/expectancy';
@@ -271,7 +272,11 @@ export const WhaleEarlyEntryPanel: React.FC<WhaleEarlyEntryPanelProps> = ({
     try {
       const res = await fetch('/api/whales/early-config', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          ...getSessionAuthHeaders(),
+        },
         body: JSON.stringify(payload),
       });
       if (!res.ok) {

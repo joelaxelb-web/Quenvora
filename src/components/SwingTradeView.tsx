@@ -69,7 +69,7 @@ import type {
   TelegramStatusResponse,
 } from '../types/solana';
 import { computeShortTermTrendlines } from '../utils/chartTrendlines';
-import { formatCompactUsd, formatPrice, formatSignedPct } from '../utils/solanaWallet';
+import { formatCompactUsd, formatPrice, formatSignedPct, getSessionAuthHeaders } from '../utils/solanaWallet';
 
 interface SwingTradeViewProps {
   refreshRateSec?: 3 | 5 | 10 | 20;
@@ -2527,7 +2527,11 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
 
       const res = await fetch('/api/swing-trade/telegram/test', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          ...getSessionAuthHeaders(),
+        },
         body: JSON.stringify({
           chatId: targetChat,
           symbol: selectedSymbol || 'HYPE',
@@ -2669,7 +2673,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
               : subTab === 'telegram'
               ? telegramStatus?.botConfigured
                 ? `Bot ${telegramStatus.botUsername ? `@${telegramStatus.botUsername}` : 'Ready'} · 24/7 Push`
-                : 'Requires TELEGRAM_BOT_TOKEN in Secrets'
+                : 'Server Telegram bot not configured'
               : 'Connecting to OHLCV feed...'}
           </span>
         </div>
@@ -4627,7 +4631,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
 
             {!telegramStatus?.botConfigured && (
               <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200 leading-relaxed">
-                Secret <span className="font-mono text-amber-100">TELEGRAM_BOT_TOKEN</span> is not configured yet in Settings &gt; server Secrets. The bot token is kept strictly server-side.
+                Server Telegram bot integration is not configured yet. Credentials remain strictly server-side.
               </div>
             )}
 

@@ -710,7 +710,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
               <p className="text-[11px] text-slate-400 mt-0.5 font-mono tabular-nums">
                 {telegramStatus?.botConfigured
                   ? `Bot: ${telegramStatus.botUsername ? `@${telegramStatus.botUsername}` : 'Connected'} · Checks every ${telegramStatus.monitorIntervalSec}s`
-                  : 'Bot: Requires TELEGRAM_BOT_TOKEN in Settings > Secrets'}
+                  : 'Bot: Server Telegram bot integration not configured'}
               </p>
             </div>
             <button
@@ -730,7 +730,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
 
           {!telegramStatus?.botConfigured && (
             <p className="text-[11px] leading-relaxed text-amber-300/90">
-              Add the <span className="font-mono text-amber-200">TELEGRAM_BOT_TOKEN</span> secret from @BotFather in Settings &gt; Secrets, send <span className="font-mono text-amber-200">/start</span> to your bot, then detect or enter your Chat ID below.
+              Server-side Telegram bot integration is not configured yet. Once active, send <span className="font-mono text-amber-200">/start</span> to your bot, then detect or enter your Chat ID below.
             </p>
           )}
 
