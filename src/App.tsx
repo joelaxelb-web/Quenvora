@@ -4881,73 +4881,86 @@ export default function App() {
       {/* Montra-Inspired Clean 3-Zone Header with Quenvora Logo */}
       <header className={`sticky top-0 z-30 border-b backdrop-blur-sm transition-colors duration-300 ${headerThemeClass}`}>
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 sm:gap-6 xl:gap-8 px-3.5 sm:px-6 py-2.5 sm:py-3">
-          {/* Zone 1: Transparent Theme-Adaptive Quenvora Brand Mark */}
+          {/* Zone 1: Theme-Adaptive Icon + QUENVORA Wordmark + Centered Tagline Lockup */}
           <a
             href="#top"
             onClick={(e) => {
               e.preventDefault();
               setActiveView('market');
             }}
-            className="group inline-flex items-center gap-2 sm:gap-2.5 bg-transparent whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2DE2B1] rounded"
+            className="group inline-flex flex-col items-center bg-transparent whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2DE2B1] rounded"
             aria-label="Quenvora Home"
           >
-            {(() => {
-              const logoColors =
-                holidayTheme === 'moonlit_night'
-                  ? { start: '#E0E7FF', mid: '#A5B4FC', end: '#818CF8', dot: '#FDE68A' }
-                  : holidayTheme === 'natal'
-                  ? { start: '#34D399', mid: '#FBBF24', end: '#EF4444', dot: '#FDE047' }
-                  : holidayTheme === 'tahun_baru'
-                  ? { start: '#38BDF8', mid: '#FBBF24', end: '#F59E0B', dot: '#FDE047' }
-                  : holidayTheme === 'imlek'
-                  ? { start: '#FACC15', mid: '#FB7185', end: '#DC2626', dot: '#FEF08A' }
-                  : holidayTheme === 'idul_fitri'
-                  ? { start: '#10B981', mid: '#34D399', end: '#EAB308', dot: '#FDE047' }
-                  : { start: '#2DE2B1', mid: '#4CA8F0', end: '#7C5CFF', dot: '#2DE2B1' };
-              return (
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 38 36"
-                  className="h-6 sm:h-7 w-auto shrink-0 select-none transition-transform duration-200 group-hover:scale-[1.03]"
-                  fill="none"
-                >
-                  <defs>
-                    <linearGradient id="qvHeaderArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor={logoColors.start} />
-                      <stop offset="55%" stopColor={logoColors.mid} />
-                      <stop offset="100%" stopColor={logoColors.end} />
-                    </linearGradient>
-                    <linearGradient id="qvHeaderTailGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-                      <stop offset="0%" stopColor={logoColors.end} />
-                      <stop offset="65%" stopColor={logoColors.mid} />
-                      <stop offset="100%" stopColor={logoColors.dot} />
-                    </linearGradient>
-                  </defs>
-                  <path
-                    d="M24.6 19.5 A10.2 10.2 0 1 0 17.5 25.9"
-                    stroke="url(#qvHeaderArcGrad)"
-                    strokeWidth="3.8"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M17.6 25.8 L19.8 30.2 L23.2 24.4 L25.8 27.8 L31.8 17.8"
-                    stroke="url(#qvHeaderTailGrad)"
-                    strokeWidth="2.9"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <circle cx="32" cy="17.3" r="2.7" fill={logoColors.dot} />
-                </svg>
-              );
-            })()}
+            <span className="inline-flex items-center gap-2 sm:gap-2.5">
+              {(() => {
+                const logoColors =
+                  holidayTheme === 'moonlit_night'
+                    ? { start: '#E0E7FF', mid: '#A5B4FC', end: '#818CF8', dot: '#FDE68A' }
+                    : holidayTheme === 'natal'
+                    ? { start: '#34D399', mid: '#FBBF24', end: '#EF4444', dot: '#FDE047' }
+                    : holidayTheme === 'tahun_baru'
+                    ? { start: '#38BDF8', mid: '#FBBF24', end: '#F59E0B', dot: '#FDE047' }
+                    : holidayTheme === 'imlek'
+                    ? { start: '#FACC15', mid: '#FB7185', end: '#DC2626', dot: '#FEF08A' }
+                    : holidayTheme === 'idul_fitri'
+                    ? { start: '#10B981', mid: '#34D399', end: '#EAB308', dot: '#FDE047' }
+                    : { start: '#2DE2B1', mid: '#4CA8F0', end: '#7C5CFF', dot: '#2DE2B1' };
+                return (
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 38 36"
+                    className="h-6 sm:h-7 w-auto shrink-0 select-none transition-transform duration-200 group-hover:scale-[1.03]"
+                    fill="none"
+                  >
+                    <defs>
+                      <linearGradient id="qvHeaderArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor={logoColors.start} />
+                        <stop offset="55%" stopColor={logoColors.mid} />
+                        <stop offset="100%" stopColor={logoColors.end} />
+                      </linearGradient>
+                      <linearGradient id="qvHeaderTailGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+                        <stop offset="0%" stopColor={logoColors.end} />
+                        <stop offset="65%" stopColor={logoColors.mid} />
+                        <stop offset="100%" stopColor={logoColors.dot} />
+                      </linearGradient>
+                    </defs>
+                    <path
+                      d="M24.6 19.5 A10.2 10.2 0 1 0 17.5 25.9"
+                      stroke="url(#qvHeaderArcGrad)"
+                      strokeWidth="3.8"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M17.6 25.8 L19.8 30.2 L23.2 24.4 L25.8 27.8 L31.8 17.8"
+                      stroke="url(#qvHeaderTailGrad)"
+                      strokeWidth="2.9"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <circle cx="32" cy="17.3" r="2.7" fill={logoColors.dot} />
+                  </svg>
+                );
+              })()}
+              <span
+                className={`block h-[18px] sm:h-[21px] aspect-[1006/148] overflow-hidden shrink-0 transition-transform duration-200 group-hover:scale-[1.01] ${
+                  holidayTheme === 'moonlit_night'
+                    ? 'drop-shadow-[0_1px_10px_rgba(199,210,254,0.32)]'
+                    : 'drop-shadow-[0_1px_8px_rgba(45,226,177,0.14)]'
+                }`}
+              >
+                <img
+                  src="/assets/aistudio/quenvora-name-tagline-for-dark_d65c2d95.png"
+                  alt="Quenvora"
+                  className="block w-full h-auto max-w-none -mt-[3.5%] select-none"
+                />
+              </span>
+            </span>
             <span
-              className={`font-display text-[17px] sm:text-[19px] font-bold tracking-tight leading-none select-none ${
-                holidayTheme === 'moonlit_night'
-                  ? 'text-[#F8FAFC] drop-shadow-[0_1px_8px_rgba(199,210,254,0.28)]'
-                  : 'text-[#F2F6FC]'
+              className={`mt-0.5 text-center text-[8.5px] sm:text-[9.5px] font-medium tracking-[0.015em] leading-none select-none ${
+                holidayTheme === 'moonlit_night' ? 'text-indigo-100/90' : 'text-[#B4CFC7]'
               }`}
             >
-              Quenvora
+              Hear the whales before the chart does.
             </span>
           </a>
 
@@ -6206,31 +6219,76 @@ export default function App() {
       >
         <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 px-4 sm:px-6 py-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
           <div className="space-y-1 min-w-0 lg:max-w-md">
-            <div className="flex items-center gap-2">
-              <svg aria-hidden="true" viewBox="0 0 38 36" className="h-4 w-auto shrink-0" fill="none">
-                <path
-                  d="M24.6 19.5 A10.2 10.2 0 1 0 17.5 25.9"
-                  stroke={holidayTheme === 'moonlit_night' ? '#A5B4FC' : '#2DE2B1'}
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M17.6 25.8 L19.8 30.2 L23.2 24.4 L25.8 27.8 L31.8 17.8"
-                  stroke={holidayTheme === 'moonlit_night' ? '#C4B5FD' : '#7C5CFF'}
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <circle
-                  cx="32"
-                  cy="17.3"
-                  r="2.7"
-                  fill={holidayTheme === 'moonlit_night' ? '#FDE68A' : '#2DE2B1'}
-                />
-              </svg>
-              <span className="font-display text-sm font-bold tracking-tight text-[#F2F6FC]">
-                Quenvora
-              </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="inline-flex flex-col items-center shrink-0">
+                <span className="inline-flex items-center gap-2">
+                  <svg aria-hidden="true" viewBox="0 0 38 36" className="h-5 w-auto shrink-0" fill="none">
+                    <path
+                      d="M24.6 19.5 A10.2 10.2 0 1 0 17.5 25.9"
+                      stroke={
+                        holidayTheme === 'moonlit_night'
+                          ? '#A5B4FC'
+                          : holidayTheme === 'natal'
+                          ? '#34D399'
+                          : holidayTheme === 'tahun_baru'
+                          ? '#38BDF8'
+                          : holidayTheme === 'imlek'
+                          ? '#FACC15'
+                          : '#2DE2B1'
+                      }
+                      strokeWidth="4"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M17.6 25.8 L19.8 30.2 L23.2 24.4 L25.8 27.8 L31.8 17.8"
+                      stroke={
+                        holidayTheme === 'moonlit_night'
+                          ? '#C4B5FD'
+                          : holidayTheme === 'natal'
+                          ? '#EF4444'
+                          : holidayTheme === 'tahun_baru'
+                          ? '#F59E0B'
+                          : holidayTheme === 'imlek'
+                          ? '#DC2626'
+                          : '#7C5CFF'
+                      }
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <circle
+                      cx="32"
+                      cy="17.3"
+                      r="2.7"
+                      fill={
+                        holidayTheme === 'moonlit_night' || holidayTheme === 'natal' || holidayTheme === 'tahun_baru' || holidayTheme === 'imlek' || holidayTheme === 'idul_fitri'
+                          ? '#FDE047'
+                          : '#2DE2B1'
+                      }
+                    />
+                  </svg>
+                  <span
+                    className={`block h-[16px] aspect-[1006/148] overflow-hidden shrink-0 ${
+                      holidayTheme === 'moonlit_night'
+                        ? 'drop-shadow-[0_1px_8px_rgba(199,210,254,0.28)]'
+                        : ''
+                    }`}
+                  >
+                    <img
+                      src="/assets/aistudio/quenvora-name-tagline-for-dark_d65c2d95.png"
+                      alt="Quenvora"
+                      className="block w-full h-auto max-w-none -mt-[3.5%] select-none"
+                    />
+                  </span>
+                </span>
+                <span
+                  className={`mt-0.5 text-center text-[8px] font-medium tracking-[0.015em] leading-none select-none ${
+                    holidayTheme === 'moonlit_night' ? 'text-indigo-100/90' : 'text-[#B4CFC7]'
+                  }`}
+                >
+                  Hear the whales before the chart does.
+                </span>
+              </div>
               <span className="text-slate-600" aria-hidden="true">·</span>
               <span className="text-xs text-slate-400">
                 Multi-Chain On-Chain Intelligence &amp; Whale Radar
