@@ -626,11 +626,7 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
         const data = (await res.json()) as { candles: OhlcvCandle[] };
         if (activePairKeyRef.current !== reqPairKey) return;
         const loaded = data.candles ?? [];
-        setRawCandles((prev) => {
-          const next = mergeStableRawCandles(prev, loaded, tf);
-          onCandlesLoadedRef.current?.(next, tf);
-          return next;
-        });
+        setRawCandles((prev) => mergeStableRawCandles(prev, loaded, tf));
         setLastTickAt(Date.now());
         setError(null);
       } catch (err) {
@@ -667,16 +663,19 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
       externalCandles.length > 0 &&
       (!externalCandlesTf || externalCandlesTf === timeframe)
     ) {
-      setRawCandles((prev) => {
-        const next = mergeStableRawCandles(prev, externalCandles, timeframe);
-        onCandlesLoadedRef.current?.(next, timeframe);
-        return next;
-      });
+      setRawCandles((prev) => mergeStableRawCandles(prev, externalCandles, timeframe));
       setLastTickAt(Date.now());
       setLoading(false);
       setError(null);
     }
   }, [externalCandles, externalCandlesTf, timeframe]);
+
+  // Notify parent post-commit whenever candles update (never inside setState updaters)
+  useEffect(() => {
+    if (rawCandles.length > 0) {
+      onCandlesLoadedRef.current?.(rawCandles, timeframe);
+    }
+  }, [rawCandles, timeframe]);
 
   // Immediate resync when tab becomes visible again in SSE-connected or fallback mode
   const prevTabVisibleRef = useRef<boolean>(effectiveTabVisible);
