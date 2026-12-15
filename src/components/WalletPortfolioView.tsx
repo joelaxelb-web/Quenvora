@@ -529,7 +529,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                       : 'phantom'
                   )
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 transition-colors whitespace-nowrap"
+                className="inline-flex min-h-[38px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 transition-colors whitespace-nowrap"
               >
                 <Link2 className="h-3.5 w-3.5" />
                 <span>Verify On-Chain (Memo Tx)</span>
@@ -540,21 +540,21 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onUpgradeAuth('phantom')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 transition-colors whitespace-nowrap"
+                  className="inline-flex min-h-[38px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 transition-colors whitespace-nowrap"
                 >
                   Ed25519 Phantom
                 </button>
                 <button
                   type="button"
                   onClick={() => onUpgradeAuth('bitget')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2 text-xs font-medium text-cyan-300 hover:bg-cyan-500/20 transition-colors whitespace-nowrap"
+                  className="inline-flex min-h-[38px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2 text-xs font-medium text-cyan-300 hover:bg-cyan-500/20 transition-colors whitespace-nowrap"
                 >
                   Ed25519 Bitget
                 </button>
                 <button
                   type="button"
                   onClick={() => onUpgradeAuth('solflare')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 transition-colors whitespace-nowrap"
+                  className="inline-flex min-h-[38px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 transition-colors whitespace-nowrap"
                 >
                   Ed25519 Solflare
                 </button>
@@ -565,14 +565,14 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onUpgradeEvmAuth('metamask')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-medium text-amber-200 hover:bg-amber-500/20 transition-colors whitespace-nowrap"
+                  className="inline-flex min-h-[38px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-medium text-amber-200 hover:bg-amber-500/20 transition-colors whitespace-nowrap"
                 >
                   Sign MetaMask
                 </button>
                 <button
                   type="button"
                   onClick={() => onUpgradeEvmAuth('evm')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2 text-xs font-medium text-cyan-200 hover:bg-cyan-500/20 transition-colors whitespace-nowrap"
+                  className="inline-flex min-h-[38px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2 text-xs font-medium text-cyan-200 hover:bg-cyan-500/20 transition-colors whitespace-normal sm:whitespace-nowrap"
                 >
                   Sign EVM (OKX / Phantom / Bitget)
                 </button>
@@ -582,7 +582,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
               type="button"
               onClick={onRefreshWallet}
               disabled={refreshing}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50 transition-colors whitespace-nowrap"
+              className="inline-flex min-h-[38px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50 transition-colors whitespace-nowrap"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
               <span>
@@ -596,7 +596,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
             <button
               type="button"
               onClick={onDisconnect}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs font-medium text-red-300 hover:bg-red-500/20 transition-colors whitespace-nowrap"
+              className="inline-flex min-h-[38px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs font-medium text-red-300 hover:bg-red-500/20 transition-colors whitespace-nowrap"
             >
               <LogOut className="h-3.5 w-3.5" />
               Disconnect Wallet
@@ -696,7 +696,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
               LIVE · 5s Sync
             </span>
           </div>
-          <p className="mt-1.5 font-mono text-2xl font-bold text-slate-50 tabular-nums">
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-slate-50 tabular-nums">
             ${session.totalUsdValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -711,7 +711,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
           <p className="text-xs text-slate-400">
             Native {nativeSymbol} Balance ({chainMeta.shortLabel})
           </p>
-          <p className="mt-1.5 font-mono text-2xl font-bold text-slate-50 tabular-nums">
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-slate-50 tabular-nums">
             {nativeBalance.toFixed(4)} {nativeSymbol}
           </p>
           <p className="mt-1 font-mono text-xs text-slate-400 tabular-nums">
@@ -723,7 +723,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
           <p className="text-xs text-slate-400">
             {isEvmWallet ? 'Multi-Chain (EVM)' : 'SPL'} Token Holdings
           </p>
-          <p className="mt-1.5 font-mono text-2xl font-bold text-slate-50 tabular-nums">
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-slate-50 tabular-nums">
             {session.tokens.length}
           </p>
           <p className="mt-1 text-xs text-slate-500">

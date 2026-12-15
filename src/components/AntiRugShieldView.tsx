@@ -349,7 +349,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
           <p className="text-xs text-slate-400">Safe Filter Passed</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-emerald-400 tabular-nums">
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-semibold text-emerald-400 tabular-nums">
             {summary.safeCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -359,7 +359,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
           <p className="text-xs text-slate-400">Whale Repeat Buy Signals</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-amber-400 tabular-nums">
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-semibold text-amber-400 tabular-nums">
             {summary.repeatWhaleSignals}
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -369,7 +369,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
           <p className="text-xs text-slate-400">Avg. Buy Pressure</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-semibold text-slate-50 tabular-nums">
             {summary.avgBuyPressure.toFixed(1)}%
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -379,7 +379,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
           <p className="text-xs text-slate-400">Rug / Dump Risks Blocked</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-red-400 tabular-nums">
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-semibold text-red-400 tabular-nums">
             {summary.dumpBlockedCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">

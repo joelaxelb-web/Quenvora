@@ -383,7 +383,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
           <p className="text-xs text-slate-400">Active Breakout Setups</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-emerald-400 tabular-nums">
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-semibold text-emerald-400 tabular-nums">
             {summaryStats.breakoutCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -393,7 +393,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
           <p className="text-xs text-slate-400">Peak 5m Buy Pressure</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-semibold text-slate-50 tabular-nums">
             {summaryStats.topBuyRatio.toFixed(1)}%
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -403,7 +403,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
           <p className="text-xs text-slate-400">Peak Volume Acceleration</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-amber-400 tabular-nums">
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-semibold text-amber-400 tabular-nums">
             {summaryStats.topSpike.toFixed(1)}x
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -413,7 +413,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
           <p className="text-xs text-slate-400">Profit Target &amp; EV+ Gate</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-emerald-400 tabular-nums">
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-semibold text-emerald-400 tabular-nums">
             +25% – +{sniperTargetPct}%
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -890,7 +890,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenChart(activeCandidate)}
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-emerald-300 hover:border-emerald-500/50 transition-colors whitespace-nowrap"
+                    className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs sm:text-[11px] font-medium text-emerald-300 hover:border-emerald-500/50 transition-colors whitespace-nowrap"
                   >
                     <BarChart2 className="h-3 w-3" />
                     <span>Candle Chart</span>
@@ -898,7 +898,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onSyncToWatchlist(activeCandidate.mint)}
-                    className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                    className={`inline-flex min-h-[36px] sm:min-h-0 items-center rounded-md border px-2.5 py-1 text-xs sm:text-[11px] font-medium transition-colors whitespace-nowrap ${
                       watchlistMints.includes(activeCandidate.mint)
                         ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
                         : 'border-slate-700 bg-slate-800/80 text-slate-300 hover:text-white'
@@ -918,7 +918,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                         })
                       }
                       title={`Hide ${activeCandidate.symbol}`}
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-amber-500/45 hover:text-amber-200 transition-colors whitespace-nowrap"
+                      className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs sm:text-[11px] font-medium text-slate-300 hover:border-amber-500/45 hover:text-amber-200 transition-colors whitespace-nowrap"
                     >
                       <EyeOff className="h-3 w-3 shrink-0" />
                       <span>Hide Coin</span>
@@ -928,7 +928,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                     href={activeCandidate.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-700 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:text-white whitespace-nowrap"
+                    className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-1 rounded-md border border-slate-700 px-2.5 py-1 text-xs sm:text-[11px] font-medium text-slate-300 hover:text-white whitespace-nowrap"
                   >
                     <span>DEX</span>
                     <ExternalLink className="h-3 w-3" />
@@ -1139,20 +1139,20 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                         })}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors whitespace-nowrap"
+                        className="inline-flex min-h-[40px] sm:min-h-0 items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-center text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors whitespace-normal sm:whitespace-nowrap"
                       >
-                        <Target className="h-3.5 w-3.5" />
+                        <Target className="h-3.5 w-3.5 shrink-0" />
                         <span>Buy via {dexLabel}</span>
-                        <ArrowUpRight className="h-3.5 w-3.5" />
+                        <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
                       </a>
                       <a
                         href={buildPumpFunTradeUrl(activeCandidate.mint, activeCandidate.chainId)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-3 py-2.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 transition-colors whitespace-nowrap"
+                        className="inline-flex min-h-[40px] sm:min-h-0 items-center justify-center gap-1.5 rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-3 py-2 text-center text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 transition-colors whitespace-normal sm:whitespace-nowrap"
                       >
                         <span>{candidateChain === 'solana' ? 'Pump.fun (SOL)' : 'Pump.fun Cross-Chain'}</span>
-                        <ArrowUpRight className="h-3.5 w-3.5" />
+                        <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
                       </a>
                     </div>
                   );
@@ -1162,7 +1162,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                   type="button"
                   disabled={analyzingSnipe}
                   onClick={handleRunSnipeAi}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50 transition-colors whitespace-nowrap"
+                  className="inline-flex min-h-[40px] sm:min-h-0 w-full items-center justify-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-center text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50 transition-colors whitespace-normal sm:whitespace-nowrap"
                 >
                   {analyzingSnipe ? (
                     <RefreshCw className="h-3.5 w-3.5 animate-spin" />

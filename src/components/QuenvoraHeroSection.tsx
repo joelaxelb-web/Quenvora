@@ -162,7 +162,7 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
                     </span>
                   </p>
                 ) : null}
-                <h1 className="font-editorial text-3xl sm:text-4xl lg:text-[2.75rem] leading-[1.08] tracking-tight text-[#F2F6FC] [text-wrap:balance]">
+                <h1 className="font-editorial text-[clamp(1.375rem,5.4vw,2.75rem)] leading-[1.12] tracking-tight text-[#F2F6FC] [text-wrap:balance]">
                   <span>{heroUpright} </span>
                   <em className="italic font-normal text-[#F2F6FC]">{heroItalic}</em>
                 </h1>
@@ -179,11 +179,11 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
                   onOpenBackgroundThemes={onOpenBackgroundThemes}
                 />
 
-                <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 sm:gap-2.5 w-full lg:w-auto">
                   <div
                     role="tablist"
                     aria-label="Select Trading Mode"
-                    className={`inline-flex items-center rounded-md border p-0.5 backdrop-blur-sm ${
+                    className={`grid w-full grid-cols-2 sm:inline-flex sm:w-auto items-center rounded-md border p-0.5 backdrop-blur-sm ${
                       isMoonlit
                         ? 'border-indigo-200/30 bg-[#18204A]/80'
                         : 'border-white/15 bg-[#0B1220]/80'
@@ -194,7 +194,7 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
                       role="tab"
                       aria-selected={!isSwingWorkspace}
                       onClick={onSelectDailyTrade}
-                      className={`inline-flex items-center gap-1.5 rounded px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      className={`inline-flex min-h-[38px] sm:min-h-0 items-center justify-center gap-1.5 rounded px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                         !isSwingWorkspace
                           ? isNatal
                             ? 'qv-snow-cap-sm bg-gradient-to-r from-red-600 to-red-700 text-white'
@@ -212,7 +212,7 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
                       role="tab"
                       aria-selected={isSwingWorkspace}
                       onClick={onSelectSwingTrade}
-                      className={`inline-flex items-center gap-1.5 rounded px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      className={`inline-flex min-h-[38px] sm:min-h-0 items-center justify-center gap-1.5 rounded px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                         isSwingWorkspace
                           ? isNatal
                             ? 'qv-snow-cap-sm bg-gradient-to-r from-emerald-700 to-emerald-600 text-white'
@@ -230,7 +230,7 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
                   <button
                     type="button"
                     onClick={onToggleSentiment}
-                    className={`inline-flex items-center gap-1.5 rounded-md border px-3 sm:px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    className={`inline-flex w-full sm:w-auto min-h-[38px] sm:min-h-0 items-center justify-center gap-1.5 rounded-md border px-3 sm:px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                       isNatal
                         ? 'qv-snow-cap border-amber-300/45 bg-gradient-to-r from-emerald-800/90 to-red-800/85 text-white hover:brightness-110'
                         : isMoonlit
@@ -255,46 +255,46 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
               : sectionBgClass
           }`}
         >
-          <div className="mx-auto grid max-w-[1440px] grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 px-3.5 sm:px-6 py-4 sm:py-5">
-            <div className="border-t border-white/15 pt-3">
+          <div className="mx-auto grid max-w-[1440px] grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 px-3 sm:px-6 py-3.5 sm:py-5">
+            <div className="border-t border-white/15 pt-2.5 sm:pt-3">
               <p className="text-[11px] sm:text-xs text-slate-400">Tracked Tokens</p>
-              <p className="mt-1.5 font-editorial text-2xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums">
+              <p className="mt-1 sm:mt-1.5 font-editorial text-xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums">
                 {tokensCount}
               </p>
-              <p className="mt-1.5 font-mono text-[11px] text-slate-400 tabular-nums">
+              <p className="mt-1 sm:mt-1.5 font-mono text-[10.5px] sm:text-[11px] text-slate-400 tabular-nums">
                 {watchlistCount} coins in Watchlist
               </p>
             </div>
 
-            <div className="border-t border-white/15 pt-3">
+            <div className="border-t border-white/15 pt-2.5 sm:pt-3">
               <p className="text-[11px] sm:text-xs text-slate-400">Whales &amp; Copy-Trade</p>
-              <p className="mt-1.5 font-editorial text-2xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums">
+              <p className="mt-1 sm:mt-1.5 font-editorial text-xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums">
                 {followedWhalesCount}
               </p>
-              <p className="mt-1.5 font-mono text-[11px] text-slate-400 tabular-nums">
+              <p className="mt-1 sm:mt-1.5 font-mono text-[10.5px] sm:text-[11px] text-slate-400 tabular-nums">
                 {copyStrategiesCount} active copy strategies
               </p>
             </div>
 
-            <div className="border-t border-white/15 pt-3">
+            <div className="border-t border-white/15 pt-2.5 sm:pt-3">
               <p className="text-[11px] sm:text-xs text-slate-400">Signals &amp; Price Targets</p>
-              <p className="mt-1.5 font-editorial text-2xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums">
+              <p className="mt-1 sm:mt-1.5 font-editorial text-xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums">
                 {alertsCount}
               </p>
-              <p className="mt-1.5 font-mono text-[11px] text-slate-400 tabular-nums">
+              <p className="mt-1 sm:mt-1.5 font-mono text-[10.5px] sm:text-[11px] text-slate-400 tabular-nums">
                 {customPriceAlertsCount} active price targets
               </p>
             </div>
 
-            <div className="border-t border-white/15 pt-3">
+            <div className="border-t border-white/15 pt-2.5 sm:pt-3">
               <p className="text-[11px] sm:text-xs text-slate-400">
                 {walletSession ? 'Estimated Portfolio' : 'Multi-Chain Wallet Status'}
               </p>
-              <p className="mt-1.5 font-editorial text-2xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums whitespace-nowrap">
+              <p className="mt-1 sm:mt-1.5 font-editorial text-xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums whitespace-nowrap">
                 {walletSession ? formatCompactUsd(walletSession.totalUsdValue) : 'Multi-Chain'}
               </p>
               <p
-                className={`mt-1.5 font-mono text-[11px] tabular-nums ${
+                className={`mt-1 sm:mt-1.5 font-mono text-[10.5px] sm:text-[11px] tabular-nums truncate ${
                   isNatal
                     ? 'text-emerald-300'
                     : holidayTheme === 'moonlit_night'

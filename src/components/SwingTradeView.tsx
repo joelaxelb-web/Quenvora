@@ -4186,13 +4186,13 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   }
                   className="w-full accent-cyan-400 cursor-pointer"
                 />
-                <div className="grid grid-cols-5 gap-1">
+                <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5 sm:gap-1">
                   {[15, 20, 25, 30, 35].map((v) => (
                     <button
                       key={v}
                       type="button"
                       onClick={() => setBtParams((prev) => ({ ...prev, stochOversoldMax: v }))}
-                      className={`rounded border py-1 font-mono text-[11px] transition-colors ${
+                      className={`min-h-[38px] sm:min-h-0 rounded border py-1.5 sm:py-1 font-mono text-xs sm:text-[11px] transition-colors ${
                         btParams.stochOversoldMax === v
                           ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200'
                           : 'border-slate-800 bg-[#0F1623] text-slate-400'
@@ -4333,7 +4333,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
                   <p className="font-sans text-xs text-slate-400">Entry Accuracy (Win Rate)</p>
                   <p
-                    className={`mt-1.5 text-2xl font-bold ${
+                    className={`mt-1.5 text-xl sm:text-2xl font-bold ${
                       btResult.winRatePct >= 55
                         ? 'text-emerald-400'
                         : btResult.winRatePct >= 40
@@ -4351,7 +4351,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
                   <p className="font-sans text-xs text-slate-400">Cumulative Return (30 Days)</p>
                   <p
-                    className={`mt-1.5 text-2xl font-bold ${
+                    className={`mt-1.5 text-xl sm:text-2xl font-bold ${
                       btResult.cumulativeReturnPct >= 0 ? 'text-emerald-400' : 'text-red-400'
                     }`}
                   >
@@ -4373,7 +4373,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
 
                 <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
                   <p className="font-sans text-xs text-slate-400">Profit Factor &amp; Expectancy</p>
-                  <p className="mt-1.5 text-2xl font-bold text-cyan-300">
+                  <p className="mt-1.5 text-xl sm:text-2xl font-bold text-cyan-300">
                     {btResult.profitFactor.toFixed(2)}x
                   </p>
                   <p className="mt-1 text-[11px] text-slate-400">
@@ -4385,7 +4385,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
 
                 <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
                   <p className="font-sans text-xs text-slate-400">Max Drawdown &amp; Hold</p>
-                  <p className="mt-1.5 text-2xl font-bold text-amber-300">
+                  <p className="mt-1.5 text-xl sm:text-2xl font-bold text-amber-300">
                     -{Math.abs(btResult.maxDrawdownPct).toFixed(2)}%
                   </p>
                   <p className="mt-1 text-[11px] text-slate-400">
@@ -4706,13 +4706,13 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 <span className="block text-xs font-medium text-slate-300">
                   Stoch Oversold &le;
                 </span>
-                <div className="grid grid-cols-4 gap-1">
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 sm:gap-1">
                   {[20, 25, 30, 35].map((val) => (
                     <button
                       key={val}
                       type="button"
                       onClick={() => setSwingTgStochMax(val)}
-                      className={`rounded border py-1.5 font-mono text-xs font-medium tabular-nums ${
+                      className={`min-h-[38px] sm:min-h-0 rounded border py-1.5 font-mono text-xs font-medium tabular-nums ${
                         swingTgStochMax === val
                           ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200'
                           : 'border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
@@ -4728,13 +4728,13 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 <span className="block text-xs font-medium text-slate-300">
                   RSI(14) Oversold &le;
                 </span>
-                <div className="grid grid-cols-3 gap-1">
+                <div className="grid grid-cols-3 gap-1.5 sm:gap-1">
                   {[30, 35, 40].map((val) => (
                     <button
                       key={val}
                       type="button"
                       onClick={() => setSwingTgRsiMax(val)}
-                      className={`rounded border py-1.5 font-mono text-xs font-medium tabular-nums ${
+                      className={`min-h-[38px] sm:min-h-0 rounded border py-1.5 font-mono text-xs font-medium tabular-nums ${
                         swingTgRsiMax === val
                           ? 'border-amber-500/50 bg-amber-500/15 text-amber-200'
                           : 'border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'

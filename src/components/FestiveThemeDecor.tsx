@@ -1190,13 +1190,13 @@ export const HolidayCalendarControls: React.FC<HolidayCalendarControlsProps> = R
         : 'Standard';
 
     return (
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
         {/* Date & Official Multi-Calendar Schedule Button (stays on main menu) */}
         <button
           type="button"
           onClick={onOpenCalendar}
           title="View today's date & official multi-calendar event schedule"
-          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+          className={`inline-flex min-h-[38px] sm:min-h-0 flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-normal sm:whitespace-nowrap max-w-full ${
             isNatalActive
               ? 'qv-snow-cap-sm border-amber-300/45 bg-[#091815]/90 text-amber-100 hover:border-amber-300'
               : isMoonlitActive
@@ -1220,7 +1220,7 @@ export const HolidayCalendarControls: React.FC<HolidayCalendarControlsProps> = R
           type="button"
           onClick={onOpenBackgroundThemes}
           title="Open Background themes settings (Standard, Moonlit Night, Auto)"
-          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+          className={`inline-flex min-h-[38px] sm:min-h-0 flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-normal sm:whitespace-nowrap max-w-full ${
             isNatalActive
               ? 'qv-snow-cap-sm border-amber-300/45 bg-gradient-to-r from-emerald-900/90 to-red-900/85 text-amber-100 hover:brightness-110'
               : isMoonlitActive

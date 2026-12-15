@@ -438,13 +438,13 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
               &ge; {config.multiplierThreshold.toFixed(1)}x
             </span>
           </div>
-          <div className="grid grid-cols-5 gap-1.5">
+          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
             {[1.5, 2.0, 3.0, 5.0, 8.0].map((val) => (
               <button
                 key={val}
                 type="button"
                 onClick={() => onUpdateConfig({ ...config, multiplierThreshold: val })}
-                className={`rounded-md py-1.5 font-mono text-xs font-medium transition-colors ${
+                className={`min-h-[38px] sm:min-h-0 rounded-md py-1.5 font-mono text-xs font-medium transition-colors ${
                   config.multiplierThreshold === val
                     ? 'bg-amber-500/20 text-amber-300 border border-amber-500/50'
                     : 'border border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
@@ -464,13 +464,13 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
               {formatCompactUsd(config.minLiquidityUsd)}
             </span>
           </div>
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
             {[10000, 25000, 100000, 500000].map((val) => (
               <button
                 key={val}
                 type="button"
                 onClick={() => onUpdateConfig({ ...config, minLiquidityUsd: val })}
-                className={`rounded-md py-1.5 font-mono text-xs font-medium transition-colors ${
+                className={`min-h-[38px] sm:min-h-0 rounded-md py-1.5 font-mono text-xs font-medium transition-colors ${
                   config.minLiquidityUsd === val
                     ? 'bg-slate-800 text-slate-100 border border-slate-600'
                     : 'border border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
@@ -506,7 +506,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => onUpdateConfig({ ...config, frequencyMode: opt.id })}
-                className={`rounded-md px-2 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                className={`min-h-[38px] sm:min-h-0 rounded-md px-2 py-1.5 text-xs sm:text-[11px] font-medium transition-colors whitespace-normal sm:whitespace-nowrap ${
                   config.frequencyMode === opt.id
                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/50'
                     : 'border border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
@@ -549,13 +549,13 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
             className="w-full accent-emerald-500 cursor-pointer"
           />
 
-          <div className="grid grid-cols-5 gap-1.5">
+          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
             {[0, 60, 70, 80, 85].map((pct) => (
               <button
                 key={pct}
                 type="button"
                 onClick={() => onUpdateConfig({ ...config, minWhaleWinRatePct: pct })}
-                className={`rounded-md py-1.5 font-mono text-[11px] font-medium transition-colors tabular-nums ${
+                className={`min-h-[38px] sm:min-h-0 rounded-md py-1.5 font-mono text-xs sm:text-[11px] font-medium transition-colors tabular-nums ${
                   (config.minWhaleWinRatePct ?? 0) === pct
                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/50'
                     : 'border border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
@@ -575,13 +575,13 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
               {formatCompactUsd(config.minVolume5mUsd)}
             </span>
           </div>
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
             {[1000, 5000, 25000, 100000].map((val) => (
               <button
                 key={val}
                 type="button"
                 onClick={() => onUpdateConfig({ ...config, minVolume5mUsd: val })}
-                className={`rounded-md py-1.5 font-mono text-xs font-medium transition-colors ${
+                className={`min-h-[38px] sm:min-h-0 rounded-md py-1.5 font-mono text-xs font-medium transition-colors ${
                   config.minVolume5mUsd === val
                     ? 'bg-slate-800 text-slate-100 border border-slate-600'
                     : 'border border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'

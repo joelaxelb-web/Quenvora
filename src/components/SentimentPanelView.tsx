@@ -1266,7 +1266,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
                   </span>
                 </p>
                 <h3
-                  className={`mt-1 font-display text-2xl font-bold ${getSentimentColorClass(
+                  className={`mt-1 font-display text-xl sm:text-2xl font-bold ${getSentimentColorClass(
                     analysis.sentimentLabel
                   )}`}
                 >
@@ -1276,7 +1276,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
 
               <div className="text-right">
                 <p className="text-xs text-slate-400">Sentiment Index</p>
-                <p className="mt-0.5 font-mono text-2xl font-bold text-slate-50 tabular-nums">
+                <p className="mt-0.5 font-mono text-xl sm:text-2xl font-bold text-slate-50 tabular-nums">
                   {Math.round(analysis.score)}
                   <span className="text-sm font-normal text-slate-500"> / 100</span>
                 </p>

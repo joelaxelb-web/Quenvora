@@ -571,7 +571,7 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
                 </p>
                 <div className="flex flex-wrap items-baseline gap-3">
                   <span
-                    className={`font-mono text-3xl font-bold tabular-nums ${assessment.tier.textClass}`}
+                    className={`font-mono text-2xl sm:text-3xl font-bold tabular-nums ${assessment.tier.textClass}`}
                   >
                     {assessment.compositeRiskScore}
                     <span className="text-base font-normal text-slate-500"> / 100</span>
@@ -841,18 +841,18 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
         </div>
 
         {/* Footer Actions */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-t border-slate-800 bg-[#0B1220] px-4 py-3 sm:px-5">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex shrink-0 sm:flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-[#0B1220] px-3.5 py-3 sm:px-5">
+          <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-2">
             <button
               type="button"
               onClick={() => onToggleWatchlist(token.mint)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex min-h-[38px] sm:min-h-0 items-center justify-center gap-1.5 rounded-lg border px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 isWatched
                   ? 'border-amber-400/50 bg-amber-500/15 text-amber-200'
                   : 'border-slate-700 bg-slate-800/80 text-slate-200 hover:bg-slate-800'
               }`}
             >
-              <Bookmark className="h-3.5 w-3.5" fill={isWatched ? 'currentColor' : 'none'} />
+              <Bookmark className="h-3.5 w-3.5 shrink-0" fill={isWatched ? 'currentColor' : 'none'} />
               <span>{isWatched ? 'In Watchlist' : 'Watchlist'}</span>
             </button>
             <button
@@ -861,33 +861,33 @@ export const TokenRiskAssessmentModal: React.FC<TokenRiskAssessmentModalProps> =
                 onAnalyzeSentiment(token);
                 onClose();
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[38px] sm:min-h-0 items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors whitespace-nowrap shrink-0"
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Sentiment Analysis</span>
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Sentiment</span>
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-2">
             <button
               type="button"
               onClick={() => {
                 onOpenChart(token);
                 onClose();
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/25 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[38px] sm:min-h-0 items-center justify-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/25 transition-colors whitespace-nowrap shrink-0"
             >
-              <BarChart2 className="h-3.5 w-3.5" />
+              <BarChart2 className="h-3.5 w-3.5 shrink-0" />
               <span>Open Chart</span>
             </button>
             <a
               href={tradeUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#2DE2B1]/45 bg-[#2DE2B1]/15 px-3.5 py-1.5 text-xs font-semibold text-[#2DE2B1] hover:bg-[#2DE2B1]/25 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[38px] sm:min-h-0 items-center justify-center gap-1.5 rounded-lg border border-[#2DE2B1]/45 bg-[#2DE2B1]/15 px-2.5 sm:px-3.5 py-1.5 text-xs font-semibold text-[#2DE2B1] hover:bg-[#2DE2B1]/25 transition-colors whitespace-nowrap shrink-0"
             >
-              <span>Buy / Swap ({dexLabel})</span>
-              <ExternalLink className="h-3.5 w-3.5" />
+              <span className="truncate">Swap ({dexLabel})</span>
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
             </a>
           </div>
         </div>

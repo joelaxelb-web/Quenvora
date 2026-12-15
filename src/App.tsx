@@ -4880,7 +4880,7 @@ export default function App() {
       <GlobalRefreshBar />
       {/* Montra-Inspired Clean 3-Zone Header with Quenvora Logo */}
       <header className={`sticky top-0 z-30 border-b backdrop-blur-sm transition-colors duration-300 ${headerThemeClass}`}>
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 sm:gap-6 xl:gap-8 px-3.5 sm:px-6 py-2.5 sm:py-3">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2.5 sm:gap-6 xl:gap-8 px-3 sm:px-6 py-2 sm:py-3">
           {/* Zone 1: Theme-Adaptive Icon + QUENVORA Wordmark + Centered Tagline Lockup */}
           <a
             href="#top"
@@ -4891,7 +4891,7 @@ export default function App() {
             className="group inline-flex flex-col items-center bg-transparent whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2DE2B1] rounded"
             aria-label="Quenvora Home"
           >
-            <span className="inline-flex items-center gap-2 sm:gap-2.5">
+            <span className="inline-flex items-center gap-1.5 sm:gap-2.5">
               {(() => {
                 const logoColors =
                   holidayTheme === 'moonlit_night'
@@ -4909,7 +4909,7 @@ export default function App() {
                   <svg
                     aria-hidden="true"
                     viewBox="0 0 38 36"
-                    className="h-6 sm:h-7 w-auto shrink-0 select-none transition-transform duration-200 group-hover:scale-[1.03]"
+                    className="h-5 sm:h-7 w-auto shrink-0 select-none transition-transform duration-200 group-hover:scale-[1.03]"
                     fill="none"
                   >
                     <defs>
@@ -4942,7 +4942,7 @@ export default function App() {
                 );
               })()}
               <span
-                className={`block h-[18px] sm:h-[21px] aspect-[1006/148] overflow-hidden shrink-0 transition-transform duration-200 group-hover:scale-[1.01] ${
+                className={`block h-[15px] sm:h-[21px] aspect-[1006/148] overflow-hidden shrink-0 transition-transform duration-200 group-hover:scale-[1.01] ${
                   holidayTheme === 'moonlit_night'
                     ? 'drop-shadow-[0_1px_10px_rgba(199,210,254,0.32)]'
                     : 'drop-shadow-[0_1px_8px_rgba(45,226,177,0.14)]'
@@ -4956,7 +4956,7 @@ export default function App() {
               </span>
             </span>
             <span
-              className={`mt-0.5 text-center text-[8.5px] sm:text-[9.5px] font-medium tracking-[0.015em] leading-none select-none ${
+              className={`mt-0.5 text-center text-[7.5px] sm:text-[9.5px] font-medium tracking-[0.015em] leading-none select-none ${
                 holidayTheme === 'moonlit_night' ? 'text-indigo-100/90' : 'text-[#B4CFC7]'
               }`}
             >
@@ -5023,19 +5023,19 @@ export default function App() {
               rel="noopener noreferrer"
               aria-label="Official Quenvora X Account (@quenvora)"
               title="Follow Quenvora on X (@quenvora)"
-              className={`inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-md border transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2DE2B1] ${
+              className={`inline-flex h-9 w-9 items-center justify-center rounded-md border transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2DE2B1] ${
                 holidayTheme === 'moonlit_night'
                   ? 'border-indigo-200/30 bg-[#1C2454]/85 text-indigo-100 hover:border-amber-200/60 hover:bg-[#27316E] hover:text-white'
                   : 'border-white/15 bg-[#10192B] text-slate-200 hover:border-[#2DE2B1]/60 hover:bg-[#15223B] hover:text-white'
               }`}
             >
-              <XSocialLogo className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              <XSocialLogo className="h-4 w-4" />
             </a>
             {walletSession ? (
               <button
                 type="button"
                 onClick={() => setActiveView('portfolio')}
-                className={`inline-flex items-center gap-1.5 sm:gap-2 rounded-md border px-2.5 sm:px-3.5 py-1.5 sm:py-2 font-mono text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 sm:gap-2 rounded-md border px-2.5 sm:px-3.5 py-1.5 sm:py-2 font-mono text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   holidayTheme === 'natal'
                     ? 'qv-snow-cap border-amber-300/50 bg-gradient-to-r from-emerald-900/90 to-red-900/80 text-white hover:brightness-110'
                     : holidayTheme === 'moonlit_night'
@@ -5056,7 +5056,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveView('portfolio')}
-                className="btn-primary inline-flex items-center gap-1.5 sm:gap-2 rounded-md px-3 sm:px-4 py-1.5 sm:py-2 text-[11px] sm:text-xs whitespace-nowrap shrink-0"
+                className="btn-primary inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 sm:gap-2 rounded-md px-2.5 sm:px-4 py-1.5 sm:py-2 text-[11.5px] sm:text-xs whitespace-nowrap shrink-0"
               >
                 <Wallet className="h-3.5 w-3.5 shrink-0" />
                 <span>Connect Wallet</span>
@@ -5066,7 +5066,7 @@ export default function App() {
         </div>
 
         {/* Tablet/Mobile Single-Line Horizontal Scroll Navigation */}
-        <div className="flex lg:hidden items-center gap-4 overflow-x-auto border-t border-white/[0.06] px-3.5 sm:px-6 py-2 text-xs font-medium">
+        <div className="flex lg:hidden items-center gap-1.5 sm:gap-3 overflow-x-auto border-t border-white/[0.06] px-3 sm:px-6 py-1 text-xs font-medium">
           {(
             [
               { id: 'market', label: 'Market' },
@@ -5091,7 +5091,7 @@ export default function App() {
               key={item.id}
               type="button"
               onClick={() => setActiveView(item.id)}
-              className={`relative py-0.5 whitespace-nowrap shrink-0 transition-colors ${
+              className={`relative inline-flex min-h-[38px] items-center px-2.5 py-1.5 text-[12.5px] whitespace-nowrap shrink-0 rounded-md transition-colors ${
                 activeView === item.id
                   ? holidayTheme === 'natal'
                     ? 'text-amber-300 font-semibold'
@@ -5103,7 +5103,7 @@ export default function App() {
             >
               {item.label}
               {activeView === item.id && (
-                <span aria-hidden="true" className={`absolute inset-x-0 -bottom-[9px] h-[2px] ${navUnderlineClass}`} />
+                <span aria-hidden="true" className={`absolute inset-x-1.5 -bottom-[4px] h-[2px] ${navUnderlineClass}`} />
               )}
             </button>
           ))}
@@ -5129,7 +5129,7 @@ export default function App() {
 
       {/* Unified Non-Overlapping Notification Stack (Cleanly Separated: Daily DEX Alerts vs Swing Trade Alerts) */}
       {(showDailyToastStack || swingToastAlert !== null) && (
-        <div className="pointer-events-none fixed right-5 top-20 z-[60] flex max-h-[calc(100vh-6rem)] w-[calc(100%-2.5rem)] max-w-sm flex-col gap-2.5 overflow-y-auto pr-0.5">
+        <div className="pointer-events-none fixed right-3 sm:right-5 top-16 sm:top-20 z-[60] flex max-h-[calc(100vh-5rem)] w-[calc(100%-1.5rem)] sm:w-[calc(100%-2.5rem)] max-w-sm flex-col gap-2.5 overflow-y-auto pr-0.5">
           {swingToastAlert && (
             <div
               role="status"
@@ -5757,7 +5757,7 @@ export default function App() {
           onToggleSentiment={handleToggleSentimentFromHero}
         />
 
-        <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 py-5 sm:py-6 space-y-6">
+        <div className="mx-auto w-full max-w-[1440px] px-3 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-6">
           {marketError && (
             <div
               role="alert"
@@ -5777,7 +5777,7 @@ export default function App() {
           {(activeView === 'market' || activeView === 'sentiment') && (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div
-                className={`inline-flex items-center gap-1 rounded-lg border p-1 ${
+                className={`grid w-full grid-cols-2 sm:inline-flex sm:w-auto items-center gap-1 rounded-lg border p-1 ${
                   holidayTheme === 'moonlit_night'
                     ? 'border-indigo-200/25 bg-[#18204A]/80 backdrop-blur-sm'
                     : 'border-white/[0.10] bg-[#10192B]'
@@ -5786,7 +5786,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveView('market')}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`inline-flex min-h-[38px] sm:min-h-0 items-center justify-center rounded-md px-2 sm:px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     activeView === 'market'
                       ? holidayTheme === 'natal'
                         ? 'qv-snow-cap-sm bg-gradient-to-r from-red-600/90 to-emerald-700/90 text-white'
@@ -5796,12 +5796,13 @@ export default function App() {
                       : 'text-slate-400 hover:text-[#F2F6FC]'
                   }`}
                 >
-                  Real-Time Market Scanner
+                  <span className="sm:hidden">Market Scanner</span>
+                  <span className="hidden sm:inline">Real-Time Market Scanner</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveView('sentiment')}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`inline-flex min-h-[38px] sm:min-h-0 items-center justify-center rounded-md px-2 sm:px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     activeView === 'sentiment'
                       ? holidayTheme === 'natal'
                         ? 'qv-snow-cap-sm bg-gradient-to-r from-emerald-700/90 to-red-600/90 text-white'
@@ -5811,7 +5812,8 @@ export default function App() {
                       : 'text-slate-400 hover:text-[#F2F6FC]'
                   }`}
                 >
-                  Market Sentiment Analysis
+                  <span className="sm:hidden">Market Sentiment</span>
+                  <span className="hidden sm:inline">Market Sentiment Analysis</span>
                 </button>
               </div>
             </div>
@@ -6299,7 +6301,7 @@ export default function App() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-2.5 flex-nowrap overflow-x-auto max-w-full shrink-0 pb-0.5 lg:pb-0">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-2.5 max-w-full shrink-0 pb-0.5 lg:pb-0">
             <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400 whitespace-nowrap shrink-0">
               Official Socials
             </span>
@@ -6308,7 +6310,7 @@ export default function App() {
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Visit official Quenvora X account at https://x.com/quenvora"
-              className={`group inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold text-slate-100 hover:text-white transition-colors whitespace-nowrap shrink-0 ${
+              className={`group inline-flex min-h-[38px] sm:min-h-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold text-slate-100 hover:text-white transition-colors whitespace-nowrap shrink-0 ${
                 holidayTheme === 'moonlit_night'
                   ? 'border-indigo-200/25 bg-[#1B224D]/90 hover:border-amber-200/55 hover:bg-[#242D64]'
                   : 'border-white/15 bg-[#10192B] hover:border-[#2DE2B1]/60 hover:bg-[#15223B]'
@@ -6331,7 +6333,7 @@ export default function App() {
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Visit official Quenvora TikTok account at https://www.tiktok.com/@quenvora.chainlabs"
-              className={`group inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold text-slate-100 hover:text-white transition-colors whitespace-nowrap shrink-0 ${
+              className={`group inline-flex min-h-[38px] sm:min-h-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold text-slate-100 hover:text-white transition-colors whitespace-nowrap shrink-0 ${
                 holidayTheme === 'moonlit_night'
                   ? 'border-indigo-200/25 bg-[#1B224D]/90 hover:border-amber-200/55 hover:bg-[#242D64]'
                   : 'border-white/15 bg-[#10192B] hover:border-[#2DE2B1]/60 hover:bg-[#15223B]'
@@ -6354,7 +6356,7 @@ export default function App() {
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Visit official Quenvora Instagram account at https://www.instagram.com/quenvora.chainlabs/"
-              className={`group inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold text-slate-100 hover:text-white transition-colors whitespace-nowrap shrink-0 ${
+              className={`group inline-flex min-h-[38px] sm:min-h-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold text-slate-100 hover:text-white transition-colors whitespace-nowrap shrink-0 ${
                 holidayTheme === 'moonlit_night'
                   ? 'border-indigo-200/25 bg-[#1B224D]/90 hover:border-amber-200/55 hover:bg-[#242D64]'
                   : 'border-white/15 bg-[#10192B] hover:border-[#2DE2B1]/60 hover:bg-[#15223B]'

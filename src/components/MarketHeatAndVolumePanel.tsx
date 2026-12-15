@@ -402,7 +402,7 @@ export const MarketHeatAndVolumePanel: React.FC<MarketHeatAndVolumePanelProps> =
               )}
             </div>
             <div className="mt-1 flex items-baseline justify-between gap-2">
-              <span className={`font-display text-2xl font-bold tracking-tight ${sentimentTone.text}`}>
+              <span className={`font-display text-xl sm:text-2xl font-bold tracking-tight ${sentimentTone.text}`}>
                 {effectiveSentiment.toUpperCase()}
               </span>
               <span className="font-mono text-sm font-semibold text-slate-100 tabular-nums">

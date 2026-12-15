@@ -21,6 +21,25 @@
     font-family: var(--font-body);
     background: var(--qv-navy);
     color: var(--qv-white);
+    overflow-x: clip;
+    max-width: 100%;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  @media (max-width: 639px) {
+    button,
+    a {
+      max-width: 100%;
+    }
+
+    input[type='text'],
+    input[type='search'],
+    input[type='number'],
+    input[type='url'],
+    select,
+    textarea {
+      font-size: 14px;
+    }
   }
 
   h1, h2, h3, h4, .font-display {

@@ -536,7 +536,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
           <p className="text-xs text-slate-400">Detected Whales Ready to Copy</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-semibold text-slate-50 tabular-nums">
             {summary.whaleCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -546,7 +546,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
           <p className="text-xs text-slate-400">Active Copy-Trade Strategies</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-emerald-400 tabular-nums">
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-semibold text-emerald-400 tabular-nums">
             {summary.activeCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -556,7 +556,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
           <p className="text-xs text-slate-400">Leaderboard Est. Win Rate</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-amber-400 tabular-nums">
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-semibold text-amber-400 tabular-nums">
             {summary.avgWinRate.toFixed(1)}%
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -566,7 +566,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
           <p className="text-xs text-slate-400">Total Copy Capital Allocated</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-semibold text-slate-50 tabular-nums">
             {summary.totalAllocatedSol.toFixed(2)} SOL
           </p>
           <p className="mt-1 font-mono text-xs text-slate-500 tabular-nums">
@@ -819,7 +819,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               role="switch"
               aria-checked={aggressiveSlippageGuard}
               onClick={() => setAggressiveSlippageGuard((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`inline-flex min-h-[38px] sm:min-h-0 w-full sm:w-auto items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-center text-xs font-semibold transition-colors whitespace-normal sm:whitespace-nowrap ${
                 aggressiveSlippageGuard
                   ? 'border-amber-500/50 bg-amber-500/15 text-amber-200'
                   : 'border-slate-700 bg-[#090D16] text-slate-400 hover:text-slate-200'
@@ -840,7 +840,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               onClick={() =>
                 setSorConfig((prev) => ({ ...prev, enabled: !prev.enabled }))
               }
-              className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`inline-flex min-h-[38px] sm:min-h-0 items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 sorConfig.enabled
                   ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
                   : 'border-slate-700 bg-[#090D16] text-slate-400 hover:text-slate-200'
@@ -853,7 +853,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               type="button"
               onClick={() => void computeSmartOrderRoute()}
               disabled={sorLoading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap"
+              className="inline-flex min-h-[38px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${sorLoading ? 'animate-spin' : ''}`} />
               <span>Compute Route</span>

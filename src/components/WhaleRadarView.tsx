@@ -704,7 +704,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
           <p className="text-xs text-slate-400">Pre-Bagger Coins Tracked</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-semibold text-slate-50 tabular-nums">
             {summary.preBaggerCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -714,7 +714,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
           <p className="text-xs text-slate-400">Recurring Accumulator Wallets</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-emerald-400 tabular-nums">
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-semibold text-emerald-400 tabular-nums">
             {summary.routineTotal}
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -725,7 +725,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
           <p className="text-xs text-slate-400">Detected Whale Net Flow</p>
           <p
-            className={`mt-1.5 font-mono text-2xl font-semibold tabular-nums ${
+            className={`mt-1.5 font-mono text-xl sm:text-2xl font-semibold tabular-nums ${
               summary.totalNetFlow >= 0 ? 'text-emerald-400' : 'text-red-400'
             }`}
           >
@@ -739,7 +739,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
 
         <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-4">
           <p className="text-xs text-slate-400">High 2x Score Candidates (&ge;70)</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-amber-400 tabular-nums">
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-semibold text-amber-400 tabular-nums">
             {summary.high2xCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -775,7 +775,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                 key={chain.id}
                 type="button"
                 onClick={() => handleSelectChain(chain.id)}
-                className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex min-h-[36px] sm:min-h-0 items-center rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   isActive
                     ? chain.badgeClass
                     : 'border-slate-700 bg-[#090D16] text-slate-400 hover:border-slate-600 hover:text-slate-200'
@@ -789,7 +789,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
       </div>
 
       {/* Smart Money Focus Filter Bar (Win-Rate > 70% & Positive 30d PNL) */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-[#0F1623] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-[#0F1623] px-4 py-3.5 sm:px-5 sm:py-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-display text-sm font-semibold text-slate-100">
             Smart Money Focus Filter (Win-Rate &gt; 70% &amp; Positive 30D PNL)
@@ -802,13 +802,13 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
           type="button"
           onClick={() => setSmartMoneyOnly((prev) => !prev)}
           aria-pressed={smartMoneyOnly}
-          className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+          className={`inline-flex min-h-[40px] sm:min-h-0 w-full sm:w-auto items-center justify-center gap-2 rounded-lg border px-4 py-2 text-center text-xs font-semibold transition-colors whitespace-normal sm:whitespace-nowrap sm:shrink-0 ${
             smartMoneyOnly
               ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
               : 'border-slate-700 bg-[#090D16] text-slate-200 hover:border-emerald-500/40 hover:text-emerald-300'
           }`}
         >
-          {smartMoneyOnly && <Check className="h-3.5 w-3.5 text-emerald-400" />}
+          {smartMoneyOnly && <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />}
           <span>
             {smartMoneyOnly
               ? 'Filter Active: Smart Money (>70% WR & +30D PNL)'

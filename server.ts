@@ -14725,13 +14725,13 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
   function atomicWriteJsonFile(filePath: string, payload: unknown): void {
     const dir = path.dirname(filePath);
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.mkdirSync(dir, { recursive: true, mode: 0o755 });
     const tmpPath = `${filePath}.${process.pid}.tmp`;
     try {
-      fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o600 });
+      fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o644 });
       fs.renameSync(tmpPath, filePath);
       try {
-        fs.chmodSync(filePath, 0o600);
+        fs.chmodSync(filePath, 0o644);
       } catch {
         // Ignore chmod failure on unsupported fs
       }
