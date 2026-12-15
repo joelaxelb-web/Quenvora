@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <defs>
+    <linearGradient id="qvFavBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F172A" />
+      <stop offset="100%" stop-color="#080E1A" />
+    </linearGradient>
+    <linearGradient id="qvFavArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2DE2B1" />
+      <stop offset="55%" stop-color="#4CA8F0" />
+      <stop offset="100%" stop-color="#7C5CFF" />
+    </linearGradient>
+    <linearGradient id="qvFavTailGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7C5CFF" />
+      <stop offset="65%" stop-color="#4CA8F0" />
+      <stop offset="100%" stop-color="#2DE2B1" />
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="38" height="38" rx="9.5" fill="url(#qvFavBg)" stroke="#1E293B" stroke-width="1.2" />
+  <g transform="translate(1.2, 2.2)">
+    <path
+      d="M24.6 19.5 A10.2 10.2 0 1 0 17.5 25.9"
+      stroke="url(#qvFavArcGrad)"
+      stroke-width="3.9"
+      stroke-linecap="round"
+    />
+    <path
+      d="M17.6 25.8 L19.8 30.2 L23.2 24.4 L25.8 27.8 L31.8 17.8"
+      stroke="url(#qvFavTailGrad)"
+      stroke-width="3.0"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <circle cx="32" cy="17.3" r="2.8" fill="#2DE2B1" />
+  </g>
+</svg>
