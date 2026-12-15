@@ -97,25 +97,29 @@ const AutoRefreshChip: React.FC<{
   onTickDue: () => void;
 }> = React.memo(({ autoRefreshEnabled, isAutoRefreshPaused, intervalSec, resetNonce, onToggle, onTickDue }) => {
   const [countdownSec, setCountdownSec] = useState(intervalSec);
+  const remainingRef = useRef(intervalSec);
   const onTickDueRef = useRef(onTickDue);
   onTickDueRef.current = onTickDue;
 
   useEffect(() => {
+    remainingRef.current = intervalSec;
     setCountdownSec(intervalSec);
   }, [intervalSec, resetNonce]);
 
   useEffect(() => {
     if (!autoRefreshEnabled || isAutoRefreshPaused) return;
+    remainingRef.current = intervalSec;
     setCountdownSec(intervalSec);
     const interval = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
-      setCountdownSec((prev) => {
-        if (prev <= 1) {
-          onTickDueRef.current();
-          return intervalSec;
-        }
-        return prev - 1;
-      });
+      if (remainingRef.current <= 1) {
+        remainingRef.current = intervalSec;
+        setCountdownSec(intervalSec);
+        onTickDueRef.current();
+      } else {
+        remainingRef.current -= 1;
+        setCountdownSec(remainingRef.current);
+      }
     }, 1000);
     const handleVisibility = () => {
       if (typeof document !== 'undefined' && !document.hidden) {
