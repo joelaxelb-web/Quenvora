@@ -427,7 +427,8 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                 {PROVIDER_LABELS[session.provider] || session.provider.toUpperCase()}
               </span>
               <span
-                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${chainMeta.badgeClass}`}
+                translate="no"
+                className={`notranslate rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${chainMeta.badgeClass}`}
               >
                 {chainMeta.label}
               </span>
@@ -462,7 +463,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
               {session.rpcEndpoint && (
                 <>
                   <span className="text-slate-600" aria-hidden="true">·</span>
-                  <span className="font-mono text-slate-400">
+                  <span translate="no" className="notranslate font-mono text-slate-400 break-all">
                     RPC: {new URL(session.rpcEndpoint).hostname}
                   </span>
                 </>
@@ -470,7 +471,7 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <p className="font-mono text-sm sm:text-base font-semibold text-slate-50 break-all">
+              <p translate="no" className="notranslate font-mono text-sm sm:text-base font-semibold text-slate-50 break-all">
                 {session.address}
               </p>
               <button
@@ -485,7 +486,8 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                 href={accountExplorerUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/60 px-2 py-1 text-xs text-slate-300 hover:text-white transition-colors"
+                translate="no"
+                className="notranslate inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/60 px-2 py-1 text-xs text-slate-300 hover:text-white transition-colors"
               >
                 <span>{explorerLabel}</span>
                 <ExternalLink className="h-3 w-3" />
@@ -496,10 +498,14 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
               <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-500">
                 <span>
                   {session.onChainVerified ? 'On-Chain TX:' : 'Signature Proof:'}{' '}
-                  {shortenAddress(session.onChainTxSignature || session.signature || '', 12)}
+                  <span translate="no" className="notranslate">
+                    {shortenAddress(session.onChainTxSignature || session.signature || '', 12)}
+                  </span>
                 </span>
                 {session.verifiedAt && (
-                  <span>· {new Date(session.verifiedAt).toLocaleTimeString('en-US')}</span>
+                  <span translate="no" className="notranslate">
+                    · {new Date(session.verifiedAt).toLocaleTimeString('en-US')}
+                  </span>
                 )}
                 {session.onChainTxSignature && (
                   <a
@@ -508,7 +514,12 @@ export const WalletPortfolioView: React.FC<WalletPortfolioViewProps> = ({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300"
                   >
-                    <span>View on Solscan</span>
+                    <span>
+                      View on{' '}
+                      <span translate="no" className="notranslate">
+                        Solscan
+                      </span>
+                    </span>
                     <ExternalLink className="h-2.5 w-2.5" />
                   </a>
                 )}

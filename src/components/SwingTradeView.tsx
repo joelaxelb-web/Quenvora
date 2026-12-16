@@ -1130,8 +1130,8 @@ const SwingFibStochChart: React.FC<{
 
         {/* Dedicated Non-Overlapping Fibonacci & Price Retracement Grid */}
         {showSideFibGrid ? (
-          <div className="lg:col-span-3 flex flex-col justify-between gap-2 rounded-lg border border-slate-800 bg-[#0F1623] p-2.5">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
+          <div className="lg:col-span-3 min-w-0 flex flex-col justify-between gap-2 rounded-lg border border-slate-800 bg-[#0F1623] p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-800 pb-1.5">
               <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-200">
                 Fibonacci &amp; Price Levels
               </span>
@@ -1676,9 +1676,9 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
             </div>
 
             {/* Visual Fibonacci Retracement Validation Ladder */}
-            <div className="lg:col-span-4 rounded-xl border border-slate-800 bg-[#090D16] p-3.5 flex flex-col justify-between space-y-3">
+            <div className="lg:col-span-4 min-w-0 rounded-xl border border-slate-800 bg-[#090D16] p-3.5 flex flex-col justify-between space-y-3">
               <div className="space-y-2.5">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-800 pb-2">
                   <span className="text-xs font-semibold text-slate-100">
                     Fibonacci Zone Validation
                   </span>
@@ -3999,7 +3999,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
 
             {/* Row 1: Symbol + Timeframe */}
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-              <div className="lg:col-span-7 space-y-2">
+              <div className="lg:col-span-7 min-w-0 space-y-2">
                 <label className="block text-xs font-medium text-slate-300">
                   Test Coin (Quick Select or Type Symbol)
                 </label>
@@ -4008,12 +4008,13 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                     <button
                       key={sym}
                       type="button"
+                      translate="no"
                       onClick={() => {
                         setBtParams((prev) => ({ ...prev, symbol: sym }));
                         setBtCustomSymbolInput(sym);
                         void runBacktestSimulation({ symbol: sym });
                       }}
-                      className={`rounded-md border px-2.5 py-1.5 font-mono text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      className={`notranslate rounded-md border px-2.5 py-1.5 font-mono text-xs font-medium transition-colors shrink-0 ${
                         btParams.symbol === sym
                           ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-200'
                           : 'border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
@@ -4022,7 +4023,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       {sym}
                     </button>
                   ))}
-                  <div className="flex items-center gap-1.5 ml-auto">
+                  <div className="flex items-center gap-1.5 ml-0 sm:ml-auto">
                     <input
                       type="text"
                       aria-label="Custom backtest coin symbol"
@@ -4039,7 +4040,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 </div>
               </div>
 
-              <div className="lg:col-span-5 grid grid-cols-2 gap-3">
+              <div className="lg:col-span-5 min-w-0 grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <label className="block text-xs font-medium text-slate-300">Timeframe</label>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -4598,9 +4599,9 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
           className="grid grid-cols-1 gap-6 lg:grid-cols-12"
         >
           {/* Left: Swing Telegram Alert Config */}
-          <div className="lg:col-span-7 rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-5">
+          <div className="lg:col-span-7 min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
-              <div className="space-y-1">
+              <div className="min-w-0 flex-1 space-y-1">
                 <h2 className="font-display text-base font-semibold text-slate-100">
                   Instant Telegram Alerts · Swing Fib 0.618–0.786 &amp; Oversold
                 </h2>
@@ -4612,16 +4613,16 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 type="button"
                 disabled={swingTgSaving}
                 onClick={() => void handleSaveSwingTelegram(!swingTgNotifyEnabled)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-center text-xs font-semibold transition-colors leading-tight disabled:opacity-50 ${
                   swingTgMasterEnabled && swingTgNotifyEnabled
                     ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
                     : 'border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700'
                 }`}
               >
                 {swingTgMasterEnabled && swingTgNotifyEnabled ? (
-                  <Bell className="h-3.5 w-3.5" />
+                  <Bell className="h-3.5 w-3.5 shrink-0" />
                 ) : (
-                  <BellOff className="h-3.5 w-3.5" />
+                  <BellOff className="h-3.5 w-3.5 shrink-0" />
                 )}
                 <span>
                   {swingTgMasterEnabled && swingTgNotifyEnabled ? 'Alert Swing Active' : 'Disabled'}
@@ -4830,9 +4831,9 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
           </div>
 
           {/* Right: Dedicated Swing Telegram Delivery Logs */}
-          <div className="lg:col-span-5 rounded-xl border border-slate-800 bg-[#0F1623] overflow-hidden flex flex-col">
-            <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3.5">
-              <div>
+          <div className="lg:col-span-5 min-w-0 rounded-xl border border-slate-800 bg-[#0F1623] overflow-hidden flex flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-3.5">
+              <div className="min-w-0 flex-1">
                 <h3 className="text-sm font-semibold text-slate-100">
                   Swing Telegram Push Logs (Fib + Oversold)
                 </h3>
@@ -4844,9 +4845,9 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => void onRefreshTelegramStatus()}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#090D16] px-2.5 py-1 text-xs text-slate-300 hover:text-white"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#090D16] px-2.5 py-1 text-xs text-slate-300 hover:text-white shrink-0"
                 >
-                  <RefreshCw className="h-3 w-3" />
+                  <RefreshCw className="h-3 w-3 shrink-0" />
                   <span>Refresh</span>
                 </button>
               )}

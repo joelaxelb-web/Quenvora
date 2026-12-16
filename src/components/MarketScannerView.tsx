@@ -1649,7 +1649,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
             <button
               type="button"
               onClick={() => setFilter(filter === 'smart_entry' ? 'all' : 'smart_entry')}
-              className={`rounded-md border px-2.5 py-1 font-medium transition-colors whitespace-nowrap ${
+              className={`rounded-md border px-2.5 py-1 font-medium transition-colors text-center leading-tight ${
                 filter === 'smart_entry'
                   ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200'
                   : 'border-slate-700 bg-[#090D16] text-slate-300 hover:border-cyan-500/40'
@@ -1660,7 +1660,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
             <button
               type="button"
               onClick={() => setFilter(filter === 'oversold' ? 'all' : 'oversold')}
-              className={`rounded-md border px-2.5 py-1 font-medium transition-colors whitespace-nowrap ${
+              className={`rounded-md border px-2.5 py-1 font-medium transition-colors text-center leading-tight ${
                 filter === 'oversold'
                   ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
                   : 'border-slate-700 bg-[#090D16] text-slate-300 hover:border-emerald-500/40'
@@ -1671,7 +1671,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
             <button
               type="button"
               onClick={() => setFilter(filter === 'support_demand' ? 'all' : 'support_demand')}
-              className={`rounded-md border px-2.5 py-1 font-medium transition-colors whitespace-nowrap ${
+              className={`rounded-md border px-2.5 py-1 font-medium transition-colors text-center leading-tight ${
                 filter === 'support_demand'
                   ? 'border-sky-500/50 bg-sky-500/15 text-sky-200'
                   : 'border-slate-700 bg-[#090D16] text-slate-300 hover:border-sky-500/40'
@@ -1690,7 +1690,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                 type="button"
                 aria-expanded={showDismissedManager}
                 onClick={() => setShowDismissedManager((prev) => !prev)}
-                className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-sans font-medium transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-sans font-medium transition-colors text-center leading-tight ${
                   showDismissedManager || dismissedCoins.length > 0
                     ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
                     : 'border-slate-700 bg-[#090D16] text-slate-300 hover:border-amber-500/40'
@@ -1742,19 +1742,20 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
               return (
                 <div
                   key={`${tok.chainId || 'chain'}-${tok.mint.toLowerCase()}-${tok.pairAddress || idx}`}
-                  className="rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-2"
+                  className="min-w-0 overflow-hidden rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-2"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-display text-xs font-bold text-slate-100">
+                        <span translate="no" className="notranslate font-display text-xs font-bold text-slate-100">
                           {tok.symbol}
                         </span>
                         {(() => {
                           const cm = getPumpFunChainMeta(tok.chainId, tok.mint);
                           return (
                             <span
-                              className={`rounded border px-1 py-0.5 font-mono text-[9px] font-semibold leading-none ${cm.badgeClass}`}
+                              translate="no"
+                              className={`notranslate rounded border px-1 py-0.5 font-mono text-[9px] font-semibold leading-none ${cm.badgeClass}`}
                             >
                               {cm.shortLabel}
                             </span>
@@ -1764,7 +1765,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                           · {sig.confluenceLabel}
                         </span>
                       </div>
-                      <p className="font-mono text-[11px] text-slate-400 tabular-nums">
+                      <p translate="no" className="notranslate font-mono text-[11px] text-slate-400 tabular-nums">
                         {formatPrice(tok.priceUsd)} · RSI {sig.rsi14.toFixed(1)} · Support{' '}
                         {formatPrice(sig.supportPrice)} ({sig.distanceToSupportPct >= 0 ? '+' : ''}
                         {sig.distanceToSupportPct.toFixed(1)}%)
@@ -1772,7 +1773,8 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span
-                        className={`font-mono text-[11px] font-semibold tabular-nums ${
+                        translate="no"
+                        className={`notranslate font-mono text-[11px] font-semibold tabular-nums ${
                           sigEv.expectedPct >= 10 ? 'text-emerald-300' : 'text-cyan-300'
                         }`}
                       >
@@ -1800,7 +1802,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                     </div>
                   </div>
 
-                  <p className="font-mono text-[11px] text-slate-200 tabular-nums">
+                  <p translate="no" className="notranslate font-mono text-[11px] text-slate-200 tabular-nums">
                     Entry <strong className="text-sky-300">{formatPrice(sig.recommendedEntryPrice)}</strong>
                     {' · '}
                     TP1 <strong className="text-emerald-300">{formatPrice(sig.recommendedTp1Price)}</strong> (+
@@ -1821,17 +1823,18 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                         onSelectToken(tok);
                         onOpenChart(tok);
                       }}
-                      className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors leading-tight"
                     >
                       <BarChart2 className="h-3 w-3 shrink-0" />
                       <span>Chart &amp; Entry</span>
                     </button>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <a
                         href={buildPumpFunTradeUrl(tok.mint, tok.chainId)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-slate-800 px-2 py-1 text-[11px] font-medium text-emerald-300 hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0"
+                        translate="no"
+                        className="notranslate inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-slate-800 px-2 py-1 text-[11px] font-medium text-emerald-300 hover:bg-slate-700 transition-colors leading-tight"
                       >
                         <span>Pump.fun</span>
                         <ExternalLink className="h-2.5 w-2.5 shrink-0" />
@@ -1846,7 +1849,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                         })}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/30 transition-colors whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1 rounded bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/30 transition-colors leading-tight"
                       >
                         <span>
                           {!tok.chainId || tok.chainId === 'solana'
@@ -1867,7 +1870,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
       {/* Main Split Workspace: Left Data Grid (8 cols) + Right Token Inspector (4 cols) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         {/* Left: Search, Filter Tabs, and High-Density Table */}
-        <div className="lg:col-span-8 rounded-xl border border-white/[0.10] bg-[#10192B]">
+        <div className="lg:col-span-8 min-w-0 overflow-hidden rounded-xl border border-white/[0.10] bg-[#10192B]">
           <div className="space-y-3 border-b border-slate-800 p-4">
             {/* Row 1: Search + Safety & View Controls */}
             <form onSubmit={handleRemoteSearch} className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
@@ -1909,7 +1912,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                 <button
                   type="submit"
                   disabled={searchingRemote || searchQuery.trim().length < 2}
-                  className="inline-flex min-h-[40px] sm:min-h-0 items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 sm:py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex min-h-[40px] sm:min-h-0 items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 sm:py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40 transition-colors shrink-0"
                 >
                   <span className="sm:hidden">{searchingRemote ? '...' : 'Search'}</span>
                   <span className="hidden sm:inline">{searchingRemote ? 'Searching...' : 'Search All Chains'}</span>
@@ -1926,13 +1929,13 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                       ? 'Hiding tokens with low safety scores (<55). Click to show all.'
                       : 'Automatically hide tokens with low safety scores to focus on safer assets'
                   }
-                  className={`inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  className={`inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors leading-tight ${
                     hideHighRisk
                       ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
                       : 'border-slate-700 bg-slate-800/60 text-slate-300 hover:bg-slate-800 hover:text-white'
                   }`}
                 >
-                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                   <span>Hide High-Risk</span>
                   {totalHighRiskCount > 0 && (
                     <span className="font-mono text-[10px] opacity-80 tabular-nums">
@@ -1949,13 +1952,13 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                       ? 'Switch back to standard row view'
                       : 'Enable Compact View to fit more tokens with less scrolling'
                   }
-                  className={`inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  className={`inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors leading-tight ${
                     compactView
                       ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
                       : 'border-slate-700 bg-slate-800/60 text-slate-300 hover:bg-slate-800 hover:text-white'
                   }`}
                 >
-                  <Rows3 className="h-3.5 w-3.5" />
+                  <Rows3 className="h-3.5 w-3.5 shrink-0" />
                   <span>Compact View</span>
                 </button>
                 {watchlistMints.length > 0 && (
@@ -1963,9 +1966,9 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                     type="button"
                     onClick={handleExportWatchlistCsv}
                     title="Export current Watchlist tokens to CSV"
-                    className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-2.5 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-2.5 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 transition-colors leading-tight"
                   >
-                    <Download className="h-3.5 w-3.5" />
+                    <Download className="h-3.5 w-3.5 shrink-0" />
                     <span>Export Watchlist CSV ({watchlistMints.length})</span>
                   </button>
                 )}
@@ -2003,7 +2006,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                         type="button"
                         aria-pressed={activePreset}
                         onClick={() => onChangeRefreshRateSec(preset.sec)}
-                        className={`inline-flex min-h-[34px] sm:min-h-0 items-center rounded-md border px-2.5 py-1 sm:px-2 sm:py-0.5 font-mono text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+                        className={`inline-flex min-h-[34px] sm:min-h-0 items-center rounded-md border px-2.5 py-1 sm:px-2 sm:py-0.5 font-mono text-[11px] font-medium transition-colors tabular-nums leading-tight ${
                           activePreset
                             ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
                             : 'border-slate-800 bg-[#0F1623] text-slate-400 hover:border-slate-700 hover:text-slate-200'
@@ -2019,14 +2022,14 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                     type="button"
                     aria-pressed={!isAutoRefreshPaused}
                     onClick={onToggleAutoRefreshPause}
-                    className={`inline-flex min-h-[34px] sm:min-h-0 items-center gap-1.5 rounded-md border px-2.5 py-1 sm:py-0.5 font-mono text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    className={`inline-flex min-h-[34px] sm:min-h-0 items-center gap-1.5 rounded-md border px-2.5 py-1 sm:px-2 sm:py-0.5 font-mono text-[11px] font-semibold transition-colors leading-tight ${
                       !isAutoRefreshPaused
                         ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
                         : 'border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
                     }`}
                   >
                     <span
-                      className={`h-1.5 w-1.5 rounded-full ${
+                      className={`h-1.5 w-1.5 rounded-full shrink-0 ${
                         !isAutoRefreshPaused ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
                       }`}
                     />
@@ -2765,11 +2768,11 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
         </div>
 
         {/* Right: Active Token Live Telemetry & Sentiment Trigger */}
-        <div className="lg:col-span-4 rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-5">
+        <div className="lg:col-span-4 min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-[#0F1623] p-4 sm:p-5 space-y-5">
           {activeToken ? (
             <>
-              <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
-                <div className="flex items-center gap-3 min-w-0">
+              <div className="flex flex-wrap items-start justify-between gap-2.5 border-b border-slate-800 pb-4">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   {activeToken.logoUri ? (
                     <img
                       src={activeToken.logoUri}
@@ -2778,32 +2781,33 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                       className="h-9 w-9 shrink-0 rounded-full bg-slate-800 object-cover"
                     />
                   ) : (
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-800 font-mono text-xs font-bold text-slate-200">
+                    <div translate="no" className="notranslate flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-800 font-mono text-xs font-bold text-slate-200">
                       {activeToken.symbol.slice(0, 3)}
                     </div>
                   )}
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <h3 className="font-display text-base font-bold text-slate-50 truncate">
+                      <h3 translate="no" className="notranslate font-display text-base font-bold text-slate-50 truncate">
                         {activeToken.symbol} / USD
                       </h3>
                       {(() => {
                         const cm = getPumpFunChainMeta(activeToken.chainId, activeToken.mint);
                         return (
                           <span
-                            className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${cm.badgeClass}`}
+                            translate="no"
+                            className={`notranslate rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${cm.badgeClass}`}
                           >
                             {cm.shortLabel}
                           </span>
                         );
                       })()}
                     </div>
-                    <p className="text-xs text-slate-400 truncate">
+                    <p translate="no" className="notranslate text-xs text-slate-400 truncate">
                       {activeToken.name} · {activeToken.dexId}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                   {onDismissCoin && (
                     <button
                       type="button"
@@ -2816,7 +2820,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                           })
                         }
                         title={`Hide ${activeToken.symbol} permanently`}
-                        className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-amber-500/45 hover:text-amber-200 transition-colors whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-amber-500/45 hover:text-amber-200 transition-colors leading-tight"
                       >
                         <EyeOff className="h-3 w-3 shrink-0" />
                         <span>Hide Token</span>
@@ -2826,22 +2830,23 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                     href={activeToken.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-700 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-700 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors leading-tight"
                   >
-                    <span>DEX</span>
-                    <ExternalLink className="h-3 w-3" />
+                    <span translate="no" className="notranslate">DEX</span>
+                    <ExternalLink className="h-3 w-3 shrink-0" />
                   </a>
                 </div>
               </div>
 
               {/* Price + Live Change */}
               <div className="space-y-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-mono text-xl sm:text-2xl font-bold text-slate-50 tabular-nums">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span translate="no" className="notranslate font-mono text-xl sm:text-2xl font-bold text-slate-50 tabular-nums">
                     {formatPrice(activeToken.priceUsd)}
                   </span>
                   <span
-                    className={`inline-flex items-center gap-1 font-mono text-xs font-semibold tabular-nums ${
+                    translate="no"
+                    className={`notranslate inline-flex items-center gap-1 font-mono text-xs font-semibold tabular-nums ${
                       activeToken.priceChange1h >= 0 ? 'text-emerald-400' : 'text-red-400'
                     }`}
                   >
@@ -2854,11 +2859,11 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                   </span>
                 </div>
                 <p className="font-mono text-[11px] text-slate-500 truncate">
-                  Mint: {activeToken.mint}
+                  Mint: <span translate="no" className="notranslate">{activeToken.mint}</span>
                 </p>
                 {activeTokenSecurity && (
                   <div className="mt-2 rounded-lg border border-slate-800/90 bg-[#090D16] px-3 py-2 space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span
                         className={`inline-flex items-center gap-1.5 font-semibold ${
                           activeTokenSecurity.level === 'Low'
@@ -2877,14 +2882,14 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                         )}
                         <span>Security: {activeTokenSecurity.level} Risk</span>
                       </span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-[11px] font-semibold text-slate-200 tabular-nums">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span translate="no" className="notranslate font-mono text-[11px] font-semibold text-slate-200 tabular-nums">
                           Score {activeTokenSecurity.score}/100
                         </span>
                         <button
                           type="button"
                           onClick={() => setRiskModalToken(activeToken)}
-                          className="rounded border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[10px] font-medium text-slate-200 hover:border-[#2DE2B1]/50 hover:text-[#2DE2B1] transition-colors whitespace-nowrap"
+                          className="rounded border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[10px] font-medium text-slate-200 hover:border-[#2DE2B1]/50 hover:text-[#2DE2B1] transition-colors leading-tight"
                         >
                           Risk Details
                         </button>
@@ -2900,7 +2905,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
 
                 {activeNewListingMeta && (
                   <div className="mt-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2.5 space-y-2">
-                    <div className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
                         <Clock className="h-3.5 w-3.5 shrink-0" />
                         <span>New Listing ({activeNewListingMeta.ageLabel})</span>
@@ -2916,52 +2921,52 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 font-mono text-[11px] tabular-nums">
-                      <div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 font-mono text-[11px] tabular-nums">
+                      <div className="min-w-0">
                         <span className="block text-[10px] text-slate-400">Upside Prob.</span>
-                        <strong className="text-emerald-300">
+                        <strong translate="no" className="notranslate text-emerald-300">
                           {activeNewListingMeta.upsideProbabilityPct}%
                         </strong>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="block text-[10px] text-slate-400">Whale Inflow</span>
-                        <strong className="text-cyan-300">
+                        <strong translate="no" className="notranslate text-cyan-300">
                           {activeNewListingMeta.whaleCount} ({activeNewListingMeta.whaleNetBuyUsd >= 0 ? '+' : ''}
                           {formatCompactUsd(activeNewListingMeta.whaleNetBuyUsd)})
                         </strong>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="block text-[10px] text-slate-400">Profit Opp.</span>
-                        <strong className="text-emerald-200">
+                        <strong translate="no" className="notranslate text-emerald-200">
                           +25%–+{activeNewListingMeta.minProfitOpportunityPct.toFixed(0)}%
                         </strong>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-1.5 rounded border border-slate-800/80 bg-[#090D16] p-2 font-mono text-[10px] tabular-nums">
-                      <div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-1.5 rounded border border-slate-800/80 bg-[#090D16] p-2 font-mono text-[10px] tabular-nums">
+                      <div className="min-w-0">
                         <span className="text-slate-500">TP1 (+25%): </span>
-                        <strong className="text-emerald-300">
+                        <strong translate="no" className="notranslate text-emerald-300">
                           {formatPrice(activeNewListingMeta.target25PriceUsd)}
                         </strong>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="text-slate-500">
                           TP2 (+{activeNewListingMeta.minProfitOpportunityPct.toFixed(0)}%):{' '}
                         </span>
-                        <strong className="text-emerald-200">
+                        <strong translate="no" className="notranslate text-emerald-200">
                           {formatPrice(activeNewListingMeta.target50PriceUsd)}
                         </strong>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="text-slate-500">SL: </span>
-                        <strong className="text-red-300">
+                        <strong translate="no" className="notranslate text-red-300">
                           {formatPrice(activeNewListingMeta.stopLossPriceUsd)}
                         </strong>
                       </div>
                     </div>
 
-                    <p className="font-mono text-[10px] text-slate-300 tabular-nums">
+                    <p translate="no" className="notranslate font-mono text-[10px] text-slate-300 tabular-nums">
                       E = ({(activeNewListingMeta.expectancy.pw * 100).toFixed(0)}% × +
                       {activeNewListingMeta.expectancy.wPct}%) − (
                       {(activeNewListingMeta.expectancy.pl * 100).toFixed(0)}% ×{' '}
@@ -3166,9 +3171,9 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                   : activeTokenTrend.label;
                 return (
                   <div className="rounded-lg border border-slate-800/90 bg-[#090D16] p-3.5 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-300">
-                        <Sparkles className="h-3.5 w-3.5 text-sky-400" />
+                        <Sparkles className="h-3.5 w-3.5 text-sky-400 shrink-0" />
                         AI Trend (1h: Vol vs Social)
                       </span>
                       <button
@@ -3182,7 +3187,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                       </button>
                     </div>
 
-                    <div className="flex items-baseline justify-between gap-2">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <span
                         className={`inline-flex items-center gap-1.5 text-sm font-bold ${
                           coherentLabel === 'Overbought'
@@ -3216,12 +3221,12 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
               {/* Smart Entry Conditions (Oversold <30 / At Support/Demand <=2% + Entry & TP) */}
               {activeSmartSignal && (
                 <div className="rounded-lg border border-cyan-500/25 bg-[#090D16] p-3.5 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cyan-300">
                       <Target className="h-3.5 w-3.5 shrink-0" />
                       Smart Entry Conditions (Technical + Demand)
                     </span>
-                    <span className="font-mono text-[11px] text-slate-300 tabular-nums">
+                    <span translate="no" className="notranslate font-mono text-[11px] text-slate-300 tabular-nums">
                       RSI {activeSmartSignal.rsi14.toFixed(1)} · Score {activeSmartSignal.smartEntryScore}/100
                     </span>
                   </div>
@@ -3254,30 +3259,29 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                         : `Support Dist +${activeSmartSignal.distanceToSupportPct.toFixed(1)}%`}
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5 rounded border border-slate-800/80 bg-[#0F1623] p-2 font-mono text-[11px] tabular-nums">
-                    <div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 rounded border border-slate-800/80 bg-[#0F1623] p-2 font-mono text-[11px] tabular-nums">
+                    <div className="min-w-0">
                       <span className="text-slate-500">Entry: </span>
-                      <strong className="text-sky-300">{formatPrice(activeSmartSignal.recommendedEntryPrice)}</strong>
+                      <strong translate="no" className="notranslate text-sky-300">{formatPrice(activeSmartSignal.recommendedEntryPrice)}</strong>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-slate-500">SL: </span>
-                      <strong className="text-red-300">{formatPrice(activeSmartSignal.recommendedSlPrice)}</strong>
+                      <strong translate="no" className="notranslate text-red-300">{formatPrice(activeSmartSignal.recommendedSlPrice)}</strong>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-slate-500">TP1 (+{activeSmartSignal.recommendedTp1Pct.toFixed(0)}%): </span>
-                      <strong className="text-emerald-300">{formatPrice(activeSmartSignal.recommendedTp1Price)}</strong>
+                      <strong translate="no" className="notranslate text-emerald-300">{formatPrice(activeSmartSignal.recommendedTp1Price)}</strong>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-slate-500">TP2 (+{activeSmartSignal.recommendedTp2Pct.toFixed(0)}%): </span>
-                      <strong className="text-emerald-200">{formatPrice(activeSmartSignal.recommendedTp2Price)}</strong>
+                      <strong translate="no" className="notranslate text-emerald-200">{formatPrice(activeSmartSignal.recommendedTp2Price)}</strong>
                     </div>
                   </div>
                   <p className="text-[11px] leading-relaxed text-slate-300">
                     {activeSmartSignal.entrySyaratAlasan}
                   </p>
                   <p className="font-mono text-[10px] text-slate-400 tabular-nums">
-                    Demand Zone: {formatPrice(activeSmartSignal.demandZoneLow)} –{' '}
-                    {formatPrice(activeSmartSignal.demandZoneHigh)}
+                    Demand Zone: <span translate="no" className="notranslate">{formatPrice(activeSmartSignal.demandZoneLow)} – {formatPrice(activeSmartSignal.demandZoneHigh)}</span>
                   </p>
                   {(() => {
                     const inspEv =
@@ -3296,10 +3300,10 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                     return (
                       <div className="rounded border border-cyan-500/25 bg-[#0F1623] px-2.5 py-2 font-mono text-[10px] tabular-nums space-y-0.5">
                         <div className="flex flex-wrap items-center justify-between gap-1">
-                          <span className="text-slate-300">
+                          <span translate="no" className="notranslate text-slate-300">
                             E = ({(inspEv.pw * 100).toFixed(0)}% × +{inspEv.wPct}%) − ({(inspEv.pl * 100).toFixed(0)}% × {inspEv.lPct}%) − {inspEv.cPct}%
                           </span>
-                          <strong className={inspEv.expectedPct >= 10 ? 'text-emerald-400' : 'text-amber-300'}>
+                          <strong translate="no" className={`notranslate ${inspEv.expectedPct >= 10 ? 'text-emerald-400' : 'text-amber-300'}`}>
                             E = {inspEv.expectedPct >= 0 ? '+' : ''}{inspEv.expectedPct.toFixed(2)}%
                           </strong>
                         </div>
@@ -3316,7 +3320,7 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
 
               {/* Top Whales & Real-Time Unrealized PnL % (Avg Buy vs Live Market Price) */}
               <div className="rounded-lg border border-slate-800/90 bg-[#090D16] p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
                     <TrendingUp className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
                     Top Whales &amp; Real-Time Unrealized PnL
@@ -3361,9 +3365,9 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                       return (
                         <div
                           key={`${whale.walletAddress.toLowerCase()}-${idx}`}
-                          className="flex items-center justify-between gap-2 rounded-md border border-slate-800/80 bg-[#0F1623] px-2.5 py-1.5"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-800/80 bg-[#0F1623] px-2.5 py-1.5"
                         >
-                          <div className="min-w-0 space-y-0.5">
+                          <div className="min-w-0 flex-1 space-y-0.5">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <a
                                 href={buildChainExplorerAccountUrl(
@@ -3373,7 +3377,8 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                                 )}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-slate-200 hover:text-sky-300"
+                                translate="no"
+                                className="notranslate inline-flex items-center gap-1 font-mono text-[11px] font-medium text-slate-200 hover:text-sky-300"
                               >
                                 <span>{shortenAddress(whale.walletAddress, 4)}</span>
                                 <ExternalLink className="h-2.5 w-2.5 text-slate-500" />
@@ -3437,10 +3442,10 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                 const chainMeta = getPumpFunChainMeta(activeToken.chainId, activeToken.mint);
                 return (
                   <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
-                        <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-                        Trade {chainMeta.shortLabel} via {dexLabel} &amp; Pump.fun ({activeToken.symbol})
+                        <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                        Trade <span translate="no" className="notranslate">{chainMeta.shortLabel}</span> via <span translate="no" className="notranslate">{dexLabel}</span> &amp; <span translate="no" className="notranslate">Pump.fun</span> (<span translate="no" className="notranslate">{activeToken.symbol}</span>)
                       </span>
                       <span className="font-mono text-[10px] text-slate-400">Manual Execution</span>
                     </div>
@@ -3455,9 +3460,9 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                         })}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex flex-1 min-w-[100px] items-center justify-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 transition-colors whitespace-nowrap"
+                        className="inline-flex flex-1 min-w-[90px] items-center justify-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-2 text-center text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 transition-colors leading-tight"
                       >
-                        <span>Buy {chainMeta.id === 'solana' ? 'Jupiter' : dexLabel.split(' ')[0]}</span>
+                        <span>Buy <span translate="no" className="notranslate">{chainMeta.id === 'solana' ? 'Jupiter' : dexLabel.split(' ')[0]}</span></span>
                         <ExternalLink className="h-3 w-3 shrink-0" />
                       </a>
                       <a
@@ -3470,23 +3475,24 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                         })}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex flex-1 min-w-[100px] items-center justify-center gap-1 rounded-lg border border-red-500/40 bg-red-500/15 px-2.5 py-2 text-xs font-semibold text-red-300 hover:bg-red-500/25 transition-colors whitespace-nowrap"
+                        className="inline-flex flex-1 min-w-[90px] items-center justify-center gap-1 rounded-lg border border-red-500/40 bg-red-500/15 px-2.5 py-2 text-center text-xs font-semibold text-red-300 hover:bg-red-500/25 transition-colors leading-tight"
                       >
-                        <span>Sell {chainMeta.id === 'solana' ? 'Jupiter' : dexLabel.split(' ')[0]}</span>
+                        <span>Sell <span translate="no" className="notranslate">{chainMeta.id === 'solana' ? 'Jupiter' : dexLabel.split(' ')[0]}</span></span>
                         <ExternalLink className="h-3 w-3 shrink-0" />
                       </a>
                       <a
                         href={buildPumpFunTradeUrl(activeToken.mint, activeToken.chainId)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex flex-1 min-w-[100px] items-center justify-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 transition-colors whitespace-nowrap"
+                        translate="no"
+                        className="notranslate inline-flex flex-1 min-w-[90px] items-center justify-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-2 text-center text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 transition-colors leading-tight"
                       >
                         <span>Pump.fun</span>
                         <ExternalLink className="h-3 w-3 shrink-0" />
                       </a>
                     </div>
                     <p className="text-[11px] leading-relaxed text-slate-400">
-                      Redirects directly to <span className="font-mono text-slate-200">{activeToken.symbol}</span> ({chainMeta.label}) on {dexLabel} or Pump.fun. Transaction confirmation &amp; signing always happen manually in your wallet.
+                      Redirects directly to <span translate="no" className="notranslate font-mono text-slate-200">{activeToken.symbol}</span> (<span translate="no" className="notranslate">{chainMeta.label}</span>) on <span translate="no" className="notranslate">{dexLabel}</span> or <span translate="no" className="notranslate">Pump.fun</span>. Transaction confirmation &amp; signing always happen manually in your wallet.
                     </p>
                   </div>
                 );
@@ -3503,10 +3509,10 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => onAnalyzeSentiment(activeToken)}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors whitespace-nowrap"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-center text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors leading-tight"
               >
-                <Sparkles className="h-3.5 w-3.5" />
-                Analyze AI Market Sentiment
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                <span>Analyze AI Market Sentiment</span>
               </button>
             </>
           ) : (
@@ -3535,19 +3541,19 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
               onClick={handleExportWatchlistCsv}
               disabled={watchlistMints.length === 0 && coinActivities.length === 0}
               title="Export Watchlist & Portfolio coins to CSV"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 disabled:opacity-40 transition-colors leading-tight"
             >
-              <Download className="h-3.5 w-3.5" />
-              Export Watchlist CSV
+              <Download className="h-3.5 w-3.5 shrink-0" />
+              <span>Export Watchlist CSV</span>
             </button>
             <button
               type="button"
               onClick={onRefreshActivities}
               disabled={activitiesLoading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors leading-tight"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${activitiesLoading ? 'animate-spin' : ''}`} />
-              Refresh Activity
+              <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${activitiesLoading ? 'animate-spin' : ''}`} />
+              <span>Refresh Activity</span>
             </button>
           </div>
         </div>
@@ -3570,12 +3576,12 @@ export const MarketScannerView: React.FC<MarketScannerViewProps> = React.memo(({
                 return (
                   <div
                     key={`${act.chainId || 'chain'}-${act.mint.toLowerCase()}-${act.pairAddress || idx}`}
-                    className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-2"
+                    className="min-w-0 overflow-hidden rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-2"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                          <span className="font-semibold text-slate-100">{act.symbol}</span>
+                          <span translate="no" className="notranslate font-semibold text-slate-100">{act.symbol}</span>
                           <span className="text-slate-600" aria-hidden="true">·</span>
                           <span
                             className={`font-mono text-[10px] font-semibold ${

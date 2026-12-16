@@ -886,9 +886,9 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
               type="button"
               disabled={loading}
               onClick={() => void fetchEntries(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors shrink-0"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${loading ? 'animate-spin' : ''}`} />
               <span>Scan</span>
             </button>
           </div>
@@ -901,7 +901,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
               <button
                 type="button"
                 onClick={() => setFilterMode('strict_ev')}
-                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors shrink-0 ${
                   filterMode === 'strict_ev'
                     ? 'bg-slate-800 text-cyan-300'
                     : 'text-slate-400 hover:text-slate-200'
@@ -915,7 +915,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
               <button
                 type="button"
                 onClick={() => setFilterMode('low_risk')}
-                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors shrink-0 ${
                   filterMode === 'low_risk'
                     ? 'bg-slate-800 text-emerald-300'
                     : 'text-slate-400 hover:text-slate-200'
@@ -926,7 +926,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
               <button
                 type="button"
                 onClick={() => setFilterMode('all')}
-                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors shrink-0 ${
                   filterMode === 'all'
                     ? 'bg-slate-800 text-slate-100'
                     : 'text-slate-400 hover:text-slate-200'
@@ -937,7 +937,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
             </div>
 
             <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs text-slate-300 max-w-full min-w-0">
-              <span className="text-[11px] text-slate-400 whitespace-nowrap">Sort:</span>
+              <span className="text-[11px] text-slate-400">Sort:</span>
               <select
                 aria-label="Sort Early Whale Entry signals"
                 value={sortBy}
@@ -965,7 +965,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
               <button
                 type="button"
                 onClick={onTogglePushNotify}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors shrink-0 ${
                   pushNotifyEnabled
                     ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/20'
                     : 'border-slate-700 bg-slate-800/80 text-slate-400 hover:text-slate-200'
@@ -986,7 +986,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                 <button
                   type="button"
                   onClick={() => void onRequestBrowserPermission()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/25 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/25 transition-colors shrink-0"
                 >
                   <Bell className="h-3.5 w-3.5 shrink-0" />
                   <span>Enable Browser Push</span>
@@ -1006,7 +1006,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                       onEarlyWhaleDetected([candidate], { isTest: true });
                     }
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white transition-colors shrink-0"
                 >
                   <Bell className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
                   <span>Test Push</span>

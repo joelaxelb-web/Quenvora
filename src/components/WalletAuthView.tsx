@@ -724,7 +724,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
     <div className="mx-auto w-full max-w-[1160px] px-4 sm:px-6 py-8 lg:py-12 space-y-6">
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
         {/* Left Column: Value Proposition & Multi-Chain / Auto-Disconnect Security */}
-        <div className="lg:col-span-4 space-y-6">
+        <div className="lg:col-span-4 min-w-0 space-y-6">
           <div className="space-y-3">
             <p className="text-xs font-medium tracking-wide text-[#2DE2B1]">
               Multi-Chain (Solana, Base, ETH, BSC, HyperEVM)
@@ -774,16 +774,16 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
         </div>
 
         {/* Right Column: Multi-Chain Wallet Connect Cards */}
-        <div className="lg:col-span-8 space-y-6">
-          <div className="rounded-xl border border-white/[0.10] bg-[#10192B] p-5 sm:p-7 space-y-5">
+        <div className="lg:col-span-8 min-w-0 space-y-6">
+          <div className="rounded-xl border border-white/[0.10] bg-[#10192B] p-5 sm:p-7 space-y-5 overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
-              <div>
+              <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-display text-lg font-semibold text-[#F2F6FC]">
                     Select Network, Extension &amp; Wallet Signature
                   </h2>
                   <span className="inline-flex items-center gap-1 rounded border border-white/10 bg-[#090D16] px-2 py-0.5 font-mono text-[10px] text-slate-300">
-                    <Monitor className="h-3 w-3 text-cyan-300" />
+                    <Monitor className="h-3 w-3 text-cyan-300 shrink-0" />
                     <span>Laptop / Desktop · Browser Extensions</span>
                   </span>
                 </div>
@@ -795,7 +795,7 @@ export const WalletAuthView: React.FC<WalletAuthViewProps> = ({
                 type="button"
                 onClick={handleRefreshDetection}
                 disabled={detectRefreshing}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/60 px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white disabled:opacity-75 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/60 px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white disabled:opacity-75 transition-colors shrink-0"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${detectRefreshing ? 'animate-spin' : ''}`} />
                 <span>{detectRefreshing ? 'Re-detecting...' : 'Refresh & Re-detect'}</span>

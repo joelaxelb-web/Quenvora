@@ -301,11 +301,11 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
 
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Metric Sort Toggle */}
-          <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
+          <div className="inline-flex flex-wrap max-w-full items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
             <button
               type="button"
               onClick={() => setSortMetric('pnl30d')}
-              className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 sortMetric === 'pnl30d'
                   ? 'bg-slate-800 text-slate-50'
                   : 'text-slate-400 hover:text-slate-200'
@@ -316,7 +316,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
             <button
               type="button"
               onClick={() => setSortMetric('pnl30d_pct')}
-              className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 sortMetric === 'pnl30d_pct'
                   ? 'bg-slate-800 text-slate-50'
                   : 'text-slate-400 hover:text-slate-200'
@@ -327,7 +327,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
           </div>
 
           {/* Filter Mode */}
-          <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
+          <div className="inline-flex flex-wrap max-w-full items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
             {(
               [
                 { id: 'all', label: 'All' },
@@ -339,7 +339,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setFilterMode(tab.id)}
-                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
                   filterMode === tab.id
                     ? 'bg-slate-800 text-slate-50'
                     : 'text-slate-400 hover:text-slate-200'
@@ -352,7 +352,7 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
 
           {/* Quick-Toggle Default SOL Allocation */}
           <div className="flex flex-wrap items-center gap-1.5 text-xs min-w-0 max-w-full">
-            <label htmlFor="pnl-lb-sol" className="text-slate-400 whitespace-nowrap">
+            <label htmlFor="pnl-lb-sol" className="text-slate-400">
               Quick-Copy Size:
             </label>
             <select
@@ -372,9 +372,9 @@ export const WhalePnlLeaderboard: React.FC<WhalePnlLeaderboardProps> = ({
             type="button"
             onClick={() => void fetchPnlLeaderboard(sortMetric, true, true)}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors shrink-0"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
         </div>

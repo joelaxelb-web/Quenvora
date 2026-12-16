@@ -193,21 +193,21 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
             type="button"
             onClick={() => setSmartMoneyOnly(!smartMoneyOnly)}
             aria-pressed={smartMoneyOnly}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
               smartMoneyOnly
                 ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
                 : 'border-slate-700 bg-[#090D16] text-slate-300 hover:border-slate-600 hover:text-slate-100'
             }`}
           >
-            {smartMoneyOnly && <Check className="h-3.5 w-3.5 text-emerald-400" />}
+            {smartMoneyOnly && <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />}
             <span>Smart Money (&gt;70% WR &amp; 30D PNL +)</span>
           </button>
 
-          <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
+          <div className="inline-flex flex-wrap max-w-full items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
             <button
               type="button"
               onClick={() => setSortBy('volume')}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                 sortBy === 'volume'
                   ? 'bg-slate-800 text-slate-50'
                   : 'text-slate-400 hover:text-slate-200'
@@ -218,7 +218,7 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
             <button
               type="button"
               onClick={() => setSortBy('winrate')}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                 sortBy === 'winrate'
                   ? 'bg-slate-800 text-slate-50'
                   : 'text-slate-400 hover:text-slate-200'
@@ -232,9 +232,9 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
             type="button"
             onClick={() => void fetchLeaderboard(sortBy, true, true)}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors shrink-0"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
         </div>
@@ -283,9 +283,12 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
               >
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-semibold text-slate-100">{asset.symbol}</span>
+                    <span translate="no" className="notranslate font-semibold text-slate-100">
+                      {asset.symbol}
+                    </span>
                     <span
-                      className={`rounded border px-1 py-0.5 font-mono text-[9px] font-semibold ${assetChainMeta.badgeClass}`}
+                      translate="no"
+                      className={`notranslate rounded border px-1 py-0.5 font-mono text-[9px] font-semibold ${assetChainMeta.badgeClass}`}
                     >
                       {assetChainMeta.shortLabel}
                     </span>
@@ -426,11 +429,12 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-2">
                           <Wallet className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                          <span className="font-mono font-semibold text-slate-100">
+                          <span translate="no" className="notranslate font-mono font-semibold text-slate-100">
                             {shortenAddress(entry.walletAddress, 6)}
                           </span>
                           <span
-                            className={`rounded border px-1 py-0.5 font-mono text-[9px] font-semibold ${entryChainMeta.badgeClass}`}
+                            translate="no"
+                            className={`notranslate rounded border px-1 py-0.5 font-mono text-[9px] font-semibold ${entryChainMeta.badgeClass}`}
                           >
                             {entryChainMeta.shortLabel}
                           </span>
@@ -526,10 +530,10 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
                               }
                               className="inline-flex items-center gap-0.5 text-emerald-300 hover:text-emerald-200 hover:underline tabular-nums"
                             >
-                              <span>
+                              <span translate="no" className="notranslate">
                                 {asset.symbol} (+{formatCompactUsd(asset.netBuyUsd)})
                               </span>
-                              <ArrowUpRight className="h-3 w-3" />
+                              <ArrowUpRight className="h-3 w-3 shrink-0" />
                             </button>
                           ))}
                         </div>
@@ -541,13 +545,13 @@ export const WhaleLeaderboard: React.FC<WhaleLeaderboardProps> = ({
                         type="button"
                         disabled={isFollowingThis}
                         onClick={() => void handleFollow(entry)}
-                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                           isFollowed
                             ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
                             : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
                         }`}
                       >
-                        <UserPlus className="h-3.5 w-3.5" />
+                        <UserPlus className="h-3.5 w-3.5 shrink-0" />
                         <span>
                           {isFollowingThis
                             ? 'Saving...'

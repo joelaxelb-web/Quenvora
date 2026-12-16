@@ -885,10 +885,10 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
       {/* Main Split: Left Pre-Bagger Coin List (5 cols) + Right Chart, Whale Wallets & AI Analysis (7 cols) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         {/* Left: Coins Not Yet Bagger with Whale Activity */}
-        <div className="lg:col-span-5 rounded-xl border border-slate-800 bg-[#0F1623]">
+        <div className="lg:col-span-5 min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-[#0F1623]">
           <div className="border-b border-slate-800 p-4 space-y-3">
-            <div className="flex items-start justify-between gap-2">
-              <div>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
                 <h2 className="font-display text-base font-semibold text-slate-100">
                   Whale Radar · Pre-Bagger Coins (2x)
                 </h2>
@@ -902,12 +902,12 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 shrink-0"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                Scan
+                <span>Scan</span>
               </button>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800/80 bg-[#090D16] p-1 overflow-x-auto">
+              <div className="flex flex-wrap max-w-full items-center gap-1 rounded-lg border border-slate-800/80 bg-[#090D16] p-1">
                 {(
                   [
                     { id: 'all', label: 'All' },
@@ -920,7 +920,7 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setFilterTab(tab.id)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    className={`rounded-md px-2.5 py-1 text-center text-xs font-medium transition-colors leading-tight ${
                       filterTab === tab.id
                         ? 'bg-slate-800 text-slate-50'
                         : 'text-slate-400 hover:text-slate-200'
@@ -1012,8 +1012,8 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                       isSelected ? 'bg-slate-800/70' : 'hover:bg-slate-800/40'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         {item.logoUri ? (
                           <img
                             src={item.logoUri}
@@ -1022,17 +1022,18 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                             className="h-7 w-7 shrink-0 rounded-full bg-slate-800 object-cover"
                           />
                         ) : (
-                          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-800 font-mono text-[10px] font-semibold text-slate-300">
+                          <div translate="no" className="notranslate flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-800 font-mono text-[10px] font-semibold text-slate-300">
                             {item.symbol.slice(0, 2)}
                           </div>
                         )}
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-semibold text-sm text-slate-100 truncate">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span translate="no" className="notranslate font-semibold text-sm text-slate-100 truncate">
                               {item.symbol}
                             </span>
                             <span
-                              className={`rounded border px-1 py-0.5 font-mono text-[9px] font-semibold ${itemChainMeta.badgeClass}`}
+                              translate="no"
+                              className={`notranslate rounded border px-1 py-0.5 font-mono text-[9px] font-semibold ${itemChainMeta.badgeClass}`}
                             >
                               {itemChainMeta.shortLabel}
                             </span>
@@ -1040,13 +1041,13 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
                               {item.belumBaggerLabel}
                             </span>
                           </div>
-                          <p className="font-mono text-[11px] text-slate-400 tabular-nums">
+                          <p translate="no" className="notranslate font-mono text-[11px] text-slate-400 tabular-nums">
                             Cap {formatCompactUsd(item.marketCap)} · Liq {formatCompactUsd(item.liquidityUsd)}
                           </p>
                         </div>
                       </div>
 
-                      <div className="text-right font-mono tabular-nums shrink-0">
+                      <div translate="no" className="notranslate text-right font-mono tabular-nums shrink-0">
                         <p className="text-xs font-semibold text-slate-100">
                           2x Score: {item.upside2xScore}/100
                         </p>
@@ -1117,26 +1118,27 @@ export const WhaleRadarView: React.FC<WhaleRadarViewProps> = ({
         </div>
 
         {/* Right: Live Specific Chart + Whale Wallets List + AI 2x Verification */}
-        <div className="lg:col-span-7 space-y-5">
+        <div className="lg:col-span-7 min-w-0 space-y-5">
           {activeCandidate ? (
             <>
               {/* Top Action Header + Live Interactive Specific Chart */}
-              <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-4">
+              <div className="min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-display text-lg font-bold text-slate-50">
+                      <h3 translate="no" className="notranslate font-display text-lg font-bold text-slate-50">
                         {activeCandidate.symbol} · {activeCandidate.name}
                       </h3>
                       <span
-                        className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                        translate="no"
+                        className={`notranslate rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
                           getPumpFunChainMeta(activeCandidate.chainId, activeCandidate.mint).badgeClass
                         }`}
                       >
                         {getPumpFunChainMeta(activeCandidate.chainId, activeCandidate.mint).label}
                       </span>
                     </div>
-                    <p className="font-mono text-xs text-slate-400 tabular-nums">
+                    <p translate="no" className="notranslate font-mono text-xs text-slate-400 tabular-nums">
                       Price {formatPrice(activeCandidate.priceUsd)} &rarr; 2x Target{' '}
                       <span className="text-emerald-400 font-semibold">
                         {formatPrice(activeCandidate.target2xPriceUsd)}

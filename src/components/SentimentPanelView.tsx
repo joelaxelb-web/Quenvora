@@ -1256,12 +1256,16 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
       ) : analysis ? (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Left Verdict & Summary */}
-          <div className="lg:col-span-7 rounded-xl border border-slate-800 bg-[#0F1623] p-6 space-y-5">
+          <div className="lg:col-span-7 min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-[#0F1623] p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-slate-400">
-                  Sentiment Verdict · {analysis.symbol} ·{' '}
-                  <span className="font-mono text-emerald-300">
+                  Sentiment Verdict ·{' '}
+                  <span translate="no" className="notranslate">
+                    {analysis.symbol}
+                  </span>{' '}
+                  ·{' '}
+                  <span translate="no" className="notranslate font-mono text-emerald-300">
                     {getPumpFunChainMeta(analysis.chainId || active?.chainId, analysis.mint).shortLabel}
                   </span>
                 </p>
@@ -1356,7 +1360,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
                               : 'border-slate-800'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                             <span
                               className={`inline-flex items-center gap-1 font-semibold ${
                                 isBull
@@ -1378,7 +1382,10 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
                               </span>
                             </span>
                             {reason.metricTag && (
-                              <span className="font-mono text-[10px] text-slate-300 tabular-nums shrink-0">
+                              <span
+                                translate="no"
+                                className="notranslate font-mono text-[10px] text-slate-300 tabular-nums shrink-0"
+                              >
                                 {reason.metricTag}
                               </span>
                             )}
@@ -1425,7 +1432,7 @@ export const SentimentPanelView: React.FC<SentimentPanelViewProps> = ({
           </div>
 
           {/* Right Risk & Tactical Watch */}
-          <div className="lg:col-span-5 rounded-xl border border-slate-800 bg-[#0F1623] p-6 space-y-5">
+          <div className="lg:col-span-5 min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-[#0F1623] p-6 space-y-5">
             <div className="space-y-3">
               <h4 className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200">
                 <ShieldAlert className="h-4 w-4 text-red-400" />

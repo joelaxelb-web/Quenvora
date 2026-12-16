@@ -147,8 +147,8 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
               isNatal || isMoonlit ? 'pt-11 sm:pt-14 pb-5 sm:pb-7' : 'pt-5 pb-5 sm:pt-8 sm:pb-7'
             }`}
           >
-            <div className="flex flex-col gap-4 sm:gap-5 lg:flex-row lg:items-end lg:justify-between">
-              <div className="max-w-2xl space-y-2">
+            <div className="flex flex-col gap-4 sm:gap-5 lg:flex-row lg:items-end lg:justify-between min-w-0">
+              <div className="min-w-0 max-w-2xl space-y-2">
                 {holidayTheme !== 'default' ? (
                   <p className="inline-flex items-center gap-1.5 text-xs font-medium tracking-wide text-amber-200">
                     {isNatal && <Snowflake className="h-3.5 w-3.5 text-sky-200 shrink-0" />}
@@ -171,7 +171,7 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
                 </p>
               </div>
 
-              <div className="flex flex-col items-start lg:items-end gap-2.5 w-full lg:w-auto lg:shrink-0">
+              <div className="flex flex-col items-start lg:items-end gap-2.5 w-full lg:w-auto lg:max-w-[52%] lg:shrink-0 min-w-0">
                 {/* Date & Official Calendar + Dedicated Background Themes Settings */}
                 <HolidayCalendarControls
                   resolution={holidayResolution}
@@ -179,11 +179,11 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
                   onOpenBackgroundThemes={onOpenBackgroundThemes}
                 />
 
-                <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 sm:gap-2.5 w-full lg:w-auto">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-end gap-2 sm:gap-2.5 w-full lg:w-auto min-w-0">
                   <div
                     role="tablist"
                     aria-label="Select Trading Mode"
-                    className={`grid w-full grid-cols-2 sm:inline-flex sm:w-auto items-center rounded-md border p-0.5 backdrop-blur-sm ${
+                    className={`grid w-full grid-cols-2 sm:inline-flex sm:w-auto items-center rounded-md border p-0.5 backdrop-blur-sm max-w-full ${
                       isMoonlit
                         ? 'border-indigo-200/30 bg-[#18204A]/80'
                         : 'border-white/15 bg-[#0B1220]/80'
@@ -194,7 +194,7 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
                       role="tab"
                       aria-selected={!isSwingWorkspace}
                       onClick={onSelectDailyTrade}
-                      className={`inline-flex min-h-[38px] sm:min-h-0 items-center justify-center gap-1.5 rounded px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      className={`inline-flex min-h-[38px] sm:min-h-0 items-center justify-center gap-1.5 rounded px-2.5 sm:px-3 py-1.5 text-xs font-medium text-center leading-tight transition-colors ${
                         !isSwingWorkspace
                           ? isNatal
                             ? 'qv-snow-cap-sm bg-gradient-to-r from-red-600 to-red-700 text-white'
@@ -212,7 +212,7 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
                       role="tab"
                       aria-selected={isSwingWorkspace}
                       onClick={onSelectSwingTrade}
-                      className={`inline-flex min-h-[38px] sm:min-h-0 items-center justify-center gap-1.5 rounded px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      className={`inline-flex min-h-[38px] sm:min-h-0 items-center justify-center gap-1.5 rounded px-2.5 sm:px-3 py-1.5 text-xs font-medium text-center leading-tight transition-colors ${
                         isSwingWorkspace
                           ? isNatal
                             ? 'qv-snow-cap-sm bg-gradient-to-r from-emerald-700 to-emerald-600 text-white'
@@ -230,7 +230,7 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
                   <button
                     type="button"
                     onClick={onToggleSentiment}
-                    className={`inline-flex w-full sm:w-auto min-h-[38px] sm:min-h-0 items-center justify-center gap-1.5 rounded-md border px-3 sm:px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    className={`inline-flex w-full sm:w-auto min-h-[38px] sm:min-h-0 items-center justify-center gap-1.5 rounded-md border px-3 sm:px-3.5 py-2 text-xs font-medium text-center leading-tight transition-colors ${
                       isNatal
                         ? 'qv-snow-cap border-amber-300/45 bg-gradient-to-r from-emerald-800/90 to-red-800/85 text-white hover:brightness-110'
                         : isMoonlit
@@ -256,41 +256,53 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
           }`}
         >
           <div className="mx-auto grid max-w-[1440px] grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 px-3 sm:px-6 py-3.5 sm:py-5">
-            <div className="border-t border-white/15 pt-2.5 sm:pt-3">
+            <div className="min-w-0 border-t border-white/15 pt-2.5 sm:pt-3">
               <p className="text-[11px] sm:text-xs text-slate-400">Tracked Tokens</p>
-              <p className="mt-1 sm:mt-1.5 font-editorial text-xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums">
+              <p
+                translate="no"
+                className="notranslate mt-1 sm:mt-1.5 font-editorial text-xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums"
+              >
                 {tokensCount}
               </p>
               <p className="mt-1 sm:mt-1.5 font-mono text-[10.5px] sm:text-[11px] text-slate-400 tabular-nums">
-                {watchlistCount} coins in Watchlist
+                <span translate="no" className="notranslate">{watchlistCount}</span> coins in Watchlist
               </p>
             </div>
 
-            <div className="border-t border-white/15 pt-2.5 sm:pt-3">
+            <div className="min-w-0 border-t border-white/15 pt-2.5 sm:pt-3">
               <p className="text-[11px] sm:text-xs text-slate-400">Whales &amp; Copy-Trade</p>
-              <p className="mt-1 sm:mt-1.5 font-editorial text-xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums">
+              <p
+                translate="no"
+                className="notranslate mt-1 sm:mt-1.5 font-editorial text-xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums"
+              >
                 {followedWhalesCount}
               </p>
               <p className="mt-1 sm:mt-1.5 font-mono text-[10.5px] sm:text-[11px] text-slate-400 tabular-nums">
-                {copyStrategiesCount} active copy strategies
+                <span translate="no" className="notranslate">{copyStrategiesCount}</span> active copy strategies
               </p>
             </div>
 
-            <div className="border-t border-white/15 pt-2.5 sm:pt-3">
+            <div className="min-w-0 border-t border-white/15 pt-2.5 sm:pt-3">
               <p className="text-[11px] sm:text-xs text-slate-400">Signals &amp; Price Targets</p>
-              <p className="mt-1 sm:mt-1.5 font-editorial text-xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums">
+              <p
+                translate="no"
+                className="notranslate mt-1 sm:mt-1.5 font-editorial text-xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums"
+              >
                 {alertsCount}
               </p>
               <p className="mt-1 sm:mt-1.5 font-mono text-[10.5px] sm:text-[11px] text-slate-400 tabular-nums">
-                {customPriceAlertsCount} active price targets
+                <span translate="no" className="notranslate">{customPriceAlertsCount}</span> active price targets
               </p>
             </div>
 
-            <div className="border-t border-white/15 pt-2.5 sm:pt-3">
+            <div className="min-w-0 border-t border-white/15 pt-2.5 sm:pt-3">
               <p className="text-[11px] sm:text-xs text-slate-400">
                 {walletSession ? 'Estimated Portfolio' : 'Multi-Chain Wallet Status'}
               </p>
-              <p className="mt-1 sm:mt-1.5 font-editorial text-xl sm:text-3xl lg:text-[2rem] leading-none text-[#F2F6FC] tabular-nums whitespace-nowrap">
+              <p
+                translate={walletSession ? 'no' : undefined}
+                className={`${walletSession ? 'notranslate ' : ''}mt-1 sm:mt-1.5 font-editorial text-xl sm:text-3xl lg:text-[2rem] leading-tight text-[#F2F6FC] tabular-nums break-words`}
+              >
                 {walletSession ? formatCompactUsd(walletSession.totalUsdValue) : 'Multi-Chain'}
               </p>
               <p
@@ -302,9 +314,18 @@ export const QuenvoraHeroSection: React.FC<QuenvoraHeroSectionProps> = React.mem
                     : 'text-[#2DE2B1]'
                 }`}
               >
-                {walletSession
-                  ? `${shortenAddress(walletSession.address, 4)} · ${walletSession.tokens.length} assets`
-                  : 'Phantom · Solflare · EVM Ready'}
+                {walletSession ? (
+                  <>
+                    <span translate="no" className="notranslate">
+                      {shortenAddress(walletSession.address, 4)} · {walletSession.tokens.length}
+                    </span>{' '}
+                    assets
+                  </>
+                ) : (
+                  <>
+                    <span translate="no" className="notranslate">Phantom · Solflare · EVM</span> Ready
+                  </>
+                )}
               </p>
             </div>
           </div>

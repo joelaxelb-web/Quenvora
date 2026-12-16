@@ -840,7 +840,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               onClick={() =>
                 setSorConfig((prev) => ({ ...prev, enabled: !prev.enabled }))
               }
-              className={`inline-flex min-h-[38px] sm:min-h-0 items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`inline-flex min-h-[38px] sm:min-h-0 items-center gap-2 rounded-lg border px-3 py-1.5 text-center text-xs font-semibold transition-colors leading-tight ${
                 sorConfig.enabled
                   ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
                   : 'border-slate-700 bg-[#090D16] text-slate-400 hover:text-slate-200'
@@ -853,9 +853,9 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               type="button"
               onClick={() => void computeSmartOrderRoute()}
               disabled={sorLoading}
-              className="inline-flex min-h-[38px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap"
+              className="inline-flex min-h-[38px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-center text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors leading-tight"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${sorLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${sorLoading ? 'animate-spin' : ''}`} />
               <span>Compute Route</span>
             </button>
           </div>
@@ -1354,10 +1354,10 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
       {/* Main 2-Column Split: Left Whale Leaderboard (7 cols) + Right Copied Strategies (5 cols) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         {/* Left: Detected Profitable Whales Ready for 1-Click Copy */}
-        <div className="lg:col-span-7 rounded-xl border border-slate-800 bg-[#0F1623]">
+        <div className="lg:col-span-7 min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-[#0F1623]">
           <div className="border-b border-slate-800 p-5 space-y-3.5">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
+              <div className="min-w-0 flex-1">
                 <h2 className="font-display text-base font-semibold text-slate-100">
                   1-Click Whale Strategy Copy-Trading
                 </h2>
@@ -1368,15 +1368,15 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               <button
                 type="button"
                 onClick={() => void fetchCopyWhales(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 shrink-0 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 shrink-0 leading-tight"
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                Refresh Whales
+                <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${loading ? 'animate-spin' : ''}`} />
+                <span>Refresh Whales</span>
               </button>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
+              <div className="flex flex-wrap max-w-full items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
                 {(
                   [
                     { id: 'all', label: 'All Whales' },
@@ -1389,7 +1389,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setFilterMode(tab.id)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    className={`rounded-md px-2.5 py-1 text-center text-xs font-medium transition-colors leading-tight ${
                       filterMode === tab.id
                         ? 'bg-slate-800 text-slate-50'
                         : 'text-slate-400 hover:text-slate-200'
@@ -1401,7 +1401,7 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 text-xs w-full sm:w-auto min-w-0">
-                <label htmlFor="copy-default-sol" className="text-slate-400 whitespace-nowrap">
+                <label htmlFor="copy-default-sol" className="text-slate-400">
                   1-Click Capital:
                 </label>
                 <select
@@ -1511,23 +1511,23 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                           href={`https://solscan.io/account/${whale.walletAddress}`}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:text-white transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:text-white transition-colors leading-tight"
                         >
-                          <span>Solscan</span>
-                          <ExternalLink className="h-3 w-3" />
+                          <span translate="no" className="notranslate">Solscan</span>
+                          <ExternalLink className="h-3 w-3 shrink-0" />
                         </a>
 
                         <button
                           type="button"
                           disabled={isCopying}
                           onClick={() => void handleOneClickCopy(whale)}
-                          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 ${
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-center text-xs font-semibold transition-colors leading-tight disabled:opacity-50 ${
                             existing
                               ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
                               : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
                           }`}
                         >
-                          <UserCheck className="h-3.5 w-3.5" />
+                          <UserCheck className="h-3.5 w-3.5 shrink-0" />
                           <span>
                             {isCopying
                               ? 'Copying...'
@@ -1681,16 +1681,16 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
         </div>
 
         {/* Right: User's Active Copied Strategies (Synced 24/7 with Server & Telegram) */}
-        <div className="lg:col-span-5 rounded-xl border border-slate-800 bg-[#0F1623]">
+        <div className="lg:col-span-5 min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-[#0F1623]">
           <div className="border-b border-slate-800 px-5 py-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 text-emerald-400" />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <TrendingUp className="h-4 w-4 text-emerald-400 shrink-0" />
                 <h3 className="font-display text-base font-semibold text-slate-100">
                   My Copy-Trading Strategies
                 </h3>
               </div>
-              <span className="font-mono text-xs text-slate-400 tabular-nums">
+              <span className="font-mono text-xs text-slate-400 tabular-nums shrink-0">
                 {strategies.length} saved
               </span>
             </div>
@@ -1785,8 +1785,8 @@ export const CopyTradingView: React.FC<CopyTradingViewProps> = ({
                     </div>
 
                     {/* Editable Allocation & TP/SL Controls */}
-                    <div className="grid grid-cols-3 gap-2 font-mono text-xs tabular-nums">
-                      <div className="rounded-lg border border-slate-800 bg-[#090D16] px-2.5 py-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-2 font-mono text-xs tabular-nums">
+                      <div className="min-w-0 rounded-lg border border-slate-800 bg-[#090D16] px-2.5 py-2">
                         <span className="block font-sans text-[10px] text-slate-500">Copy Size</span>
                         <div className="mt-0.5 flex items-center justify-between gap-1">
                           <span className="font-semibold text-slate-100">

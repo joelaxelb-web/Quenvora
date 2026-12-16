@@ -534,12 +534,12 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
       {/* Main Split: Left Candidate Ranking (7 cols) + Right Audit & Snipe Calculator (5 cols) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         {/* Left: Momentum Snipe Scanner */}
-        <div className="lg:col-span-7 rounded-xl border border-slate-800 bg-[#0F1623]">
+        <div className="lg:col-span-7 min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-[#0F1623]">
           <div className="flex flex-col gap-3 border-b border-slate-800 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0 flex-1">
                 <h2 className="font-display text-base font-semibold text-slate-100">
-                  Momentum Snipe Scanner (+50% Target) · {activeChainMeta.label}
+                  Momentum Snipe Scanner (+50% Target) · <span translate="no" className="notranslate">{activeChainMeta.label}</span>
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
                   Filters emerging Pump.fun tokens (Solana, Elysium &amp; multi-chain) by early volume surge, 5m buy dominance, and market cap headroom
@@ -548,15 +548,15 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
               <button
                 type="button"
                 onClick={() => fetchCandidates(true, true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors shrink-0 leading-tight"
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${loading ? 'animate-spin' : ''}`} />
                 <span>Rescan</span>
               </button>
             </div>
 
             {/* Pump.fun Multi-Chain Switcher */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <div className="flex flex-wrap items-center gap-1.5 pb-0.5">
               <span className="text-[11px] font-medium text-slate-400 shrink-0 mr-0.5">
                 Chain:
               </span>
@@ -567,7 +567,8 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                     key={chain.id}
                     type="button"
                     onClick={() => handleSelectChain(chain.id)}
-                    className={`rounded-md border px-2 py-1 font-mono text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    translate="no"
+                    className={`notranslate rounded-md border px-2 py-1 font-mono text-[11px] font-semibold transition-colors leading-tight ${
                       selected
                         ? chain.badgeClass
                         : 'border-slate-800 bg-[#090D16] text-slate-400 hover:border-slate-700 hover:text-slate-200'
@@ -581,7 +582,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
 
             <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
               {/* Segmented Filter */}
-              <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800/80 bg-[#090D16] p-1 overflow-x-auto">
+              <div className="flex flex-wrap max-w-full items-center gap-1 rounded-lg border border-slate-800/80 bg-[#090D16] p-1">
                 {(
                   [
                     { id: 'all', label: 'All' },
@@ -594,7 +595,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setFilterTab(tab.id)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    className={`rounded-md px-2.5 py-1 text-center text-xs font-medium transition-colors leading-tight ${
                       filterTab === tab.id
                         ? 'bg-slate-800 text-slate-50'
                         : 'text-slate-400 hover:text-slate-200'
@@ -847,30 +848,31 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
         </div>
 
         {/* Right: On-Chain Audit, +50% Execution Calculator & AI Check */}
-        <div className="lg:col-span-5 space-y-5">
+        <div className="lg:col-span-5 min-w-0 space-y-5">
           {activeCandidate ? (
-            <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-5">
+            <div className="min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-5">
               {/* Header */}
-              <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
-                <div className="min-w-0">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Crosshair className="h-4 w-4 shrink-0 text-emerald-400" />
                     <h3 className="font-display text-base font-bold text-slate-50 truncate">
-                      {activeCandidate.symbol} · {activeCandidate.snipePhase}
+                      <span translate="no" className="notranslate">{activeCandidate.symbol}</span> · {activeCandidate.snipePhase}
                     </h3>
                     {(() => {
                       const cm = getPumpFunChainMeta(activeCandidate.chainId, activeCandidate.mint);
                       return (
                         <span
-                          className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${cm.badgeClass}`}
+                          translate="no"
+                          className={`notranslate rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${cm.badgeClass}`}
                         >
                           {cm.shortLabel} · {cm.label}
                         </span>
                       );
                     })()}
                   </div>
-                  <div className="mt-1 flex items-center gap-2 font-mono text-[11px] text-slate-400">
-                    <span>{shortenAddress(activeCandidate.mint, 6)}</span>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-400">
+                    <span translate="no" className="notranslate">{shortenAddress(activeCandidate.mint, 6)}</span>
                     <button
                       type="button"
                       onClick={() => handleCopyMint(activeCandidate.mint)}
@@ -890,15 +892,15 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenChart(activeCandidate)}
-                    className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs sm:text-[11px] font-medium text-emerald-300 hover:border-emerald-500/50 transition-colors whitespace-nowrap"
+                    className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs sm:text-[11px] font-medium text-emerald-300 hover:border-emerald-500/50 transition-colors leading-tight"
                   >
-                    <BarChart2 className="h-3 w-3" />
+                    <BarChart2 className="h-3 w-3 shrink-0" />
                     <span>Candle Chart</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => onSyncToWatchlist(activeCandidate.mint)}
-                    className={`inline-flex min-h-[36px] sm:min-h-0 items-center rounded-md border px-2.5 py-1 text-xs sm:text-[11px] font-medium transition-colors whitespace-nowrap ${
+                    className={`inline-flex min-h-[36px] sm:min-h-0 items-center rounded-md border px-2.5 py-1 text-xs sm:text-[11px] font-medium transition-colors leading-tight ${
                       watchlistMints.includes(activeCandidate.mint)
                         ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
                         : 'border-slate-700 bg-slate-800/80 text-slate-300 hover:text-white'
@@ -918,7 +920,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                         })
                       }
                       title={`Hide ${activeCandidate.symbol}`}
-                      className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs sm:text-[11px] font-medium text-slate-300 hover:border-amber-500/45 hover:text-amber-200 transition-colors whitespace-nowrap"
+                      className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs sm:text-[11px] font-medium text-slate-300 hover:border-amber-500/45 hover:text-amber-200 transition-colors leading-tight"
                     >
                       <EyeOff className="h-3 w-3 shrink-0" />
                       <span>Hide Coin</span>
@@ -928,10 +930,10 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                     href={activeCandidate.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-1 rounded-md border border-slate-700 px-2.5 py-1 text-xs sm:text-[11px] font-medium text-slate-300 hover:text-white whitespace-nowrap"
+                    className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-1 rounded-md border border-slate-700 px-2.5 py-1 text-xs sm:text-[11px] font-medium text-slate-300 hover:text-white leading-tight"
                   >
-                    <span>DEX</span>
-                    <ExternalLink className="h-3 w-3" />
+                    <span translate="no" className="notranslate">DEX</span>
+                    <ExternalLink className="h-3 w-3 shrink-0" />
                   </a>
                 </div>
               </div>
@@ -939,9 +941,9 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
               {/* Sparkline + Quantitative Snipe Signals */}
               <div className="space-y-3">
                 <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3">
-                  <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-400">
-                    <span>Quantitative Score: {activeCandidate.snipeScore}/100</span>
-                    <span className="font-mono text-emerald-400 tabular-nums">
+                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                    <span>Quantitative Score: <span translate="no" className="notranslate">{activeCandidate.snipeScore}/100</span></span>
+                    <span translate="no" className="notranslate font-mono text-emerald-400 tabular-nums">
                       Target +50%: {formatPrice(activeCandidate.target50PriceUsd)}
                     </span>
                   </div>
@@ -971,9 +973,9 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
 
               {/* On-Chain SPL Mint Security Audit */}
               <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-                    <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                    <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
                     Mint Contract Security Audit (Mainnet RPC)
                   </span>
                   {auditing && (
@@ -984,7 +986,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                 {auditError ? (
                   <p className="text-xs text-red-300">{auditError}</p>
                 ) : audit ? (
-                  <div className="grid grid-cols-2 gap-2.5 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                     <div className="space-y-0.5">
                       <p className="text-[11px] text-slate-500">Mint Authority</p>
                       <p
@@ -1021,9 +1023,9 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                       </p>
                     </div>
 
-                    <div className="col-span-2 flex items-center justify-between border-t border-slate-800/80 pt-2 font-mono text-[11px] text-slate-400 tabular-nums">
-                      <span>Supply: {audit.supplyUi.toLocaleString('en-US', { maximumFractionDigits: 0 })}</span>
-                      <span>Program: {audit.tokenProgram}</span>
+                    <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2 font-mono text-[11px] text-slate-400 tabular-nums">
+                      <span>Supply: <span translate="no" className="notranslate">{audit.supplyUi.toLocaleString('en-US', { maximumFractionDigits: 0 })}</span></span>
+                      <span>Program: <span translate="no" className="notranslate">{audit.tokenProgram}</span></span>
                     </div>
                   </div>
                 ) : null}
@@ -1031,18 +1033,18 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
 
               {/* +50% Snipe Position & Slippage Calculator */}
               <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-                    <Calculator className="h-4 w-4 text-emerald-400" />
+                    <Calculator className="h-4 w-4 text-emerald-400 shrink-0" />
                     +50% Target Execution Calculator
                   </span>
-                  <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                  <span translate="no" className="notranslate font-mono text-[11px] text-slate-400 tabular-nums">
                     Balance: {walletSolBalance.toFixed(3)} SOL
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[120px]">
                     <input
                       type="number"
                       min="0"
@@ -1052,7 +1054,7 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                       onChange={(e) => setSolAmountInput(e.target.value)}
                       className="w-full rounded-md border border-slate-700 bg-[#0F1623] py-1.5 pl-3 pr-12 font-mono text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
                     />
-                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[11px] text-slate-400">
+                    <span translate="no" className="notranslate pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[11px] text-slate-400">
                       SOL
                     </span>
                   </div>
@@ -1061,7 +1063,8 @@ export const MomentumSniperView: React.FC<MomentumSniperViewProps> = ({
                       key={preset}
                       type="button"
                       onClick={() => setSolAmountInput(String(preset))}
-                      className="rounded-md border border-slate-700 bg-[#0F1623] px-2.5 py-1.5 font-mono text-[11px] text-slate-300 hover:border-slate-500 hover:text-white transition-colors"
+                      translate="no"
+                      className="notranslate rounded-md border border-slate-700 bg-[#0F1623] px-2.5 py-1.5 font-mono text-[11px] text-slate-300 hover:border-slate-500 hover:text-white transition-colors"
                     >
                       {preset}
                     </button>

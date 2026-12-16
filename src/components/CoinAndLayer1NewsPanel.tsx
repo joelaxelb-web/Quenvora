@@ -353,25 +353,29 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
     return (
       <article
         key={item.id}
-        className="flex flex-col justify-between gap-2.5 rounded-lg border border-slate-800 bg-[#090D16] p-3.5 hover:border-sky-500/40 transition-colors"
+        className="flex min-w-0 flex-col justify-between gap-2.5 overflow-hidden rounded-lg border border-slate-800 bg-[#090D16] p-3.5 hover:border-sky-500/40 transition-colors"
       >
-        <div className="space-y-2">
+        <div className="min-w-0 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
               {showCoinBadge &&
                 tagCoins.map((sym) => (
                   <button
                     key={sym}
                     type="button"
+                    translate="no"
                     onClick={() => handleSelectCustomCoin(sym)}
                     title={`Open full analysis & catalysts for ${sym}`}
-                    className="rounded border border-slate-700 bg-slate-800/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-100 hover:border-sky-500/60 hover:text-sky-200 transition-colors"
+                    className="notranslate rounded border border-slate-700 bg-slate-800/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-100 hover:border-sky-500/60 hover:text-sky-200 transition-colors"
                   >
                     ${sym}
                   </button>
                 ))}
               {!showCoinBadge && item.coinSymbol !== cleanSymbol && (
-                <span className="rounded border border-slate-700 bg-slate-800/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-100">
+                <span
+                  translate="no"
+                  className="notranslate rounded border border-slate-700 bg-slate-800/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-100"
+                >
                   {item.coinSymbol}
                 </span>
               )}
@@ -471,22 +475,22 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
             <span className="shrink-0">{formatShortTimestamp(item.publishedAt)}</span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {hasDetails && (
               <button
                 type="button"
                 onClick={() => toggleItemExpanded(item.id)}
-                className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#0F1623] px-2 py-0.5 text-[10px] font-medium text-sky-300 hover:border-sky-500/50 hover:text-sky-200 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#0F1623] px-2 py-0.5 text-[10px] font-medium text-sky-300 hover:border-sky-500/50 hover:text-sky-200 transition-colors"
               >
                 {isExpanded ? (
                   <>
                     <span>Collapse</span>
-                    <ChevronUp className="h-3 w-3" />
+                    <ChevronUp className="h-3 w-3 shrink-0" />
                   </>
                 ) : (
                   <>
                     <span>Full Summary</span>
-                    <ChevronDown className="h-3 w-3" />
+                    <ChevronDown className="h-3 w-3 shrink-0" />
                   </>
                 )}
               </button>
@@ -495,10 +499,10 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
               href={item.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded border border-slate-700/80 bg-[#0F1623] px-2 py-0.5 text-[10px] font-medium text-slate-200 hover:border-sky-500/40 hover:text-sky-300 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1 rounded border border-slate-700/80 bg-[#0F1623] px-2 py-0.5 text-[10px] font-medium text-slate-200 hover:border-sky-500/40 hover:text-sky-300 transition-colors"
             >
               <span>{item.platform === 'X (Twitter)' ? 'Open Post' : 'Source'}</span>
-              <ExternalLink className="h-2.5 w-2.5" />
+              <ExternalLink className="h-2.5 w-2.5 shrink-0" />
             </a>
           </div>
         </div>
@@ -508,17 +512,17 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
 
   return (
     <section
-      className={`rounded-xl border border-slate-800 bg-[#0F1623] ${
+      className={`min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-[#0F1623] ${
         compact ? 'p-3.5 space-y-3' : 'p-5 space-y-4'
       }`}
     >
       {/* Header */}
-      <div className="flex flex-col gap-3 border-b border-slate-800 pb-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-slate-800 pb-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <Newspaper className="h-4 w-4 shrink-0 text-sky-400" />
             <h3
-              className={`font-display font-semibold text-slate-100 ${
+              className={`font-display font-semibold text-slate-100 break-words ${
                 compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'
               }`}
             >
@@ -594,46 +598,50 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
       </div>
 
       {/* Primary View Switcher & Source Filter */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+        <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
           <button
             type="button"
             onClick={() => setActiveTab('coin')}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors text-left ${
               activeTab === 'coin'
                 ? 'bg-slate-800 text-slate-50'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            Coin {cleanSymbol} ({data?.coin?.items?.length ?? 0})
+            Coin <span translate="no" className="notranslate">{cleanSymbol}</span>{' '}
+            <span translate="no" className="notranslate tabular-nums">({data?.coin?.items?.length ?? 0})</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('allcoins')}
-            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors text-left ${
               activeTab === 'allcoins'
                 ? 'bg-sky-500/20 text-sky-100'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <AtSign className="h-3 w-3 text-sky-400" />
-            <span>All-Coins X Feed ({allCoinsRawItems.length})</span>
+            <AtSign className="h-3 w-3 text-sky-400 shrink-0" />
+            <span>
+              All-Coins X Feed{' '}
+              <span translate="no" className="notranslate tabular-nums">({allCoinsRawItems.length})</span>
+            </span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('layer1')}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors text-left ${
               activeTab === 'layer1'
                 ? 'bg-slate-800 text-slate-50'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            L1 Pulse ({layer1Coins.length || 12})
+            L1 Pulse <span translate="no" className="notranslate tabular-nums">({layer1Coins.length || 12})</span>
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
+          <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
             {(
               [
                 { id: 'ALL', label: 'All' },
@@ -646,7 +654,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 key={src.id}
                 type="button"
                 onClick={() => setPlatformFilter(src.id)}
-                className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
                   platformFilter === src.id
                     ? 'bg-sky-500/20 text-sky-200'
                     : 'text-slate-400 hover:text-slate-200'
@@ -660,7 +668,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
           <button
             type="button"
             onClick={() => setExpandAllSummaries((prev) => !prev)}
-            className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`max-w-full rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors text-center ${
               expandAllSummaries
                 ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
                 : 'border-slate-800 bg-[#090D16] text-slate-300 hover:border-slate-700'
@@ -1085,7 +1093,7 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
             <div
               className={`grid gap-2.5 ${
                 compact
-                  ? 'grid-cols-1 sm:grid-cols-2'
+                  ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2'
                   : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
               }`}
             >
@@ -1094,13 +1102,13 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                 return (
                   <div
                     key={l1.symbol}
-                    className={`flex flex-col justify-between rounded-lg border p-3 space-y-2 transition-colors ${
+                    className={`flex min-w-0 flex-col justify-between overflow-hidden rounded-lg border p-3 space-y-2 transition-colors ${
                       isSelected
                         ? 'border-sky-500/60 bg-sky-500/10'
                         : 'border-slate-800 bg-[#090D16] hover:border-slate-700'
                     }`}
                   >
-                    <div className="space-y-2">
+                    <div className="min-w-0 space-y-2">
                       <div className="flex items-start justify-between gap-1.5">
                         <button
                           type="button"
@@ -1109,25 +1117,31 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                               prev === l1.symbol.toUpperCase() ? 'ALL' : l1.symbol.toUpperCase()
                             )
                           }
-                          className="text-left min-w-0"
+                          className="text-left min-w-0 flex-1"
                           title={`Filter Layer-1 news for ${l1.symbol}`}
                         >
-                          <div className="flex items-center gap-1">
-                            <span className="font-display text-xs font-bold text-slate-100">
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span
+                              translate="no"
+                              className="notranslate font-display text-xs font-bold text-slate-100"
+                            >
                               {l1.symbol}
                             </span>
                             {l1.isTrendingCoinGecko && (
                               <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1 py-0.5 font-mono text-[9px] font-semibold text-amber-300">
-                                <Flame className="h-2.5 w-2.5" />
-                                Trend
+                                <Flame className="h-2.5 w-2.5 shrink-0" />
+                                <span>Trend</span>
                               </span>
                             )}
                           </div>
-                          <p className="truncate text-[10px] text-slate-400">{l1.name}</p>
+                          <p translate="no" className="notranslate truncate text-[10px] text-slate-400">
+                            {l1.name}
+                          </p>
                         </button>
 
                         <span
-                          className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${getSentimentBadgeClass(
+                          translate="no"
+                          className={`notranslate shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${getSentimentBadgeClass(
                             l1.sentiment
                           )}`}
                         >
@@ -1135,7 +1149,10 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                         </span>
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 font-mono text-[11px] tabular-nums">
+                      <div
+                        translate="no"
+                        className="notranslate flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-mono text-[11px] tabular-nums"
+                      >
                         <span className="text-slate-200 font-semibold">
                           {l1.priceUsd > 0 ? formatPrice(l1.priceUsd) : '—'}
                         </span>
@@ -1145,30 +1162,30 @@ export const CoinAndLayer1NewsPanel: React.FC<CoinAndLayer1NewsPanelProps> = ({
                           }`}
                         >
                           {l1.priceChange24h >= 0 ? (
-                            <TrendingUp className="h-3 w-3" />
+                            <TrendingUp className="h-3 w-3 shrink-0" />
                           ) : (
-                            <TrendingDown className="h-3 w-3" />
+                            <TrendingDown className="h-3 w-3 shrink-0" />
                           )}
                           {formatSignedPct(l1.priceChange24h)}
                         </span>
                       </div>
 
                       {l1.whyMovingNote && (
-                        <p className="text-[11px] leading-relaxed text-slate-300 line-clamp-3">
+                        <p className="text-[11px] leading-relaxed text-slate-300 line-clamp-3 break-words">
                           {l1.whyMovingNote}
                         </p>
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 border-t border-slate-800/80 pt-2 text-[10px]">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-slate-800/80 pt-2 text-[10px] min-w-0">
                       <button
                         type="button"
                         onClick={() => handleSelectCustomCoin(l1.symbol, l1.name)}
-                        className="rounded border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 font-medium text-sky-200 hover:bg-sky-500/20 transition-colors whitespace-nowrap"
+                        className="min-w-0 max-w-full rounded border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 font-medium text-sky-200 hover:bg-sky-500/20 transition-colors text-left leading-tight"
                       >
-                        Analyze &amp; News {l1.symbol}
+                        Analyze &amp; News <span translate="no" className="notranslate">{l1.symbol}</span>
                       </button>
-                      <div className="flex items-center gap-1.5 shrink-0 font-mono">
+                      <div translate="no" className="notranslate flex items-center gap-1.5 shrink-0 font-mono">
                         <a
                           href={l1.xSearchUrl}
                           target="_blank"

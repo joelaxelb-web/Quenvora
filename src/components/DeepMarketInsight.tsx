@@ -163,9 +163,9 @@ export const DeepMarketInsight: React.FC<DeepMarketInsightProps> = ({ selectedTo
 
           {/* Twitter & Reddit Sentiment Cards */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <div className="rounded-lg border border-slate-800 bg-[#090D16] p-4 space-y-1.5">
+            <div className="min-w-0 overflow-hidden rounded-lg border border-slate-800 bg-[#090D16] p-4 space-y-1.5">
               <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-300">
-                <MessageSquare className="h-3.5 w-3.5" />
+                <MessageSquare className="h-3.5 w-3.5 shrink-0" />
                 X / Twitter Sentiment Dynamics
               </p>
               <p className="text-xs leading-relaxed text-slate-300">
@@ -173,9 +173,9 @@ export const DeepMarketInsight: React.FC<DeepMarketInsightProps> = ({ selectedTo
               </p>
             </div>
 
-            <div className="rounded-lg border border-slate-800 bg-[#090D16] p-4 space-y-1.5">
+            <div className="min-w-0 overflow-hidden rounded-lg border border-slate-800 bg-[#090D16] p-4 space-y-1.5">
               <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300">
-                <MessageSquare className="h-3.5 w-3.5" />
+                <MessageSquare className="h-3.5 w-3.5 shrink-0" />
                 Reddit Community Discussion
               </p>
               <p className="text-xs leading-relaxed text-slate-300">
@@ -186,7 +186,7 @@ export const DeepMarketInsight: React.FC<DeepMarketInsightProps> = ({ selectedTo
 
           {/* Volume Spike Correlation & Next Watch Triggers */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <div className="lg:col-span-7 rounded-lg border border-slate-800 bg-[#090D16] p-4 space-y-1.5">
+            <div className="lg:col-span-7 min-w-0 overflow-hidden rounded-lg border border-slate-800 bg-[#090D16] p-4 space-y-1.5">
               <p className="text-xs font-semibold text-slate-200">
                 On-Chain Volume Spike Correlation
               </p>
@@ -195,7 +195,7 @@ export const DeepMarketInsight: React.FC<DeepMarketInsightProps> = ({ selectedTo
               </p>
             </div>
 
-            <div className="lg:col-span-5 rounded-lg border border-slate-800 bg-[#090D16] p-4 space-y-2">
+            <div className="lg:col-span-5 min-w-0 overflow-hidden rounded-lg border border-slate-800 bg-[#090D16] p-4 space-y-2">
               <p className="text-xs font-semibold text-slate-200">Next Watch Triggers</p>
               <ul className="space-y-1.5 text-xs text-slate-300">
                 {insight.watchTriggers.map((trig, i) => (

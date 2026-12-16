@@ -501,15 +501,15 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
         {/* Main Workspace: Cluster Heatmap Grid (8 cols) + Selected Cluster & Hot Feed (4 cols) */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
           {/* Left: Cluster Heatmap Grid */}
-          <div className="lg:col-span-8 rounded-xl border border-slate-800 bg-[#0F1623] p-4 space-y-3">
+          <div className="lg:col-span-8 min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-[#0F1623] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <Flame className="h-4 w-4 text-amber-400 shrink-0" />
                 <h2 className="text-sm font-semibold text-slate-100">
                   Token Cluster Heatmap ({filteredClusters.length})
                 </h2>
               </div>
-              <div className="flex items-center gap-3 font-mono text-[11px] text-slate-400">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-slate-400">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500/70" />
                   Buy Dominant
@@ -571,15 +571,24 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                     >
                       <div className="flex items-start justify-between gap-2 w-full">
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-display text-sm font-bold text-slate-50 truncate">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              translate="no"
+                              className="notranslate font-display text-sm font-bold text-slate-50 truncate"
+                            >
                               {cluster.symbol}
                             </span>
-                            <span className="font-mono text-[10px] font-semibold text-slate-300">
+                            <span
+                              translate="no"
+                              className="notranslate font-mono text-[10px] font-semibold text-slate-300"
+                            >
                               · {cm.shortLabel}
                             </span>
                           </div>
-                          <p className="font-mono text-[11px] text-slate-400 tabular-nums truncate">
+                          <p
+                            translate="no"
+                            className="notranslate font-mono text-[11px] text-slate-400 tabular-nums truncate"
+                          >
                             {formatPrice(cluster.priceUsd)} ·{' '}
                             <span
                               className={
@@ -591,7 +600,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                           </p>
                         </div>
 
-                        <div className="text-right shrink-0 font-mono tabular-nums">
+                        <div translate="no" className="notranslate text-right shrink-0 font-mono tabular-nums">
                           <span
                             className={`text-sm font-bold ${
                               cluster.dominantBias === 'buy'
@@ -630,12 +639,16 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                       </div>
 
                       {/* Footer Telemetry */}
-                      <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2 w-full font-mono text-[10px] tabular-nums">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-2 w-full font-mono text-[10px] tabular-nums">
                         <span className="text-slate-300">
-                          {cluster.txPerMinute.toFixed(2)} tx/m · {cluster.uniqueWhalesCount} whales
+                          <span translate="no" className="notranslate">
+                            {cluster.txPerMinute.toFixed(2)} tx/m
+                          </span>{' '}
+                          · {cluster.uniqueWhalesCount} whales
                         </span>
                         <span
-                          className={`font-semibold ${
+                          translate="no"
+                          className={`notranslate font-semibold ${
                             netPositive ? 'text-[#2DE2B1]' : 'text-rose-400'
                           }`}
                         >
@@ -651,23 +664,34 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
           </div>
 
           {/* Right: Cluster Drilldown & Live Feed */}
-          <div className="lg:col-span-4 space-y-4">
-            <section className="rounded-xl border border-slate-800 bg-[#0F1623] p-4 space-y-4">
+          <div className="lg:col-span-4 min-w-0 space-y-4">
+            <section className="overflow-hidden rounded-xl border border-slate-800 bg-[#0F1623] p-4 space-y-4">
               {activeCluster ? (
                 <>
-                  <div className="flex items-start justify-between gap-2 border-b border-slate-800 pb-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-800 pb-3">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-display text-base font-bold text-slate-50 truncate">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3
+                          translate="no"
+                          className="notranslate font-display text-base font-bold text-slate-50 truncate"
+                        >
                           {activeCluster.symbol}
                         </h3>
-                        <span className="font-mono text-xs text-slate-400">
+                        <span
+                          translate="no"
+                          className="notranslate font-mono text-xs text-slate-400"
+                        >
                           {getPumpFunChainMeta(activeCluster.chainId, activeCluster.mint).label}
                         </span>
                       </div>
                       <p className="font-mono text-[11px] text-slate-400 tabular-nums truncate">
-                        {activeCluster.dexId} · Heat Score {activeCluster.clusterHeatScore}/100 ·{' '}
-                        {activeCluster.frequencyTier}
+                        <span translate="no" className="notranslate">
+                          {activeCluster.dexId}
+                        </span>{' '}
+                        · Heat Score {activeCluster.clusterHeatScore}/100 ·{' '}
+                        <span translate="no" className="notranslate">
+                          {activeCluster.frequencyTier}
+                        </span>
                       </p>
                     </div>
                     <span
@@ -697,27 +721,28 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                   </div>
 
                   {/* Quick Cluster Metrics */}
-                  <div className="grid grid-cols-3 gap-2 rounded-lg border border-slate-800 bg-[#0B1220] p-2.5 font-mono text-[11px] tabular-nums">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 rounded-lg border border-slate-800 bg-[#0B1220] p-2.5 font-mono text-[11px] tabular-nums">
                     <div>
                       <span className="block text-[10px] text-slate-500">Total Vol</span>
-                      <strong className="text-slate-100">
+                      <strong translate="no" className="notranslate text-slate-100">
                         {formatCompactUsd(activeCluster.totalVolumeUsd)}
                       </strong>
                     </div>
                     <div>
                       <span className="block text-[10px] text-slate-500">Net Flow</span>
                       <strong
-                        className={
+                        translate="no"
+                        className={`notranslate ${
                           activeCluster.netFlowUsd >= 0 ? 'text-[#2DE2B1]' : 'text-rose-400'
-                        }
+                        }`}
                       >
                         {activeCluster.netFlowUsd >= 0 ? '+' : ''}
                         {formatCompactUsd(activeCluster.netFlowUsd)}
                       </strong>
                     </div>
-                    <div>
+                    <div className="col-span-2 sm:col-span-1">
                       <span className="block text-[10px] text-slate-500">Frequency</span>
-                      <strong className="text-slate-100">
+                      <strong translate="no" className="notranslate text-slate-100">
                         {activeCluster.txPerMinute.toFixed(2)} /m
                       </strong>
                     </div>
@@ -738,7 +763,7 @@ export const WhaleActivityHeatmapView: React.FC<WhaleActivityHeatmapViewProps> =
                           url: activeCluster.dexUrl,
                         })
                       }
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/25 whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/25 shrink-0"
                     >
                       <BarChart2 className="h-3.5 w-3.5" />
                       <span>Chart</span>

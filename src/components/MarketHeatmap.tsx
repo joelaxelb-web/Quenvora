@@ -241,7 +241,7 @@ export const MarketHeatmap: React.FC<MarketHeatmapProps> = React.memo(({
                 <div className="flex items-start justify-between gap-1.5">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1">
-                      <span className="font-display text-xs font-bold text-slate-50 truncate">
+                      <span translate="no" className="notranslate font-display text-xs font-bold text-slate-50 truncate">
                         {token.symbol}
                       </span>
                       {isSpike && (
@@ -251,7 +251,7 @@ export const MarketHeatmap: React.FC<MarketHeatmapProps> = React.memo(({
                         />
                       )}
                     </div>
-                    <p className="font-mono text-[10px] text-slate-300/90 tabular-nums truncate">
+                    <p translate="no" className="notranslate font-mono text-[10px] text-slate-300/90 tabular-nums truncate">
                       {token.volumeSpikeRatio.toFixed(1)}x Vol
                     </p>
                   </div>
@@ -273,7 +273,8 @@ export const MarketHeatmap: React.FC<MarketHeatmapProps> = React.memo(({
 
                 <div className="mt-1.5 space-y-0.5">
                   <div
-                    className={`inline-flex items-center gap-0.5 font-mono font-bold tabular-nums ${
+                    translate="no"
+                    className={`notranslate inline-flex items-center gap-0.5 font-mono font-bold tabular-nums ${
                       isTopLeader ? 'text-sm' : 'text-xs'
                     } ${style.pctClass}`}
                   >
@@ -284,7 +285,7 @@ export const MarketHeatmap: React.FC<MarketHeatmapProps> = React.memo(({
                     )}
                     <span>{formatSignedPct(pctChange)}</span>
                   </div>
-                  <div className="flex items-center justify-between gap-1 font-mono text-[10px] text-slate-300/85 tabular-nums">
+                  <div translate="no" className="notranslate flex items-center justify-between gap-1 font-mono text-[10px] text-slate-300/85 tabular-nums">
                     <span className="truncate">{formatCompactUsd(token.volume5m)}</span>
                     <span className="shrink-0">
                       {token.buyRatio1h.toFixed(0)}% B

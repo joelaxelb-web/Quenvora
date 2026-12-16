@@ -464,7 +464,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
             )}
 
             {/* Filter Tabs */}
-            <div className="inline-flex w-full items-center gap-1 rounded-lg border border-slate-800/80 bg-[#090D16] p-1 overflow-x-auto">
+            <div className="flex flex-wrap w-full max-w-full items-center gap-1 rounded-lg border border-slate-800/80 bg-[#090D16] p-1">
               {(
                 [
                   { id: 'all', label: 'All' },
@@ -477,7 +477,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                   key={t.id}
                   type="button"
                   onClick={() => setFilter(t.id)}
-                  className={`flex-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  className={`flex-1 min-w-[70px] rounded-md px-2.5 py-1 text-center text-xs font-medium transition-colors leading-tight ${
                     filter === t.id
                       ? 'bg-slate-800 text-slate-50'
                       : 'text-slate-400 hover:text-slate-200'
@@ -592,7 +592,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
 
                     {/* Compact Buy vs Sell Pressure Bar */}
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] font-mono tabular-nums">
                         <span className="text-emerald-400">
                           Buy Pressure {item.buyPressurePct.toFixed(0)}%
                         </span>
@@ -633,15 +633,15 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
         </div>
 
         {/* Right: Detailed Anti-Rug Security Audit, Order Pressure, Whale Track Records & +12% Planner (7 cols) */}
-        <div className="lg:col-span-7 space-y-5">
+        <div className="lg:col-span-7 min-w-0 space-y-5">
           {activeCandidate ? (
             <>
               {/* Top Token Security & Pressure Overview */}
-              <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-4">
+              <div className="min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-[#0F1623] p-5 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-display text-lg font-bold text-slate-50">
+                      <h3 translate="no" className="notranslate font-display text-lg font-bold text-slate-50">
                         {activeCandidate.symbol} · {activeCandidate.name}
                       </h3>
                       <span
@@ -654,14 +654,14 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                         }`}
                       >
                         {activeCandidate.rugRiskLevel === 'Safe / Low' ? (
-                          <ShieldCheck className="h-4 w-4" />
+                          <ShieldCheck className="h-4 w-4 shrink-0" />
                         ) : (
-                          <ShieldAlert className="h-4 w-4" />
+                          <ShieldAlert className="h-4 w-4 shrink-0" />
                         )}
                         {activeCandidate.rugRiskLevel} ({activeCandidate.rugSafetyScore}/100)
                       </span>
                     </div>
-                    <p className="font-mono text-xs text-slate-400 tabular-nums mt-0.5">
+                    <p translate="no" className="notranslate font-mono text-xs text-slate-400 tabular-nums mt-0.5">
                       Price {formatPrice(activeCandidate.priceUsd)} (
                       <span
                         className={
@@ -679,15 +679,15 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenChart(activeCandidate)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors leading-tight"
                     >
-                      <BarChart2 className="h-3.5 w-3.5" />
-                      Open Chart &amp; Sentiment
+                      <BarChart2 className="h-3.5 w-3.5 shrink-0" />
+                      <span>Open Chart &amp; Sentiment</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => onAddWatchlist(activeCandidate.mint)}
-                      className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                      className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white transition-colors leading-tight"
                     >
                       {watchlistMints.includes(activeCandidate.mint) ? 'In Watchlist' : '+ Watchlist'}
                     </button>
@@ -703,7 +703,7 @@ export const AntiRugShieldView: React.FC<AntiRugShieldViewProps> = ({
                           })
                         }
                         title={`Stop showing ${activeCandidate.symbol} in entry suggestions`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-amber-500/45 hover:text-amber-200 transition-colors whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-amber-500/45 hover:text-amber-200 transition-colors leading-tight"
                       >
                         <EyeOff className="h-3.5 w-3.5 shrink-0" />
                         <span>Hide Token</span>

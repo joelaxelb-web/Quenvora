@@ -498,7 +498,7 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
 
       {/* Main Split: Interactive SVG Canvas + Selected Node Inspector */}
       <div className="grid grid-cols-1 lg:grid-cols-12">
-        <div className="relative lg:col-span-8 border-b lg:border-b-0 lg:border-r border-slate-800 bg-[#070A12]">
+        <div className="relative lg:col-span-8 min-w-0 overflow-hidden border-b lg:border-b-0 lg:border-r border-slate-800 bg-[#070A12]">
           {/* Subtle Layer Guides */}
           <div className="pointer-events-none absolute left-3 top-2.5 flex flex-wrap items-center gap-3 text-[10px] font-mono text-slate-500">
             <span className="inline-flex items-center gap-1">
@@ -833,22 +833,27 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
             })}
           </svg>
 
-          <div className="flex items-center justify-between border-t border-slate-800/80 px-3 py-1.5 text-[10px] text-slate-500">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 px-3 py-1.5 text-[10px] text-slate-500">
             <span>Click a node for details · Drag nodes or canvas to reposition</span>
-            <span className="font-mono tabular-nums">Zoom {Math.round(zoom * 100)}%</span>
+            <span translate="no" className="notranslate font-mono tabular-nums">
+              Zoom {Math.round(zoom * 100)}%
+            </span>
           </div>
         </div>
 
         {/* Right Side: Selected Node Inspector + Detected Clusters List */}
-        <div className="lg:col-span-4 flex flex-col justify-between bg-[#0F1623] p-4 space-y-4">
+        <div className="lg:col-span-4 min-w-0 overflow-hidden flex flex-col justify-between bg-[#0F1623] p-4 space-y-4">
           {selectedNode ? (
             <div className="space-y-3">
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-cyan-400">
                     Selected Node Inspector
                   </p>
-                  <p className="mt-0.5 font-mono text-xs font-bold text-slate-100 break-all">
+                  <p
+                    translate="no"
+                    className="notranslate mt-0.5 font-mono text-xs font-bold text-slate-100 break-all"
+                  >
                     {selectedNode.address}
                   </p>
                   <p className="text-xs text-slate-300 mt-0.5">{selectedNode.label}</p>
@@ -861,7 +866,8 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
                   {selectedNode.autoBehaviorTags.map((tag) => (
                     <span
                       key={tag}
-                      className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${getAutoTagChipClass(
+                      translate="no"
+                      className={`notranslate rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${getAutoTagChipClass(
                         tag
                       )}`}
                     >
@@ -910,7 +916,7 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
                       return (
                         <div
                           key={ed.id}
-                          className="flex items-center justify-between gap-2 rounded border border-slate-800 bg-[#090D16] px-2.5 py-1.5 text-[10px]"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-800 bg-[#090D16] px-2.5 py-1.5 text-[10px]"
                         >
                           <div className="min-w-0">
                             <span className="font-semibold text-slate-200">
@@ -919,13 +925,18 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
                             <button
                               type="button"
                               onClick={() => setSelectedNodeId(peerId)}
-                              className="block font-mono text-cyan-300 hover:underline truncate"
+                              translate="no"
+                              className="notranslate block font-mono text-cyan-300 hover:underline truncate max-w-full"
                             >
                               {peer?.shortAddress || shortenAddress(peerId, 5)} · {peer?.label}
                             </button>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0 font-mono text-slate-400">
-                            {ed.amountLabel && <span>{ed.amountLabel}</span>}
+                            {ed.amountLabel && (
+                              <span translate="no" className="notranslate">
+                                {ed.amountLabel}
+                              </span>
+                            )}
                             {ed.sampleTxExplorerUrl && (
                               <a
                                 href={ed.sampleTxExplorerUrl}
@@ -953,7 +964,7 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
                     onClick={() =>
                       onSelectTraceAddress(selectedNode.address, normalized.chainId)
                     }
-                    className="inline-flex items-center gap-1 rounded border border-cyan-500/45 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-medium text-cyan-200 hover:bg-cyan-500/25 whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1 rounded border border-cyan-500/45 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-medium text-cyan-200 hover:bg-cyan-500/25 shrink-0"
                   >
                     <GitBranch className="h-3 w-3" />
                     <span>Trace Hops</span>
@@ -969,7 +980,7 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
                         chainId: normalized.chainId,
                       })
                     }
-                    className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20 whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20 shrink-0"
                   >
                     <Plus className="h-3 w-3" />
                     <span>
@@ -981,7 +992,8 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
                   href={selectedNode.explorerUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#090D16] px-2.5 py-1 text-[11px] text-slate-300 hover:text-white whitespace-nowrap shrink-0"
+                  translate="no"
+                  className="notranslate inline-flex items-center gap-1 rounded border border-slate-700 bg-[#090D16] px-2.5 py-1 text-[11px] text-slate-300 hover:text-white shrink-0"
                 >
                   <span>{getChainExplorerLabel(normalized.chainId, selectedNode.address)}</span>
                   <ExternalLink className="h-3 w-3" />
@@ -1005,7 +1017,7 @@ export const WhaleClusterNodeGraph: React.FC<WhaleClusterNodeGraphProps> = ({
                     key={cl.clusterId}
                     className="rounded border border-slate-800 bg-[#090D16] p-2 text-[11px] space-y-1"
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span
                         className={`font-semibold ${
                           cl.clusterKind === 'same_cex_funder'

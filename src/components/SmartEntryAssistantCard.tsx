@@ -611,7 +611,7 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
           <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto min-w-0 max-w-full">
             <label
               htmlFor={`strategy-preset-${mint}`}
-              className="text-[11px] font-medium text-slate-400 whitespace-nowrap"
+              className="text-[11px] font-medium text-slate-400"
             >
               Strategy Presets:
             </label>
@@ -637,15 +637,24 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
           </span>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-800 bg-[#0F1623] px-2.5 py-1.5 font-mono text-[11px] tabular-nums">
             <span className="text-sky-300">
-              Entry Price: <strong className="text-slate-50">{formatPrice(smartPlan.entryRef)}</strong>
+              Entry Price:{' '}
+              <strong translate="no" className="notranslate text-slate-50">
+                {formatPrice(smartPlan.entryRef)}
+              </strong>
             </span>
             <span className="text-slate-600" aria-hidden="true">|</span>
             <span className="text-emerald-300">
-              TP +25%: <strong className="text-emerald-200">{formatPrice(smartPlan.entryRef * 1.25)}</strong>
+              TP +25%:{' '}
+              <strong translate="no" className="notranslate text-emerald-200">
+                {formatPrice(smartPlan.entryRef * 1.25)}
+              </strong>
             </span>
             <span className="text-slate-600" aria-hidden="true">|</span>
             <span className="text-emerald-400">
-              TP +50%: <strong className="text-emerald-200">{formatPrice(smartPlan.entryRef * 1.5)}</strong>
+              TP +50%:{' '}
+              <strong translate="no" className="notranslate text-emerald-200">
+                {formatPrice(smartPlan.entryRef * 1.5)}
+              </strong>
             </span>
           </div>
           <button
@@ -785,63 +794,69 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
       </div>
 
       {/* 5 Metric Cards: Demand Zone, Support Kunci, ATR Stop-Loss, TP1 (25%-32%), TP2 (40%-50%) */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-5 text-xs">
-        <div className="rounded-lg border border-sky-500/35 bg-[#0F1623] p-3 space-y-1">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 text-xs">
+        <div className="min-w-0 rounded-lg border border-sky-500/35 bg-[#0F1623] p-3 space-y-1">
           <span className="block font-mono text-[10px] uppercase tracking-wider text-sky-400">
             1. AI Demand Zone
           </span>
-          <p className="font-mono text-xs font-bold text-slate-50 tabular-nums">
+          <p translate="no" className="notranslate font-mono text-xs font-bold text-slate-50 tabular-nums break-words">
             {formatPrice(smartPlan.demandZoneLow)} – {formatPrice(smartPlan.demandZoneHigh)}
           </p>
           <p className="font-mono text-[11px] text-sky-300 tabular-nums">
-            Ideal entry: {formatPrice(smartPlan.entryRef)}
+            Ideal entry:{' '}
+            <span translate="no" className="notranslate">
+              {formatPrice(smartPlan.entryRef)}
+            </span>
           </p>
         </div>
 
-        <div className="rounded-lg border border-cyan-500/30 bg-[#0F1623] p-3 space-y-1">
+        <div className="min-w-0 rounded-lg border border-cyan-500/30 bg-[#0F1623] p-3 space-y-1">
           <span className="block font-mono text-[10px] uppercase tracking-wider text-cyan-400">
             2. AI Key Support
           </span>
-          <p className="font-mono text-sm font-bold text-cyan-200 tabular-nums">
+          <p translate="no" className="notranslate font-mono text-sm font-bold text-cyan-200 tabular-nums">
             {formatPrice(smartPlan.keySupportPrice)}
           </p>
           <p className="text-[11px] text-slate-400 tabular-nums">
-            Live spot: {formatPrice(smartPlan.price)}
+            Live spot:{' '}
+            <span translate="no" className="notranslate">
+              {formatPrice(smartPlan.price)}
+            </span>
           </p>
         </div>
 
-        <div className="rounded-lg border border-red-500/35 bg-[#0F1623] p-3 space-y-1">
+        <div className="min-w-0 rounded-lg border border-red-500/35 bg-[#0F1623] p-3 space-y-1">
           <span className="block font-mono text-[10px] uppercase tracking-wider text-red-400">
             3. Stop-Loss (ATR)
           </span>
-          <p className="font-mono text-sm font-bold text-red-300 tabular-nums">
+          <p translate="no" className="notranslate font-mono text-sm font-bold text-red-300 tabular-nums">
             {formatPrice(smartPlan.stopLoss)}
           </p>
-          <p className="font-mono text-[11px] text-red-400 tabular-nums">
+          <p translate="no" className="notranslate font-mono text-[11px] text-red-400 tabular-nums">
             -{smartPlan.riskPct.toFixed(1)}% · {smartPlan.actualSlAtrMultiple.toFixed(1)}x ATR
           </p>
         </div>
 
-        <div className="rounded-lg border border-emerald-500/30 bg-[#0F1623] p-3 space-y-1">
+        <div className="min-w-0 rounded-lg border border-emerald-500/30 bg-[#0F1623] p-3 space-y-1">
           <span className="block font-mono text-[10px] uppercase tracking-wider text-emerald-400">
             4. TP1 (Sell 50%)
           </span>
-          <p className="font-mono text-sm font-bold text-emerald-300 tabular-nums">
+          <p translate="no" className="notranslate font-mono text-sm font-bold text-emerald-300 tabular-nums">
             {formatPrice(smartPlan.tp1)}
           </p>
-          <p className="font-mono text-[11px] text-emerald-400 tabular-nums">
+          <p translate="no" className="notranslate font-mono text-[11px] text-emerald-400 tabular-nums">
             +{smartPlan.tp1Pct.toFixed(1)}% · +{smartPlan.tp1AtrMultiple.toFixed(1)}x ATR · 1:{smartPlan.rrTp1.toFixed(1)}
           </p>
         </div>
 
-        <div className="rounded-lg border border-emerald-500/40 bg-[#0F1623] p-3 space-y-1">
+        <div className="min-w-0 sm:col-span-2 lg:col-span-1 rounded-lg border border-emerald-500/40 bg-[#0F1623] p-3 space-y-1">
           <span className="block font-mono text-[10px] uppercase tracking-wider text-emerald-300">
             5. TP2 (Max Target 50%)
           </span>
-          <p className="font-mono text-sm font-bold text-emerald-200 tabular-nums">
+          <p translate="no" className="notranslate font-mono text-sm font-bold text-emerald-200 tabular-nums">
             {formatPrice(smartPlan.tp2)}
           </p>
-          <p className="font-mono text-[11px] text-emerald-300 tabular-nums">
+          <p translate="no" className="notranslate font-mono text-[11px] text-emerald-300 tabular-nums">
             +{smartPlan.tp2Pct.toFixed(1)}% · +{smartPlan.tp2AtrMultiple.toFixed(1)}x ATR · 1:{smartPlan.rrTp2.toFixed(1)}
           </p>
         </div>
@@ -852,12 +867,15 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-slate-300">
             Expectancy{' '}
-            <strong className="text-cyan-300">E = (Pw × W) − (Pl × L) − C</strong> = ({(smartPlan.expectancy.pw * 100).toFixed(1)}% × +
-            {smartPlan.expectancy.wPct}%) − ({(smartPlan.expectancy.pl * 100).toFixed(1)}% × {smartPlan.expectancy.lPct}%) −{' '}
-            {smartPlan.expectancy.cPct}%
+            <span translate="no" className="notranslate">
+              <strong className="text-cyan-300">E = (Pw × W) − (Pl × L) − C</strong> = ({(smartPlan.expectancy.pw * 100).toFixed(1)}% × +
+              {smartPlan.expectancy.wPct}%) − ({(smartPlan.expectancy.pl * 100).toFixed(1)}% × {smartPlan.expectancy.lPct}%) −{' '}
+              {smartPlan.expectancy.cPct}%
+            </span>
           </span>
           <span
-            className={`font-semibold ${
+            translate="no"
+            className={`notranslate font-semibold ${
               smartPlan.expectancy.expectedPct >= 10
                 ? 'text-emerald-400'
                 : smartPlan.expectancy.expectedPct > 0

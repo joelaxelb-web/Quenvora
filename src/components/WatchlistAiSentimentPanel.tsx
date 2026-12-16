@@ -191,17 +191,20 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
             </h2>
             {insights && !insights.empty && (
               <span
-                className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums whitespace-nowrap ${getBiasBadgeClass(
+                className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${getBiasBadgeClass(
                   insights.overallBias
                 )}`}
               >
                 {insights.overallBias === 'Bullish' ? (
-                  <TrendingUp className="h-3 w-3" />
+                  <TrendingUp className="h-3 w-3 shrink-0" />
                 ) : insights.overallBias === 'Bearish' ? (
-                  <TrendingDown className="h-3 w-3" />
+                  <TrendingDown className="h-3 w-3 shrink-0" />
                 ) : null}
                 <span>
-                  {insights.overallBias} · {insights.overallScore}/100
+                  {insights.overallBias} ·{' '}
+                  <span translate="no" className="notranslate">
+                    {insights.overallScore}/100
+                  </span>
                 </span>
               </span>
             )}
@@ -213,9 +216,9 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
           {insights && !insights.empty && (
-            <span className="rounded border border-slate-700 bg-[#090D16] px-2.5 py-1 font-mono text-[10px] text-slate-300 whitespace-nowrap">
+            <span className="rounded border border-slate-700 bg-[#090D16] px-2.5 py-1 font-mono text-[10px] text-slate-300">
               {insights.engine === 'gemini-search-grounding'
                 ? 'Gemini Search & X Grounding'
                 : 'Live RSS X & Media Wire'}
@@ -226,9 +229,9 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
               type="button"
               onClick={() => void fetchInsights(true)}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50 transition-colors shrink-0"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${loading ? 'animate-spin' : ''}`} />
               <span>Refresh AI Insights</span>
             </button>
           )}
@@ -258,8 +261,15 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
                     className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0F1623] px-2.5 sm:px-3 py-1.5 font-mono text-[11px] sm:text-xs text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors"
                   >
                     <Bookmark className="h-3 w-3 text-amber-400 shrink-0" />
-                    <span className="truncate">Watch &amp; Analyze AI · {tok.symbol}</span>
-                    <span className="text-[10px] text-slate-400 shrink-0">({chainMeta.shortLabel})</span>
+                    <span className="truncate">
+                      Watch &amp; Analyze AI ·{' '}
+                      <span translate="no" className="notranslate">
+                        {tok.symbol}
+                      </span>
+                    </span>
+                    <span translate="no" className="notranslate text-[10px] text-slate-400 shrink-0">
+                      ({chainMeta.shortLabel})
+                    </span>
                   </button>
                 );
               })}
@@ -328,27 +338,37 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
                   return (
                     <article
                       key={`${item.chainId || 'chain'}-${item.mint.toLowerCase()}-${idx}`}
-                      className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 flex flex-col justify-between gap-3 hover:border-slate-700 transition-colors"
+                      className="min-w-0 overflow-hidden rounded-lg border border-slate-800 bg-[#090D16] p-3.5 flex flex-col justify-between gap-3 hover:border-slate-700 transition-colors"
                     >
                       <div className="space-y-2.5">
                         {/* Coin Header */}
-                        <div className="flex items-start justify-between gap-2">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-display text-sm font-bold text-slate-50">
+                              <span
+                                translate="no"
+                                className="notranslate font-display text-sm font-bold text-slate-50"
+                              >
                                 {item.symbol}
                               </span>
-                              <span className="rounded border border-slate-700 bg-[#0F1623] px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                              <span
+                                translate="no"
+                                className="notranslate rounded border border-slate-700 bg-[#0F1623] px-1.5 py-0.5 font-mono text-[10px] text-slate-400"
+                              >
                                 {chainMeta.shortLabel}
                               </span>
                               {typeof item.priceUsd === 'number' && item.priceUsd > 0 && (
-                                <span className="font-mono text-[11px] text-slate-300 tabular-nums">
+                                <span
+                                  translate="no"
+                                  className="notranslate font-mono text-[11px] text-slate-300 tabular-nums"
+                                >
                                   {formatPrice(item.priceUsd)}
                                 </span>
                               )}
                               {typeof item.priceChange24h === 'number' && (
                                 <span
-                                  className={`font-mono text-[10px] tabular-nums ${
+                                  translate="no"
+                                  className={`notranslate font-mono text-[10px] tabular-nums ${
                                     item.priceChange24h >= 0
                                       ? 'text-emerald-400'
                                       : 'text-red-400'
@@ -362,11 +382,14 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
                           </div>
 
                           <span
-                            className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums whitespace-nowrap shrink-0 ${getBiasBadgeClass(
+                            className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums shrink-0 ${getBiasBadgeClass(
                               item.sentiment
                             )}`}
                           >
-                            {item.sentiment} {item.sentimentScore}
+                            {item.sentiment}{' '}
+                            <span translate="no" className="notranslate">
+                              {item.sentimentScore}
+                            </span>
                           </span>
                         </div>
 
@@ -377,13 +400,13 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
                         <div className="space-y-1.5 rounded-md border border-slate-800/80 bg-[#0F1623] p-2.5 text-[11px]">
                           <div className="flex items-start gap-1.5 text-sky-200">
                             <MessageSquare className="h-3.5 w-3.5 text-sky-400 shrink-0 mt-0.5" />
-                            <span className="leading-snug">
+                            <span className="leading-snug min-w-0 break-words">
                               <strong className="text-sky-300">X:</strong> {item.xBuzzHighlight}
                             </span>
                           </div>
                           <div className="flex items-start gap-1.5 text-slate-300">
                             <Newspaper className="h-3.5 w-3.5 text-amber-400 shrink-0 mt-0.5" />
-                            <span className="leading-snug">
+                            <span className="leading-snug min-w-0 break-words">
                               <strong className="text-slate-200">Media:</strong> {item.mediaHeadline}
                             </span>
                           </div>
@@ -392,7 +415,7 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
 
                       {/* Footer Actions */}
                       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-2">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           {matchedMarket && (
                             <button
                               type="button"
@@ -400,9 +423,9 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
                                 onSelectToken(matchedMarket);
                                 onOpenChart(matchedMarket);
                               }}
-                              className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-[11px] font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 whitespace-nowrap shrink-0"
+                              className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-[11px] font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 shrink-0"
                             >
-                              <BarChart2 className="h-3 w-3" />
+                              <BarChart2 className="h-3 w-3 shrink-0" />
                               <span>Chart</span>
                             </button>
                           )}
@@ -410,20 +433,20 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
                             href={xSearchUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 rounded border border-sky-500/35 bg-sky-500/10 px-2 py-1 text-[11px] font-medium text-sky-200 hover:bg-sky-500/20 whitespace-nowrap shrink-0"
+                            className="inline-flex items-center gap-1 rounded border border-sky-500/35 bg-sky-500/10 px-2 py-1 text-[11px] font-medium text-sky-200 hover:bg-sky-500/20 shrink-0"
                           >
                             <span>Live X</span>
-                            <ExternalLink className="h-2.5 w-2.5" />
+                            <ExternalLink className="h-2.5 w-2.5 shrink-0" />
                           </a>
                           {item.sourceUrl && (
                             <a
                               href={item.sourceUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-[11px] font-medium text-slate-300 hover:text-white whitespace-nowrap shrink-0"
+                              className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-[11px] font-medium text-slate-300 hover:text-white shrink-0"
                             >
                               <span>News</span>
-                              <ExternalLink className="h-2.5 w-2.5" />
+                              <ExternalLink className="h-2.5 w-2.5 shrink-0" />
                             </a>
                           )}
                         </div>
@@ -432,9 +455,9 @@ export const WatchlistAiSentimentPanel: React.FC<WatchlistAiSentimentPanelProps>
                           type="button"
                           onClick={() => onToggleWatchlist(item.mint)}
                           title="Remove from Watchlist"
-                          className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10px] text-amber-300 hover:bg-amber-500/10 whitespace-nowrap shrink-0"
+                          className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10px] text-amber-300 hover:bg-amber-500/10 shrink-0"
                         >
-                          <Bookmark className="h-3 w-3 fill-amber-400 text-amber-400" />
+                          <Bookmark className="h-3 w-3 fill-amber-400 text-amber-400 shrink-0" />
                           <span>Saved</span>
                         </button>
                       </div>

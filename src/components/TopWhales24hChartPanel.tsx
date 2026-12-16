@@ -715,12 +715,12 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-center">
           {/* Left: Recharts Bar Distribution */}
-          <div className="lg:col-span-7 rounded-lg border border-slate-800/90 bg-[#090D16] p-4 space-y-3">
+          <div className="lg:col-span-7 min-w-0 overflow-hidden rounded-lg border border-slate-800/90 bg-[#090D16] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-medium text-slate-300">
                 24h Buy Capital vs Net Accumulation (USD)
               </span>
-              <span className="font-mono text-emerald-400 tabular-nums">
+              <span translate="no" className="notranslate font-mono text-emerald-400 tabular-nums">
                 Total Top 5: {formatCompactUsd(totalTop5BuyUsd)}
               </span>
             </div>
@@ -729,7 +729,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
           </div>
 
           {/* Right: 5 Whale Breakdown with 1-Click Follow & Auto-Copy */}
-          <div className="lg:col-span-5 divide-y divide-slate-800/70 rounded-lg border border-slate-800/90 bg-[#090D16]">
+          <div className="lg:col-span-5 min-w-0 overflow-hidden divide-y divide-slate-800/70 rounded-lg border border-slate-800/90 bg-[#090D16]">
             {whales.map((w, idx) => {
               const isFollowed = followedWhales.some(
                 (fw) => fw.walletAddress === w.walletAddress
@@ -747,19 +747,21 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
                   className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
                 >
                   <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-2 font-mono">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono">
                       <span
-                        className="font-semibold"
+                        translate="no"
+                        className="notranslate font-semibold"
                         style={{ color: BAR_COLORS[idx % BAR_COLORS.length] }}
                       >
                         #{idx + 1}
                       </span>
                       <Wallet className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                      <span className="font-semibold text-slate-100 truncate">
+                      <span translate="no" className="notranslate font-semibold text-slate-100 truncate">
                         {shortenAddress(w.walletAddress, 5)}
                       </span>
                       <span
-                        className={`rounded border px-1 py-0.5 font-mono text-[9px] font-semibold ${wChain.badgeClass}`}
+                        translate="no"
+                        className={`notranslate rounded border px-1 py-0.5 font-mono text-[9px] font-semibold ${wChain.badgeClass}`}
                       >
                         {wChain.shortLabel}
                       </span>
@@ -767,8 +769,16 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
                       <span className="text-slate-400 tabular-nums">{sharePct}% share</span>
                     </div>
                     <p className="font-mono text-[11px] text-slate-400 tabular-nums">
-                      Bought {formatCompactUsd(w.buyVolumeUsd)} · WR {w.winRatePct}% · Focus:{' '}
-                      <span className="text-slate-200">
+                      Bought{' '}
+                      <span translate="no" className="notranslate">
+                        {formatCompactUsd(w.buyVolumeUsd)}
+                      </span>{' '}
+                      · WR{' '}
+                      <span translate="no" className="notranslate">
+                        {w.winRatePct}%
+                      </span>{' '}
+                      · Focus:{' '}
+                      <span translate="no" className="notranslate text-slate-200">
                         {w.accumulatingAssets[0]?.symbol ?? wChain.nativeSymbol}
                       </span>
                     </p>
@@ -780,7 +790,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
                       disabled={isCopied || copyingAddr === w.walletAddress || autoCopyingAll}
                       onClick={() => void handleAutoCopySingle(w)}
                       title={`Create 5% Auto-Copy strategy (${perWhaleAllocationSol} SOL)`}
-                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors shrink-0 ${
                         isCopied
                           ? 'border border-cyan-500/40 bg-cyan-500/15 text-cyan-300'
                           : 'border border-cyan-500/40 bg-cyan-500/10 text-cyan-200 hover:bg-cyan-500/20'
@@ -803,7 +813,7 @@ export const TopWhales24hChartPanel: React.FC<TopWhales24hChartPanelProps> = Rea
                       type="button"
                       disabled={isFollowed || followingAddr === w.walletAddress}
                       onClick={() => void handleFollow(w)}
-                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors shrink-0 ${
                         isFollowed
                           ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                           : 'border border-slate-700 bg-slate-800 text-slate-200 hover:border-cyan-500/50 hover:text-cyan-300'

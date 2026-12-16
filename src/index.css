@@ -54,6 +54,46 @@
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
+
+  /* Prevent CSS grid track blowout on laptop split workspaces */
+  [class*="lg:col-span-"],
+  [class*="xl:col-span-"] {
+    min-width: 0;
+  }
+
+  /* Chrome Auto-Translate wrapper tags & automatic UI layout adaptation */
+  font {
+    vertical-align: inherit;
+    font-family: inherit;
+    max-width: 100%;
+  }
+
+  html.translated-ltr button:not(.notranslate):not(.qv-ticker-item):not([translate='no']),
+  html.translated-rtl button:not(.notranslate):not(.qv-ticker-item):not([translate='no']),
+  html.translated-ltr a:not(.notranslate):not(.qv-ticker-item):not([translate='no']),
+  html.translated-rtl a:not(.notranslate):not(.qv-ticker-item):not([translate='no']),
+  html.translated-ltr [role='tab']:not(.notranslate):not([translate='no']),
+  html.translated-rtl [role='tab']:not(.notranslate):not([translate='no']) {
+    white-space: normal !important;
+    height: auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: break-word;
+    line-height: 1.25;
+    text-align: center;
+  }
+
+  html.translated-ltr .whitespace-nowrap:not(.notranslate):not([translate='no']):not(.qv-ticker-track):not(.qv-ticker-item),
+  html.translated-rtl .whitespace-nowrap:not(.notranslate):not([translate='no']):not(.qv-ticker-track):not(.qv-ticker-item) {
+    white-space: normal !important;
+    overflow-wrap: break-word;
+  }
+
+  html.translated-ltr header nav,
+  html.translated-rtl header nav {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+  }
 }
 
 .btn-primary {

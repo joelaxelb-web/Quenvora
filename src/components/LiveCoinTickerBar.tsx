@@ -209,9 +209,10 @@ export const LiveCoinTickerBar: React.FC<LiveCoinTickerBarProps> = React.memo(
                         <button
                           key={`${passIdx}-${tok.chainId || 'chain'}-${tok.mint}-${idx}`}
                           type="button"
+                          translate="no"
                           tabIndex={passIdx === 1 ? -1 : undefined}
                           onClick={() => onSelectToken(tok)}
-                          className={`qv-ticker-item group inline-flex items-baseline gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 text-left text-xs rounded-md border border-transparent px-2 py-0.5 focus-visible:outline-1 focus-visible:outline-[#2DE2B1] ${
+                          className={`notranslate qv-ticker-item group inline-flex items-baseline gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 text-left text-xs rounded-md border border-transparent px-2 py-0.5 focus-visible:outline-1 focus-visible:outline-[#2DE2B1] ${
                             holidayTheme === 'moonlit_night'
                               ? 'hover:border-indigo-200/25 hover:bg-indigo-200/[0.08] hover:shadow-[0_2px_10px_rgba(129,140,248,0.18)]'
                               : 'hover:border-white/15 hover:bg-white/[0.06] hover:shadow-[0_2px_10px_rgba(45,226,177,0.12)]'

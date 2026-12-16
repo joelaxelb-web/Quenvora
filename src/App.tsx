@@ -4880,7 +4880,7 @@ export default function App() {
       <GlobalRefreshBar />
       {/* Montra-Inspired Clean 3-Zone Header with Quenvora Logo */}
       <header className={`sticky top-0 z-30 border-b backdrop-blur-sm transition-colors duration-300 ${headerThemeClass}`}>
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2.5 sm:gap-6 xl:gap-8 px-3 sm:px-6 py-2 sm:py-3">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2.5 sm:gap-4 xl:gap-6 px-3 sm:px-6 py-2 sm:py-2.5 min-w-0">
           {/* Zone 1: Theme-Adaptive Icon + QUENVORA Wordmark + Centered Tagline Lockup */}
           <a
             href="#top"
@@ -4888,7 +4888,8 @@ export default function App() {
               e.preventDefault();
               setActiveView('market');
             }}
-            className="group inline-flex flex-col items-center bg-transparent whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2DE2B1] rounded"
+            translate="no"
+            className="notranslate group inline-flex flex-col items-center bg-transparent whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2DE2B1] rounded"
             aria-label="Quenvora Home"
           >
             <span className="inline-flex items-center gap-1.5 sm:gap-2.5">
@@ -4964,10 +4965,10 @@ export default function App() {
             </span>
           </a>
 
-          {/* Zone 2: Clean Single-Line Editorial Navigation Links (Laptop/Desktop) */}
+          {/* Zone 2: Responsive Wrapping Navigation Links (Laptop/Desktop + Chrome Translate Safe) */}
           <nav
             aria-label="Quenvora Main Navigation"
-            className="hidden lg:flex items-center gap-4 xl:gap-6 text-[13px] font-medium"
+            className="hidden lg:flex min-w-0 flex-1 flex-wrap items-center justify-center gap-x-3 gap-y-1 xl:gap-x-5 text-xs xl:text-[13px] font-medium"
           >
             {(
               [
@@ -4998,17 +4999,17 @@ export default function App() {
                 key={navItem.id}
                 type="button"
                 onClick={() => setActiveView(navItem.id)}
-                className={`relative py-1 transition-colors whitespace-nowrap shrink-0 ${
+                className={`relative px-1 py-1.5 leading-tight text-center transition-colors ${
                   navItem.isActive
                     ? 'text-[#F2F6FC] font-semibold'
                     : 'text-slate-400 hover:text-[#F2F6FC]'
                 }`}
               >
-                {navItem.label}
+                <span>{navItem.label}</span>
                 {navItem.isActive && (
                   <span
                     aria-hidden="true"
-                    className={`absolute inset-x-0 -bottom-[13px] h-[2px] ${navUnderlineClass}`}
+                    className={`absolute inset-x-0 bottom-0 h-[2px] ${navUnderlineClass}`}
                   />
                 )}
               </button>
@@ -5016,7 +5017,7 @@ export default function App() {
           </nav>
 
           {/* Zone 3: Official X Link + Primary Wallet Action (Top-Right Corner) */}
-          <div className="shrink-0 flex items-center gap-2 sm:gap-2.5">
+          <div className="shrink-0 flex items-center gap-2 sm:gap-2.5 max-w-full">
             <a
               href={QUENVORA_X_URL}
               target="_blank"
@@ -5035,7 +5036,8 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveView('portfolio')}
-                className={`inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 sm:gap-2 rounded-md border px-2.5 sm:px-3.5 py-1.5 sm:py-2 font-mono text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                translate="no"
+                className={`notranslate inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 sm:gap-2 rounded-md border px-2.5 sm:px-3.5 py-1.5 sm:py-2 font-mono text-xs font-medium transition-colors shrink-0 ${
                   holidayTheme === 'natal'
                     ? 'qv-snow-cap border-amber-300/50 bg-gradient-to-r from-emerald-900/90 to-red-900/80 text-white hover:brightness-110'
                     : holidayTheme === 'moonlit_night'
@@ -5046,9 +5048,9 @@ export default function App() {
                 }`}
               >
                 {walletSession.verified ? (
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#2DE2B1]" />
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#2DE2B1] shrink-0" />
                 ) : (
-                  <Wallet className="h-3.5 w-3.5 text-slate-400" />
+                  <Wallet className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                 )}
                 <span>{shortenAddress(walletSession.address, 4)}</span>
               </button>
@@ -5056,7 +5058,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveView('portfolio')}
-                className="btn-primary inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 sm:gap-2 rounded-md px-2.5 sm:px-4 py-1.5 sm:py-2 text-[11.5px] sm:text-xs whitespace-nowrap shrink-0"
+                className="btn-primary inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 sm:gap-2 rounded-md px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11.5px] sm:text-xs leading-tight shrink-0"
               >
                 <Wallet className="h-3.5 w-3.5 shrink-0" />
                 <span>Connect Wallet</span>
@@ -5786,7 +5788,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveView('market')}
-                  className={`inline-flex min-h-[38px] sm:min-h-0 items-center justify-center rounded-md px-2 sm:px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`inline-flex min-h-[38px] sm:min-h-0 items-center justify-center rounded-md px-2.5 sm:px-3 py-1.5 text-xs font-medium text-center leading-snug transition-colors ${
                     activeView === 'market'
                       ? holidayTheme === 'natal'
                         ? 'qv-snow-cap-sm bg-gradient-to-r from-red-600/90 to-emerald-700/90 text-white'
@@ -5802,7 +5804,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveView('sentiment')}
-                  className={`inline-flex min-h-[38px] sm:min-h-0 items-center justify-center rounded-md px-2 sm:px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`inline-flex min-h-[38px] sm:min-h-0 items-center justify-center rounded-md px-2.5 sm:px-3 py-1.5 text-xs font-medium text-center leading-snug transition-colors ${
                     activeView === 'sentiment'
                       ? holidayTheme === 'natal'
                         ? 'qv-snow-cap-sm bg-gradient-to-r from-emerald-700/90 to-red-600/90 text-white'
@@ -6219,10 +6221,10 @@ export default function App() {
             : 'border-white/[0.08] bg-[#080E1A]/90'
         }`}
       >
-        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 px-4 sm:px-6 py-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
-          <div className="space-y-1 min-w-0 lg:max-w-md">
+        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 px-4 sm:px-6 py-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6 min-w-0">
+          <div className="space-y-1 min-w-0 lg:flex-1 lg:max-w-md">
             <div className="flex flex-wrap items-center gap-3">
-              <div className="inline-flex flex-col items-center shrink-0">
+              <div translate="no" className="notranslate inline-flex flex-col items-center shrink-0">
                 <span className="inline-flex items-center gap-2">
                   <svg aria-hidden="true" viewBox="0 0 38 36" className="h-5 w-auto shrink-0" fill="none">
                     <path
@@ -6301,8 +6303,8 @@ export default function App() {
             </p>
           </div>
 
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-2.5 max-w-full shrink-0 pb-0.5 lg:pb-0">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400 whitespace-nowrap shrink-0">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 max-w-full min-w-0 pb-0.5 lg:pb-0">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400 shrink-0">
               Official Socials
             </span>
             <a
@@ -6321,7 +6323,7 @@ export default function App() {
                   holidayTheme === 'moonlit_night' ? 'group-hover:text-amber-200' : 'group-hover:text-[#2DE2B1]'
                 }`}
               />
-              <span className="font-mono">@quenvora</span>
+              <span translate="no" className="notranslate font-mono">@quenvora</span>
               <ExternalLink
                 className={`h-3 w-3 text-slate-400 transition-colors shrink-0 ${
                   holidayTheme === 'moonlit_night' ? 'group-hover:text-amber-200' : 'group-hover:text-[#2DE2B1]'
@@ -6344,7 +6346,7 @@ export default function App() {
                   holidayTheme === 'moonlit_night' ? 'group-hover:text-amber-200' : 'group-hover:text-[#2DE2B1]'
                 }`}
               />
-              <span className="font-mono">@quenvora.chainlabs</span>
+              <span translate="no" className="notranslate font-mono">@quenvora.chainlabs</span>
               <ExternalLink
                 className={`h-3 w-3 text-slate-400 transition-colors shrink-0 ${
                   holidayTheme === 'moonlit_night' ? 'group-hover:text-amber-200' : 'group-hover:text-[#2DE2B1]'
@@ -6367,7 +6369,7 @@ export default function App() {
                   holidayTheme === 'moonlit_night' ? 'group-hover:text-amber-200' : 'group-hover:text-[#2DE2B1]'
                 }`}
               />
-              <span className="font-mono">@quenvora.chainlabs</span>
+              <span translate="no" className="notranslate font-mono">@quenvora.chainlabs</span>
               <ExternalLink
                 className={`h-3 w-3 text-slate-400 transition-colors shrink-0 ${
                   holidayTheme === 'moonlit_night' ? 'group-hover:text-amber-200' : 'group-hover:text-[#2DE2B1]'

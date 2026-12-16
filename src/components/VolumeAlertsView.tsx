@@ -406,9 +406,9 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
     <div className="space-y-6">
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
       {/* Left: Rule Configuration */}
-      <div className="lg:col-span-5 rounded-xl border border-slate-800 bg-[#0F1623] p-6 space-y-5">
-        <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
-          <div>
+      <div className="lg:col-span-5 min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-[#0F1623] p-5 sm:p-6 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
+          <div className="min-w-0 flex-1">
             <h2 className="font-display text-base font-semibold text-slate-100">
               Volume Spike &amp; Whale Detection Rules
             </h2>
@@ -419,13 +419,13 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
           <button
             type="button"
             onClick={() => onUpdateConfig({ ...config, enabled: !config.enabled })}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-center text-xs font-semibold transition-colors leading-tight ${
               config.enabled
                 ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
                 : 'border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            {config.enabled ? <Bell className="h-3.5 w-3.5" /> : <BellOff className="h-3.5 w-3.5" />}
+            {config.enabled ? <Bell className="h-3.5 w-3.5 shrink-0" /> : <BellOff className="h-3.5 w-3.5 shrink-0" />}
             <span>{config.enabled ? 'Active' : 'Disabled'}</span>
           </button>
         </div>
@@ -484,7 +484,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
 
         {/* Frequency Anti-Spam Filter 24/7 */}
         <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-medium text-slate-300">24/7 Notification Frequency (Anti-Spam)</span>
             <span className="font-mono text-[11px] text-emerald-400">
               {config.frequencyMode === 'vol_100k'
@@ -506,7 +506,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => onUpdateConfig({ ...config, frequencyMode: opt.id })}
-                className={`min-h-[38px] sm:min-h-0 rounded-md px-2 py-1.5 text-xs sm:text-[11px] font-medium transition-colors whitespace-normal sm:whitespace-nowrap ${
+                className={`min-h-[38px] sm:min-h-0 rounded-md px-2 py-1.5 text-center text-xs sm:text-[11px] font-medium transition-colors leading-tight ${
                   config.frequencyMode === opt.id
                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/50'
                     : 'border border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
@@ -520,8 +520,8 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
 
         {/* Profitability Threshold (Minimum Whale Win-Rate %) */}
         <div className="space-y-2.5 border-t border-slate-800/80 pt-4">
-          <div className="flex items-center justify-between text-xs">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="min-w-0 flex-1">
               <span className="font-medium text-slate-200 block">
                 Profitability Threshold (Min Whale Win-Rate)
               </span>
@@ -529,7 +529,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 Only send whale alerts when win rate exceeds this percentage (Web &amp; 24/7 Telegram)
               </span>
             </div>
-            <span className="font-mono font-semibold text-emerald-400 tabular-nums shrink-0">
+            <span translate="no" className="notranslate font-mono font-semibold text-emerald-400 tabular-nums shrink-0">
               {(config.minWhaleWinRatePct ?? 0) > 0
                 ? `> ${config.minWhaleWinRatePct}% WR`
                 : 'All (0%)'}
@@ -595,8 +595,8 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
 
         {/* Optimal Entry Timing Gate (Anti-Late / Anti-FOMO) */}
         <div className="space-y-2 border-t border-slate-800/80 pt-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-0.5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-0.5">
               <div className="flex items-center gap-1.5 text-xs font-medium text-slate-200">
                 <ShieldCheck className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
                 <span>Notify Only at Optimal Entry Timing</span>
@@ -614,7 +614,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                   onlyOptimalEntry: config.onlyOptimalEntry === false,
                 })
               }
-              className={`rounded-md border px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              className={`rounded-md border px-3 py-1 text-center text-xs font-semibold transition-colors leading-tight ${
                 config.onlyOptimalEntry !== false
                   ? 'border-cyan-500/50 bg-cyan-500/20 text-cyan-200'
                   : 'border-slate-700 bg-slate-800 text-slate-400'
@@ -626,20 +626,20 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
         </div>
 
         {/* Audio & Browser Notification Channels */}
-        <div className="space-y-3 border-t border-slate-80 pt-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs text-slate-200">
+        <div className="space-y-3 border-t border-slate-800 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs text-slate-200 min-w-0">
               {config.soundEnabled ? (
-                <Volume2 className="h-4 w-4 text-emerald-400" />
+                <Volume2 className="h-4 w-4 text-emerald-400 shrink-0" />
               ) : (
-                <VolumeX className="h-4 w-4 text-slate-500" />
+                <VolumeX className="h-4 w-4 text-slate-500 shrink-0" />
               )}
               <span>Alert Sound (Audio Chime)</span>
             </div>
             <button
               type="button"
               onClick={() => onUpdateConfig({ ...config, soundEnabled: !config.soundEnabled })}
-              className={`rounded-md border px-3 py-1 text-xs font-medium transition-colors ${
+              className={`rounded-md border px-3 py-1 text-xs font-medium transition-colors shrink-0 ${
                 config.soundEnabled
                   ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                   : 'border-slate-700 bg-slate-800 text-slate-400'
@@ -649,8 +649,8 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
             </button>
           </div>
 
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs min-w-0 flex-1">
               <p className="text-slate-200">Desktop Browser Notifications</p>
               <p className="text-[11px] text-slate-500">
                 Permission status:{' '}
@@ -672,7 +672,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                     browserNotifyEnabled: !config.browserNotifyEnabled,
                   })
                 }
-                className={`rounded-md border px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`rounded-md border px-3 py-1 text-xs font-medium transition-colors leading-tight ${
                   config.browserNotifyEnabled
                     ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                     : 'border-slate-700 bg-slate-800 text-slate-400'
@@ -684,7 +684,7 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
               <button
                 type="button"
                 onClick={onRequestBrowserPermission}
-                className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700 transition-colors whitespace-nowrap"
+                className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700 transition-colors leading-tight"
               >
                 Allow Notifications
               </button>
@@ -702,8 +702,8 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
 
         {/* Telegram Bot 24/7 Push Integration */}
         <div className="space-y-3.5 border-t border-slate-800 pt-5">
-          <div className="flex items-start justify-between gap-3">
-            <div>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
               <h3 className="font-display text-sm font-semibold text-slate-100">
                 Telegram Bot Push (24/7 Monitor)
               </h3>
@@ -717,13 +717,13 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
               type="button"
               disabled={tgSaving}
               onClick={() => void handleSaveTelegram(!tgEnabled)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-center text-xs font-semibold transition-colors leading-tight disabled:opacity-50 ${
                 tgEnabled
                   ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
                   : 'border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700'
               }`}
             >
-              <Send className="h-3.5 w-3.5" />
+              <Send className="h-3.5 w-3.5 shrink-0" />
               <span>{tgEnabled ? 'Push Active' : 'Disabled'}</span>
             </button>
           </div>
@@ -779,12 +779,12 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
           </div>
 
           <div className="space-y-2 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-slate-300">Send Volume Spike Alerts</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-slate-300 min-w-0 flex-1">Send Volume Spike Alerts</span>
               <button
                 type="button"
                 onClick={() => setTgVolSpike((v) => !v)}
-                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors shrink-0 ${
                   tgVolSpike
                     ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                     : 'border-slate-700 bg-slate-800 text-slate-400'
@@ -793,14 +793,14 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 {tgVolSpike ? 'Active' : 'Off'}
               </button>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-300">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-slate-300 min-w-0 flex-1">
                 Send Price Target Alerts ({priceTargetsList.length} coins)
               </span>
               <button
                 type="button"
                 onClick={() => setTgPriceTarget((v) => !v)}
-                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors shrink-0 ${
                   tgPriceTarget
                     ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                     : 'border-slate-700 bg-slate-800 text-slate-400'
@@ -809,12 +809,12 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 {tgPriceTarget ? 'Active' : 'Off'}
               </button>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-300">Send Repeat-Buying Profitable Whale Alerts</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-slate-300 min-w-0 flex-1">Send Repeat-Buying Profitable Whale Alerts</span>
               <button
                 type="button"
                 onClick={() => setTgWhaleRepeat((v) => !v)}
-                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors shrink-0 ${
                   tgWhaleRepeat
                     ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                     : 'border-slate-700 bg-slate-800 text-slate-400'
@@ -823,12 +823,12 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 {tgWhaleRepeat ? 'Active' : 'Off'}
               </button>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-300">Send Followed Whale Buy &amp; Sell Warnings</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-slate-300 min-w-0 flex-1">Send Followed Whale Buy &amp; Sell Warnings</span>
               <button
                 type="button"
                 onClick={() => setTgFollowedWhales((v) => !v)}
-                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors shrink-0 ${
                   tgFollowedWhales
                     ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                     : 'border-slate-700 bg-slate-800 text-slate-400'
@@ -837,12 +837,12 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 {tgFollowedWhales ? 'Active' : 'Off'}
               </button>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-300">Send Watchlist &amp; Portfolio Coin Updates</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-slate-300 min-w-0 flex-1">Send Watchlist &amp; Portfolio Coin Updates</span>
               <button
                 type="button"
                 onClick={() => setTgWatchlistPortfolio((v) => !v)}
-                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors shrink-0 ${
                   tgWatchlistPortfolio
                     ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                     : 'border-slate-700 bg-slate-800 text-slate-400'
@@ -851,14 +851,14 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 {tgWatchlistPortfolio ? 'Active' : 'Off'}
               </button>
             </div>
-            <div className="flex items-center justify-between border-t border-slate-800/80 pt-2">
-              <span className="text-cyan-200 font-medium">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2">
+              <span className="text-cyan-200 font-medium min-w-0 flex-1">
                 Send Swing Trade Alerts (Fib 0.618–0.786 + Oversold)
               </span>
               <button
                 type="button"
                 onClick={() => setTgSwingFibOversold((v) => !v)}
-                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors shrink-0 ${
                   tgSwingFibOversold
                     ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300'
                     : 'border-slate-700 bg-slate-800 text-slate-400'
@@ -909,10 +909,10 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
       </div>
 
       {/* Right: Chronological Alert Logs, Wallet Tx History, Price Targets & Telegram Logs */}
-      <div className="lg:col-span-7 rounded-xl border border-slate-800 bg-[#0F1623]">
+      <div className="lg:col-span-7 min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-[#0F1623]">
         <div className="space-y-3 border-b border-slate-800 px-5 py-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
+            <div className="min-w-0 flex-1">
               <h3 className="font-display text-base font-semibold text-slate-100">
                 Notification Logs &amp; Transaction History (CSV Export)
               </h3>
@@ -927,10 +927,10 @@ export const VolumeAlertsView: React.FC<VolumeAlertsViewProps> = ({
                 onClick={handleExportLast24hData}
                 disabled={alertsLast24h.length === 0}
                 title="Download last 24h notification history as CSV"
-                className="inline-flex items-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 disabled:opacity-40 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-center text-xs font-semibold text-sky-300 hover:bg-sky-500/25 disabled:opacity-40 transition-colors leading-tight"
               >
                 <Download className="h-3.5 w-3.5 shrink-0" />
-                Export Data (24h · {alertsLast24h.length})
+                <span>Export Data (24h · {alertsLast24h.length})</span>
               </button>
 
               <select
