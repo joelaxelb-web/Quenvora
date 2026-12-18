@@ -4888,6 +4888,7 @@ async function auditStaticPoolWithRealOnChain(
     totalAccumulatedUsd,
   });
 
+  const isNewStrict = source === 'newly_released_strict';
   const strictFailures: string[] = [];
   if (whaleMetrics.winRatePct < 70) strictFailures.push(`Whale win-rate ${whaleMetrics.winRatePct}% < 70%`);
   if (totalAccumulatedUsd < 1000) strictFailures.push(`Whale accumulation $${totalAccumulatedUsd.toLocaleString('en-US')} < $1,000`);
@@ -4895,28 +4896,38 @@ async function auditStaticPoolWithRealOnChain(
   if (!freezeDisabled) strictFailures.push('Freeze still active');
   if (devDumpDetected) strictFailures.push('Dump pressure detected');
   if (clampedScore < 72) strictFailures.push(`Safety score ${clampedScore} < 72`);
-  if (source === 'newly_released_strict') {
-    const active5mBreakout =
-      tok.priceChange5m >= 0.4 &&
-      tok.priceChange5m <= 30 &&
-      buyRatio5m >= 52 &&
-      tok.txns5mBuys >= 2 &&
-      tok.volume5m >= 80;
-    const steady1hContinuation =
-      tok.priceChange1h >= 3.0 &&
-      tok.priceChange1h <= 55 &&
-      tok.priceChange5m >= 0.0 &&
-      tok.buyRatio1h >= 0.54 &&
-      tok.volume1h >= 2_500;
-    if (tok.liquidityUsd < 8_000) strictFailures.push('Liquidity < $8K');
-    if (!active5mBreakout && !steady1hContinuation) strictFailures.push('Momentum not rising cleanly');
-    if (tok.priceChange1h < -2 || tok.priceChange1h > 55) strictFailures.push('1h trend outside early rising band');
-    if (pairAgeHours !== null && pairAgeHours > 24 && tok.priceChange24h > 250) {
-      strictFailures.push('24h move already extended');
+  if (tok.liquidityUsd < (isNewStrict ? 10_000 : 4_000)) {
+    strictFailures.push(`Liquidity < $${isNewStrict ? '10K' : '4K'}`);
+  }
+  if (isNewStrict && tok.volume1h < 3_000 && tok.txns1hBuys < 20) {
+    strictFailures.push('1h traction too thin');
+  }
+  if (isNewStrict && tok.marketCap > 2_500_000) {
+    strictFailures.push('Market cap > $2.5M');
+  }
+  if (isNewStrict && isSolChain) {
+    if (!jupiterCheck || !jupiterCheck.routable) {
+      strictFailures.push('Jupiter swap route unavailable');
+    } else if (jupiterCheck.singleSideImpactPct > 3.0) {
+      strictFailures.push(`Jupiter impact ${jupiterCheck.singleSideImpactPct}% > 3.0%`);
     }
-    if (jupiterCheck && (!jupiterCheck.routable || jupiterCheck.singleSideImpactPct > 4.0)) {
-      strictFailures.push('Jupiter route unavailable or slippage > 4%');
+  }
+  if (isNewStrict) {
+    if (tok.priceChange5m < 0.8 || tok.priceChange5m > 32) {
+      strictFailures.push('5m momentum outside +0.8%..+32%');
     }
+    if (buyRatio5m < 52 || tok.txns5mBuys < 4 || tok.txns5mBuys <= tok.txns5mSells || tok.volume5m < 500) {
+      strictFailures.push('5m buyer dominance too weak');
+    }
+    if (tok.priceChange1h < -2 || tok.priceChange1h > 75) {
+      strictFailures.push('1h move outside -2%..+75%');
+    }
+  } else {
+    if (tok.priceChange5m <= -8) strictFailures.push('5m pullback <= -8%');
+    if (tok.priceChange1h < -12 || tok.priceChange1h > 95) strictFailures.push('1h move outside -12%..+95%');
+  }
+  if ((pairAgeHours === null || pairAgeHours > 24) && tok.priceChange24h > 180) {
+    strictFailures.push('24h move already extended');
   }
   if (expectancy.expectedPct < 10) strictFailures.push(`Expectancy E=${expectancy.expectedPct}% < +10%`);
   if (expectancy.profitFactor < 1.5) strictFailures.push(`Profit Factor ${expectancy.profitFactor.toFixed(2)}x < 1.50x`);
@@ -9419,7 +9430,7 @@ async function dispatchStaticApiFallback(
     const walletKey = getStaticWalletKey(init);
     const cacheKey = `static-followed-early:${walletKey}:${chain}`;
     if (!forceRefresh) {
-      const cached = getCached<EarlyWhaleEntryResponse>(cacheKey, 12_000);
+      const cached = getCached<EarlyWhaleEntryResponse>(cacheKey, 2_500);
       if (cached) return jsonResponse({ ...cached, cached: true });
     }
 
@@ -9472,36 +9483,28 @@ async function dispatchStaticApiFallback(
     }
 
     // 2. Scan REAL newly released & micro-cap pools across target chains using genuine pool trades
-    const tokens = await fetchDexScreenerMarkets(chain, [], forceRefresh ? 0 : 12_000);
+    const tokens = await fetchDexScreenerMarkets(chain, [], forceRefresh ? 0 : 2_500);
     const nowMs = Date.now();
     const followedSet = new Set(activeFollowed.map((w) => w.walletAddress.toLowerCase()));
 
     const candidatePools = tokens
       .filter((t) => {
         if (followedMintsChecked.has(t.mint)) return false;
-        if (t.priceUsd <= 0 || t.liquidityUsd < 8_000 || t.liquidityUsd > 250_000) return false;
-        if (t.marketCap > 3_500_000) return false;
+        if (t.priceUsd <= 0 || t.liquidityUsd < 10_000 || t.liquidityUsd > 250_000) return false;
+        if (t.marketCap > 2_500_000) return false;
+        if (t.volume1h < 3_000 && t.txns1hBuys < 20) return false;
         const ageHours = t.pairCreatedAt ? (nowMs - t.pairCreatedAt) / 3_600_000 : null;
         if (ageHours !== null && ageHours > 72) return false;
-        if (t.priceChange1h < -2 || t.priceChange1h > 55) return false;
-        if (ageHours !== null && ageHours > 24 && t.priceChange24h > 250) return false;
-        const br5m =
-          t.txns5mBuys + t.txns5mSells > 0
-            ? (t.txns5mBuys / (t.txns5mBuys + t.txns5mSells)) * 100
-            : t.buyRatio1h * 100;
-        const active5mBreakout =
-          t.priceChange5m >= 0.4 &&
-          t.priceChange5m <= 30 &&
-          t.txns5mBuys >= 2 &&
-          t.volume5m >= 80 &&
-          br5m >= 52;
-        const steady1hContinuation =
-          t.priceChange1h >= 3.0 &&
-          t.priceChange5m >= 0.0 &&
-          t.buyRatio1h >= 0.54 &&
-          t.volume1h >= 2_500;
-        if (!active5mBreakout && !steady1hContinuation) return false;
-        return t.buyRatio1h >= 0.52 && t.volume1h >= 1_800;
+        const br5 = (t.txns5mBuys + t.txns5mSells) > 0
+          ? (t.txns5mBuys / (t.txns5mBuys + t.txns5mSells)) * 100
+          : t.buyRatio1h * 100;
+        if (t.priceChange5m < 0.8 || t.priceChange5m > 32) return false;
+        if (br5 < 52 || t.txns5mBuys < 4 || t.txns5mBuys <= t.txns5mSells) return false;
+        if (t.volume5m < 500) return false;
+        const has1hSetup = t.priceChange1h >= 1.0 || (t.priceChange5m >= 3.0 && br5 >= 54);
+        if (t.priceChange1h < -2 || t.priceChange1h > 75 || !has1hSetup) return false;
+        if ((ageHours === null || ageHours > 24) && t.priceChange24h > 180) return false;
+        return t.volumeSpikeRatio >= 0.85 || (br5 >= 56 && t.volume5m >= 1_200);
       })
       .sort(
         (a, b) =>
@@ -9509,7 +9512,7 @@ async function dispatchStaticApiFallback(
           b.volumeSpikeRatio * 3.5 -
           (a.priceChange5m * 3 + a.volumeSpikeRatio * 3.5)
       )
-      .slice(0, 8);
+      .slice(0, 10);
 
     const suggestedEntries: EarlyWhaleEntryCoin[] = [];
     const newlyReleasedEntries: EarlyWhaleEntryCoin[] = [];
@@ -9533,30 +9536,6 @@ async function dispatchStaticApiFallback(
       }
       if (entry.liquidityUsd < 50_000 && entry.strictFilterPassed) {
         suggestedEntries.push(entry);
-      }
-    }
-
-    const prevCached = getCached<EarlyWhaleEntryResponse>(cacheKey, 8 * 60_000);
-    if (newlyReleasedEntries.length === 0 && (prevCached?.newlyReleasedEntries?.length ?? 0) > 0) {
-      for (const retained of prevCached!.newlyReleasedEntries!) {
-        const liveMatch = tokens.find((t) => t.mint === retained.mint);
-        if (
-          liveMatch &&
-          liveMatch.priceUsd > (retained.stopLossPriceUsd ?? 0) &&
-          liveMatch.priceChange5m > -4.5 &&
-          liveMatch.liquidityUsd >= 7_000
-        ) {
-          newlyReleasedEntries.push({
-            ...retained,
-            priceUsd: liveMatch.priceUsd,
-            priceChange5m: liveMatch.priceChange5m,
-            priceChange1h: liveMatch.priceChange1h,
-            volume5m: liveMatch.volume5m,
-            volume1h: liveMatch.volume1h,
-            liquidityUsd: liveMatch.liquidityUsd,
-            stickyRetained: true,
-          });
-        }
       }
     }
 

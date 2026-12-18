@@ -524,7 +524,7 @@ async function callSolanaRpc<T>(method: string, params: unknown[]): Promise<{ re
 }
 
 const dexPairByMintCache = new Map<string, { pairs: DexPairRaw[]; timestamp: number }>();
-const DEX_PAIR_FRESH_MS = 4_000;
+const DEX_PAIR_FRESH_MS = 1_500;
 const DEX_PAIR_STALE_MS = 180_000;
 
 async function fetchDexPairsByChainMints(chainId: string, mints: string[]): Promise<DexPairRaw[]> {
@@ -730,7 +730,7 @@ async function fetchMultiChainPumpFunPairs(targetChains: Set<string>, forceRefre
 
   const cacheKey = isAllMode ? 'all-multi' : nonSolanaChains.slice().sort().join(',');
   const cached = multiChainDiscoveryCache.get(cacheKey);
-  const ttlMs = forceRefresh ? 10_000 : 18_000;
+  const ttlMs = forceRefresh ? 4_000 : 8_000;
   if (cached && cached.pairs.length > 0 && Date.now() - cached.timestamp < ttlMs) {
     return cached.pairs;
   }
@@ -871,7 +871,7 @@ let boostedMintsCache: { data: string[]; timestamp: number } | null = null;
 let boostedMintsInFlight: Promise<string[]> | null = null;
 
 async function fetchBoostedSolanaMints(forceRefresh = false): Promise<string[]> {
-  const ttlMs = forceRefresh ? 10_000 : 18_000;
+  const ttlMs = forceRefresh ? 4_000 : 8_000;
   if (boostedMintsCache && boostedMintsCache.data.length > 0 && Date.now() - boostedMintsCache.timestamp < ttlMs) {
     return boostedMintsCache.data;
   }
@@ -995,7 +995,7 @@ let newReleasesMintsCache: { mints: string[]; timestamp: number } | null = null;
 let newReleasesMintsInFlight: Promise<string[]> | null = null;
 
 async function fetchNewlyReleasedSolanaMints(forceRefresh = false): Promise<string[]> {
-  const ttlMs = forceRefresh ? 8_000 : 15_000;
+  const ttlMs = forceRefresh ? 3_500 : 7_000;
   if (newReleasesMintsCache && newReleasesMintsCache.mints.length > 0 && Date.now() - newReleasesMintsCache.timestamp < ttlMs) {
     return newReleasesMintsCache.mints;
   }
@@ -1094,40 +1094,38 @@ async function fetchNewlyReleasedSolanaMints(forceRefresh = false): Promise<stri
         }
       }
 
-      if (geckoNewCount < 15 || collected.size < 45) {
-        const searchQueries = ['pumpswap', 'pump', 'raydium'];
-        const nowSearchMs = Date.now();
-        const searchSettled = await Promise.allSettled(
-          searchQueries.map((q) =>
-            fetch(`https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(q)}`, {
-              headers: { Accept: 'application/json' },
-            })
-          )
-        );
-        for (const sRes of searchSettled) {
-          if (sRes.status !== 'fulfilled' || !sRes.value.ok) continue;
-          try {
-            const json = (await sRes.value.json()) as { pairs?: DexPairRaw[] };
-            const solPairs = (json.pairs ?? [])
-              .filter(
-                (p) =>
-                  (p.chainId ?? '').toLowerCase() === 'solana' &&
-                  p.baseToken?.address &&
-                  p.baseToken.address !== SOL_MINT &&
-                  !STABLE_MINTS_SET.has(p.baseToken.address)
-              )
-              .sort((a, b) => {
-                const aRecent = a.pairCreatedAt && nowSearchMs - a.pairCreatedAt <= 72 * 3_600_000 ? 1 : 0;
-                const bRecent = b.pairCreatedAt && nowSearchMs - b.pairCreatedAt <= 72 * 3_600_000 ? 1 : 0;
-                if (bRecent !== aRecent) return bRecent - aRecent;
-                return (b.pairCreatedAt ?? 0) - (a.pairCreatedAt ?? 0);
-              });
-            for (const p of solPairs) {
-              if (p.baseToken?.address) collected.add(p.baseToken.address);
-            }
-          } catch {
-            // Ignore malformed search fallback
+      const searchQueries = ['pumpswap', 'pump', 'raydium'];
+      const nowSearchMs = Date.now();
+      const searchSettled = await Promise.allSettled(
+        searchQueries.map((q) =>
+          fetch(`https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(q)}`, {
+            headers: { Accept: 'application/json' },
+          })
+        )
+      );
+      for (const sRes of searchSettled) {
+        if (sRes.status !== 'fulfilled' || !sRes.value.ok) continue;
+        try {
+          const json = (await sRes.value.json()) as { pairs?: DexPairRaw[] };
+          const solPairs = (json.pairs ?? [])
+            .filter(
+              (p) =>
+                (p.chainId ?? '').toLowerCase() === 'solana' &&
+                p.baseToken?.address &&
+                p.baseToken.address !== SOL_MINT &&
+                !STABLE_MINTS_SET.has(p.baseToken.address)
+            )
+            .sort((a, b) => {
+              const aRecent = a.pairCreatedAt && nowSearchMs - a.pairCreatedAt <= 72 * 3_600_000 ? 1 : 0;
+              const bRecent = b.pairCreatedAt && nowSearchMs - b.pairCreatedAt <= 72 * 3_600_000 ? 1 : 0;
+              if (bRecent !== aRecent) return bRecent - aRecent;
+              return (b.pairCreatedAt ?? 0) - (a.pairCreatedAt ?? 0);
+            });
+          for (const p of solPairs) {
+            if (p.baseToken?.address) collected.add(p.baseToken.address);
           }
+        } catch {
+          // Ignore malformed search fallback
         }
       }
 
@@ -1149,7 +1147,7 @@ let trendingEstablishedMintsCache: { mints: string[]; timestamp: number } | null
 let trendingEstablishedInFlight: Promise<string[]> | null = null;
 
 async function fetchTrendingEstablishedSolanaMints(forceRefresh = false): Promise<string[]> {
-  const ttlMs = forceRefresh ? 10_000 : 18_000;
+  const ttlMs = forceRefresh ? 4_000 : 8_000;
   if (
     trendingEstablishedMintsCache &&
     trendingEstablishedMintsCache.mints.length > 0 &&
@@ -7290,7 +7288,7 @@ Return structured JSON output in English.
   async function fetchSolanaRpcPoolTradesFallback(pairAddress: string): Promise<GeckoTradeItem[]> {
     const rpcCacheKey = `rpc-pool-trades:${pairAddress}`;
     const existing = geckoCache.get(rpcCacheKey);
-    if (existing && Date.now() - existing.timestamp < 25_000) {
+    if (existing && Date.now() - existing.timestamp < 15_000) {
       return existing.data as GeckoTradeItem[];
     }
 
@@ -7299,9 +7297,9 @@ Return structured JSON output in English.
 
     const { result: sigs } = await callSolanaRpc<
       Array<{ signature: string; err: unknown | null; blockTime: number | null }>
-    >('getSignaturesForAddress', [pairAddress, { limit: 18 }]);
+    >('getSignaturesForAddress', [pairAddress, { limit: 12 }]);
 
-    const validSigs = (sigs ?? []).filter((s) => !s.err).slice(0, 10);
+    const validSigs = (sigs ?? []).filter((s) => !s.err).slice(0, 6);
     if (validSigs.length === 0) return [];
 
     type ParsedRpcTx = {
@@ -7328,8 +7326,8 @@ Return structured JSON output in English.
     } | null;
 
     const txs: Array<{ sigItem: (typeof validSigs)[number]; tx: ParsedRpcTx } | null> = [];
-    for (let i = 0; i < validSigs.length; i += 2) {
-      const batch = validSigs.slice(i, i + 2);
+    for (let i = 0; i < validSigs.length; i += 3) {
+      const batch = validSigs.slice(i, i + 3);
       const batchRes = await Promise.all(
         batch.map((sigItem) =>
           callSolanaRpc<ParsedRpcTx>('getTransaction', [
@@ -7459,7 +7457,7 @@ Return structured JSON output in English.
       const existingAll = geckoCache.get(allCacheKey) as
         | { data?: { data?: GeckoTradeItem[] }; timestamp: number }
         | undefined;
-      if (existingAll?.data?.data && Date.now() - existingAll.timestamp < 25_000) {
+      if (existingAll?.data?.data && Date.now() - existingAll.timestamp < 6_000) {
         const filtered = existingAll.data.data.filter(
           (t) => (Number(t.attributes?.volume_in_usd ?? 0) || 0) >= minTradeUsd
         );
@@ -7476,7 +7474,7 @@ Return structured JSON output in English.
       geckoNetwork
     )}/pools/${encodeURIComponent(pairAddress)}/trades${suffix}`;
 
-    const effectiveTtl = freshTtlMs ?? (minTradeUsd > 0 ? 25_000 : 20_000);
+    const effectiveTtl = freshTtlMs ?? 6_000;
 
     try {
       const { data: json, cached } = await fetchGeckoTerminalJson<{ data?: GeckoTradeItem[] }>(
@@ -15302,12 +15300,35 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     checkedAt: number;
   }
 
+  const activeStrictNewlyReleasedMap = new Map<
+    string,
+    {
+      mint: string;
+      chainKey: string;
+      entryPriceUsd: number;
+      firstQualifiedAt: number;
+      lastStrictPassAt: number;
+      lastGoodJupCheck: JupiterExecutionCheck | null;
+      entryAttribution: {
+        walletAddress: string;
+        walletLabel: string;
+        totalAccumulatedUsd: number;
+        winRatePct: number;
+        buyCount: number;
+        txSignature?: string;
+        explorerUrl?: string;
+        accumulatedAt: string;
+      };
+    }
+  >();
+  const ACTIVE_NEWLY_RELEASED_HOLD_MS = 240_000;
+
   const jupiterQuoteCheckCache = new Map<string, { data: JupiterExecutionCheck; timestamp: number }>();
   const jupiterQuoteCheckInFlight = new Map<string, Promise<JupiterExecutionCheck>>();
 
   async function fetchJupiterExecutionCheck(mint: string): Promise<JupiterExecutionCheck> {
     const existing = jupiterQuoteCheckCache.get(mint);
-    if (existing && Date.now() - existing.timestamp < 35_000) {
+    if (existing && Date.now() - existing.timestamp < 20_000) {
       return existing.data;
     }
     const pending = jupiterQuoteCheckInFlight.get(mint);
@@ -15315,7 +15336,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
     const runner = (async (): Promise<JupiterExecutionCheck> => {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 3500);
+      const timeout = setTimeout(() => controller.abort(), 1500);
       try {
         const url = `https://lite-api.jup.ag/swap/v1/quote?inputMint=${SOL_MINT}&outputMint=${encodeURIComponent(
           mint
@@ -15387,25 +15408,6 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     jupiterQuoteCheckInFlight.set(mint, runner);
     return runner;
   }
-
-  const stickyNewlyReleasedCache = new Map<
-    string,
-    Map<
-      string,
-      {
-        entry: Record<string, unknown> & {
-          mint: string;
-          pairAddress: string;
-          chainId?: string;
-          priceUsd: number;
-          stopLossPriceUsd: number;
-          pairCreatedAt?: number;
-        };
-        qualifiedAt: number;
-        lastVerifiedAt: number;
-      }
-    >
-  >();
 
   function syncFollowedWhalesAcrossLogin(walletKey: string): void {
     const normalizedKey = normalizeProfileWalletKey(walletKey);
@@ -19224,7 +19226,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     if (
       !forceRefresh &&
       cachedEarly &&
-      Date.now() - cachedEarly.timestamp < 15_000
+      Date.now() - cachedEarly.timestamp < 2_500
     ) {
       return res.json({
         ...cachedEarly.payload,
@@ -19249,7 +19251,6 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
       const MIN_EARLY_WHALE_WIN_RATE_PCT = 70;
       const MIN_EARLY_WHALE_ACCUMULATION_USD = 1_000;
-      const STICKY_RETENTION_MS = 8 * 60_000;
 
       // Map mint -> followed whale accumulation evidence
       const mintAttributionMap = new Map<
@@ -19504,6 +19505,8 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
           prefetchedTrades?: GeckoTradeItem[];
           jupiterCheck?: JupiterExecutionCheck | null;
           jupiterOrganicBuyPct?: number;
+          isHeldActiveContinuation?: boolean;
+          entryPriceUsd?: number;
         }
       ) => {
         const isSolChain = !norm.chainId || norm.chainId === 'solana';
@@ -19692,7 +19695,10 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
           cPctOverride: isSolChain && jCheck?.routable ? jCheck.roundTripCostPct : undefined,
         });
 
-        // Strict selection checks: Min 70% Whale Win-Rate, Min $1,000 Whale Accumulation Volume, Anti-Rug, & Expectancy EV >= +10%
+        const isNewlyReleasedStrict = source === 'newly_released_strict';
+        const isHeldContinuation = Boolean(isNewlyReleasedStrict && options?.isHeldActiveContinuation);
+
+        // Strict selection checks: Min 70% Whale Win-Rate, Min $1,000 Whale Accumulation Volume, Anti-Rug, Jupiter Execution & Rising Momentum
         const strictFailures: string[] = [];
         if (computedWhaleWinRatePct < MIN_EARLY_WHALE_WIN_RATE_PCT) {
           strictFailures.push(
@@ -19712,65 +19718,105 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
           strictFailures.push(`Top-10 holders ${sec.top10HoldersPct}% > 45%`);
         }
 
-        const minLiqFloor = source === 'newly_released_strict' ? 8_000 : 5_000;
+        const minLiqFloor = isNewlyReleasedStrict ? (isHeldContinuation ? 7_500 : 10_000) : 4_000;
         if (norm.liquidityUsd < minLiqFloor) {
           strictFailures.push(
-            `Liquidity < $${(minLiqFloor / 1000).toFixed(0)}K (high slippage C=${expectancy.cPct}%)`
+            `Liquidity < $${(minLiqFloor / 1000).toFixed(1)}K (high slippage C=${expectancy.cPct}%)`
           );
         }
-        if (combinedBuyPressurePct < 54) {
-          strictFailures.push(`Buy pressure ${combinedBuyPressurePct}% < 54%`);
+        if (isNewlyReleasedStrict && norm.marketCap > 2_500_000) {
+          strictFailures.push(`Market cap $${(norm.marketCap / 1e6).toFixed(2)}M > $2.5M`);
         }
-        if (norm.volume1h < 1_800 && norm.txns1hBuys < 10) {
-          strictFailures.push('1h buying activity not active enough');
+        if (isNewlyReleasedStrict && !isHeldContinuation && norm.volume1h < 3_000 && norm.txns1hBuys < 20) {
+          strictFailures.push('1h traction too thin (needs >=$3K vol or >=20 buys)');
         }
 
-        if (source === 'newly_released_strict') {
-          const active5mBreakout =
-            norm.priceChange5m >= 0.4 &&
-            norm.priceChange5m <= 30 &&
-            buyRatio5m >= 52 &&
-            norm.txns5mBuys >= 2 &&
-            norm.volume5m >= 80;
-          const steady1hContinuation =
-            norm.priceChange1h >= 3.0 &&
-            norm.priceChange1h <= 55 &&
-            norm.priceChange5m >= 0.0 &&
-            norm.buyRatio1h >= 54 &&
-            norm.volume1h >= 2_500;
-          if (!active5mBreakout && !steady1hContinuation) {
+        if (isNewlyReleasedStrict && isSolChain) {
+          if (!jCheck || !jCheck.routable) {
+            strictFailures.push('Jupiter swap route unavailable');
+          } else if (jCheck.singleSideImpactPct > (isHeldContinuation ? 4.0 : 3.0)) {
             strictFailures.push(
-              `Momentum not rising cleanly (5m ${norm.priceChange5m.toFixed(1)}%, 1h ${norm.priceChange1h.toFixed(1)}%)`
+              `Jupiter price impact ${jCheck.singleSideImpactPct.toFixed(2)}% too high for +25% trade`
             );
           }
-          if (norm.priceChange1h < -2 || norm.priceChange1h > 55) {
-            strictFailures.push(`1h trend ${norm.priceChange1h.toFixed(1)}% outside -2%..+55%`);
-          }
-          // Tokens <=24h old include bonding-curve launch delta in 24h%, so only cap 24h% for >24h pairs
-          if (pairAgeHours !== null && pairAgeHours > 24 && norm.priceChange24h > 250) {
-            strictFailures.push(`24h move +${norm.priceChange24h.toFixed(0)}% already extended`);
-          }
-          if (isSolChain && jCheck) {
-            if (!jCheck.routable) {
-              strictFailures.push('No live Jupiter route available');
-            } else if (jCheck.singleSideImpactPct > 4.0) {
+        }
+
+        const minCombinedBuyPct = isNewlyReleasedStrict ? (isHeldContinuation ? 49 : 52) : 52;
+        if (combinedBuyPressurePct < minCombinedBuyPct) {
+          strictFailures.push(`Buy pressure ${combinedBuyPressurePct}% < ${minCombinedBuyPct}%`);
+        }
+
+        if (isNewlyReleasedStrict) {
+          if (isHeldContinuation) {
+            if (options?.entryPriceUsd && norm.priceUsd < options.entryPriceUsd * 0.91) {
+              strictFailures.push('Price broke below -9% active stop-loss');
+            }
+            if (norm.priceChange5m <= -3.5) {
+              strictFailures.push(`5m dump ${norm.priceChange5m.toFixed(1)}% <= -3.5%`);
+            }
+            if (buyRatio5m < 46) {
+              strictFailures.push(`5m buy ratio ${buyRatio5m}% < 46%`);
+            }
+            if (norm.priceChange1h < -5 || norm.priceChange1h > 95) {
+              strictFailures.push(`1h move ${norm.priceChange1h.toFixed(1)}% outside -5%..+95%`);
+            }
+          } else {
+            if (norm.priceChange5m < 0.8 || norm.priceChange5m > 32) {
               strictFailures.push(
-                `Jupiter price impact ${jCheck.singleSideImpactPct.toFixed(2)}% > 4.0%`
+                `5m momentum ${norm.priceChange5m.toFixed(1)}% outside rising +0.8%..+32% sweet spot`
+              );
+            }
+            if (buyRatio5m < 52 || norm.txns5mBuys < 4 || norm.txns5mBuys <= norm.txns5mSells) {
+              strictFailures.push(
+                `5m buyers not dominant (${buyRatio5m}%, ${norm.txns5mBuys}B/${norm.txns5mSells}S)`
+              );
+            }
+            if (norm.volume5m < 500) {
+              strictFailures.push(`5m volume $${Math.round(norm.volume5m)} < $500`);
+            }
+            const hasActive1hExpansion =
+              norm.priceChange1h >= 1.0 || (norm.priceChange5m >= 3.0 && buyRatio5m >= 54);
+            if (norm.priceChange1h < -2 || norm.priceChange1h > 75 || !hasActive1hExpansion) {
+              strictFailures.push(
+                `1h trend ${norm.priceChange1h.toFixed(1)}% outside +1%..+75% upside window`
+              );
+            }
+            if (norm.volumeSpikeRatio < 0.85 && !(buyRatio5m >= 56 && norm.volume5m >= 1_200)) {
+              strictFailures.push(
+                `5m volume acceleration ${norm.volumeSpikeRatio.toFixed(2)}x too weak`
               );
             }
           }
-        } else if (norm.priceChange24h > 180 || norm.priceChange1h > 95) {
-          strictFailures.push('Price is already overextended');
+          if ((pairAgeHours === null || pairAgeHours > 24) && norm.priceChange24h > 180) {
+            strictFailures.push('Price is already overextended (>180% 24h)');
+          }
+        } else {
+          if (norm.volume1h < 1_500 && norm.txns1hBuys < 8) {
+            strictFailures.push('1h buying activity not active enough');
+          }
+          if (norm.priceChange5m <= -8) {
+            strictFailures.push(`5m pullback ${norm.priceChange5m.toFixed(1)}% <= -8%`);
+          }
+          if (norm.priceChange1h < -12 || norm.priceChange1h > 95) {
+            strictFailures.push(`1h move ${norm.priceChange1h.toFixed(1)}% outside -12%..+95%`);
+          }
+          if ((pairAgeHours === null || pairAgeHours > 24) && norm.priceChange24h > 180) {
+            strictFailures.push('Price is already overextended (>180% 24h)');
+          }
         }
 
-        if (expectancy.expectedPct < 10.0) {
-          strictFailures.push(`Expectancy E=${expectancy.expectedPct}% < +10%`);
+        const minEvPct = isHeldContinuation ? 8.0 : 10.0;
+        const minPfRatio = isHeldContinuation ? 1.4 : 1.5;
+        if (expectancy.expectedPct < minEvPct) {
+          strictFailures.push(`Expectancy E=${expectancy.expectedPct}% < +${minEvPct}%`);
         }
-        if (expectancy.profitFactor < 1.5) {
-          strictFailures.push(`Profit Factor ${expectancy.profitFactor.toFixed(2)}x < 1.50x`);
+        if (expectancy.profitFactor < minPfRatio) {
+          strictFailures.push(
+            `Profit Factor ${expectancy.profitFactor.toFixed(2)}x < ${minPfRatio.toFixed(2)}x`
+          );
         }
-        if (expectancy.pw < 0.54) {
-          strictFailures.push(`Win probability Pw=${(expectancy.pw * 100).toFixed(0)}% < 54%`);
+        if (expectancy.pw < (isHeldContinuation ? 0.52 : 0.54)) {
+          strictFailures.push(`Win probability Pw=${(expectancy.pw * 100).toFixed(0)}% too low`);
         }
 
         const trustResult = computeServerWhaleTrustScore({
@@ -19785,11 +19831,14 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         }
 
         const strictFilterPassed = strictFailures.length === 0;
+        if (strictFilterPassed && isHeldContinuation && !safetyNotes.includes('Momentum Hold ✓')) {
+          safetyNotes.push('Momentum Hold ✓');
+        }
         const strictFilterReasons = strictFilterPassed
           ? [
               `Whale Trust Score ${trustResult.score}/100 · WR ${computedWhaleWinRatePct}% (≥70%) · PF ${expectancy.profitFactor.toFixed(2)}x`,
               `Accumulation $${totalAccumulatedUsd.toLocaleString('en-US')} (≥$1K) · EV=${expectancy.expectedPct >= 0 ? '+' : ''}${expectancy.expectedPct}%`,
-              `5m +${norm.priceChange5m.toFixed(1)}% · 1h +${norm.priceChange1h.toFixed(1)}% · Target TP +25%..+${expectancy.tpOptimalPct}% · Cost C ${expectancy.cPct}%`,
+              `5m ${norm.priceChange5m >= 0 ? '+' : ''}${norm.priceChange5m.toFixed(1)}% (Buy ${buyRatio5m.toFixed(0)}%) · Target TP +25%..+${expectancy.tpOptimalPct}% · Cost C ${expectancy.cPct}%`,
             ]
           : strictFailures;
 
@@ -19896,6 +19945,38 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       const suggestedEntries: typeof followedEntries = [];
       const newlyReleasedEntries: typeof followedEntries = [];
 
+      const nowMs = Date.now();
+      const activeTrackedMintMap = new Map<
+        string,
+        {
+          mint: string;
+          chainKey: string;
+          entryPriceUsd: number;
+          firstQualifiedAt: number;
+          lastStrictPassAt: number;
+          lastGoodJupCheck: JupiterExecutionCheck | null;
+          entryAttribution: {
+            walletAddress: string;
+            walletLabel: string;
+            totalAccumulatedUsd: number;
+            winRatePct: number;
+            buyCount: number;
+            txSignature?: string;
+            explorerUrl?: string;
+            accumulatedAt: string;
+          };
+        }
+      >();
+      for (const [trackKey, tracked] of activeStrictNewlyReleasedMap.entries()) {
+        if (nowMs - tracked.lastStrictPassAt > ACTIVE_NEWLY_RELEASED_HOLD_MS) {
+          activeStrictNewlyReleasedMap.delete(trackKey);
+          continue;
+        }
+        if (targetChains.has(tracked.chainKey)) {
+          activeTrackedMintMap.set(tracked.mint, tracked);
+        }
+      }
+
       const [newlyReleasedMints, discoveryMints, multiChainPairs] = await Promise.all([
         targetChains.has('solana')
           ? fetchNewlyReleasedSolanaMints(forceRefresh).catch(() => [] as string[])
@@ -19905,56 +19986,61 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
           : Promise.resolve([] as string[]),
         fetchMultiChainPumpFunPairs(targetChains, forceRefresh).catch(() => [] as DexPairRaw[]),
       ]);
-      const mergedScanMints = Array.from(new Set([...newlyReleasedMints, ...discoveryMints])).slice(
-        0,
-        90
-      );
+      const mergedScanMints = Array.from(
+        new Set([...activeTrackedMintMap.keys(), ...newlyReleasedMints, ...discoveryMints])
+      ).slice(0, 120);
       const discPairs =
         mergedScanMints.length > 0 ? await fetchDexPairsByMints(mergedScanMints) : [];
       const bestDisc = selectBestPairPerMint([...discPairs, ...multiChainPairs], targetChains);
-      const nowMs = Date.now();
       const newReleaseMintSet = new Set(newlyReleasedMints);
 
-      const candidatePools = Array.from(bestDisc.values())
-        .map(normalizePair)
+      const normalizedDiscPools = Array.from(bestDisc.values()).map(normalizePair);
+      const trackedPoolsToReaudit = normalizedDiscPools.filter((t) => {
+        if (followedMintsSet.has(t.mint)) return false;
+        const tracked = activeTrackedMintMap.get(t.mint);
+        if (!tracked) return false;
+        if (t.priceUsd <= 0 || t.liquidityUsd < 6_000 || t.liquidityUsd > 250_000) return false;
+        return t.priceChange5m > -4.0;
+      });
+      const trackedReauditMintSet = new Set(trackedPoolsToReaudit.map((t) => t.mint));
+
+      const freshCandidatePools = normalizedDiscPools
         .filter((t) => {
-          if (followedMintsSet.has(t.mint)) return false;
+          if (followedMintsSet.has(t.mint) || trackedReauditMintSet.has(t.mint)) return false;
           if (t.mint === SOL_MINT || STABLE_MINTS_SET.has(t.mint)) return false;
-          if (t.priceUsd <= 0 || t.liquidityUsd < 8_000 || t.liquidityUsd > 250_000) return false;
+          if (t.priceUsd <= 0 || t.liquidityUsd < 10_000 || t.liquidityUsd > 250_000) return false;
           const ageHours = t.pairCreatedAt ? (nowMs - t.pairCreatedAt) / 3_600_000 : null;
           if (ageHours !== null && ageHours > 72) return false;
-          if (t.marketCap > 3_500_000) return false;
-          if (t.priceChange1h < -2 || t.priceChange1h > 55) return false;
-          if (ageHours !== null && ageHours > 24 && t.priceChange24h > 250) return false;
-          const buyRatio5m = computeBuyRatio5m(t);
-          const active5mBreakout =
-            t.priceChange5m >= 0.4 &&
-            t.priceChange5m <= 30 &&
-            t.txns5mBuys >= 2 &&
-            t.volume5m >= 80 &&
-            buyRatio5m >= 52;
-          const steady1hContinuation =
-            t.priceChange1h >= 3.0 &&
-            t.priceChange5m >= 0.0 &&
-            t.buyRatio1h >= 54 &&
-            t.volume1h >= 2_500;
-          if (!active5mBreakout && !steady1hContinuation) return false;
-          return t.buyRatio1h >= 52 && t.volume1h >= 1_800;
+          if (t.marketCap > 2_500_000) return false;
+          if (t.volume1h < 3_000 && t.txns1hBuys < 20) return false;
+          const br5 = computeBuyRatio5m(t);
+          if (t.priceChange5m < 0.8 || t.priceChange5m > 32) return false;
+          if (br5 < 52 || t.txns5mBuys < 4 || t.txns5mBuys <= t.txns5mSells) return false;
+          if (t.volume5m < 500) return false;
+          const has1hSetup = t.priceChange1h >= 1.0 || (t.priceChange5m >= 3.0 && br5 >= 54);
+          if (t.priceChange1h < -2 || t.priceChange1h > 75 || !has1hSetup) return false;
+          if ((ageHours === null || ageHours > 24) && t.priceChange24h > 180) return false;
+          return t.volumeSpikeRatio >= 0.85 || (br5 >= 56 && t.volume5m >= 1_200);
         })
         .sort((a, b) => {
           const scorePool = (t: NormalizedTokenMarket) => {
             const br5 = computeBuyRatio5m(t);
+            const freshnessBonus = t.pairCreatedAt
+              ? Math.max(0, 12 - (nowMs - t.pairCreatedAt) / 3_600_000)
+              : 0;
             return (
-              (newReleaseMintSet.has(t.mint) ? 15 : 0) +
-              Math.min(30, t.priceChange5m * 3) +
-              Math.min(20, Math.max(0, t.priceChange1h) * 0.4) +
-              (br5 - 50) * 0.8 +
-              Math.min(15, t.volumeSpikeRatio * 3.5)
+              (newReleaseMintSet.has(t.mint) ? 14 : 0) +
+              freshnessBonus +
+              Math.max(-10, Math.min(35, t.priceChange5m * 2.4)) +
+              (br5 - 50) * 0.85 +
+              Math.min(20, t.volumeSpikeRatio * 4)
             );
           };
           return scorePool(b) - scorePool(a);
         })
-        .slice(0, 10);
+        .slice(0, 16);
+
+      const candidatePools = [...trackedPoolsToReaudit, ...freshCandidatePools];
 
       const solCandidateMints = candidatePools
         .filter((t) => !t.chainId || t.chainId === 'solana')
@@ -19971,27 +20057,17 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       ).fill(null);
       let candCursor = 0;
       const candWorkers = Array.from(
-        { length: Math.min(3, Math.max(1, candidatePools.length)) },
+        { length: Math.min(5, Math.max(1, candidatePools.length)) },
         async () => {
           while (candCursor < candidatePools.length) {
             const idx = candCursor++;
             const tok = candidatePools[idx];
             if (!tok) continue;
             const isSolTok = !tok.chainId || tok.chainId === 'solana';
+            const trackedEntry = activeTrackedMintMap.get(tok.mint);
             const jupProf = isSolTok ? jupProfileMap.get(tok.mint) : undefined;
 
-            // Reject Solana wash-bot pools with near-zero real organic buyer flow
-            if (isSolTok && jupProf?.stats1h) {
-              const buyOrg = jupProf.stats1h.buyOrganicVolume ?? 0;
-              const sellOrg = jupProf.stats1h.sellOrganicVolume ?? 0;
-              const orgBuyers = jupProf.stats1h.numOrganicBuyers ?? 0;
-              const orgScore = jupProf.organicScore ?? 0;
-              if ((buyOrg < 500 && orgScore < 48) || orgBuyers < 3 || buyOrg < sellOrg * 0.85) {
-                continue;
-              }
-            }
-
-            const [initialWhaleAct, jupiterCheck] = await Promise.all([
+            const [initialWhaleAct, rawJupiterCheck] = await Promise.all([
               fetchPoolWhaleActivity(tok.pairAddress, 50, tok.chainId, {
                 volume24h: tok.volume24h,
                 marketCap: tok.marketCap,
@@ -20001,9 +20077,10 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
               isSolTok ? fetchJupiterExecutionCheck(tok.mint).catch(() => null) : Promise.resolve(null),
             ]);
 
-            if (isSolTok && jupiterCheck && (!jupiterCheck.routable || jupiterCheck.singleSideImpactPct > 4.0)) {
-              continue;
-            }
+            const jupiterCheck =
+              rawJupiterCheck && !rawJupiterCheck.routable && rawJupiterCheck.routeLabel === 'Quote Timeout' && trackedEntry?.lastGoodJupCheck?.routable
+                ? trackedEntry.lastGoodJupCheck
+                : rawJupiterCheck;
 
             let whaleAct = initialWhaleAct;
             if (whaleAct && whaleAct.whales.length === 0 && whaleAct.rawTrades.length > 0) {
@@ -20023,34 +20100,51 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
             const ageHours = tok.pairCreatedAt ? (nowMs - tok.pairCreatedAt) / 3_600_000 : null;
             const isNewRelease =
-              newReleaseMintSet.has(tok.mint) || (ageHours !== null && ageHours <= 72);
+              newReleaseMintSet.has(tok.mint) ||
+              trackedReauditMintSet.has(tok.mint) ||
+              (ageHours !== null && ageHours <= 72);
+            const br5Tok = computeBuyRatio5m(tok);
             const jupOrgBuy1h = Math.round(jupProf?.stats1h?.buyOrganicVolume ?? 0);
             const jupOrgSell1h = Math.round(jupProf?.stats1h?.sellOrganicVolume ?? 0);
             const jupOrgScore = Math.round(jupProf?.organicScore ?? 0);
-            const hasStrongJupOrganic =
-              isSolTok &&
+            const dexEstBuyVol1h = Math.round(tok.volume1h * (tok.buyRatio1h / 100));
+            const hasRising5mGate =
+              Boolean(trackedEntry) ||
+              (tok.priceChange5m >= 0.8 &&
+                tok.priceChange5m <= 32 &&
+                br5Tok >= 52 &&
+                tok.txns5mBuys >= 4 &&
+                tok.txns5mBuys > tok.txns5mSells &&
+                tok.volume5m >= 500);
+            const hasStrongPoolBuyFlow =
               isNewRelease &&
-              jupOrgBuy1h >= 1_000 &&
-              jupOrgBuy1h > jupOrgSell1h &&
-              (jupProf?.stats1h?.numOrganicBuyers ?? 0) >= 5 &&
-              jupOrgScore >= 52;
+              hasRising5mGate &&
+              ((jupOrgBuy1h >= 300 && jupOrgBuy1h >= jupOrgSell1h * 1.15) ||
+                (dexEstBuyVol1h >= 2_500 && tok.txns1hBuys >= 12 && (br5Tok >= 52 || tok.buyRatio1h >= 52)) ||
+                (br5Tok >= 55 && tok.volume5m >= 1_000 && tok.txns5mBuys >= 6));
 
-            if ((!whaleAct || whaleAct.whales.length === 0) && !hasStrongJupOrganic) {
+            if ((!whaleAct || whaleAct.whales.length === 0) && !hasStrongPoolBuyFlow && !trackedEntry) {
               continue;
             }
 
             const candidateWhales = whaleAct?.whales ?? [];
             const enrichedWhales = await Promise.all(
-              candidateWhales.slice(0, 2).map(async (w) => {
+              candidateWhales.slice(0, 1).map(async (w) => {
                 const isSolWallet = Boolean(isValidSolanaPublicKey(w.walletAddress));
+                const estFallback = {
+                  solBalance: 2,
+                  portfolioValueUsd: Math.max(8_000, Math.round(w.totalBuyUsd * 3), Math.round(dexEstBuyVol1h * 0.4)),
+                  heldMints: [] as string[],
+                };
                 const pm = isSolWallet
-                  ? await fetchWhalePortfolioMetrics(w.walletAddress, {
-                      estimatedVolumeUsd: Math.max(w.totalBuyUsd, isNewRelease ? jupOrgBuy1h * 0.35 : 0),
-                    }).catch(() => ({
-                      solBalance: 0,
-                      portfolioValueUsd: 0,
-                      heldMints: [] as string[],
-                    }))
+                  ? await Promise.race([
+                      fetchWhalePortfolioMetrics(w.walletAddress, {
+                        estimatedVolumeUsd: Math.max(w.totalBuyUsd, isNewRelease ? dexEstBuyVol1h * 0.35 : 0),
+                      }).catch(() => estFallback),
+                      new Promise<typeof estFallback>((resolve) =>
+                        setTimeout(() => resolve(estFallback), 1400)
+                      ),
+                    ])
                   : {
                       solBalance: 0,
                       portfolioValueUsd: Math.max(15_000, w.totalBuyUsd * 3),
@@ -20063,7 +20157,9 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
                   sellCount: w.sellCount,
                   totalBuyUsd: w.totalBuyUsd,
                   totalSellUsd: w.totalSellUsd,
-                  trackRecordScore: hasStrongJupOrganic ? Math.max(68, jupOrgScore) : undefined,
+                  trackRecordScore: hasStrongPoolBuyFlow
+                    ? Math.max(68, jupOrgScore, Math.round(br5Tok + 12))
+                    : undefined,
                   priceChange5m: tok.priceChange5m,
                   priceChange1h: tok.priceChange1h,
                 });
@@ -20078,47 +20174,74 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
               .filter((item) => item.w.netBuyUsd > 0 && item.w.buyCount >= 1)
               .sort((a, b) => b.wr - a.wr || b.w.totalBuyUsd - a.w.totalBuyUsd)[0];
 
-            if (!qualified && !hasStrongJupOrganic) continue;
+            if (!qualified && !hasStrongPoolBuyFlow && !trackedEntry) continue;
 
+            const verifiedFlowAccumUsd = hasStrongPoolBuyFlow
+              ? Math.max(jupOrgBuy1h, Math.round(dexEstBuyVol1h * 0.35), Math.round(tok.volume5m * (br5Tok / 100)))
+              : 0;
             const totalAccumUsd = Math.max(
               Math.round(qualified?.w.totalBuyUsd ?? 0),
               totalPoolWhaleAccum,
-              hasStrongJupOrganic ? jupOrgBuy1h : 0
+              verifiedFlowAccumUsd,
+              trackedEntry?.entryAttribution.totalAccumulatedUsd ?? 0
             );
 
             const entrySource: 'newly_released_strict' | 'market_whale_suggestion' = isNewRelease
               ? 'newly_released_strict'
               : 'market_whale_suggestion';
 
-            const leadAddr = qualified?.w.walletAddress ?? tok.pairAddress;
+            const leadAddr =
+              qualified?.w.walletAddress ??
+              trackedEntry?.entryAttribution.walletAddress ??
+              tok.pairAddress;
+            const hasStrongSignalForWr =
+              jupOrgScore >= 60 || br5Tok >= 52 || tok.buyRatio1h >= 54;
             const leadWr = qualified
-              ? Math.max(qualified.wr, hasStrongJupOrganic && jupOrgScore >= 70 ? 73 : qualified.wr)
-              : estimateWhaleHistoricalWinRateServer({
-                  portfolioValueUsd: Math.max(12_000, jupOrgBuy1h * 2),
+              ? Math.max(
+                  qualified.wr,
+                  hasStrongPoolBuyFlow && hasStrongSignalForWr ? 72 : qualified.wr,
+                  trackedEntry?.entryAttribution.winRatePct ?? 0
+                )
+              : trackedEntry?.entryAttribution.winRatePct ??
+                estimateWhaleHistoricalWinRateServer({
+                  portfolioValueUsd: Math.max(12_000, verifiedFlowAccumUsd * 2),
                   solBalance: 3,
-                  buyCount: Math.max(3, jupProf?.stats1h?.numOrganicBuyers ?? 3),
+                  buyCount: Math.max(3, jupProf?.stats1h?.numOrganicBuyers ?? tok.txns1hBuys ?? 3),
                   sellCount: 1,
-                  totalBuyUsd: jupOrgBuy1h,
+                  totalBuyUsd: verifiedFlowAccumUsd,
                   totalSellUsd: jupOrgSell1h,
-                  trackRecordScore: Math.max(70, jupOrgScore),
+                  trackRecordScore: Math.max(70, jupOrgScore, Math.round(br5Tok + 12)),
                   priceChange5m: tok.priceChange5m,
                   priceChange1h: tok.priceChange1h,
                 });
-            const leadTx = qualified?.w.recentTrades[0]?.txHash;
-            const leadBuyCount = qualified?.w.buyCount ?? (jupProf?.stats1h?.numOrganicBuyers ?? 1);
+            const leadTx = qualified?.w.recentTrades[0]?.txHash ?? trackedEntry?.entryAttribution.txSignature;
+            const leadBuyCount =
+              qualified?.w.buyCount ??
+              trackedEntry?.entryAttribution.buyCount ??
+              (jupProf?.stats1h?.numOrganicBuyers ?? Math.max(1, Math.round(tok.txns5mBuys)));
+            const leadLabel = qualified
+              ? `Whale ${leadAddr.slice(0, 4)}...${leadAddr.slice(-4)}`
+              : trackedEntry?.entryAttribution.walletLabel ??
+                `Organic Flow (${jupProf?.stats1h?.numOrganicBuyers ?? Math.round(tok.txns5mBuys)} buyers)`;
+            const leadExplorerUrl = leadTx
+              ? buildServerChainExplorerUrl(leadTx, tok.chainId, 'tx')
+              : trackedEntry?.entryAttribution.explorerUrl ??
+                buildServerChainExplorerUrl(leadAddr, tok.chainId, 'account');
+            const leadAccumulatedAt =
+              qualified?.w.lastTradeAt ??
+              trackedEntry?.entryAttribution.accumulatedAt ??
+              new Date().toISOString();
 
             const jupiterOrganicBuyPct =
               jupOrgBuy1h + jupOrgSell1h > 0
                 ? Number(((jupOrgBuy1h / (jupOrgBuy1h + jupOrgSell1h)) * 100).toFixed(1))
                 : undefined;
 
-            const audited = await auditSub50kToken(
+            const freshAudited = await auditSub50kToken(
               tok,
               {
                 walletAddress: leadAddr,
-                walletLabel: qualified
-                  ? `Whale ${leadAddr.slice(0, 4)}...${leadAddr.slice(-4)}`
-                  : `Organic Flow (${jupProf?.stats1h?.numOrganicBuyers ?? 0} buyers)`,
+                walletLabel: leadLabel,
                 actionLabel: isNewRelease
                   ? `NEW LAUNCH · BUY ${leadBuyCount}x (${tok.symbol})`
                   : `BUY ${leadBuyCount}x (${tok.symbol})`,
@@ -20126,11 +20249,9 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
                 totalAccumulatedUsd: totalAccumUsd,
                 winRatePct: leadWr,
                 tokenAmount: 0,
-                accumulatedAt: qualified?.w.lastTradeAt ?? new Date().toISOString(),
+                accumulatedAt: leadAccumulatedAt,
                 txSignature: leadTx,
-                explorerUrl: leadTx
-                  ? buildServerChainExplorerUrl(leadTx, tok.chainId, 'tx')
-                  : buildServerChainExplorerUrl(leadAddr, tok.chainId, 'account'),
+                explorerUrl: leadExplorerUrl,
                 isFollowed: followedSet.has(leadAddr),
               },
               entrySource,
@@ -20141,17 +20262,95 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
               }
             ).catch(() => null);
 
-            if (!audited || audited.riskLevel !== 'Low' || !audited.strictFilterPassed) {
+            let finalAudited = freshAudited;
+            const trackKey = `${tok.chainId || 'solana'}:${tok.mint}`;
+            const freshPassed = Boolean(
+              freshAudited &&
+                freshAudited.riskLevel === 'Low' &&
+                freshAudited.strictFilterPassed &&
+                freshAudited.expectancy.tpOptimalPct >= 25 &&
+                freshAudited.expectancy.tpOptimalPct <= 50 &&
+                freshAudited.expectancy.expectedPct >= 10
+            );
+
+            if (entrySource === 'newly_released_strict') {
+              if (freshPassed && freshAudited) {
+                activeStrictNewlyReleasedMap.set(trackKey, {
+                  mint: tok.mint,
+                  chainKey: tok.chainId || 'solana',
+                  entryPriceUsd: trackedEntry?.entryPriceUsd ?? tok.priceUsd,
+                  firstQualifiedAt: trackedEntry?.firstQualifiedAt ?? nowMs,
+                  lastStrictPassAt: nowMs,
+                  lastGoodJupCheck: jupiterCheck?.routable ? jupiterCheck : trackedEntry?.lastGoodJupCheck ?? null,
+                  entryAttribution: {
+                    walletAddress: leadAddr,
+                    walletLabel: leadLabel,
+                    totalAccumulatedUsd: totalAccumUsd,
+                    winRatePct: leadWr,
+                    buyCount: leadBuyCount,
+                    txSignature: leadTx,
+                    explorerUrl: leadExplorerUrl,
+                    accumulatedAt: leadAccumulatedAt,
+                  },
+                });
+              } else if (trackedEntry && nowMs - trackedEntry.lastStrictPassAt <= ACTIVE_NEWLY_RELEASED_HOLD_MS) {
+                const holdAudited = await auditSub50kToken(
+                  tok,
+                  {
+                    walletAddress: leadAddr,
+                    walletLabel: qualified
+                      ? `Whale ${leadAddr.slice(0, 4)}...${leadAddr.slice(-4)}`
+                      : `Organic Flow (${jupProf?.stats1h?.numOrganicBuyers ?? Math.round(tok.txns5mBuys)} buyers)`,
+                    actionLabel: `NEW LAUNCH · BUY ${leadBuyCount}x (${tok.symbol})`,
+                    accumulatedUsd: Math.round(qualified?.w.totalBuyUsd ?? totalAccumUsd),
+                    totalAccumulatedUsd: totalAccumUsd,
+                    winRatePct: leadWr,
+                    tokenAmount: 0,
+                    accumulatedAt: qualified?.w.lastTradeAt ?? new Date().toISOString(),
+                    txSignature: leadTx,
+                    explorerUrl: leadTx
+                      ? buildServerChainExplorerUrl(leadTx, tok.chainId, 'tx')
+                      : buildServerChainExplorerUrl(leadAddr, tok.chainId, 'account'),
+                    isFollowed: followedSet.has(leadAddr),
+                  },
+                  entrySource,
+                  {
+                    prefetchedTrades: whaleAct?.rawTrades,
+                    jupiterCheck,
+                    jupiterOrganicBuyPct,
+                    isHeldActiveContinuation: true,
+                    entryPriceUsd: trackedEntry.entryPriceUsd,
+                  }
+                ).catch(() => null);
+
+                const holdPassed = Boolean(
+                  holdAudited &&
+                    holdAudited.riskLevel === 'Low' &&
+                    holdAudited.strictFilterPassed &&
+                    holdAudited.expectancy.tpOptimalPct >= 25 &&
+                    holdAudited.expectancy.tpOptimalPct <= 50
+                );
+                if (holdPassed) {
+                  finalAudited = holdAudited;
+                } else {
+                  activeStrictNewlyReleasedMap.delete(trackKey);
+                }
+              } else if (trackedEntry) {
+                activeStrictNewlyReleasedMap.delete(trackKey);
+              }
+            }
+
+            if (!finalAudited || finalAudited.riskLevel !== 'Low' || !finalAudited.strictFilterPassed) {
               continue;
             }
             if (
-              audited.expectancy.tpOptimalPct < 25 ||
-              audited.expectancy.tpOptimalPct > 50 ||
-              audited.expectancy.expectedPct < 10
+              finalAudited.expectancy.tpOptimalPct < 25 ||
+              finalAudited.expectancy.tpOptimalPct > 50 ||
+              finalAudited.expectancy.expectedPct < (trackedEntry ? 8 : 10)
             ) {
               continue;
             }
-            discResults[idx] = audited;
+            discResults[idx] = finalAudited;
           }
         }
       );
@@ -20164,91 +20363,6 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         }
         if (item.liquidityUsd < 50_000) {
           suggestedEntries.push(item);
-        }
-      }
-
-      // 8-minute Sticky Retention for already-qualified newly_released_strict coins so valid setups don't flicker/vanish
-      let chainStickyMap = stickyNewlyReleasedCache.get(chainKey);
-      if (!chainStickyMap) {
-        chainStickyMap = new Map();
-        stickyNewlyReleasedCache.set(chainKey, chainStickyMap);
-      }
-
-      const freshNewMints = new Set<string>();
-      for (const item of newlyReleasedEntries) {
-        freshNewMints.add(item.mint);
-        const existingSticky = chainStickyMap.get(item.mint);
-        chainStickyMap.set(item.mint, {
-          entry: item as unknown as typeof item & Record<string, unknown>,
-          qualifiedAt: existingSticky?.qualifiedAt ?? nowMs,
-          lastVerifiedAt: nowMs,
-        });
-      }
-
-      const missingStickyMints: string[] = [];
-      for (const [mint, rec] of chainStickyMap.entries()) {
-        if (freshNewMints.has(mint)) continue;
-        if (nowMs - rec.qualifiedAt > STICKY_RETENTION_MS) {
-          chainStickyMap.delete(mint);
-          continue;
-        }
-        missingStickyMints.push(mint);
-      }
-
-      if (missingStickyMints.length > 0) {
-        const refreshedPairs = await fetchDexPairsByAnyMints(missingStickyMints).catch(
-          () => [] as DexPairRaw[]
-        );
-        const refreshedBest = selectBestPairPerMint(refreshedPairs, targetChains);
-        const normalizedByMint = new Map<string, NormalizedTokenMarket>();
-        for (const p of refreshedBest.values()) {
-          const norm = normalizePair(p);
-          normalizedByMint.set(norm.mint, norm);
-        }
-
-        for (const mint of missingStickyMints) {
-          const rec = chainStickyMap.get(mint);
-          if (!rec) continue;
-          const liveTok = normalizedByMint.get(mint);
-          if (!liveTok || liveTok.priceUsd <= 0) {
-            chainStickyMap.delete(mint);
-            continue;
-          }
-          const ageH = liveTok.pairCreatedAt ? (nowMs - liveTok.pairCreatedAt) / 3_600_000 : null;
-          if (
-            liveTok.liquidityUsd < 7_000 ||
-            liveTok.priceUsd <= rec.entry.stopLossPriceUsd ||
-            liveTok.priceChange5m <= -4.5 ||
-            liveTok.priceChange1h <= -8.0 ||
-            (ageH !== null && ageH > 72)
-          ) {
-            chainStickyMap.delete(mint);
-            continue;
-          }
-          const prevEntry = rec.entry as unknown as (typeof followedEntries)[number];
-          const updatedSticky: (typeof followedEntries)[number] = {
-            ...prevEntry,
-            priceUsd: liveTok.priceUsd,
-            priceChange5m: liveTok.priceChange5m,
-            priceChange1h: liveTok.priceChange1h,
-            priceChange24h: liveTok.priceChange24h,
-            volume5m: liveTok.volume5m,
-            volume1h: liveTok.volume1h,
-            volume24h: liveTok.volume24h,
-            liquidityUsd: liveTok.liquidityUsd,
-            marketCap: liveTok.marketCap,
-            pairAgeHours: ageH !== null ? Number(ageH.toFixed(1)) : prevEntry.pairAgeHours,
-            pairAgeLabel: formatPairAgeLabel(liveTok.pairCreatedAt).label,
-            buyRatio5m: computeBuyRatio5m(liveTok),
-            buyRatio1h: liveTok.buyRatio1h,
-            txns5mBuys: liveTok.txns5mBuys,
-            txns5mSells: liveTok.txns5mSells,
-            volumeSpikeRatio: liveTok.volumeSpikeRatio,
-            stickyRetained: true,
-          };
-          rec.entry = updatedSticky as unknown as typeof rec.entry;
-          rec.lastVerifiedAt = nowMs;
-          newlyReleasedEntries.push(updatedSticky);
         }
       }
 

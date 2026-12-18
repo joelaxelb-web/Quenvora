@@ -84,7 +84,7 @@ interface EarlyWhaleEntryDashboardProps {
 }
 
 
-const DEFAULT_AUTO_REFRESH_INTERVAL_SEC = 10;
+const DEFAULT_AUTO_REFRESH_INTERVAL_SEC = 5;
 type EarlyFilterMode = 'strict_ev' | 'low_risk' | 'all';
 type EarlySortMode = 'trust_score' | 'profit_factor' | 'expectancy' | 'newest';
 
@@ -176,7 +176,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
   const effectiveRefreshIntervalSec = useMemo(
     () =>
       Number.isFinite(refreshRateSec)
-        ? Math.max(8, Math.min(20, Math.round(refreshRateSec * 2)))
+        ? Math.max(3, Math.min(15, Math.round(refreshRateSec)))
         : DEFAULT_AUTO_REFRESH_INTERVAL_SEC,
     [refreshRateSec]
   );
@@ -217,7 +217,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
 
   const fetchEntries = useCallback(
     async (forceRefresh = false, options?: { silent?: boolean }) => {
-      if (inFlightRef.current && !forceRefresh) return;
+      if (inFlightRef.current) return;
       inFlightRef.current = true;
       const showSpinner = forceRefresh && !options?.silent;
       if (showSpinner) {
@@ -235,31 +235,14 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
           throw new Error(err.error || 'Failed to load Early Whale Entry list.');
         }
         const json = (await res.json()) as EarlyWhaleEntryResponse;
-        const isSameChain = lastChainRef.current === selectedChain;
         lastChainRef.current = selectedChain;
 
         setData((prev) => {
-          // Guard against transient empty silent polls while server retains valid newly released setups
-          const prevUpdatedMs = prev?.updatedAt ? new Date(prev.updatedAt).getTime() : 0;
-          const prevWithinGrace = prevUpdatedMs > 0 && Date.now() - prevUpdatedMs <= 90_000;
-          const mergedJson: EarlyWhaleEntryResponse =
-            !forceRefresh &&
-            isSameChain &&
-            prevWithinGrace &&
-            (prev?.newlyReleasedEntries?.length ?? 0) > 0 &&
-            (json.newlyReleasedEntries?.length ?? 0) === 0
-              ? {
-                  ...json,
-                  newlyReleasedEntries: prev?.newlyReleasedEntries,
-                  newlyReleasedStrictCount: prev?.newlyReleasedStrictCount,
-                }
-              : json;
-
-          const sig = `${mergedJson.updatedAt}|${(mergedJson.followedEntries ?? [])
+          const sig = `${json.updatedAt}|${(json.followedEntries ?? [])
             .map((e) => `${e.mint}:${e.priceUsd}:${e.expectancy?.expectedPct ?? 0}`)
-            .join(',')}|${(mergedJson.suggestedEntries ?? [])
+            .join(',')}|${(json.suggestedEntries ?? [])
             .map((e) => `${e.mint}:${e.priceUsd}:${e.expectancy?.expectedPct ?? 0}`)
-            .join(',')}|${(mergedJson.newlyReleasedEntries ?? [])
+            .join(',')}|${(json.newlyReleasedEntries ?? [])
             .map((e) => `${e.mint}:${e.priceUsd}:${e.expectancy?.expectedPct ?? 0}`)
             .join(',')}`;
 
@@ -267,7 +250,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
             return prev;
           }
           lastPayloadSigRef.current = sig;
-          return mergedJson;
+          return json;
         });
         setError(null);
         setTimerResetNonce((n) => n + 1);
@@ -333,7 +316,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
   }, []);
 
   const handleAutoRefreshTickDue = useCallback(() => {
-    void fetchEntries(false, { silent: true });
+    void fetchEntries(true, { silent: true });
   }, [fetchEntries]);
 
   const getCoinMetrics = useCallback((item: EarlyWhaleEntryCoin) => {
@@ -1173,7 +1156,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                     Newly Released Tokens · +25%–50% Upside Potential (Strict Selection)
                   </h3>
                   <p className="text-[11px] text-slate-400">
-                    Real-time multi-chain pool scan (&le;72h, Liq &ge;$8K, Cap &le;$3.5M) filtering active 5m/1h rising momentum, live Jupiter route &amp; slippage C%, Anti-Rug &ge;72, Whale WR &ge;70%, PF &ge;1.5x, &amp; EV &ge;+10%
+                    Real-time pool scan (&le;72h, Liq &ge;$10K, Cap &le;$2.5M) requiring rising 5m momentum (+0.8%..+32%, Buy &ge;52%), Jupiter routable (&le;3% impact), WR &ge;70%, Anti-Rug &ge;72, PF &ge;1.5x, &amp; EV &ge;+10% (+25%–50% target)
                   </p>
                 </div>
                 <span className="font-mono text-xs text-emerald-300 tabular-nums shrink-0">
@@ -1187,7 +1170,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                 </div>
               ) : (
                 <div className="rounded-lg border border-slate-800 bg-[#090D16] px-4 py-3 text-xs text-slate-400">
-                  No newly released tokens (&le;72h) currently meet all strict rising-momentum &amp; Jupiter execution rules (5m &ge;+0.5%, Liq &ge;$8K, Jupiter impact &le;4%, Whale WR &ge;70%, PF &ge;1.5x, EV &ge;+10%, Anti-Rug &ge;72). Automatic scan runs every {effectiveRefreshIntervalSec} seconds.
+                  No newly released tokens (&le;72h) currently meet all strict filters (Liq &ge;$10K, rising 5m momentum, Jupiter routable &le;3% impact, Whale WR &ge;70%, PF &ge;1.5x, EV &ge;+10%). Real-time scan runs every {effectiveRefreshIntervalSec} seconds.
                 </div>
               )}
             </div>
