@@ -3134,31 +3134,137 @@ function computeStochSeries(candles: OhlcvCandle[], kPeriod = 14, dPeriod = 3) {
   return points;
 }
 
-function computeSwingFib(candles: OhlcvCandle[], currentPrice: number): SwingFibonacciLevels {
-  const lookback = candles.slice(-60);
-  const swingHigh = lookback.length > 0 ? Math.max(...lookback.map((c) => c.high)) : currentPrice * 1.15;
-  const swingLow = lookback.length > 0 ? Math.min(...lookback.map((c) => c.low)) : currentPrice * 0.85;
-  const range = Math.max(1e-12, swingHigh - swingLow);
-  const fib236 = swingHigh - range * 0.236;
-  const fib382 = swingHigh - range * 0.382;
-  const fib500 = swingHigh - range * 0.5;
-  const fib618 = swingHigh - range * 0.618;
-  const fib786 = swingHigh - range * 0.786;
-  const ext1272 = swingHigh + range * 0.272;
-  const ext1618 = swingHigh + range * 0.618;
-  const retracementPct = Math.max(0, Math.min(120, ((swingHigh - currentPrice) / range) * 100));
-  const inFib618To786 = currentPrice <= fib618 * 1.015 && currentPrice >= fib786 * 0.985;
-  const fibSafe = currentPrice <= fib382 * 1.01 && currentPrice >= fib786 * 0.97;
+function detectSwingTrendFallback(
+  lookback: OhlcvCandle[],
+  currentPrice: number,
+  ema20: number,
+  ema50: number,
+  ema200: number,
+  directionOverride: 'auto' | 'long' | 'short' = 'auto'
+) {
+  let swingHigh = -Infinity;
+  let swingHighIdx = 0;
+  let swingLow = Infinity;
+  let swingLowIdx = 0;
+  for (let i = 0; i < lookback.length; i++) {
+    if (lookback[i].high > swingHigh) {
+      swingHigh = lookback[i].high;
+      swingHighIdx = i;
+    }
+    if (lookback[i].low < swingLow) {
+      swingLow = lookback[i].low;
+      swingLowIdx = i;
+    }
+  }
+  if (!Number.isFinite(swingHigh) || !Number.isFinite(swingLow) || swingHigh <= swingLow) {
+    swingHigh = currentPrice * 1.15;
+    swingLow = currentPrice * 0.85;
+  }
 
-  let currentFibZone = 'Mid-Range Consolidation';
-  if (inFib618To786) currentFibZone = 'Golden Pocket (0.618–0.786)';
-  else if (currentPrice > fib236) currentFibZone = 'Above 0.236 (Near High)';
-  else if (currentPrice > fib382) currentFibZone = '0.236–0.382 Zone';
-  else if (currentPrice > fib500) currentFibZone = '0.382–0.500 Zone';
-  else if (currentPrice > fib618) currentFibZone = '0.500–0.618 Zone';
-  else currentFibZone = 'Below 0.786 (Breakdown Watch)';
+  const halfPoint = Math.floor(lookback.length / 2);
+  const firstHalf = lookback.slice(0, Math.max(1, halfPoint));
+  const recentQuarter = lookback.slice(Math.max(0, lookback.length - Math.max(6, Math.floor(lookback.length / 4))));
+  const firstHalfLow = firstHalf.length > 0 ? Math.min(...firstHalf.map((c) => c.low)) : swingLow;
+  const recentQuarterLow = recentQuarter.length > 0 ? Math.min(...recentQuarter.map((c) => c.low)) : swingLow;
+  const firstHalfHigh = firstHalf.length > 0 ? Math.max(...firstHalf.map((c) => c.high)) : swingHigh;
+  const recentQuarterHigh = recentQuarter.length > 0 ? Math.max(...recentQuarter.map((c) => c.high)) : swingHigh;
+
+  const lowerHigh = recentQuarterHigh < firstHalfHigh * 0.988;
+  const lowerLow = recentQuarterLow < firstHalfLow * 0.988;
+  const higherLowIntact = recentQuarterLow >= firstHalfLow * 0.985 || swingLowIdx < swingHighIdx;
+
+  const highBeforeLow = swingHighIdx < swingLowIdx;
+  const bearishStructure = highBeforeLow && (currentPrice < ema200 * 1.02 || ema20 < ema50 || lowerHigh);
+  const bearishMacro =
+    currentPrice < ema200 * 0.99 && ema20 < ema50 && (ema50 < ema200 || lowerLow || lowerHigh);
+  const trendBiasDetected: 'BULLISH' | 'BEARISH' = bearishStructure || bearishMacro ? 'BEARISH' : 'BULLISH';
+
+  const direction: 'LONG' | 'SHORT' =
+    directionOverride === 'long'
+      ? 'LONG'
+      : directionOverride === 'short'
+      ? 'SHORT'
+      : trendBiasDetected === 'BEARISH'
+      ? 'SHORT'
+      : 'LONG';
+
+  const fibAnchorMode: 'LOW_TO_HIGH' | 'HIGH_TO_LOW' =
+    direction === 'SHORT' ? 'HIGH_TO_LOW' : 'LOW_TO_HIGH';
+
+  const trendDetectionReason =
+    direction === 'SHORT'
+      ? `Bearish trend ${directionOverride === 'short' ? 'selected' : 'auto-detected'} · Fib anchored High → Low for Short.`
+      : `Bullish trend ${directionOverride === 'long' ? 'selected' : 'auto-detected'} · Fib anchored Low → High for Long.`;
 
   return {
+    swingHigh,
+    swingLow,
+    higherLowIntact,
+    lowerHighIntact: !highBeforeLow ? lowerHigh : recentQuarterHigh <= firstHalfHigh * 1.015,
+    trendBiasDetected,
+    direction,
+    fibAnchorMode,
+    trendDetectionReason,
+  };
+}
+
+function computeSwingFib(
+  candles: OhlcvCandle[],
+  currentPrice: number,
+  directionOverride: 'auto' | 'long' | 'short' = 'auto'
+): SwingFibonacciLevels {
+  const lookback = candles.slice(-90);
+  const closes = candles.map((c) => c.close);
+  const ema20 = computeEma(closes.slice(-30), 20) || currentPrice;
+  const ema50 = computeEma(closes.slice(-70), 50) || currentPrice;
+  const ema200 = computeEma(closes, 200) || currentPrice;
+
+  const { swingHigh, swingLow, direction, fibAnchorMode } = detectSwingTrendFallback(
+    lookback,
+    currentPrice,
+    ema20,
+    ema50,
+    ema200,
+    directionOverride
+  );
+  const isShort = direction === 'SHORT';
+  const range = Math.max(1e-12, swingHigh - swingLow);
+  const fib236 = isShort ? swingLow + range * 0.236 : swingHigh - range * 0.236;
+  const fib382 = isShort ? swingLow + range * 0.382 : swingHigh - range * 0.382;
+  const fib500 = isShort ? swingLow + range * 0.5 : swingHigh - range * 0.5;
+  const fib618 = isShort ? swingLow + range * 0.618 : swingHigh - range * 0.618;
+  const fib786 = isShort ? swingLow + range * 0.786 : swingHigh - range * 0.786;
+  const ext1272 = isShort ? Math.max(1e-12, swingLow - range * 0.272) : swingHigh + range * 0.272;
+  const ext1618 = isShort ? Math.max(1e-12, swingLow - range * 0.618) : swingHigh + range * 0.618;
+  const retracementPct = Number(
+    (isShort ? ((currentPrice - swingLow) / range) * 100 : ((swingHigh - currentPrice) / range) * 100).toFixed(1)
+  );
+  const inFib618To786 = isShort
+    ? currentPrice >= fib618 * 0.985 && currentPrice <= fib786 * 1.015
+    : currentPrice <= fib618 * 1.015 && currentPrice >= fib786 * 0.985;
+  const fibSafe = isShort
+    ? currentPrice <= fib786 * 1.015 && currentPrice >= fib382 * 0.99
+    : currentPrice <= fib382 * 1.01 && currentPrice >= fib786 * 0.97;
+
+  let currentFibZone = isShort ? 'Below 0.236 (Near Low)' : 'Above 0.236 (Near High)';
+  if (inFib618To786) {
+    currentFibZone = isShort ? 'Golden Short Zone (0.618–0.786)' : 'Golden Pocket (0.618–0.786)';
+  } else if (isShort) {
+    if (currentPrice > fib786) currentFibZone = 'Above 0.786 (Short Invalidation Watch)';
+    else if (currentPrice > fib500) currentFibZone = '0.500–0.618 Bounce Zone';
+    else if (currentPrice > fib382) currentFibZone = '0.382–0.500 Bounce Zone';
+    else if (currentPrice > fib236) currentFibZone = '0.236–0.382 Bounce Zone';
+  } else {
+    if (currentPrice > fib236) currentFibZone = 'Above 0.236 (Near High)';
+    else if (currentPrice > fib382) currentFibZone = '0.236–0.382 Zone';
+    else if (currentPrice > fib500) currentFibZone = '0.382–0.500 Zone';
+    else if (currentPrice > fib618) currentFibZone = '0.500–0.618 Zone';
+    else currentFibZone = 'Below 0.786 (Breakdown Watch)';
+  }
+
+  return {
+    direction,
+    fibAnchorMode,
     swingHigh,
     swingLow,
     fib236,
@@ -3242,19 +3348,22 @@ async function fetchHyperliquidCandles(
   }
 }
 
-function buildSwingCandidateFromCandles(params: {
-  symbol: string;
-  name: string;
-  timeframe: SwingTradeTimeframe;
-  candles: OhlcvCandle[];
-  volume24hUsd: number;
-  priceChange24h: number;
-  sourceExchange: string;
-  chainId?: string;
-  mintAddress?: string;
-  pairAddress?: string;
-  dexUrl?: string;
-}): SwingTradeCandidate {
+function buildSwingCandidateFromCandles(
+  params: {
+    symbol: string;
+    name: string;
+    timeframe: SwingTradeTimeframe;
+    candles: OhlcvCandle[];
+    volume24hUsd: number;
+    priceChange24h: number;
+    sourceExchange: string;
+    chainId?: string;
+    mintAddress?: string;
+    pairAddress?: string;
+    dexUrl?: string;
+  },
+  directionOverride: 'auto' | 'long' | 'short' = 'auto'
+): SwingTradeCandidate {
   const { candles, timeframe } = params;
   const closes = candles.map((c) => c.close);
   const priceUsd = closes[closes.length - 1] ?? 0;
@@ -3267,17 +3376,30 @@ function buildSwingCandidateFromCandles(params: {
   const ema20 = computeEma(closes.slice(-30), 20);
   const ema50 = computeEma(closes.slice(-70), 50);
   const ema200 = computeEma(closes, 200);
-  const fib = computeSwingFib(candles, priceUsd);
+  const lookback = candles.slice(-90);
+  const trendInfo = detectSwingTrendFallback(lookback, priceUsd, ema20, ema50, ema200, directionOverride);
+  const fib = computeSwingFib(candles, priceUsd, directionOverride);
+  const isShort = fib.direction === 'SHORT';
 
   const isRsiOversold = rsi14 <= 38;
-  const isStochOversold = lastStoch.k <= 28;
+  const isRsiOverbought = rsi14 >= 62;
+  const isStochOversold = lastStoch.k <= 28 || (lastStoch.k > lastStoch.d && prevStoch.k <= prevStoch.d && lastStoch.k <= 35);
+  const isStochOverbought = lastStoch.k >= 72 || (lastStoch.k < lastStoch.d && prevStoch.k >= prevStoch.d && lastStoch.k >= 65);
   const isBullishCross = lastStoch.k > lastStoch.d && prevStoch.k <= prevStoch.d && lastStoch.k <= 35;
+  const isBearishCross = lastStoch.k < lastStoch.d && prevStoch.k >= prevStoch.d && lastStoch.k >= 65;
   const isOversoldAny = isRsiOversold || isStochOversold;
-  const trendIntact = priceUsd >= fib.fib786 * 0.985 && ema20 >= ema50 * 0.92;
-  const qualifiesSafeFibOversoldEntry = fib.inFib618To786 && isOversoldAny && trendIntact;
+  const isOverboughtAny = isRsiOverbought || isStochOverbought;
+  const isOscillatorConfirmed = isShort ? isOverboughtAny : isOversoldAny;
+
+  const trendIntact = isShort
+    ? priceUsd <= fib.fib786 * 1.015 && (ema20 <= ema50 * 1.08 || trendInfo.lowerHighIntact)
+    : priceUsd >= fib.fib786 * 0.985 && (ema20 >= ema50 * 0.92 || trendInfo.higherLowIntact);
+  const qualifiesSafeFibOversoldEntry = fib.inFib618To786 && isOscillatorConfirmed && trendIntact;
 
   const pullbackFromHighPct =
     fib.swingHigh > 0 ? ((priceUsd - fib.swingHigh) / fib.swingHigh) * 100 : 0;
+  const bounceFromLowPct =
+    fib.swingLow > 0 ? ((priceUsd - fib.swingLow) / fib.swingLow) * 100 : 0;
 
   const recentVols = candles.slice(-20).map((c) => c.volume);
   const avgVol = recentVols.length > 0 ? recentVols.reduce((a, b) => a + b, 0) / recentVols.length : 1;
@@ -3286,17 +3408,35 @@ function buildSwingCandidateFromCandles(params: {
   const distanceTo0618Pct =
     fib.fib618 > 0 ? Math.abs((priceUsd - fib.fib618) / fib.fib618) * 100 : 10;
 
-  const stopLossPrice = fib.fib786 * 0.965;
-  const target1Price = fib.fib382 > priceUsd ? fib.fib382 : priceUsd * 1.12;
-  const target2Price = fib.swingHigh > priceUsd ? fib.swingHigh : priceUsd * 1.24;
-  const risk = Math.max(1e-12, priceUsd - stopLossPrice);
-  const riskRewardRatio = Number(Math.max(0.5, (target1Price - priceUsd) / risk).toFixed(2));
+  const recommendedEntryPrice = fib.inFib618To786 ? priceUsd : fib.fib618;
+  const stopLossPrice = isShort
+    ? Math.max(recommendedEntryPrice * 1.05, Math.min(fib.swingHigh * 1.015, fib.fib786 * 1.03))
+    : Math.min(recommendedEntryPrice * 0.95, Math.max(fib.swingLow * 0.985, fib.fib786 * 0.97));
+  const target1Price = isShort
+    ? fib.swingLow < recommendedEntryPrice
+      ? fib.swingLow
+      : recommendedEntryPrice * 0.9
+    : fib.swingHigh > recommendedEntryPrice
+    ? fib.swingHigh
+    : recommendedEntryPrice * 1.1;
+  const target2Price = isShort
+    ? Math.max(1e-12, Math.min(fib.ext1272, target1Price * 0.9))
+    : Math.max(fib.ext1272, target1Price * 1.1);
+  const risk = Math.max(
+    1e-12,
+    isShort ? stopLossPrice - recommendedEntryPrice : recommendedEntryPrice - stopLossPrice
+  );
+  const reward = Math.max(
+    0,
+    isShort ? recommendedEntryPrice - target1Price : target1Price - recommendedEntryPrice
+  );
+  const riskRewardRatio = Number(Math.max(0.5, reward / risk).toFixed(2));
 
   let swingScore = 52;
   if (fib.inFib618To786) swingScore += 22;
   else if (fib.fibSafe) swingScore += 10;
-  if (isStochOversold) swingScore += 14;
-  if (isRsiOversold) swingScore += 10;
+  if (isShort ? isStochOverbought : isStochOversold) swingScore += 14;
+  if (isShort ? isRsiOverbought : isRsiOversold) swingScore += 10;
   if (trendIntact) swingScore += 8;
   swingScore = Math.max(15, Math.min(99, Math.round(swingScore)));
 
@@ -3312,39 +3452,56 @@ function buildSwingCandidateFromCandles(params: {
     pairAddress: params.pairAddress,
     dexUrl: params.dexUrl,
     timeframe,
+    direction: fib.direction,
+    fibAnchorMode: fib.fibAnchorMode,
+    trendBiasDetected: trendInfo.trendBiasDetected,
+    trendDetectionReason: trendInfo.trendDetectionReason,
     priceUsd,
     priceChange24h: params.priceChange24h,
     volume24hUsd: params.volume24hUsd,
     pullbackFromHighPct,
+    bounceFromLowPct,
     ema20,
     ema50,
     ema200,
-    trendStatus:
-      trendIntact && pullbackFromHighPct <= -2
-        ? 'Intact Uptrend (Healthy Pullback)'
+    trendStatus: isShort
+      ? trendIntact && bounceFromLowPct >= 2
+        ? 'Intact Downtrend (Relief Bounce)'
         : trendIntact
-        ? 'Support Consolidation'
-        : 'Broken Trend / Caution',
+        ? 'Resistance Consolidation'
+        : 'Broken Trend / Caution'
+      : trendIntact && pullbackFromHighPct <= -2
+      ? 'Intact Uptrend (Healthy Pullback)'
+      : trendIntact
+      ? 'Support Consolidation'
+      : 'Broken Trend / Caution',
     trendIntact,
     rsi14: Number(rsi14.toFixed(1)),
     isRsiOversold,
+    isRsiOverbought,
     stochasticK: Number(lastStoch.k.toFixed(1)),
     stochasticD: Number(lastStoch.d.toFixed(1)),
-    stochasticStatus: isBullishCross
+    stochasticStatus: isBearishCross
+      ? 'Bearish Cross Overbought'
+      : isBullishCross
       ? 'Bullish Cross Oversold'
       : isStochOversold
       ? 'Oversold'
-      : lastStoch.k >= 80
+      : isStochOverbought
       ? 'Overbought'
       : 'Neutral',
     isStochOversold,
+    isStochOverbought,
     isOversoldAny,
+    isOverboughtAny,
+    isOscillatorConfirmed,
     qualifiesSafeFibOversoldEntry,
     fib,
     goldenPocketSignal: {
       detected: fib.inFib618To786 && distanceTo0618Pct <= 3.5,
+      direction: fib.direction,
       status:
-        fib.inFib618To786 && isOversoldAny
+        fib.inFib618To786 && isOscillatorConfirmed
           ? 'GOLDEN_POCKET_REVERSAL'
           : fib.inFib618To786
           ? 'FAKEOUT_OR_BREAKDOWN_WATCH'
@@ -3352,41 +3509,58 @@ function buildSwingCandidateFromCandles(params: {
       distanceTo0618Pct: Number(distanceTo0618Pct.toFixed(2)),
       volumeSurgeRatio: Number(volumeSurgeRatio.toFixed(2)),
       sellVolumePct: 48,
-      bounceConfirmed: Boolean(isBullishCross || (fib.inFib618To786 && rsi14 <= 40)),
-      massiveSellWarning: priceUsd < fib.fib786,
+      bounceConfirmed: isShort
+        ? Boolean(isBearishCross || (fib.inFib618To786 && rsi14 >= 60))
+        : Boolean(isBullishCross || (fib.inFib618To786 && rsi14 <= 40)),
+      massiveSellWarning: isShort ? priceUsd > fib.fib786 : priceUsd < fib.fib786,
       headline: fib.inFib618To786
-        ? `${params.symbol} is inside the 0.618–0.786 Golden Pocket`
+        ? isShort
+          ? `${params.symbol} is inside the Short 0.618–0.786 Golden Pocket`
+          : `${params.symbol} is inside the 0.618–0.786 Golden Pocket`
         : `${params.symbol} tracking ${fib.retracementPct.toFixed(1)}% retracement`,
-      reason: `Distance to Fib 0.618 ${distanceTo0618Pct.toFixed(2)}%, Stoch K ${lastStoch.k.toFixed(1)}, RSI ${rsi14.toFixed(1)}.`,
+      reason: `Direction ${fib.direction} (${fib.fibAnchorMode}): Distance to Fib 0.618 ${distanceTo0618Pct.toFixed(2)}%, Stoch K ${lastStoch.k.toFixed(1)}, RSI ${rsi14.toFixed(1)}.`,
     },
-    recommendedEntryPrice: fib.inFib618To786 ? priceUsd : fib.fib618,
+    recommendedEntryPrice,
     entryActionStatus: qualifiesSafeFibOversoldEntry
       ? 'ENTRY_NOW'
       : fib.inFib618To786
-      ? 'SET_LIMIT_BUY'
+      ? isShort
+        ? 'SET_LIMIT_SHORT'
+        : 'SET_LIMIT_BUY'
       : trendIntact
-      ? 'WAIT_PULLBACK'
+      ? isShort
+        ? 'WAIT_BOUNCE'
+        : 'WAIT_PULLBACK'
       : 'INVALIDATION_WARNING',
     entryActionLabel: qualifiesSafeFibOversoldEntry
-      ? 'ENTER NOW (0.618-0.786 Zone + Oversold)'
+      ? isShort
+        ? 'SHORT NOW (0.618–0.786 + Overbought)'
+        : 'ENTER NOW (0.618-0.786 Zone + Oversold)'
       : fib.inFib618To786
-      ? 'SET LIMIT BUY (0.618 Zone)'
+      ? isShort
+        ? 'SET LIMIT SHORT (0.618 Zone)'
+        : 'SET LIMIT BUY (0.618 Zone)'
+      : isShort
+      ? 'WAIT FOR FIB 0.618 BOUNCE'
       : 'WAIT FOR FIB 0.618 PULLBACK',
-    safeEntryZoneLow: fib.fib786,
-    safeEntryZoneHigh: fib.fib618,
+    safeEntryZoneLow: Math.min(fib.fib786, fib.fib618),
+    safeEntryZoneHigh: Math.max(fib.fib786, fib.fib618),
     stopLossPrice,
     target1Price,
     target2Price,
     riskRewardRatio,
     swingScore,
     entryReadiness: qualifiesSafeFibOversoldEntry
-      ? 'Ready to Enter (Pullback + Fib + Stoch OS)'
-      : fib.fibSafe || isOversoldAny
+      ? isShort
+        ? 'Ready to Short (Bounce + Fib + Stoch OB)'
+        : 'Ready to Enter (Pullback + Fib + Stoch OS)'
+      : fib.fibSafe || isOscillatorConfirmed
       ? 'Watch Zone'
       : 'Not Safe Yet',
     candles: candles.slice(-90),
     stochasticSeries: stochSeries.slice(-60),
     reasons: [
+      trendInfo.trendDetectionReason,
       `Fib zone ${fib.currentFibZone} (${fib.retracementPct.toFixed(1)}%)`,
       `RSI(14) ${rsi14.toFixed(1)} · Stoch K/D ${lastStoch.k.toFixed(1)}/${lastStoch.d.toFixed(1)}`,
       `Estimated Risk/Reward 1 : ${riskRewardRatio.toFixed(2)}`,
@@ -3497,9 +3671,10 @@ const DEFAULT_SWING_SYMBOLS = ['SOL', 'HYPE', 'BTC', 'ETH', 'SUI', 'ONDO', 'ARB'
 
 async function buildStaticSwingScanner(
   timeframe: SwingTradeTimeframe,
-  customSymbol?: string
+  customSymbol?: string,
+  directionMode: 'auto' | 'long' | 'short' = 'auto'
 ): Promise<SwingTradeScannerResponse> {
-  const cacheKey = `swing-scanner:${timeframe}:${customSymbol || ''}`;
+  const cacheKey = `swing-scanner:${timeframe}:${directionMode}:${customSymbol || ''}`;
   const cached = getCached<SwingTradeScannerResponse>(cacheKey, 15_000);
   if (cached) return cached;
 
@@ -3514,7 +3689,7 @@ async function buildStaticSwingScanner(
   const candidates: SwingTradeCandidate[] = [];
   for (const item of resolvedList) {
     if (!item || item.candles.length < 10) continue;
-    candidates.push(buildSwingCandidateFromCandles({ ...item, timeframe }));
+    candidates.push(buildSwingCandidateFromCandles({ ...item, timeframe }, directionMode));
   }
 
   candidates.sort((a, b) => b.swingScore - a.swingScore);
@@ -3524,10 +3699,16 @@ async function buildStaticSwingScanner(
     candidates,
     verifiedUniverseCount: candidates.length,
     readyCount: candidates.filter((c) => c.qualifiesSafeFibOversoldEntry).length,
-    fib618To786OversoldCount: candidates.filter((c) => c.fib.inFib618To786 && c.isOversoldAny).length,
+    longCount: candidates.filter((c) => c.direction !== 'SHORT').length,
+    shortCount: candidates.filter((c) => c.direction === 'SHORT').length,
+    fib618To786OversoldCount: candidates.filter((c) => c.fib.inFib618To786 && Boolean(c.isOscillatorConfirmed ?? c.isOversoldAny)).length,
     goldenPocketDetectedCount: candidates.filter((c) => c.goldenPocketSignal?.detected).length,
-    pullbackIntactCount: candidates.filter((c) => c.trendIntact && c.pullbackFromHighPct <= -2).length,
-    oversoldCount: candidates.filter((c) => c.isOversoldAny).length,
+    pullbackIntactCount: candidates.filter(
+      (c) =>
+        c.trendIntact &&
+        (c.direction === 'SHORT' ? (c.bounceFromLowPct ?? 0) >= 2 : c.pullbackFromHighPct <= -2)
+    ).length,
+    oversoldCount: candidates.filter((c) => Boolean(c.isOscillatorConfirmed ?? c.isOversoldAny)).length,
     updatedAt: new Date().toISOString(),
   };
 
@@ -6518,31 +6699,41 @@ async function dispatchStaticApiFallback(
   if (path === '/api/swing-trade/scanner') {
     const tf = (urlObj.searchParams.get('timeframe') || '4h') as SwingTradeTimeframe;
     const customSym = urlObj.searchParams.get('symbol') || undefined;
-    const data = await buildStaticSwingScanner(tf, customSym);
+    const dirRaw = (urlObj.searchParams.get('direction') || 'auto').toLowerCase();
+    const directionMode: 'auto' | 'long' | 'short' =
+      dirRaw === 'long' || dirRaw === 'short' ? dirRaw : 'auto';
+    const data = await buildStaticSwingScanner(tf, customSym, directionMode);
     return jsonResponse(data);
   }
 
   if (path === '/api/swing-trade/live-coin') {
     const symbol = urlObj.searchParams.get('symbol') || 'SOL';
     const tf = (urlObj.searchParams.get('timeframe') || '4h') as SwingTradeTimeframe;
+    const dirRaw = (urlObj.searchParams.get('direction') || 'auto').toLowerCase();
+    const directionMode: 'auto' | 'long' | 'short' =
+      dirRaw === 'long' || dirRaw === 'short' ? dirRaw : 'auto';
     const resolved = await resolveSwingCandlesForSymbol(symbol, tf);
     if (!resolved) {
       return jsonResponse({ error: `Live chart data for ${symbol} is not available yet.` }, 404);
     }
-    return jsonResponse(buildSwingCandidateFromCandles({ ...resolved, timeframe: tf }));
+    return jsonResponse(buildSwingCandidateFromCandles({ ...resolved, timeframe: tf }, directionMode));
   }
 
   if (path === '/api/swing-trade/mtf-fib') {
     const symbol = urlObj.searchParams.get('symbol') || 'SOL';
+    const dirRaw = (urlObj.searchParams.get('direction') || 'auto').toLowerCase();
+    const directionMode: 'auto' | 'long' | 'short' =
+      dirRaw === 'long' || dirRaw === 'short' ? dirRaw : 'auto';
     const [h4C, d1C, w1C] = await Promise.all([
       resolveSwingCandlesForSymbol(symbol, '4h'),
       resolveSwingCandlesForSymbol(symbol, '1d'),
       fetchHyperliquidCandles(symbol.toUpperCase(), '1w', 60),
     ]);
     const px = h4C?.candles[h4C.candles.length - 1]?.close ?? d1C?.candles[d1C.candles.length - 1]?.close ?? 0;
-    const h4 = h4C ? computeSwingFib(h4C.candles, px) : null;
-    const d1 = d1C ? computeSwingFib(d1C.candles, px) : null;
-    const w1 = w1C.length >= 6 ? computeSwingFib(w1C, px) : null;
+    const h4 = h4C ? computeSwingFib(h4C.candles, px, directionMode) : null;
+    const d1 = d1C ? computeSwingFib(d1C.candles, px, directionMode) : null;
+    const w1 = w1C.length >= 6 ? computeSwingFib(w1C, px, directionMode) : null;
+    const dominantDirection = h4?.direction ?? d1?.direction ?? w1?.direction ?? 'LONG';
     const confluenceZones: SwingMtfConfluenceZone[] = [];
     if (h4 && d1) {
       const spreadPct = (Math.abs(h4.fib618 - d1.fib618) / Math.max(1e-9, d1.fib618)) * 100;
@@ -6556,6 +6747,7 @@ async function dispatchStaticApiFallback(
     const resp: SwingMtfFibResponse = {
       symbol: symbol.toUpperCase(),
       priceUsd: px,
+      dominantDirection,
       fibs: { h4, d1, w1 },
       sources: {
         h4: h4C?.sourceExchange ?? 'DexScreener / HL',
@@ -6572,6 +6764,8 @@ async function dispatchStaticApiFallback(
     const p = body as unknown as SwingBacktestParams;
     const sym = String(p.symbol || 'SOL').toUpperCase();
     const tf = p.timeframe === '1h' ? '1h' : '4h';
+    const directionMode: 'auto' | 'long' | 'short' =
+      p.directionMode === 'long' || p.directionMode === 'short' ? p.directionMode : 'auto';
     const resolved = await resolveSwingCandlesForSymbol(sym, tf);
     const candles = resolved?.candles ?? [];
     if (candles.length < 30) {
@@ -6587,23 +6781,39 @@ async function dispatchStaticApiFallback(
     const equityCurve = [{ timestamp: candles[0].timestamp, dateLabel: new Date(candles[0].timestamp).toLocaleDateString('en-US'), equityPct: 0, drawdownPct: 0, tradeIndex: 0 }];
 
     for (let i = 30; i < candles.length - 3; i++) {
-      const slice = candles.slice(Math.max(0, i - 45), i + 1);
-      const fib = computeSwingFib(slice, candles[i].close);
+      const slice = candles.slice(Math.max(0, i - (p.lookbackBars || 45)), i + 1);
+      const fib = computeSwingFib(slice, candles[i].close, directionMode);
+      const isShortBar = fib.direction === 'SHORT';
       const st = stochs[i];
       const rsi = rsis[i];
-      const inFib = fib.retracementPct >= p.fibEntryLow && fib.retracementPct <= p.fibEntryHigh;
-      const osOk = st.k <= p.stochOversoldMax && (!p.useRsiFilter || rsi <= p.rsiOversoldMax);
-      if (!inFib || !osOk) continue;
+      const lowPct = Math.min(p.fibEntryLow, p.fibEntryHigh) * 100;
+      const highPct = Math.max(p.fibEntryLow, p.fibEntryHigh) * 100;
+      const inFib = fib.retracementPct >= lowPct && fib.retracementPct <= highPct;
+      const oscOk = isShortBar
+        ? st.k >= Math.max(55, 100 - p.stochOversoldMax) &&
+          (!p.useRsiFilter || rsi >= Math.max(50, 100 - p.rsiOversoldMax))
+        : st.k <= p.stochOversoldMax && (!p.useRsiFilter || rsi <= p.rsiOversoldMax);
+      if (!inFib || !oscOk) continue;
 
       const entryPx = candles[i].close;
-      const tpPx =
-        p.tpMode === 'fixed_pct'
-          ? entryPx * (1 + p.fixedTpPct / 100)
+      const tpPx = isShortBar
+        ? p.tpMode === 'fixed_pct'
+          ? Math.max(1e-12, entryPx * (1 - p.fixedTpPct / 100))
           : p.tpMode === 'swing_high'
-          ? Math.max(entryPx * 1.04, fib.swingHigh)
-          : Math.max(entryPx * 1.03, fib.fib382);
-      const slPx =
-        p.slMode === 'fixed_pct' ? entryPx * (1 - p.fixedSlPct / 100) : Math.min(entryPx * 0.94, fib.fib786 * 0.97);
+          ? Math.min(entryPx * 0.94, fib.swingLow)
+          : Math.min(entryPx * 0.96, fib.fib382)
+        : p.tpMode === 'fixed_pct'
+        ? entryPx * (1 + p.fixedTpPct / 100)
+        : p.tpMode === 'swing_high'
+        ? Math.max(entryPx * 1.04, fib.swingHigh)
+        : Math.max(entryPx * 1.03, fib.fib382);
+      const slPx = isShortBar
+        ? p.slMode === 'fixed_pct'
+          ? entryPx * (1 + p.fixedSlPct / 100)
+          : Math.max(entryPx * 1.04, fib.fib786 * 1.025)
+        : p.slMode === 'fixed_pct'
+        ? entryPx * (1 - p.fixedSlPct / 100)
+        : Math.min(entryPx * 0.96, fib.fib786 * 0.975);
 
       let outcome: 'WIN' | 'LOSS' | 'OPEN' = 'OPEN';
       let exitPx = candles[candles.length - 1].close;
@@ -6611,26 +6821,29 @@ async function dispatchStaticApiFallback(
       let jumpIdx = i + 1;
       for (let j = i + 1; j < candles.length; j++) {
         jumpIdx = j;
-        if (candles[j].low <= slPx) {
+        if (isShortBar ? candles[j].high >= slPx : candles[j].low <= slPx) {
           outcome = 'LOSS';
           exitPx = slPx;
           exitTs = candles[j].timestamp;
           break;
         }
-        if (candles[j].high >= tpPx) {
+        if (isShortBar ? candles[j].low <= tpPx : candles[j].high >= tpPx) {
           outcome = 'WIN';
           exitPx = tpPx;
           exitTs = candles[j].timestamp;
           break;
         }
       }
-      const pnlPct = ((exitPx - entryPx) / entryPx) * 100;
+      const pnlPct = isShortBar
+        ? ((entryPx - exitPx) / entryPx) * 100
+        : ((exitPx - entryPx) / entryPx) * 100;
       eq += pnlPct;
       if (eq > maxEq) maxEq = eq;
       const dd = Math.min(0, eq - maxEq);
       if (dd < maxDd) maxDd = dd;
       trades.push({
         id: trades.length + 1,
+        direction: fib.direction,
         entryTimestamp: candles[i].timestamp,
         exitTimestamp: exitTs,
         entryPrice: entryPx,
@@ -6673,7 +6886,7 @@ async function dispatchStaticApiFallback(
       candlesTested: candles.length,
       dateRangeStart: new Date(candles[0].timestamp).toISOString(),
       dateRangeEnd: new Date(candles[candles.length - 1].timestamp).toISOString(),
-      params: p,
+      params: { ...p, directionMode },
       totalSignals: trades.length,
       closedTrades: closed,
       wins,
@@ -6698,13 +6911,21 @@ async function dispatchStaticApiFallback(
 
   if (path === '/api/swing-trade/golden-pocket-ai' && method === 'POST') {
     const sym = String(body.symbol || 'SOL').toUpperCase();
+    const dirRaw = String(body.direction || 'auto').toLowerCase();
+    const directionMode: 'auto' | 'long' | 'short' =
+      dirRaw === 'long' || dirRaw === 'short' ? dirRaw : 'auto';
     const res4h = await resolveSwingCandlesForSymbol(sym, '4h');
     const px = res4h?.candles[res4h.candles.length - 1]?.close ?? 0;
-    const fib = res4h ? computeSwingFib(res4h.candles, px) : null;
+    const fib = res4h ? computeSwingFib(res4h.candles, px, directionMode) : null;
+    const isShortAi = fib?.direction === 'SHORT';
     const tfs: GoldenPocketAiTimeframe[] = ['1d', '4h', '30m', '15m', '5m', '1m'];
     const steps: GoldenPocketTimeframeStep[] = tfs.map((tf) => ({
       timeframe: tf,
-      trendBias: fib?.fibSafe ? 'Bullish' : 'Neutral / Consolidation',
+      trendBias: fib?.fibSafe
+        ? isShortAi
+          ? 'Bearish'
+          : 'Bullish'
+        : 'Neutral / Consolidation',
       volumeSignal: 'Relative volume remains steady following market structure',
       fib0618Relation: fib ? `Price vs Fib 0.618 (${fib.fib618.toPrecision(4)})` : 'Awaiting confirmation',
       priceActionNote: `Monitor candle structure on the ${tf.toUpperCase()} timeframe.`,
@@ -6712,14 +6933,22 @@ async function dispatchStaticApiFallback(
     const resp: SwingGoldenPocketAiResponse = {
       symbol: sym,
       currentPriceUsd: px,
+      direction: fib?.direction ?? 'LONG',
+      fibAnchorMode: fib?.fibAnchorMode ?? 'LOW_TO_HIGH',
       verdict: fib?.inFib618To786 ? 'GOLDEN_POCKET_REVERSAL_VALID' : 'FAKEOUT_POTENTIAL_RECLAIM',
       confidencePct: fib?.inFib618To786 ? 82 : 64,
-      summary: `Top-down analysis of ${sym} highlights the Fib 0.618–0.786 region as a key bounce validation zone.`,
-      sellVolumeDiagnosis: 'Selling pressure is monitored against the Fib 0.786 invalidation level.',
+      summary: isShortAi
+        ? `Top-down analysis of ${sym} highlights the High→Low Fib 0.618–0.786 zone as key Short rejection resistance.`
+        : `Top-down analysis of ${sym} highlights the Low→High Fib 0.618–0.786 region as a key bounce validation zone.`,
+      sellVolumeDiagnosis: isShortAi
+        ? 'Upside squeeze pressure is monitored against the Fib 0.786 Short invalidation ceiling.'
+        : 'Selling pressure is monitored against the Fib 0.786 invalidation floor.',
       timeframeSequence: steps,
-      entryPlan: fib ? `Bid zone around ${fib.fib618.toPrecision(5)}–${fib.fib786.toPrecision(5)}` : 'Wait for support retest',
-      invalidationPrice: fib ? fib.fib786 * 0.96 : px * 0.9,
-      reclaimTriggerPrice: fib ? fib.fib500 : px * 1.04,
+      entryPlan: fib
+        ? `${isShortAi ? 'Short resistance' : 'Bid'} zone around ${fib.fib618.toPrecision(5)}–${fib.fib786.toPrecision(5)}`
+        : 'Wait for zone retest',
+      invalidationPrice: fib ? (isShortAi ? fib.fib786 * 1.04 : fib.fib786 * 0.96) : px * (isShortAi ? 1.1 : 0.9),
+      reclaimTriggerPrice: fib ? fib.fib500 : px * (isShortAi ? 0.96 : 1.04),
       model: 'quantitative-topdown-engine',
       analyzedAt: new Date().toISOString(),
     };

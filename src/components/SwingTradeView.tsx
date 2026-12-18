@@ -58,6 +58,7 @@ import type {
   SwingBacktestSlMode,
   SwingBacktestTpMode,
   SwingCoinSentimentResponse,
+  SwingDirectionFilter,
   SwingFibonacciLevels,
   SwingGoldenPocketAiResponse,
   SwingMtfFibResponse,
@@ -218,8 +219,126 @@ function computeAbcWavePoints(
   entryPrice: number;
 } {
   const entryPrice = getSwingEntryPrice(candidate);
+  const isShort = candidate.direction === 'SHORT';
   if (normalizedCandles.length < 6) {
     return { wavePoints: [], candleMarkers: [], waveMarkers: [], entryPrice };
+  }
+
+  const lastTime = Number(normalizedCandles[normalizedCandles.length - 1].time);
+  const prevTime = Number(normalizedCandles[Math.max(0, normalizedCandles.length - 2)].time);
+  const stepSec = Math.max(60, lastTime - prevTime || 14400);
+
+  if (isShort) {
+    let aIdx = 0;
+    let aLow = Infinity;
+    for (let i = 0; i < normalizedCandles.length; i++) {
+      if (normalizedCandles[i].low < aLow) {
+        aLow = normalizedCandles[i].low;
+        aIdx = i;
+      }
+    }
+
+    // Origin high before Swing Low A (or earliest local high if A is near start)
+    let originIdx = 0;
+    let originHigh = -Infinity;
+    const originEnd = Math.max(2, aIdx);
+    for (let i = 0; i < originEnd; i++) {
+      if (normalizedCandles[i].high > originHigh) {
+        originHigh = normalizedCandles[i].high;
+        originIdx = i;
+      }
+    }
+
+    // Wave B relief bounce pivot after A
+    let bIdx = normalizedCandles.length - 1;
+    let bHigh = -Infinity;
+    if (aIdx < normalizedCandles.length - 2) {
+      for (let i = aIdx + 1; i < normalizedCandles.length; i++) {
+        if (normalizedCandles[i].high > bHigh) {
+          bHigh = normalizedCandles[i].high;
+          bIdx = i;
+        }
+      }
+    } else {
+      bHigh = normalizedCandles[bIdx].high;
+    }
+
+    const waitingBounce = candidate.priceUsd < candidate.fib.fib618 * 0.985;
+    const bTime = waitingBounce
+      ? ((lastTime + stepSec * 3) as Time)
+      : normalizedCandles[bIdx].time;
+    const bPrice = waitingBounce ? entryPrice : Math.max(candidate.priceUsd, entryPrice);
+    const cTime = ((Number(bTime) + stepSec * 8) as Time);
+
+    const rawPoints: Array<{ time: Time; value: number }> = [];
+    if (Number(normalizedCandles[originIdx].time) < Number(normalizedCandles[aIdx].time)) {
+      rawPoints.push({ time: normalizedCandles[originIdx].time, value: originHigh });
+    }
+    rawPoints.push({ time: normalizedCandles[aIdx].time, value: aLow });
+    if (Number(bTime) > Number(normalizedCandles[aIdx].time)) {
+      rawPoints.push({ time: bTime, value: bPrice });
+    }
+    rawPoints.push({ time: cTime, value: candidate.target1Price });
+
+    const wavePoints: Array<{ time: Time; value: number }> = [];
+    let prevTs = -1;
+    for (const pt of rawPoints) {
+      const ts = Number(pt.time);
+      const safeTs = ts <= prevTs ? prevTs + stepSec : ts;
+      prevTs = safeTs;
+      wavePoints.push({ time: safeTs as Time, value: pt.value });
+    }
+
+    const candleMarkers: SeriesMarker<Time>[] = [
+      {
+        time: normalizedCandles[aIdx].time,
+        position: 'belowBar',
+        color: '#e2e8f0',
+        shape: 'arrowUp',
+        text: `A · Low ${formatSwingPrice(aLow)}`,
+      },
+    ];
+    if (!waitingBounce) {
+      candleMarkers.push({
+        time: normalizedCandles[bIdx].time,
+        position: 'aboveBar',
+        color: '#fb7185',
+        shape: 'arrowDown',
+        text: `B · SHORT ${formatSwingPrice(entryPrice)}`,
+      });
+    } else {
+      candleMarkers.push({
+        time: normalizedCandles[normalizedCandles.length - 1].time,
+        position: 'aboveBar',
+        color: '#facc15',
+        shape: 'circle',
+        text: `Queue Short ${formatSwingPrice(entryPrice)}`,
+      });
+    }
+
+    const lastWavePt = wavePoints[wavePoints.length - 1];
+    const bWavePt = wavePoints.length >= 3 ? wavePoints[wavePoints.length - 2] : null;
+    const waveMarkers: SeriesMarker<Time>[] = [];
+    if (waitingBounce && bWavePt) {
+      waveMarkers.push({
+        time: bWavePt.time,
+        position: 'aboveBar',
+        color: '#fb7185',
+        shape: 'arrowDown',
+        text: `B · LIMIT SHORT ${formatSwingPrice(entryPrice)}`,
+      });
+    }
+    if (lastWavePt) {
+      waveMarkers.push({
+        time: lastWavePt.time,
+        position: 'belowBar',
+        color: '#c084fc',
+        shape: 'circle',
+        text: `C · TP ${formatSwingPrice(candidate.target1Price)}`,
+      });
+    }
+
+    return { wavePoints, candleMarkers, waveMarkers, entryPrice };
   }
 
   let aIdx = 0;
@@ -255,10 +374,6 @@ function computeAbcWavePoints(
   } else {
     bLow = normalizedCandles[bIdx].low;
   }
-
-  const lastTime = Number(normalizedCandles[normalizedCandles.length - 1].time);
-  const prevTime = Number(normalizedCandles[Math.max(0, normalizedCandles.length - 2)].time);
-  const stepSec = Math.max(60, lastTime - prevTime || 14400);
 
   // If price is still above Fib 0.618 waiting for pullback, project B slightly ahead on Fib 0.618;
   // otherwise anchor B at current pullback low / spot entry pivot.
@@ -388,14 +503,21 @@ const SwingFibStochChart: React.FC<{
     const c = latestCandidateRef.current;
     if (!cs || !c) return;
 
+    const isShort = c.direction === 'SHORT';
     const entryPrice = getSwingEntryPrice(c);
-    const tpTopPrice = Math.max(c.target1Price * 1.015, c.fib.swingHigh * 1.008);
-    const tpBottomPrice = Math.min(c.target1Price * 0.988, Math.max(c.fib.fib236, c.target1Price * 0.965));
+    const tpTopPrice = isShort
+      ? Math.max(c.target1Price * 1.012, Math.min(c.fib.fib236, c.target1Price * 1.035))
+      : Math.max(c.target1Price * 1.015, c.fib.swingHigh * 1.008);
+    const tpBottomPrice = isShort
+      ? Math.min(c.target1Price * 0.985, c.fib.swingLow * 0.992)
+      : Math.min(c.target1Price * 0.988, Math.max(c.fib.fib236, c.target1Price * 0.965));
 
     const tpTopY = cs.priceToCoordinate(tpTopPrice);
     const tpBotY = cs.priceToCoordinate(tpBottomPrice);
-    const entryTopY = cs.priceToCoordinate(c.fib.fib618);
-    const entryBotY = cs.priceToCoordinate(c.fib.fib786);
+    const entryBandHigh = Math.max(c.fib.fib618, c.fib.fib786);
+    const entryBandLow = Math.min(c.fib.fib618, c.fib.fib786);
+    const entryTopY = cs.priceToCoordinate(entryBandHigh);
+    const entryBotY = cs.priceToCoordinate(entryBandLow);
     const entryExactY = cs.priceToCoordinate(entryPrice);
 
     const targetBox =
@@ -783,6 +905,7 @@ const SwingFibStochChart: React.FC<{
     }
     priceLinesRef.current = [];
 
+    const isShortChart = candidate.direction === 'SHORT';
     const candidateLines: Array<{
       price: number;
       title: string;
@@ -793,8 +916,8 @@ const SwingFibStochChart: React.FC<{
     }> = [
       {
         price: entryPrice,
-        title: 'ENTRY',
-        color: '#10b981',
+        title: isShortChart ? 'SHORT' : 'ENTRY',
+        color: isShortChart ? '#fb7185' : '#10b981',
         style: LineStyle.Solid,
         lineWidth: 2,
         priority: 100,
@@ -870,6 +993,14 @@ const SwingFibStochChart: React.FC<{
         style: LineStyle.Dotted,
         lineWidth: 1,
         priority: 40,
+      },
+      {
+        price: candidate.fib.swingLow,
+        title: 'Low',
+        color: '#94a3b8',
+        style: LineStyle.Dotted,
+        lineWidth: 1,
+        priority: 38,
       },
     ];
 
@@ -949,6 +1080,7 @@ const SwingFibStochChart: React.FC<{
     [candidate.candles]
   );
 
+  const isShort = candidate.direction === 'SHORT';
   const entryPrice = getSwingEntryPrice(candidate);
   const latestCandle = candidate.candles[candidate.candles.length - 1] ?? null;
 
@@ -974,9 +1106,17 @@ const SwingFibStochChart: React.FC<{
       },
       {
         id: 'high',
-        label: 'Swing High',
-        ratio: '0.000',
+        label: isShort ? 'Swing High (0→1)' : 'Swing High',
+        ratio: isShort ? '1.000' : '0.000',
         price: candidate.fib.swingHigh,
+        dotColor: '#94a3b8',
+        textClass: 'text-slate-300',
+      },
+      {
+        id: 'low',
+        label: isShort ? 'Swing Low (Anchor)' : 'Swing Low',
+        ratio: isShort ? '0.000' : '1.000',
+        price: candidate.fib.swingLow,
         dotColor: '#94a3b8',
         textClass: 'text-slate-300',
       },
@@ -984,7 +1124,7 @@ const SwingFibStochChart: React.FC<{
         ? [
             {
               id: 'f382',
-              label: 'Initial Pullback',
+              label: isShort ? 'Initial Bounce' : 'Initial Pullback',
               ratio: '0.382',
               price: candidate.fib.fib382,
               dotColor: '#38bdf8',
@@ -996,7 +1136,7 @@ const SwingFibStochChart: React.FC<{
         ? [
             {
               id: 'f500',
-              label: 'Mid Retrace',
+              label: isShort ? 'Mid Bounce' : 'Mid Retrace',
               ratio: '0.500',
               price: candidate.fib.fib500,
               dotColor: '#22d3ee',
@@ -1008,7 +1148,7 @@ const SwingFibStochChart: React.FC<{
         ? [
             {
               id: 'f618',
-              label: 'Golden Pocket',
+              label: isShort ? 'Golden Short' : 'Golden Pocket',
               ratio: '0.618',
               price: candidate.fib.fib618,
               dotColor: '#eab308',
@@ -1019,18 +1159,18 @@ const SwingFibStochChart: React.FC<{
         : []),
       {
         id: 'entry',
-        label: 'Entry Point',
-        ratio: 'BUY',
+        label: isShort ? 'Short Entry' : 'Entry Point',
+        ratio: isShort ? 'SHORT' : 'BUY',
         price: entryPrice,
-        dotColor: '#10b981',
-        textClass: 'text-emerald-300',
-        badgeBg: 'border-emerald-500/40 bg-emerald-500/10',
+        dotColor: isShort ? '#fb7185' : '#10b981',
+        textClass: isShort ? 'text-rose-300' : 'text-emerald-300',
+        badgeBg: isShort ? 'border-rose-500/40 bg-rose-500/10' : 'border-emerald-500/40 bg-emerald-500/10',
       },
       ...(fibVisibility.f786
         ? [
             {
               id: 'f786',
-              label: 'Safe Floor',
+              label: isShort ? 'Safe Ceiling' : 'Safe Floor',
               ratio: '0.786',
               price: candidate.fib.fib786,
               dotColor: '#f97316',
@@ -1055,7 +1195,7 @@ const SwingFibStochChart: React.FC<{
         ...r,
         diffPct: ((r.price - spot) / spot) * 100,
       }));
-  }, [candidate, entryPrice, fibVisibility]);
+  }, [candidate, entryPrice, fibVisibility, isShort]);
 
   return (
     <div className="swing-chart-container flex flex-col gap-3 rounded-xl border border-slate-800/90 bg-[#090D16] p-3">
@@ -1119,7 +1259,11 @@ const SwingFibStochChart: React.FC<{
           {zoneBoxes.entryBox && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute left-0 right-[92px] border-y border-emerald-400/35 bg-emerald-500/10"
+              className={`pointer-events-none absolute left-0 right-[92px] border-y ${
+                isShort
+                  ? 'border-rose-400/35 bg-rose-500/10'
+                  : 'border-emerald-400/35 bg-emerald-500/10'
+              }`}
               style={{
                 top: `${Math.max(4, zoneBoxes.entryBox.topPx)}px`,
                 height: `${zoneBoxes.entryBox.heightPx}px`,
@@ -1133,7 +1277,7 @@ const SwingFibStochChart: React.FC<{
           <div className="lg:col-span-3 min-w-0 flex flex-col justify-between gap-2 rounded-lg border border-slate-800 bg-[#0F1623] p-2.5">
             <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-800 pb-1.5">
               <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-200">
-                Fibonacci &amp; Price Levels
+                Fib ({isShort ? 'High→Low' : 'Low→High'})
               </span>
               <span className="font-mono text-[10px] text-cyan-300 tabular-nums">
                 {formatSwingPrice(candidate.priceUsd)}
@@ -1194,8 +1338,13 @@ const SwingFibStochChart: React.FC<{
       {/* Row 3: Clean Legend Flex Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/70 bg-[#0F1623] px-3 py-1.5 text-[11px] font-mono text-slate-400">
         <div className="flex flex-wrap items-center gap-3">
+          <span className={isShort ? 'text-rose-300 font-semibold' : 'text-emerald-300 font-semibold'}>
+            {isShort ? 'AUTO SHORT (High→Low)' : 'AUTO LONG (Low→High)'}
+          </span>
           <span className="text-slate-100">─ A→B→C Wave</span>
-          <span className="text-emerald-400 font-semibold">─ Entry ({formatSwingPrice(entryPrice)})</span>
+          <span className={`font-semibold ${isShort ? 'text-rose-400' : 'text-emerald-400'}`}>
+            ─ {isShort ? 'Short Entry' : 'Entry'} ({formatSwingPrice(entryPrice)})
+          </span>
           {fibVisibility.f618 && <span className="text-yellow-400">─ Fib 0.618</span>}
           {fibVisibility.f786 && <span className="text-orange-400">- - Fib 0.786</span>}
           <span className="text-purple-300">■ Target C Zone</span>
@@ -1232,6 +1381,8 @@ interface SwingChartModalProps {
   candidate: SwingTradeCandidate | null;
   timeframe: SwingTradeTimeframe;
   onTimeframeChange: (tf: SwingTradeTimeframe) => void;
+  directionMode: SwingDirectionFilter;
+  onDirectionModeChange?: (dir: SwingDirectionFilter) => void;
   liveSyncing?: boolean;
   onOpenTokenChartModal?: (candidate: SwingTradeCandidate) => void;
 }
@@ -1248,6 +1399,8 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
   candidate,
   timeframe,
   onTimeframeChange,
+  directionMode,
+  onDirectionModeChange,
   liveSyncing = false,
   onOpenTokenChartModal,
 }) => {
@@ -1274,7 +1427,7 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
       setMtfLoading(true);
       try {
         const res = await fetch(
-          `/api/swing-trade/mtf-fib?symbol=${encodeURIComponent(candidate.symbol)}`
+          `/api/swing-trade/mtf-fib?symbol=${encodeURIComponent(candidate.symbol)}&direction=${encodeURIComponent(directionMode)}`
         );
         const json = (await res.json().catch(() => ({}))) as SwingMtfFibResponse & {
           error?: string;
@@ -1297,7 +1450,7 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [open, candidate?.symbol]);
+  }, [open, candidate?.symbol, directionMode]);
 
   const activeMtfOverlays = useMemo<MtfFibOverlaySpec[]>(() => {
     if (!mtfData || !candidate || mtfData.symbol !== candidate.symbol) return [];
@@ -1335,10 +1488,16 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
     setFibVisibility({ f382: next, f500: next, f618: next, f786: next });
   };
 
+  const isShort = candidate.direction === 'SHORT';
   const swingRange = Math.max(1e-9, candidate.fib.swingHigh - candidate.fib.swingLow);
   const currentRetracementRatio = Math.min(
     1.15,
-    Math.max(-0.05, (candidate.fib.swingHigh - candidate.priceUsd) / swingRange)
+    Math.max(
+      -0.05,
+      isShort
+        ? (candidate.priceUsd - candidate.fib.swingLow) / swingRange
+        : (candidate.fib.swingHigh - candidate.priceUsd) / swingRange
+    )
   );
   const currentRetracementPct = Math.min(100, Math.max(0, currentRetracementRatio * 100));
 
@@ -1350,58 +1509,113 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
     colorClass: string;
     dotClass: string;
     isEntryBand?: boolean;
-  }> = [
-    {
-      key: 'high',
-      ratioLabel: '0.000',
-      name: 'Swing High',
-      price: candidate.fib.swingHigh,
-      colorClass: 'text-slate-300',
-      dotClass: 'bg-slate-400',
-    },
-    {
-      key: 'f382',
-      ratioLabel: '0.382',
-      name: 'Initial Pullback',
-      price: candidate.fib.fib382,
-      colorClass: 'text-sky-300',
-      dotClass: 'bg-sky-400',
-    },
-    {
-      key: 'f500',
-      ratioLabel: '0.500',
-      name: 'Mid Retrace',
-      price: candidate.fib.fib500,
-      colorClass: 'text-cyan-300',
-      dotClass: 'bg-cyan-400',
-    },
-    {
-      key: 'f618',
-      ratioLabel: '0.618',
-      name: 'Golden Pocket (Top)',
-      price: candidate.fib.fib618,
-      colorClass: 'text-yellow-300',
-      dotClass: 'bg-yellow-400',
-      isEntryBand: true,
-    },
-    {
-      key: 'f786',
-      ratioLabel: '0.786',
-      name: 'Safe Entry Floor',
-      price: candidate.fib.fib786,
-      colorClass: 'text-orange-300',
-      dotClass: 'bg-orange-400',
-      isEntryBand: true,
-    },
-    {
-      key: 'low',
-      ratioLabel: '1.000',
-      name: 'Swing Low',
-      price: candidate.fib.swingLow,
-      colorClass: 'text-red-300',
-      dotClass: 'bg-red-400',
-    },
-  ];
+  }> = isShort
+    ? [
+        {
+          key: 'high',
+          ratioLabel: '1.000',
+          name: 'Swing High (Anchor)',
+          price: candidate.fib.swingHigh,
+          colorClass: 'text-red-300',
+          dotClass: 'bg-red-400',
+        },
+        {
+          key: 'f786',
+          ratioLabel: '0.786',
+          name: 'Safe Short Ceiling',
+          price: candidate.fib.fib786,
+          colorClass: 'text-orange-300',
+          dotClass: 'bg-orange-400',
+          isEntryBand: true,
+        },
+        {
+          key: 'f618',
+          ratioLabel: '0.618',
+          name: 'Golden Short Zone',
+          price: candidate.fib.fib618,
+          colorClass: 'text-yellow-300',
+          dotClass: 'bg-yellow-400',
+          isEntryBand: true,
+        },
+        {
+          key: 'f500',
+          ratioLabel: '0.500',
+          name: 'Mid Bounce',
+          price: candidate.fib.fib500,
+          colorClass: 'text-cyan-300',
+          dotClass: 'bg-cyan-400',
+        },
+        {
+          key: 'f382',
+          ratioLabel: '0.382',
+          name: 'Initial Bounce',
+          price: candidate.fib.fib382,
+          colorClass: 'text-sky-300',
+          dotClass: 'bg-sky-400',
+        },
+        {
+          key: 'low',
+          ratioLabel: '0.000',
+          name: 'Swing Low (Origin)',
+          price: candidate.fib.swingLow,
+          colorClass: 'text-slate-300',
+          dotClass: 'bg-slate-400',
+        },
+      ]
+    : [
+        {
+          key: 'high',
+          ratioLabel: '0.000',
+          name: 'Swing High',
+          price: candidate.fib.swingHigh,
+          colorClass: 'text-slate-300',
+          dotClass: 'bg-slate-400',
+        },
+        {
+          key: 'f382',
+          ratioLabel: '0.382',
+          name: 'Initial Pullback',
+          price: candidate.fib.fib382,
+          colorClass: 'text-sky-300',
+          dotClass: 'bg-sky-400',
+        },
+        {
+          key: 'f500',
+          ratioLabel: '0.500',
+          name: 'Mid Retrace',
+          price: candidate.fib.fib500,
+          colorClass: 'text-cyan-300',
+          dotClass: 'bg-cyan-400',
+        },
+        {
+          key: 'f618',
+          ratioLabel: '0.618',
+          name: 'Golden Pocket (Top)',
+          price: candidate.fib.fib618,
+          colorClass: 'text-yellow-300',
+          dotClass: 'bg-yellow-400',
+          isEntryBand: true,
+        },
+        {
+          key: 'f786',
+          ratioLabel: '0.786',
+          name: 'Safe Entry Floor',
+          price: candidate.fib.fib786,
+          colorClass: 'text-orange-300',
+          dotClass: 'bg-orange-400',
+          isEntryBand: true,
+        },
+        {
+          key: 'low',
+          ratioLabel: '1.000',
+          name: 'Swing Low',
+          price: candidate.fib.swingLow,
+          colorClass: 'text-red-300',
+          dotClass: 'bg-red-400',
+        },
+      ];
+
+  const isOscReady = Boolean(candidate.isOscillatorConfirmed ?? candidate.isOversoldAny);
 
   return (
     <div
@@ -1421,6 +1635,15 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
               <h3 className="font-display text-base sm:text-lg font-bold text-slate-50">
                 {candidate.name} ({candidate.symbol})
               </h3>
+              <span
+                className={`rounded border px-2 py-0.5 font-mono text-[10px] font-bold ${
+                  isShort
+                    ? 'border-rose-500/50 bg-rose-500/15 text-rose-300'
+                    : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                }`}
+              >
+                {isShort ? 'SHORT · High→Low' : 'LONG · Low→High'}
+              </span>
               <span className="font-mono text-xs text-slate-400">
                 · {candidate.sourceExchange} · TF {candidate.timeframe.toUpperCase()}
               </span>
@@ -1432,8 +1655,10 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
               )}
               <span
                 className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-semibold ${
-                  candidate.fib.inFib618To786 && candidate.isOversoldAny
-                    ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300'
+                  candidate.fib.inFib618To786 && isOscReady
+                    ? isShort
+                      ? 'border-rose-500/45 bg-rose-500/15 text-rose-300'
+                      : 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300'
                     : candidate.fib.inFib618To786
                     ? 'border-yellow-500/45 bg-yellow-500/15 text-yellow-200'
                     : 'border-slate-700 bg-slate-800/70 text-slate-300'
@@ -1456,6 +1681,34 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {onDirectionModeChange && (
+              <div className="inline-flex items-center rounded-lg border border-slate-800 bg-[#0F1623] p-0.5">
+                {(
+                  [
+                    { id: 'auto', label: 'Auto' },
+                    { id: 'long', label: 'Long' },
+                    { id: 'short', label: 'Short' },
+                  ] as const
+                ).map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => onDirectionModeChange(d.id)}
+                    className={`rounded-md px-2 py-1 font-mono text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      directionMode === d.id
+                        ? d.id === 'short'
+                          ? 'bg-rose-500/20 text-rose-300'
+                          : d.id === 'long'
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : 'bg-cyan-500/20 text-cyan-200'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+            )}
             {candidate.mintAddress && candidate.pairAddress && onOpenTokenChartModal && (
               <button
                 type="button"
@@ -1693,10 +1946,12 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
                   </span>
                 </div>
 
-                {/* Vertical Progress Bar inside Swing High -> Low */}
+                {/* Vertical Progress Bar inside Swing High <-> Low */}
                 <div className="space-y-1">
                   <div className="flex items-center justify-between font-mono text-[10px] text-slate-400 tabular-nums">
-                    <span>Price Position in Retracement</span>
+                    <span>
+                      {isShort ? 'Bounce Position (Low → High)' : 'Pullback Position (High → Low)'}
+                    </span>
                     <span className="text-slate-200 font-semibold">
                       {(currentRetracementRatio * 100).toFixed(1)}%
                     </span>
@@ -1704,9 +1959,13 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
                   <div className="relative h-3 w-full overflow-hidden rounded-full bg-slate-800">
                     {/* Highlighted 0.618 - 0.786 Safe Entry Band */}
                     <div
-                      className="absolute top-0 bottom-0 bg-emerald-500/35 border-x border-emerald-400/70"
+                      className={`absolute top-0 bottom-0 border-x ${
+                        isShort
+                          ? 'bg-rose-500/35 border-rose-400/70'
+                          : 'bg-emerald-500/35 border-emerald-400/70'
+                      }`}
                       style={{ left: '61.8%', width: '16.8%' }}
-                      title="Safe Entry Zone 0.618 - 0.786"
+                      title={isShort ? 'Safe Short Zone 0.618 - 0.786' : 'Safe Entry Zone 0.618 - 0.786'}
                     />
                     <div
                       className="absolute top-0 bottom-0 w-1 bg-white shadow"
@@ -1714,11 +1973,11 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
                     />
                   </div>
                   <div className="flex justify-between font-mono text-[9px] text-slate-500">
-                    <span>0.0 High</span>
+                    <span>{isShort ? '0.0 Low' : '0.0 High'}</span>
                     <span>0.382</span>
                     <span>0.5</span>
-                    <span className="text-emerald-400">0.618–0.786</span>
-                    <span>1.0 Low</span>
+                    <span className={isShort ? 'text-rose-400' : 'text-emerald-400'}>0.618–0.786</span>
+                    <span>{isShort ? '1.0 High' : '1.0 Low'}</span>
                   </div>
                 </div>
 
@@ -1769,8 +2028,10 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
               {/* Execution Plan Summary inside Modal */}
               <div className="rounded-lg border border-slate-800 bg-[#0F1623] p-2.5 space-y-1.5 font-mono text-[11px] tabular-nums">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Safe Swing Entry</span>
-                  <span className="text-emerald-300 font-semibold">
+                  <span className="text-slate-400">
+                    {isShort ? 'Safe Short Zone' : 'Safe Swing Entry'}
+                  </span>
+                  <span className={`font-semibold ${isShort ? 'text-rose-300' : 'text-emerald-300'}`}>
                     {formatSwingPrice(candidate.safeEntryZoneLow)} –{' '}
                     {formatSwingPrice(candidate.safeEntryZoneHigh)}
                   </span>
@@ -1790,12 +2051,12 @@ const SwingChartModal: React.FC<SwingChartModalProps> = ({
                 </div>
               </div>
 
-              {/* Multi-Timeframe Support Confluence Summary */}
+              {/* Multi-Timeframe Confluence Summary */}
               {mtfData && mtfData.symbol === candidate.symbol && (
                 <div className="rounded-lg border border-cyan-500/25 bg-[#0F1623] p-2.5 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-semibold text-cyan-200">
-                      Support Confluence 4H · 1D · 1W
+                      {isShort ? 'Resistance' : 'Support'} Confluence 4H · 1D · 1W
                     </span>
                     <span className="font-mono text-[10px] text-slate-400">
                       {mtfData.confluenceZones.length} zones
@@ -1852,6 +2113,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
 }) => {
   const [subTab, setSubTab] = useState<SwingSubTab>('screener');
   const [timeframe, setTimeframe] = useState<SwingTradeTimeframe>('4h');
+  const [directionMode, setDirectionMode] = useState<SwingDirectionFilter>('auto');
   const [filterMode, setFilterMode] = useState<SwingFilterMode>('all');
   const [platformFilter, setPlatformFilter] = useState<SwingPlatformFilter>('all');
   const [sortMode, setSortMode] = useState<SwingSortMode>('score');
@@ -1894,6 +2156,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
   const [btParams, setBtParams] = useState<SwingBacktestParams>({
     symbol: 'HYPE',
     timeframe: '4h',
+    directionMode: 'auto',
     fibEntryLow: 0.618,
     fibEntryHigh: 0.786,
     stochOversoldMax: 25,
@@ -1978,7 +2241,12 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
 
   // Real-Time Single-Coin OHLCV Fetcher (ensures selected symbol chart + price + name are ALWAYS locked & live)
   const fetchLiveCoin = useCallback(
-    async (symbol: string, tf: SwingTradeTimeframe, forceRefresh = false) => {
+    async (
+      symbol: string,
+      tf: SwingTradeTimeframe,
+      forceRefresh = false,
+      dir: SwingDirectionFilter = directionMode
+    ) => {
       const cleaned = symbol.trim();
       if (!cleaned) return;
       const reqId = ++liveReqIdRef.current;
@@ -1987,6 +2255,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
         const params = new URLSearchParams({
           symbol: cleaned,
           timeframe: tf,
+          direction: dir,
         });
         if (forceRefresh) params.set('refresh', '1');
         const res = await fetch(`/api/swing-trade/live-coin?${params.toString()}`);
@@ -2015,7 +2284,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
         }
       }
     },
-    []
+    [directionMode]
   );
 
   // Unified selector handler: locks selectedSymbol to clicked coin & keeps it synchronized everywhere
@@ -2034,33 +2303,41 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
         const currentList = scannerDataRef.current?.candidates ?? [];
         const exists = currentList.find((c) => c.symbol === cleaned);
         if (exists) {
-          if (
-            filterMode === 'fib_618_786_oversold' &&
-            !(exists.fib.inFib618To786 && (exists.isStochOversold || exists.isRsiOversold))
-          ) {
+          const isOscOk = Boolean(
+            exists.isOscillatorConfirmed ??
+              (exists.direction === 'SHORT'
+                ? exists.isStochOverbought || exists.isRsiOverbought
+                : exists.isStochOversold || exists.isRsiOversold)
+          );
+          const isRetraceMoving =
+            exists.direction === 'SHORT'
+              ? (exists.bounceFromLowPct ?? 0) >= 2
+              : exists.pullbackFromHighPct <= -2;
+          if (filterMode === 'fib_618_786_oversold' && !(exists.fib.inFib618To786 && isOscOk)) {
             setFilterMode('all');
-          } else if (filterMode === 'oversold' && !exists.isStochOversold && !exists.isRsiOversold) {
+          } else if (filterMode === 'oversold' && !isOscOk) {
             setFilterMode('all');
-          } else if (
-            filterMode === 'pullback_intact' &&
-            !(exists.trendIntact && exists.pullbackFromHighPct <= -2)
-          ) {
+          } else if (filterMode === 'pullback_intact' && !(exists.trendIntact && isRetraceMoving)) {
             setFilterMode('all');
           }
         }
       }
 
-      void fetchLiveCoin(cleaned, timeframe, true);
+      void fetchLiveCoin(cleaned, timeframe, true, directionMode);
     },
-    [fetchLiveCoin, filterMode, timeframe]
+    [fetchLiveCoin, filterMode, timeframe, directionMode]
   );
 
   const fetchScanner = useCallback(
-    async (forceRefresh = false, customSym = activeCustomSymbol) => {
+    async (
+      forceRefresh = false,
+      customSym = activeCustomSymbol,
+      dir: SwingDirectionFilter = directionMode
+    ) => {
       try {
         if (!scannerDataRef.current) setLoading(true);
         setError(null);
-        const params = new URLSearchParams({ timeframe });
+        const params = new URLSearchParams({ timeframe, direction: dir });
         if (customSym) params.set('symbol', customSym);
         if (forceRefresh) params.set('refresh', '1');
         const res = await fetch(`/api/swing-trade/scanner?${params.toString()}`);
@@ -2098,7 +2375,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
         setLoading(false);
       }
     },
-    [timeframe, activeCustomSymbol]
+    [timeframe, activeCustomSymbol, directionMode]
   );
 
   useEffect(() => {
@@ -2114,14 +2391,14 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
   // Dedicated Real-Time Selected Coin Chart Poller (4s-5s live candles + price ticks)
   useEffect(() => {
     if (!selectedSymbol) return;
-    void fetchLiveCoin(selectedSymbol, timeframe, true);
+    void fetchLiveCoin(selectedSymbol, timeframe, true, directionMode);
     if (isAutoRefreshPaused) return;
     const livePollMs = Math.max(4_000, refreshRateSec * 1000);
     const id = window.setInterval(() => {
-      void fetchLiveCoin(selectedSymbol, timeframe, true);
+      void fetchLiveCoin(selectedSymbol, timeframe, true, directionMode);
     }, livePollMs);
     return () => window.clearInterval(id);
-  }, [selectedSymbol, timeframe, refreshRateSec, isAutoRefreshPaused, fetchLiveCoin]);
+  }, [selectedSymbol, timeframe, directionMode, refreshRateSec, isAutoRefreshPaused, fetchLiveCoin]);
 
   const candidates = scannerData?.candidates ?? [];
 
@@ -2165,21 +2442,34 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
         }
       }
 
+      const isOscOk = Boolean(
+        c.isOscillatorConfirmed ??
+          (c.direction === 'SHORT'
+            ? c.isStochOverbought || c.isRsiOverbought
+            : c.isStochOversold || c.isRsiOversold)
+      );
+      const isRetraceMoving =
+        c.direction === 'SHORT' ? (c.bounceFromLowPct ?? 0) >= 2 : c.pullbackFromHighPct <= -2;
+
       if (filterMode === 'fib_618_786_oversold') {
-        return c.fib.inFib618To786 && (c.isStochOversold || c.isRsiOversold);
+        return c.fib.inFib618To786 && isOscOk;
       }
       if (filterMode === 'oversold') {
-        return c.isStochOversold || c.isRsiOversold;
+        return isOscOk;
       }
       if (filterMode === 'pullback_intact') {
-        return c.trendIntact && c.pullbackFromHighPct <= -2;
+        return c.trendIntact && isRetraceMoving;
       }
       return true;
     });
 
     return [...list].sort((a, b) => {
       if (sortMode === 'oversold') {
-        return a.stochasticK - b.stochasticK || a.rsi14 - b.rsi14;
+        const aExt = a.direction === 'SHORT' ? 100 - a.stochasticK : a.stochasticK;
+        const bExt = b.direction === 'SHORT' ? 100 - b.stochasticK : b.stochasticK;
+        const aRsiExt = a.direction === 'SHORT' ? 100 - a.rsi14 : a.rsi14;
+        const bRsiExt = b.direction === 'SHORT' ? 100 - b.rsi14 : b.rsi14;
+        return aExt - bExt || aRsiExt - bRsiExt;
       }
       if (sortMode === 'volume') {
         return b.volume24hUsd - a.volume24hUsd;
@@ -2210,7 +2500,10 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
   const supportAndOversoldCoins = useMemo(
     () =>
       candidates.filter(
-        (c) => c.fib.inFib618To786 || c.fib.fibSafe || c.isOversoldAny
+        (c) =>
+          c.fib.inFib618To786 ||
+          c.fib.fibSafe ||
+          Boolean(c.isOscillatorConfirmed ?? c.isOversoldAny)
       ),
     [candidates]
   );
@@ -2325,32 +2618,35 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
     [candidates]
   );
 
-  const runGoldenPocketAiAnalysis = useCallback(async (symbol: string) => {
-    const cleaned = symbol.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (!cleaned) return;
-    setGpAiLoading(true);
-    setGpAiError(null);
-    try {
-      const res = await fetch('/api/swing-trade/golden-pocket-ai', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ symbol: cleaned }),
-      });
-      const json = (await res.json().catch(() => ({}))) as SwingGoldenPocketAiResponse & {
-        error?: string;
-      };
-      if (!res.ok) {
-        throw new Error(json.error || 'Failed to run Top-Down AI analysis (1D → 1m).');
+  const runGoldenPocketAiAnalysis = useCallback(
+    async (symbol: string) => {
+      const cleaned = symbol.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!cleaned) return;
+      setGpAiLoading(true);
+      setGpAiError(null);
+      try {
+        const res = await fetch('/api/swing-trade/golden-pocket-ai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ symbol: cleaned, direction: directionMode }),
+        });
+        const json = (await res.json().catch(() => ({}))) as SwingGoldenPocketAiResponse & {
+          error?: string;
+        };
+        if (!res.ok) {
+          throw new Error(json.error || 'Failed to run Top-Down AI analysis (1D → 1m).');
+        }
+        setGpAiData(json);
+      } catch (err) {
+        setGpAiError(
+          err instanceof Error ? err.message : 'Failed to run Top-Down AI analysis (1D → 1m).'
+        );
+      } finally {
+        setGpAiLoading(false);
       }
-      setGpAiData(json);
-    } catch (err) {
-      setGpAiError(
-        err instanceof Error ? err.message : 'Failed to run Top-Down AI analysis (1D → 1m).'
-      );
-    } finally {
-      setGpAiLoading(false);
-    }
-  }, []);
+    },
+    [directionMode]
+  );
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -2575,19 +2871,45 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
           <div className="space-y-1 w-full min-w-0 xl:flex-1">
             <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-100">
               <Target className="h-4 w-4 text-emerald-400 shrink-0" />
-              <span>Medium &amp; Long-Term Swing Trade · All Coins Verified ≥1 Platform</span>
+              <span>Two-Way Swing Fib (Long &amp; Short) · Auto Trend Detection</span>
               <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-cyan-300">
-                Separate from 25%–50% Daily Trade
+                Bullish Low→High · Bearish High→Low
               </span>
             </div>
             <p className="text-xs text-slate-400 max-w-3xl">
-              Scans all coins verified on at least 1 platform (<strong className="text-slate-200">Hyperliquid, CoinGecko, CEX, DexScreener Verified</strong> — including <strong className="text-slate-200">HYPE, SUI, SOL, BTC, ONDO, MONTRA, FLOAT, STONK</strong>) then filters by <strong className="text-cyan-300">Fibonacci 0.618–0.786</strong> &amp; <strong className="text-emerald-300">Stochastic/RSI Oversold</strong>.
+              Scans all coins verified on at least 1 platform (<strong className="text-slate-200">Hyperliquid, CoinGecko, CEX, DexScreener Verified</strong>) and automatically detects trend direction: <strong className="text-emerald-300">Long (Low → High + Oversold)</strong> during uptrends and <strong className="text-rose-300">Short (High → Low + Overbought)</strong> during downtrends inside <strong className="text-cyan-300">Fib 0.618–0.786</strong>.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {subTab === 'screener' && (
               <>
+                <div className="inline-flex items-center rounded-lg border border-slate-800 bg-[#090D16] p-0.5">
+                  {(
+                    [
+                      { id: 'auto', label: 'Auto (L+S)' },
+                      { id: 'long', label: 'Long (L→H)' },
+                      { id: 'short', label: 'Short (H→L)' },
+                    ] as const
+                  ).map((dir) => (
+                    <button
+                      key={dir.id}
+                      type="button"
+                      onClick={() => setDirectionMode(dir.id)}
+                      className={`rounded-md px-2.5 py-1 font-mono text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        directionMode === dir.id
+                          ? dir.id === 'short'
+                            ? 'bg-rose-500/20 text-rose-300'
+                            : dir.id === 'long'
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : 'bg-cyan-500/20 text-cyan-200'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {dir.label}
+                    </button>
+                  ))}
+                </div>
                 <div className="inline-flex items-center rounded-lg border border-slate-800 bg-[#090D16] p-0.5">
                   {(['1h', '4h', '1d'] as SwingTradeTimeframe[]).map((tf) => (
                     <button
@@ -2772,7 +3094,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                         : 'border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    Safe Entry: Fib 0.618–0.786 + Oversold ({scannerData?.fib618To786OversoldCount ?? 0})
+                    Safe Entry: 0.618–0.786 + Stoch/RSI ({scannerData?.fib618To786OversoldCount ?? 0})
                   </button>
                   <button
                     type="button"
@@ -2783,7 +3105,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                         : 'border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    RSI/Stoch Oversold ({scannerData?.oversoldCount ?? 0})
+                    Stoch/RSI OS &amp; OB ({scannerData?.oversoldCount ?? 0})
                   </button>
                   <button
                     type="button"
@@ -2794,15 +3116,24 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                         : 'border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    Pullback &amp; Intact Trend ({scannerData?.pullbackIntactCount ?? 0})
+                    Retrace &amp; Intact Trend ({scannerData?.pullbackIntactCount ?? 0})
                   </button>
                 </div>
 
-                {typeof scannerData?.verifiedUniverseCount === 'number' && (
-                  <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-                    {candidates.length}/{scannerData.verifiedUniverseCount} Active Verified ≥1 Platform Coins
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-400 tabular-nums">
+                  {typeof scannerData?.longCount === 'number' && typeof scannerData?.shortCount === 'number' && (
+                    <span>
+                      <span className="text-emerald-300">{scannerData.longCount} Long</span>
+                      {' · '}
+                      <span className="text-rose-300">{scannerData.shortCount} Short</span>
+                    </span>
+                  )}
+                  {typeof scannerData?.verifiedUniverseCount === 'number' && (
+                    <span>
+                      {candidates.length}/{scannerData.verifiedUniverseCount} Verified Coins
+                    </span>
+                  )}
+                </div>
               </div>
 
               {/* Secondary Platform Verification Filter + Sort Control */}
@@ -2843,7 +3174,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                     className="w-full sm:w-auto max-w-full min-w-0 rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-[11px] font-medium text-slate-200 focus:border-cyan-500/50 focus:outline-none"
                   >
                     <option value="score">Highest Swing Score</option>
-                    <option value="oversold">Most Oversold (Stoch %K)</option>
+                    <option value="oversold">Extreme Stoch (OS / OB)</option>
                     <option value="volume">Largest 24h Volume</option>
                     <option value="platforms">Multi-Platform Verified</option>
                   </select>
@@ -3031,8 +3362,8 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
               <table className="w-full text-left border-collapse">
                 <thead className="sticky top-0 z-10 bg-[#090D16] border-b border-slate-800 font-mono text-[10px] uppercase text-slate-400">
                   <tr>
-                    <th className="py-2.5 px-3">Coin &amp; Verification</th>
-                    <th className="py-2.5 px-2 text-right">Price / Pullback</th>
+                    <th className="py-2.5 px-3">Coin &amp; Trend</th>
+                    <th className="py-2.5 px-2 text-right">Price / Move</th>
                     <th className="py-2.5 px-2">Fib 0.618–0.786</th>
                     <th className="py-2.5 px-3 text-right">RSI / Stoch</th>
                   </tr>
@@ -3040,6 +3371,8 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 <tbody className="divide-y divide-slate-800/70 text-xs">
                   {filteredCandidates.map((item) => {
                     const isSelected = selectedCandidate?.symbol === item.symbol;
+                    const isShortItem = item.direction === 'SHORT';
+                    const isOscOk = Boolean(item.isOscillatorConfirmed ?? item.isOversoldAny);
                     const platforms = item.verifiedPlatforms?.length
                       ? item.verifiedPlatforms
                       : [item.sourceExchange];
@@ -3049,7 +3382,9 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                         onClick={() => handleSelectCoin(item.symbol, false)}
                         className={`cursor-pointer transition-colors ${
                           isSelected
-                            ? 'bg-emerald-500/10'
+                            ? isShortItem
+                              ? 'bg-rose-500/10'
+                              : 'bg-emerald-500/10'
                             : 'hover:bg-slate-800/40'
                         }`}
                       >
@@ -3058,8 +3393,21 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                             <span className="font-display font-bold text-slate-100">
                               {item.symbol}
                             </span>
+                            <span
+                              className={`rounded border px-1 py-0.5 font-mono text-[9px] font-bold uppercase ${
+                                isShortItem
+                                  ? 'border-rose-500/45 bg-rose-500/15 text-rose-300'
+                                  : 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300'
+                              }`}
+                            >
+                              {isShortItem ? 'SHORT' : 'LONG'}
+                            </span>
                             {item.qualifiesSafeFibOversoldEntry && (
-                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                              <CheckCircle2
+                                className={`h-3.5 w-3.5 shrink-0 ${
+                                  isShortItem ? 'text-rose-400' : 'text-emerald-400'
+                                }`}
+                              />
                             )}
                             {item.chainId && (
                               <span className="rounded border border-slate-700 bg-[#090D16] px-1 py-0.5 font-mono text-[9px] uppercase text-slate-400">
@@ -3093,23 +3441,35 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                           </div>
                           <div
                             className={`text-[11px] ${
-                              item.pullbackFromHighPct <= -3 ? 'text-amber-300' : 'text-slate-400'
+                              isShortItem
+                                ? (item.bounceFromLowPct ?? 0) >= 3
+                                  ? 'text-rose-300'
+                                  : 'text-slate-400'
+                                : item.pullbackFromHighPct <= -3
+                                ? 'text-amber-300'
+                                : 'text-slate-400'
                             }`}
                           >
-                            {item.pullbackFromHighPct.toFixed(1)}% from High
+                            {isShortItem
+                              ? `+${Math.max(0, item.bounceFromLowPct ?? 0).toFixed(1)}% from Low`
+                              : `${item.pullbackFromHighPct.toFixed(1)}% from High`}
                           </div>
                         </td>
 
                         <td className="py-2.5 px-2 align-top font-mono tabular-nums">
                           <div
                             className={`text-[11px] font-medium ${
-                              item.fib.inFib618To786 ? 'text-emerald-300' : 'text-slate-400'
+                              item.fib.inFib618To786
+                                ? isShortItem
+                                  ? 'text-rose-300'
+                                  : 'text-emerald-300'
+                                : 'text-slate-400'
                             }`}
                           >
                             {item.fib.inFib618To786 ? 'Inside 0.618–0.786' : item.fib.currentFibZone}
                           </div>
                           <div className="text-[10px] text-slate-400">
-                            {formatSwingPrice(item.fib.fib786)} – {formatSwingPrice(item.fib.fib618)}
+                            {formatSwingPrice(item.safeEntryZoneLow)} – {formatSwingPrice(item.safeEntryZoneHigh)}
                           </div>
                         </td>
 
@@ -3118,7 +3478,11 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                             <div>
                               <div
                                 className={`font-semibold ${
-                                  item.isOversoldAny ? 'text-emerald-400' : 'text-slate-300'
+                                  isOscOk
+                                    ? isShortItem
+                                      ? 'text-rose-400'
+                                      : 'text-emerald-400'
+                                    : 'text-slate-300'
                                 }`}
                               >
                                 RSI {item.rsi14.toFixed(0)} · K {item.stochasticK.toFixed(0)}
@@ -3165,6 +3529,17 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                         <h3 className="font-display text-lg font-bold text-slate-50">
                           {selectedCandidate.name} ({selectedCandidate.symbol})
                         </h3>
+                        <span
+                          className={`rounded border px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                            selectedCandidate.direction === 'SHORT'
+                              ? 'border-rose-500/50 bg-rose-500/15 text-rose-300'
+                              : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                          }`}
+                        >
+                          {selectedCandidate.direction === 'SHORT'
+                            ? 'SHORT · Bearish (High→Low)'
+                            : 'LONG · Bullish (Low→High)'}
+                        </span>
                         <span className="font-mono text-xs text-slate-400">
                           · {selectedCandidate.sourceExchange} · TF {selectedCandidate.timeframe.toUpperCase()}
                         </span>
@@ -3268,6 +3643,8 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold max-w-full ${
                         selectedCandidate.entryReadiness === 'Ready to Enter (Pullback + Fib + Stoch OS)'
                           ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300'
+                          : selectedCandidate.entryReadiness === 'Ready to Short (Bounce + Fib + Stoch OB)'
+                          ? 'border-rose-500/45 bg-rose-500/15 text-rose-300'
                           : selectedCandidate.entryReadiness === 'Watch Zone'
                           ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
                           : 'border-red-500/40 bg-red-500/10 text-red-300'
@@ -3281,6 +3658,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
 
                 {/* Clear Explicit Swing Entry Point Banner (Explicit Entry + Fib Zone + Target C + Red SL) */}
                 {(() => {
+                  const isShortSel = selectedCandidate.direction === 'SHORT';
                   const explicitEntry = getSwingEntryPrice(selectedCandidate);
                   const diffPct =
                     selectedCandidate.priceUsd > 0
@@ -3292,27 +3670,46 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       : 0;
                   const tp1Pct =
                     explicitEntry > 0
-                      ? ((selectedCandidate.target1Price - explicitEntry) / explicitEntry) * 100
+                      ? isShortSel
+                        ? ((explicitEntry - selectedCandidate.target1Price) / explicitEntry) * 100
+                        : ((selectedCandidate.target1Price - explicitEntry) / explicitEntry) * 100
                       : 0;
-                  const actionStatus = selectedCandidate.entryActionStatus ?? 'SET_LIMIT_BUY';
+                  const actionStatus =
+                    selectedCandidate.entryActionStatus ??
+                    (isShortSel ? 'SET_LIMIT_SHORT' : 'SET_LIMIT_BUY');
                   const statusTone =
                     actionStatus === 'ENTRY_NOW'
-                      ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-200'
-                      : actionStatus === 'SET_LIMIT_BUY'
+                      ? isShortSel
+                        ? 'border-rose-500/50 bg-rose-500/10 text-rose-200'
+                        : 'border-emerald-500/50 bg-emerald-500/10 text-emerald-200'
+                      : actionStatus === 'SET_LIMIT_BUY' || actionStatus === 'SET_LIMIT_SHORT'
                       ? 'border-cyan-500/45 bg-cyan-500/10 text-cyan-200'
-                      : actionStatus === 'WAIT_PULLBACK'
+                      : actionStatus === 'WAIT_PULLBACK' || actionStatus === 'WAIT_BOUNCE'
                       ? 'border-amber-500/45 bg-amber-500/10 text-amber-200'
                       : 'border-red-500/45 bg-red-500/10 text-red-200';
 
                   return (
-                    <div className="rounded-lg border border-emerald-500/35 bg-[#090D16] p-3 space-y-2.5">
+                    <div
+                      className={`rounded-lg border bg-[#090D16] p-3 space-y-2.5 ${
+                        isShortSel ? 'border-rose-500/35' : 'border-emerald-500/35'
+                      }`}
+                    >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-                            Swing Entry Point ({selectedCandidate.symbol})
+                          <span
+                            className={`font-mono text-[11px] font-bold uppercase tracking-wider ${
+                              isShortSel ? 'text-rose-300' : 'text-emerald-300'
+                            }`}
+                          >
+                            {isShortSel
+                              ? `Swing Short Entry Point (${selectedCandidate.symbol})`
+                              : `Swing Long Entry Point (${selectedCandidate.symbol})`}
                           </span>
                           <span className={`rounded border px-2 py-0.5 font-mono text-[11px] font-semibold ${statusTone}`}>
-                            {selectedCandidate.entryActionLabel ?? 'Limit Buy at Golden Pocket 0.618'}
+                            {selectedCandidate.entryActionLabel ??
+                              (isShortSel
+                                ? 'Limit Short at Golden Pocket 0.618'
+                                : 'Limit Buy at Golden Pocket 0.618')}
                           </span>
                         </div>
                         <span className="font-mono text-[11px] text-slate-400 tabular-nums">
@@ -3323,20 +3720,39 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 font-mono tabular-nums">
-                        <div className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-2">
-                          <p className="text-[10px] text-emerald-300">Explicit Entry Point (Buy)</p>
+                        <div
+                          className={`rounded border px-2.5 py-2 ${
+                            isShortSel
+                              ? 'border-rose-500/40 bg-rose-500/10'
+                              : 'border-emerald-500/40 bg-emerald-500/10'
+                          }`}
+                        >
+                          <p
+                            className={`text-[10px] ${
+                              isShortSel ? 'text-rose-300' : 'text-emerald-300'
+                            }`}
+                          >
+                            {isShortSel ? 'Explicit Entry Point (Short)' : 'Explicit Entry Point (Buy)'}
+                          </p>
                           <p className="mt-0.5 text-sm font-bold text-slate-50">
                             {formatSwingPrice(explicitEntry)}
                           </p>
-                          <p className="text-[10px] text-emerald-200/80">
+                          <p
+                            className={`text-[10px] ${
+                              isShortSel ? 'text-rose-200/80' : 'text-emerald-200/80'
+                            }`}
+                          >
                             Layer 2 (0.786): {formatSwingPrice(selectedCandidate.fib.fib786)}
                           </p>
                         </div>
 
                         <div className="rounded border border-yellow-500/35 bg-yellow-500/5 px-2.5 py-2">
-                          <p className="text-[10px] text-yellow-300">Fib 0.618–0.786 Zone</p>
+                          <p className="text-[10px] text-yellow-300">
+                            {isShortSel ? 'High→Low 0.618–0.786' : 'Low→High 0.618–0.786'}
+                          </p>
                           <p className="mt-0.5 text-xs font-semibold text-slate-100">
-                            {formatSwingPrice(selectedCandidate.fib.fib786)} – {formatSwingPrice(selectedCandidate.fib.fib618)}
+                            {formatSwingPrice(selectedCandidate.safeEntryZoneLow)} –{' '}
+                            {formatSwingPrice(selectedCandidate.safeEntryZoneHigh)}
                           </p>
                           <p className="text-[10px] text-slate-400">
                             {selectedCandidate.fib.currentFibZone}
@@ -3349,14 +3765,16 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                             {formatSwingPrice(selectedCandidate.stopLossPrice)}
                           </p>
                           <p className="text-[10px] text-red-300/80">
-                            Risk: {slPct.toFixed(1)}%
+                            Risk: {slPct >= 0 ? '+' : ''}
+                            {slPct.toFixed(1)}%
                           </p>
                         </div>
 
                         <div className="rounded border border-purple-500/35 bg-purple-500/10 px-2.5 py-2">
                           <p className="text-[10px] text-purple-300">Target C (Purple Box)</p>
                           <p className="mt-0.5 text-sm font-bold text-purple-200">
-                            {formatSwingPrice(selectedCandidate.target1Price)} (+{tp1Pct.toFixed(1)}%)
+                            {formatSwingPrice(selectedCandidate.target1Price)} ({isShortSel ? 'Gain ' : '+'}
+                            {tp1Pct.toFixed(1)}%)
                           </p>
                           <p className="text-[10px] text-purple-200/80">
                             TP2: {formatSwingPrice(selectedCandidate.target2Price)} · R:R {selectedCandidate.riskRewardRatio}x
@@ -3392,7 +3810,8 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       {formatSwingPrice(selectedCandidate.stopLossPrice)}
                     </p>
                     <p className="mt-0.5 text-[10px] text-slate-400">
-                      Below Fib 0.786 ({formatSwingPrice(selectedCandidate.fib.fib786)})
+                      {selectedCandidate.direction === 'SHORT' ? 'Above' : 'Below'} Fib 0.786 (
+                      {formatSwingPrice(selectedCandidate.fib.fib786)})
                     </p>
                   </div>
 
@@ -3411,7 +3830,11 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                     <p className="text-[10px] text-slate-400">RSI(14) &amp; Stochastic</p>
                     <p
                       className={`mt-0.5 text-xs font-semibold ${
-                        selectedCandidate.isOversoldAny ? 'text-emerald-400' : 'text-slate-200'
+                        Boolean(selectedCandidate.isOscillatorConfirmed ?? selectedCandidate.isOversoldAny)
+                          ? selectedCandidate.direction === 'SHORT'
+                            ? 'text-rose-400'
+                            : 'text-emerald-400'
+                          : 'text-slate-200'
                       }`}
                     >
                       RSI {selectedCandidate.rsi14.toFixed(1)} · {selectedCandidate.stochasticStatus}
@@ -3497,17 +3920,28 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                                   : 'border-red-500/50 bg-red-500/15 text-red-300'
                               }`}
                             >
+                              {gpAiData.direction === 'SHORT' ? 'SHORT · ' : ''}
                               {gpAiData.verdict === 'GOLDEN_POCKET_REVERSAL_VALID'
-                                ? 'VALID GOLDEN POCKET REVERSAL'
+                                ? gpAiData.direction === 'SHORT'
+                                  ? 'VALID GOLDEN POCKET SHORT REJECTION'
+                                  : 'VALID GOLDEN POCKET REVERSAL'
                                 : gpAiData.verdict === 'FAKEOUT_POTENTIAL_RECLAIM'
-                                ? 'FAKEOUT WATCH / WAIT FOR RECLAIM'
+                                ? 'FAKEOUT WATCH / WAIT FOR CONFIRMATION'
+                                : gpAiData.direction === 'SHORT'
+                                ? 'SHORT SQUEEZE / STRUCTURE BROKEN'
                                 : 'BROKEN TREND / MASSIVE SELL VOLUME'}
                             </span>
                             <p className="text-[11px] text-slate-300">
                               {gpAiData.verdict === 'GOLDEN_POCKET_REVERSAL_VALID'
-                                ? 'Buyers are defending the key 0.618 support zone cleanly.'
+                                ? gpAiData.direction === 'SHORT'
+                                  ? 'Sellers are rejecting price cleanly at the High→Low 0.618 resistance zone.'
+                                  : 'Buyers are defending the key 0.618 support zone cleanly.'
                                 : gpAiData.verdict === 'FAKEOUT_POTENTIAL_RECLAIM'
-                                ? 'Wait for price to climb back above the confirmation price before entering.'
+                                ? gpAiData.direction === 'SHORT'
+                                  ? 'Wait for price to reject back below the confirmation price before shorting.'
+                                  : 'Wait for price to climb back above the confirmation price before entering.'
+                                : gpAiData.direction === 'SHORT'
+                                ? 'Heavy buying broke above resistance — avoid shorting until downtrend resumes.'
                                 : 'Heavy selling broke support — avoid buying until structure stabilizes.'}
                             </p>
                           </div>
@@ -3532,7 +3966,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
 
                           <div className="rounded-lg border border-amber-500/20 bg-amber-500/[0.05] px-3 py-2">
                             <span className="block text-[11px] font-semibold text-amber-300 mb-0.5">
-                              2. Sell Pressure Check
+                              2. {gpAiData.direction === 'SHORT' ? 'Buy Squeeze & Volume Check' : 'Sell Pressure Check'}
                             </span>
                             <p className="text-amber-100 leading-relaxed">{gpAiData.sellVolumeDiagnosis}</p>
                           </div>
@@ -3550,13 +3984,17 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                           </div>
                           <div className="rounded-lg border border-emerald-500/25 bg-[#0F1623] px-3 py-2 space-y-0.5">
                             <span className="text-emerald-400 block text-[10px] uppercase tracking-wider">
-                              Confirmation Price (Reclaim)
+                              {gpAiData.direction === 'SHORT'
+                                ? 'Confirmation Price (Rejection)'
+                                : 'Confirmation Price (Reclaim)'}
                             </span>
                             <span translate="no" className="notranslate font-mono text-xs text-emerald-300 font-semibold tabular-nums block">
                               {formatSwingPrice(gpAiData.reclaimTriggerPrice)}
                             </span>
                             <span className="text-[10px] text-slate-400 block">
-                              Safer to buy once candles hold above this price
+                              {gpAiData.direction === 'SHORT'
+                                ? 'Safer to short once candles reject below this price'
+                                : 'Safer to buy once candles hold above this price'}
                             </span>
                           </div>
                           <div className="rounded-lg border border-red-500/25 bg-[#0F1623] px-3 py-2 space-y-0.5">
@@ -3567,7 +4005,9 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                               {formatSwingPrice(gpAiData.invalidationPrice)}
                             </span>
                             <span className="text-[10px] text-slate-400 block">
-                              Setup fails if candles break below this floor
+                              {gpAiData.direction === 'SHORT'
+                                ? 'Short fails if candles close above this ceiling'
+                                : 'Setup fails if candles break below this floor'}
                             </span>
                           </div>
                         </div>
@@ -4033,7 +4473,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   <span>Backtest Simulator (30-Day Historical · Zero Look-Ahead)</span>
                 </div>
                 <p className="text-xs text-slate-400">
-                  Tests accuracy of <strong className="text-yellow-300">Fibonacci Retracement</strong> + <strong className="text-cyan-300">Stochastic/RSI Oversold</strong> entry rules on real candle data from the past 30 days.
+                  Tests accuracy of <strong className="text-yellow-300">Fibonacci Retracement (Low→High / High→Low)</strong> + <strong className="text-cyan-300">Stochastic/RSI OS &amp; OB</strong> entry rules across Auto, Long, or Short trends on real 30-day candles.
                 </p>
               </div>
               <button
@@ -4051,9 +4491,9 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
               </button>
             </div>
 
-            {/* Row 1: Symbol + Timeframe */}
+            {/* Row 1: Symbol + Direction Mode + Timeframe + Lookback */}
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-              <div className="lg:col-span-7 min-w-0 space-y-2">
+              <div className="lg:col-span-6 min-w-0 space-y-2">
                 <label className="block text-xs font-medium text-slate-300">
                   Test Coin (Quick Select or Type Symbol)
                 </label>
@@ -4094,7 +4534,42 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 </div>
               </div>
 
-              <div className="lg:col-span-5 min-w-0 grid grid-cols-2 gap-3">
+              <div className="lg:col-span-6 min-w-0 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-slate-300">Direction Mode</label>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(
+                      [
+                        { id: 'auto', label: 'Auto' },
+                        { id: 'long', label: 'Long' },
+                        { id: 'short', label: 'Short' },
+                      ] as const
+                    ).map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() =>
+                          setBtParams((prev) => ({
+                            ...prev,
+                            directionMode: d.id,
+                          }))
+                        }
+                        className={`rounded-md border py-1.5 font-mono text-xs font-medium transition-colors ${
+                          (btParams.directionMode ?? 'auto') === d.id
+                            ? d.id === 'short'
+                              ? 'border-rose-500/50 bg-rose-500/15 text-rose-200'
+                              : d.id === 'long'
+                              ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
+                              : 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200'
+                            : 'border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {d.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="space-y-1.5">
                   <label className="block text-xs font-medium text-slate-300">Timeframe</label>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -4224,9 +4699,15 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
               {/* Stochastic & RSI Config */}
               <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-cyan-300">Stochastic &amp; RSI Oversold</span>
+                  <span className="font-semibold text-cyan-300">
+                    Stochastic &amp; RSI {btParams.directionMode === 'short' ? 'Overbought' : btParams.directionMode === 'long' ? 'Oversold' : 'OS / OB'}
+                  </span>
                   <span className="font-mono text-emerald-300 tabular-nums">
-                    %K &le; {btParams.stochOversoldMax}
+                    {btParams.directionMode === 'short'
+                      ? `%K ≥ ${100 - btParams.stochOversoldMax}`
+                      : btParams.directionMode === 'long'
+                      ? `%K ≤ ${btParams.stochOversoldMax}`
+                      : `≤${btParams.stochOversoldMax} / ≥${100 - btParams.stochOversoldMax}`}
                   </span>
                 </div>
                 <input
@@ -4267,7 +4748,11 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       }
                       className="rounded border-slate-700 bg-[#0F1623] accent-emerald-500"
                     />
-                    <span>Require RSI(14) &le;</span>
+                    <span>
+                      {btParams.directionMode === 'short'
+                        ? 'Require RSI(14) OB ≥'
+                        : 'Require RSI(14) ≤ (OB ≥ 100-X)'}
+                    </span>
                   </label>
                   <input
                     type="number"
@@ -4306,7 +4791,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       className="flex-1 min-w-0 max-w-full rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-xs text-slate-100"
                     >
                       <option value="fib_0382">Fib 0.382 (Conservative)</option>
-                      <option value="swing_high">Swing High (Full)</option>
+                      <option value="swing_high">Swing High / Low (Full)</option>
                       <option value="fixed_pct">Fixed Profit %</option>
                     </select>
                     {btParams.tpMode === 'fixed_pct' && (
@@ -4340,7 +4825,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       }
                       className="flex-1 min-w-0 max-w-full rounded border border-slate-700 bg-[#0F1623] px-2 py-1 text-xs text-slate-100"
                     >
-                      <option value="below_fib_786">Below Fib 0.786 (-2.5%)</option>
+                      <option value="below_fib_786">Beyond Fib 0.786 (±2.5%)</option>
                       <option value="fixed_pct">Fixed Stop Loss %</option>
                     </select>
                     {btParams.slMode === 'fixed_pct' && (
@@ -4546,7 +5031,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                     <table className="w-full text-left border-collapse">
                       <thead className="sticky top-0 z-10 bg-[#090D16] border-b border-slate-800 font-mono text-[10px] uppercase text-slate-400">
                         <tr>
-                          <th className="py-2.5 px-3">#</th>
+                          <th className="py-2.5 px-3"># / Dir</th>
                           <th className="py-2.5 px-3">Entry Time</th>
                           <th className="py-2.5 px-3">Entry Price (Retrace)</th>
                           <th className="py-2.5 px-3">Fib 0.618–0.786</th>
@@ -4561,7 +5046,18 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                       <tbody className="divide-y divide-slate-800/70 font-mono text-xs tabular-nums">
                         {btResult.trades.map((tr) => (
                           <tr key={tr.id} className="hover:bg-slate-800/35">
-                            <td className="py-2.5 px-3 text-slate-500">#{tr.id}</td>
+                            <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">
+                              <span className="mr-1.5">#{tr.id}</span>
+                              <span
+                                className={`inline-block rounded border px-1 py-0.5 text-[9px] font-bold ${
+                                  tr.direction === 'SHORT'
+                                    ? 'border-rose-500/45 bg-rose-500/15 text-rose-300'
+                                    : 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300'
+                                }`}
+                              >
+                                {tr.direction === 'SHORT' ? 'SHORT' : 'LONG'}
+                              </span>
+                            </td>
                             <td className="py-2.5 px-3 text-slate-300 whitespace-nowrap">
                               <div>
                                 {new Date(tr.entryTimestamp).toLocaleString('en-US', {
@@ -4590,8 +5086,8 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                               </div>
                             </td>
                             <td className="py-2.5 px-3 text-[11px] text-slate-300 whitespace-nowrap">
-                              {formatSwingPrice(tr.fib786AtEntry)} –{' '}
-                              {formatSwingPrice(tr.fib618AtEntry)}
+                              {formatSwingPrice(Math.min(tr.fib786AtEntry, tr.fib618AtEntry))} –{' '}
+                              {formatSwingPrice(Math.max(tr.fib786AtEntry, tr.fib618AtEntry))}
                             </td>
                             <td className="py-2.5 px-3 whitespace-nowrap">
                               <span className="text-cyan-300">%K {tr.stochKAtEntry.toFixed(1)}</span>
@@ -4657,10 +5153,10 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
               <div className="min-w-0 flex-1 space-y-1">
                 <h2 className="font-display text-base font-semibold text-slate-100">
-                  Instant Telegram Alerts · Swing Fib 0.618–0.786 &amp; Oversold
+                  Instant Telegram Alerts · Swing Fib 0.618–0.786 (Long &amp; Short)
                 </h2>
                 <p className="text-xs text-slate-400">
-                  The server monitors verified coins 24/7 and pushes an instant Telegram alert when price enters <strong className="text-yellow-300">Fib 0.618–0.786</strong> alongside <strong className="text-cyan-300">Stochastic/RSI Oversold</strong> without keeping the app open.
+                  The server monitors verified coins 24/7 and pushes an instant Telegram alert for both <strong className="text-emerald-300">Long (Low→High + Stoch/RSI Oversold)</strong> and <strong className="text-rose-300">Short (High→Low + Stoch/RSI Overbought)</strong> setups inside <strong className="text-yellow-300">Fib 0.618–0.786</strong> without keeping the app open.
                 </p>
               </div>
               <button
@@ -4959,6 +5455,8 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
         candidate={selectedCandidate}
         timeframe={timeframe}
         onTimeframeChange={setTimeframe}
+        directionMode={directionMode}
+        onDirectionModeChange={setDirectionMode}
         liveSyncing={liveCoinLoading}
         onOpenTokenChartModal={onOpenTokenChartModal}
       />

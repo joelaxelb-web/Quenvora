@@ -21208,19 +21208,27 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
           for (const resItem of settledSwing) {
             if (resItem.status !== 'fulfilled' || !resItem.value) continue;
             const c = resItem.value;
-            const customStochOversold = c.stochasticK <= stochThreshold || c.stochasticD <= stochThreshold;
-            const customRsiOversold = c.rsi14 <= rsiThreshold;
-            if (!c.fib.inFib618To786 || (!customStochOversold && !customRsiOversold)) {
+            const isShort = c.direction === 'SHORT';
+            const stochObMin = Math.max(55, 100 - stochThreshold);
+            const rsiObMin = Math.max(50, 100 - rsiThreshold);
+            const customStochHit = isShort
+              ? c.stochasticK >= stochObMin || c.stochasticD >= stochObMin
+              : c.stochasticK <= stochThreshold || c.stochasticD <= stochThreshold;
+            const customRsiHit = isShort ? c.rsi14 >= rsiObMin : c.rsi14 <= rsiThreshold;
+            if (!c.fib.inFib618To786 || (!customStochHit && !customRsiHit)) {
               continue;
             }
-            if (!canPushWithCooldown(`swing_fib:${c.symbol}:${swingTf}`, 30 * 60_000)) {
+            if (!canPushWithCooldown(`swing_fib:${c.symbol}:${swingTf}:${c.direction ?? 'LONG'}`, 30 * 60_000)) {
               continue;
             }
 
-            const note = `Fib Zone 0.618–0.786 ($${c.fib.fib786.toFixed(
-              c.fib.fib786 < 1 ? 4 : 2
-            )}–$${c.fib.fib618.toFixed(
-              c.fib.fib618 < 1 ? 4 : 2
+            const zoneLow = Math.min(c.fib.fib786, c.fib.fib618);
+            const zoneHigh = Math.max(c.fib.fib786, c.fib.fib618);
+            const dirTag = isShort ? 'SHORT (Bearish · High→Low)' : 'LONG (Bullish · Low→High)';
+            const note = `${dirTag} · Fib 0.618–0.786 ($${zoneLow.toFixed(
+              zoneLow < 1 ? 4 : 2
+            )}–$${zoneHigh.toFixed(
+              zoneHigh < 1 ? 4 : 2
             )}) · Stoch %K ${c.stochasticK.toFixed(1)} · RSI ${c.rsi14.toFixed(
               1
             )} · R:R ${c.riskRewardRatio}x`;
@@ -21230,7 +21238,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
               mint: `swing:${c.symbol}`,
               pairAddress: c.symbol,
               symbol: c.symbol,
-              name: `${c.name} (Swing ${swingTf.toUpperCase()})`,
+              name: `${c.name} (${isShort ? 'Short' : 'Long'} ${swingTf.toUpperCase()})`,
               dexId: c.sourceExchange,
               priceUsd: c.priceUsd,
               priceChange5m: c.priceChange24h,
@@ -22925,12 +22933,107 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     return Number((100 - 100 / (1 + rs)).toFixed(2));
   }
 
+  function detectSwingWindowTrend(
+    swingWindow: Array<{ high: number; low: number; close: number }>,
+    priceUsd: number,
+    ema20: number,
+    ema50: number,
+    ema200: number,
+    directionOverride: 'auto' | 'long' | 'short' = 'auto'
+  ) {
+    let swingHigh = -Infinity;
+    let swingHighIdx = 0;
+    let swingLow = Infinity;
+    let swingLowIdx = 0;
+    for (let i = 0; i < swingWindow.length; i++) {
+      if (swingWindow[i].high > swingHigh) {
+        swingHigh = swingWindow[i].high;
+        swingHighIdx = i;
+      }
+      if (swingWindow[i].low < swingLow) {
+        swingLow = swingWindow[i].low;
+        swingLowIdx = i;
+      }
+    }
+    if (!Number.isFinite(swingHigh) || !Number.isFinite(swingLow) || swingHigh <= swingLow) {
+      const closes = swingWindow.map((c) => c.close);
+      swingHigh = closes.length > 0 ? Math.max(...closes) : priceUsd * 1.1;
+      swingLow = closes.length > 0 ? Math.min(...closes) : priceUsd * 0.9;
+    }
+
+    const halfPoint = Math.floor(swingWindow.length / 2);
+    const firstHalf = swingWindow.slice(0, Math.max(1, halfPoint));
+    const recentQuarter = swingWindow.slice(
+      Math.max(0, swingWindow.length - Math.max(6, Math.floor(swingWindow.length / 4)))
+    );
+
+    const firstHalfLow = Math.min(...firstHalf.map((c) => c.low));
+    const recentQuarterLow = Math.min(...recentQuarter.map((c) => c.low));
+    const firstHalfHigh = Math.max(...firstHalf.map((c) => c.high));
+    const recentQuarterHigh = Math.max(...recentQuarter.map((c) => c.high));
+
+    const lowerHigh = recentQuarterHigh < firstHalfHigh * 0.988;
+    const lowerLow = recentQuarterLow < firstHalfLow * 0.988;
+    const higherLowIntact = recentQuarterLow >= firstHalfLow * 0.985 || swingLowIdx < swingHighIdx;
+
+    // Bearish trend detected when impulse is High -> Low (swingHigh came before swingLow)
+    // confirmed by EMA pressure or lower highs/lows, OR strong macro bearish EMA alignment
+    const highBeforeLow = swingHighIdx < swingLowIdx;
+    const bearishStructure =
+      highBeforeLow && (priceUsd < ema200 * 1.02 || ema20 < ema50 || lowerHigh);
+    const bearishMacro =
+      priceUsd < ema200 * 0.99 &&
+      ema20 < ema50 &&
+      (ema50 < ema200 || lowerLow || lowerHigh);
+    const trendBiasDetected: 'BULLISH' | 'BEARISH' =
+      bearishStructure || bearishMacro ? 'BEARISH' : 'BULLISH';
+
+    const direction: 'LONG' | 'SHORT' =
+      directionOverride === 'long'
+        ? 'LONG'
+        : directionOverride === 'short'
+        ? 'SHORT'
+        : trendBiasDetected === 'BEARISH'
+        ? 'SHORT'
+        : 'LONG';
+
+    const fibAnchorMode: 'LOW_TO_HIGH' | 'HIGH_TO_LOW' =
+      direction === 'SHORT' ? 'HIGH_TO_LOW' : 'LOW_TO_HIGH';
+
+    const trendDetectionReason =
+      direction === 'SHORT'
+        ? directionOverride === 'short'
+          ? `Short mode active (${trendBiasDetected === 'BEARISH' ? 'Bearish trend confirmed' : 'Manual Short override'}) · Fib anchored High → Low.`
+          : `Bearish trend auto-detected (${highBeforeLow ? 'High → Low impulse' : 'Lower Highs'} & below macro EMA) · Fib auto-anchored High → Low for Short.`
+        : directionOverride === 'long'
+        ? `Long mode active (${trendBiasDetected === 'BULLISH' ? 'Bullish trend confirmed' : 'Manual Long override'}) · Fib anchored Low → High.`
+        : `Bullish trend auto-detected (${swingLowIdx < swingHighIdx ? 'Low → High impulse' : 'Higher Lows'} & support intact) · Fib auto-anchored Low → High for Long.`;
+
+    return {
+      swingHigh,
+      swingHighIdx,
+      swingLow,
+      swingLowIdx,
+      firstHalfLow,
+      recentQuarterLow,
+      firstHalfHigh,
+      recentQuarterHigh,
+      higherLowIntact,
+      lowerHighIntact: !highBeforeLow ? lowerHigh : recentQuarterHigh <= firstHalfHigh * 1.015,
+      trendBiasDetected,
+      direction,
+      fibAnchorMode,
+      trendDetectionReason,
+    };
+  }
+
   function buildSwingTradeAnalysis(
     spec: VerifiedSwingAssetSpec,
     timeframe: '1h' | '4h' | '1d',
     sourceExchange: string,
     candles: Array<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number }>,
-    hlMeta?: HyperliquidCtxEntry
+    hlMeta?: HyperliquidCtxEntry,
+    directionOverride: 'auto' | 'long' | 'short' = 'auto'
   ) {
     if (candles.length < 18) return null;
     const syncedCandles = candles.map((c) => ({ ...c }));
@@ -22979,74 +23082,94 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     const ema50 = ema50Arr[ema50Arr.length - 1] ?? priceUsd;
     const ema200 = ema200Arr[ema200Arr.length - 1] ?? priceUsd;
 
-    // Swing High & Swing Low window (last ~72-90 bars to capture mid-to-long term structure)
+    // Swing High & Swing Low window + Automatic Trend Detection (Long Low->High vs Short High->Low)
     const lookbackBars = Math.min(candles.length, timeframe === '1d' ? 90 : timeframe === '4h' ? 96 : 120);
     const swingWindow = candles.slice(-lookbackBars);
-    let swingHigh = -Infinity;
-    let swingHighIdx = 0;
-    let swingLow = Infinity;
-    let swingLowIdx = 0;
-    for (let i = 0; i < swingWindow.length; i++) {
-      if (swingWindow[i].high > swingHigh) {
-        swingHigh = swingWindow[i].high;
-        swingHighIdx = i;
-      }
-      if (swingWindow[i].low < swingLow) {
-        swingLow = swingWindow[i].low;
-        swingLowIdx = i;
-      }
-    }
-
-    // For downtrend leg where high occurred very early and a secondary lower-low / bounce leg formed,
-    // keep the macro anchor high-to-low so retracements accurately map safe pullback zones
-    if (swingHigh <= swingLow) {
-      swingHigh = Math.max(...closes);
-      swingLow = Math.min(...closes);
-    }
-    const range = Math.max(1e-12, swingHigh - swingLow);
-    const fib236 = swingHigh - range * 0.236;
-    const fib382 = swingHigh - range * 0.382;
-    const fib500 = swingHigh - range * 0.5;
-    const fib618 = swingHigh - range * 0.618;
-    const fib786 = swingHigh - range * 0.786;
-    const ext1272 = swingHigh + range * 0.272;
-    const ext1618 = swingHigh + range * 0.618;
-
-    const retracementPct = ((swingHigh - priceUsd) / range) * 100;
-    const pullbackFromHighPct = ((priceUsd - swingHigh) / swingHigh) * 100;
-
-    let currentFibZone = 'Above 0.236';
-    if (priceUsd < swingLow) currentFibZone = 'Break Swing Low (<1.0)';
-    else if (priceUsd <= fib786) currentFibZone = 'Deep Discount (0.786–1.0)';
-    else if (priceUsd <= fib618) currentFibZone = 'Golden Deep (0.618–0.786)';
-    else if (priceUsd <= fib500) currentFibZone = 'Golden Pocket (0.500–0.618)';
-    else if (priceUsd <= fib382) currentFibZone = 'Healthy Pullback (0.382–0.500)';
-    else if (priceUsd <= fib236) currentFibZone = 'Shallow Pullback (0.236–0.382)';
-
-    const fibSafe = priceUsd >= fib786 * 0.985 && priceUsd <= fib236 * 1.03;
-    const inFib618To786 = priceUsd >= fib786 && priceUsd <= fib618;
-
-    // Higher-low / Macro trend check
-    const halfPoint = Math.floor(swingWindow.length / 2);
-    const firstHalfLow = Math.min(...swingWindow.slice(0, Math.max(1, halfPoint)).map((c) => c.low));
-    const recentQuarterLow = Math.min(
-      ...swingWindow.slice(Math.max(0, swingWindow.length - Math.max(10, Math.floor(lookbackBars / 4)))).map((c) => c.low)
+    const trendInfo = detectSwingWindowTrend(
+      swingWindow,
+      priceUsd,
+      ema20,
+      ema50,
+      ema200,
+      directionOverride
     );
-    const higherLowIntact = recentQuarterLow >= firstHalfLow * 0.985 || swingLowIdx < swingHighIdx;
-    const aboveMacroEma = priceUsd >= ema200 * 0.965 || ema50 >= ema200 * 0.985;
-    const notBrokenFib786 = priceUsd >= fib786 * 0.985;
 
-    const trendIntact = notBrokenFib786 && (aboveMacroEma || higherLowIntact);
-    const trendStatus: 'Intact Uptrend (Healthy Pullback)' | 'Support Consolidation' | 'Broken Trend / Caution' =
-      priceUsd >= ema200 * 0.99 && notBrokenFib786 && ema50 >= ema200 * 0.98
-        ? 'Intact Uptrend (Healthy Pullback)'
+    const { swingHigh, swingLow, higherLowIntact, lowerHighIntact, trendBiasDetected, direction, fibAnchorMode, trendDetectionReason } =
+      trendInfo;
+    const isShort = direction === 'SHORT';
+    const range = Math.max(1e-12, swingHigh - swingLow);
+
+    // Directional Fibonacci Retracement Levels:
+    // - LONG (Bullish): Low -> High (retracement measured downward from Swing High)
+    // - SHORT (Bearish): High -> Low (retracement bounce measured upward from Swing Low)
+    const fib236 = isShort ? swingLow + range * 0.236 : swingHigh - range * 0.236;
+    const fib382 = isShort ? swingLow + range * 0.382 : swingHigh - range * 0.382;
+    const fib500 = isShort ? swingLow + range * 0.5 : swingHigh - range * 0.5;
+    const fib618 = isShort ? swingLow + range * 0.618 : swingHigh - range * 0.618;
+    const fib786 = isShort ? swingLow + range * 0.786 : swingHigh - range * 0.786;
+    const ext1272 = isShort ? Math.max(1e-12, swingLow - range * 0.272) : swingHigh + range * 0.272;
+    const ext1618 = isShort ? Math.max(1e-12, swingLow - range * 0.618) : swingHigh + range * 0.618;
+
+    const retracementPct = isShort
+      ? ((priceUsd - swingLow) / range) * 100
+      : ((swingHigh - priceUsd) / range) * 100;
+    const pullbackFromHighPct = ((priceUsd - swingHigh) / Math.max(1e-12, swingHigh)) * 100;
+    const bounceFromLowPct = ((priceUsd - swingLow) / Math.max(1e-12, swingLow)) * 100;
+
+    let currentFibZone = isShort ? 'Below 0.236 (Near Low)' : 'Above 0.236';
+    if (isShort) {
+      if (priceUsd > swingHigh) currentFibZone = 'Break Swing High (>1.0)';
+      else if (priceUsd >= fib786) currentFibZone = 'Deep Bounce Zone (0.786–1.0)';
+      else if (priceUsd >= fib618) currentFibZone = 'Golden Short Zone (0.618–0.786)';
+      else if (priceUsd >= fib500) currentFibZone = 'Golden Pocket (0.500–0.618)';
+      else if (priceUsd >= fib382) currentFibZone = 'Healthy Relief Bounce (0.382–0.500)';
+      else if (priceUsd >= fib236) currentFibZone = 'Shallow Bounce (0.236–0.382)';
+    } else {
+      if (priceUsd < swingLow) currentFibZone = 'Break Swing Low (<1.0)';
+      else if (priceUsd <= fib786) currentFibZone = 'Deep Discount (0.786–1.0)';
+      else if (priceUsd <= fib618) currentFibZone = 'Golden Deep (0.618–0.786)';
+      else if (priceUsd <= fib500) currentFibZone = 'Golden Pocket (0.500–0.618)';
+      else if (priceUsd <= fib382) currentFibZone = 'Healthy Pullback (0.382–0.500)';
+      else if (priceUsd <= fib236) currentFibZone = 'Shallow Pullback (0.236–0.382)';
+    }
+
+    const fibSafe = isShort
+      ? priceUsd <= fib786 * 1.015 && priceUsd >= fib236 * 0.97
+      : priceUsd >= fib786 * 0.985 && priceUsd <= fib236 * 1.03;
+    const inFib618To786 = isShort
+      ? priceUsd >= fib618 && priceUsd <= fib786
+      : priceUsd >= fib786 && priceUsd <= fib618;
+
+    // Trend Integrity Check
+    const aboveMacroEma = priceUsd >= ema200 * 0.965 || ema50 >= ema200 * 0.985;
+    const belowMacroEma = priceUsd <= ema200 * 1.035 || ema50 <= ema200 * 1.015;
+    const notBrokenFib786 = isShort ? priceUsd <= fib786 * 1.015 : priceUsd >= fib786 * 0.985;
+
+    const trendIntact = isShort
+      ? notBrokenFib786 && (belowMacroEma || lowerHighIntact)
+      : notBrokenFib786 && (aboveMacroEma || higherLowIntact);
+
+    const trendStatus:
+      | 'Intact Uptrend (Healthy Pullback)'
+      | 'Intact Downtrend (Relief Bounce)'
+      | 'Support Consolidation'
+      | 'Resistance Consolidation'
+      | 'Broken Trend / Caution' = isShort
+      ? priceUsd <= ema200 * 1.01 && notBrokenFib786 && ema50 <= ema200 * 1.02
+        ? 'Intact Downtrend (Relief Bounce)'
         : trendIntact
-        ? 'Support Consolidation'
-        : 'Broken Trend / Caution';
+        ? 'Resistance Consolidation'
+        : 'Broken Trend / Caution'
+      : priceUsd >= ema200 * 0.99 && notBrokenFib786 && ema50 >= ema200 * 0.98
+      ? 'Intact Uptrend (Healthy Pullback)'
+      : trendIntact
+      ? 'Support Consolidation'
+      : 'Broken Trend / Caution';
 
     // RSI (14) & Stochastic (adaptive for 18-24 bar DEX feeds, standard 14,3,3 otherwise)
     const rsi14 = computeRsi14(closes, Math.min(14, Math.max(8, closes.length - 3)));
     const isRsiOversold = rsi14 <= 35;
+    const isRsiOverbought = rsi14 >= 65;
 
     const stochKPeriod = candles.length >= 22 ? 14 : Math.max(7, candles.length - 6);
     const stochSeries = computeStochasticOscillator(candles, stochKPeriod, 3, 3);
@@ -23056,65 +23179,126 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     const stochasticD = latestStoch.d;
     const crossedUpInOversold =
       stochasticK <= 32 && stochasticK > stochasticD && prevStoch.k <= prevStoch.d + 1.5;
-    const isStochOversold = stochasticK <= 25 || stochasticD <= 25 || crossedUpInOversold;
-    const isOversoldAny = isStochOversold || isRsiOversold;
-    const qualifiesSafeFibOversoldEntry = inFib618To786 && isOversoldAny;
+    const crossedDownInOverbought =
+      stochasticK >= 68 && stochasticK < stochasticD && prevStoch.k >= prevStoch.d - 1.5;
 
-    const stochasticStatus: 'Bullish Cross Oversold' | 'Oversold' | 'Neutral' | 'Overbought' = crossedUpInOversold
+    const isStochOversold = stochasticK <= 25 || stochasticD <= 25 || crossedUpInOversold;
+    const isStochOverbought = stochasticK >= 75 || stochasticD >= 75 || crossedDownInOverbought;
+    const isOversoldAny = isStochOversold || isRsiOversold;
+    const isOverboughtAny = isStochOverbought || isRsiOverbought;
+    const isOscillatorConfirmed = isShort ? isOverboughtAny : isOversoldAny;
+    const qualifiesSafeFibOversoldEntry = inFib618To786 && isOscillatorConfirmed;
+
+    const stochasticStatus:
+      | 'Bullish Cross Oversold'
+      | 'Bearish Cross Overbought'
+      | 'Oversold'
+      | 'Overbought'
+      | 'Neutral' = crossedUpInOversold
       ? 'Bullish Cross Oversold'
+      : crossedDownInOverbought
+      ? 'Bearish Cross Overbought'
       : stochasticK <= 25 || stochasticD <= 25
       ? 'Oversold'
-      : stochasticK >= 78
+      : stochasticK >= 75 || stochasticD >= 75
       ? 'Overbought'
       : 'Neutral';
 
     // Explicit Safe Swing Entry Plan anchored strictly to Golden Pocket Fib 0.618 - 0.786
-    const safeEntryZoneLow = fib786;
-    const safeEntryZoneHigh = fib618;
-    const goldenMidEntry = fib786 + (fib618 - fib786) * 0.35; // ~0.67-0.68 ideal accumulation midpoint
+    const safeEntryZoneLow = Math.min(fib618, fib786);
+    const safeEntryZoneHigh = Math.max(fib618, fib786);
+    const goldenMidEntry = isShort
+      ? fib618 + (fib786 - fib618) * 0.35
+      : fib786 + (fib618 - fib786) * 0.35;
+
     let recommendedEntryPrice = fib618;
     let entryActionStatus:
       | 'ENTRY_NOW'
       | 'SET_LIMIT_BUY'
+      | 'SET_LIMIT_SHORT'
       | 'WAIT_PULLBACK'
-      | 'INVALIDATION_WARNING' = 'WAIT_PULLBACK';
-    let entryActionLabel = 'Wait for Pullback to Fib 0.618';
+      | 'WAIT_BOUNCE'
+      | 'INVALIDATION_WARNING' = isShort ? 'WAIT_BOUNCE' : 'WAIT_PULLBACK';
+    let entryActionLabel = isShort
+      ? 'Wait for Bounce to Fib 0.618'
+      : 'Wait for Pullback to Fib 0.618';
 
-    if (inFib618To786) {
-      recommendedEntryPrice = priceUsd;
-      entryActionStatus = 'ENTRY_NOW';
-      entryActionLabel = isOversoldAny
-        ? 'ENTER NOW (0.618–0.786 Zone + Oversold)'
-        : 'SCALE IN AT 0.618–0.786 ZONE';
-    } else if (priceUsd > fib618 && priceUsd <= fib500 * 1.015) {
-      recommendedEntryPrice = fib618;
-      entryActionStatus = 'SET_LIMIT_BUY';
-      entryActionLabel = 'Set Limit Buy at Fib 0.618 (Golden Pocket)';
-    } else if (priceUsd > fib500 * 1.015) {
-      recommendedEntryPrice = fib618;
-      entryActionStatus = 'WAIT_PULLBACK';
-      entryActionLabel = 'Avoid FOMO · Bid at Fib 0.618';
-    } else if (priceUsd >= swingLow * 0.99) {
-      recommendedEntryPrice = Math.max(fib786, goldenMidEntry * 0.995);
-      entryActionStatus = 'INVALIDATION_WARNING';
-      entryActionLabel = 'Wait for Reclaim Above Fib 0.786';
+    if (isShort) {
+      if (inFib618To786) {
+        recommendedEntryPrice = priceUsd;
+        entryActionStatus = 'ENTRY_NOW';
+        entryActionLabel = isOscillatorConfirmed
+          ? 'SHORT NOW (0.618–0.786 + Overbought)'
+          : 'SCALE SHORT AT 0.618–0.786 ZONE';
+      } else if (priceUsd < fib618 && priceUsd >= fib500 * 0.985) {
+        recommendedEntryPrice = fib618;
+        entryActionStatus = 'SET_LIMIT_SHORT';
+        entryActionLabel = 'Set Limit Short at Fib 0.618 (Golden Pocket)';
+      } else if (priceUsd < fib500 * 0.985) {
+        recommendedEntryPrice = fib618;
+        entryActionStatus = 'WAIT_BOUNCE';
+        entryActionLabel = 'Avoid Chasing Low · Short at Fib 0.618';
+      } else if (priceUsd <= swingHigh * 1.01) {
+        recommendedEntryPrice = Math.min(fib786, goldenMidEntry * 1.005);
+        entryActionStatus = 'INVALIDATION_WARNING';
+        entryActionLabel = 'Wait for Rejection Below Fib 0.786';
+      } else {
+        recommendedEntryPrice = fib618;
+        entryActionStatus = 'INVALIDATION_WARNING';
+        entryActionLabel = 'Structure Broken (> Fib 1.0) · Avoid Short';
+      }
     } else {
-      recommendedEntryPrice = fib618;
-      entryActionStatus = 'INVALIDATION_WARNING';
-      entryActionLabel = 'Structure Broken (< Fib 1.0) · Avoid for Now';
+      if (inFib618To786) {
+        recommendedEntryPrice = priceUsd;
+        entryActionStatus = 'ENTRY_NOW';
+        entryActionLabel = isOscillatorConfirmed
+          ? 'ENTER NOW (0.618–0.786 Zone + Oversold)'
+          : 'SCALE IN AT 0.618–0.786 ZONE';
+      } else if (priceUsd > fib618 && priceUsd <= fib500 * 1.015) {
+        recommendedEntryPrice = fib618;
+        entryActionStatus = 'SET_LIMIT_BUY';
+        entryActionLabel = 'Set Limit Buy at Fib 0.618 (Golden Pocket)';
+      } else if (priceUsd > fib500 * 1.015) {
+        recommendedEntryPrice = fib618;
+        entryActionStatus = 'WAIT_PULLBACK';
+        entryActionLabel = 'Avoid FOMO · Bid at Fib 0.618';
+      } else if (priceUsd >= swingLow * 0.99) {
+        recommendedEntryPrice = Math.max(fib786, goldenMidEntry * 0.995);
+        entryActionStatus = 'INVALIDATION_WARNING';
+        entryActionLabel = 'Wait for Reclaim Above Fib 0.786';
+      } else {
+        recommendedEntryPrice = fib618;
+        entryActionStatus = 'INVALIDATION_WARNING';
+        entryActionLabel = 'Structure Broken (< Fib 1.0) · Avoid for Now';
+      }
     }
 
-    const stopLossPrice = Math.min(
-      recommendedEntryPrice * 0.94,
-      Math.max(swingLow * 0.985, fib786 * 0.97)
+    const stopLossPrice = isShort
+      ? Math.max(
+          recommendedEntryPrice * 1.06,
+          Math.min(swingHigh * 1.015, fib786 * 1.03)
+        )
+      : Math.min(
+          recommendedEntryPrice * 0.94,
+          Math.max(swingLow * 0.985, fib786 * 0.97)
+        );
+    const target1Price = isShort
+      ? Math.min(swingLow, recommendedEntryPrice * 0.9)
+      : Math.max(swingHigh, recommendedEntryPrice * 1.1);
+    const target2Price = isShort
+      ? Math.max(1e-12, Math.min(ext1272, target1Price * 0.88))
+      : Math.max(ext1272, target1Price * 1.12);
+    const risk = Math.max(
+      1e-12,
+      isShort ? stopLossPrice - recommendedEntryPrice : recommendedEntryPrice - stopLossPrice
     );
-    const target1Price = Math.max(swingHigh, recommendedEntryPrice * 1.1);
-    const target2Price = Math.max(ext1272, target1Price * 1.12);
-    const risk = Math.max(1e-12, recommendedEntryPrice - stopLossPrice);
-    const reward = Math.max(0, target1Price - recommendedEntryPrice);
+    const reward = Math.max(
+      0,
+      isShort ? recommendedEntryPrice - target1Price : target1Price - recommendedEntryPrice
+    );
     const riskRewardRatio = Number((reward / risk).toFixed(2));
 
-    // Golden Pocket (0.618) Reversal + Volume Surge Detector (plus Massive Sell Warning for Fakeout vs Breakdown check)
+    // Golden Pocket (0.618) Reversal + Volume Surge Detector (supports Long bounce & Short rejection)
     const volWindow = candles.slice(-22, -1);
     const avgVol20 =
       volWindow.length > 0
@@ -23126,23 +23310,34 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     const distanceTo0618Pct = Number((((priceUsd - fib618) / Math.max(1e-12, fib618)) * 100).toFixed(2));
 
     const recentMinLow = Math.min(...recent3.map((c) => c.low));
-    const touchedOrNear0618 =
-      Math.abs(distanceTo0618Pct) <= 2.6 ||
-      (recentMinLow <= fib618 * 1.022 && priceUsd >= fib786 * 0.985);
+    const recentMaxHigh = Math.max(...recent3.map((c) => c.high));
+    const touchedOrNear0618 = isShort
+      ? Math.abs(distanceTo0618Pct) <= 2.6 ||
+        (recentMaxHigh >= fib618 * 0.978 && priceUsd <= fib786 * 1.015)
+      : Math.abs(distanceTo0618Pct) <= 2.6 ||
+        (recentMinLow <= fib618 * 1.022 && priceUsd >= fib786 * 0.985);
 
     const totalRecentVol = Math.max(1e-9, recent3.reduce((s, c) => s + c.volume, 0));
     const recentSellVol = recent3.reduce((s, c) => (c.close < c.open ? s + c.volume : s), 0);
     const sellVolumePct = Math.round((recentSellVol / totalRecentVol) * 100);
+    const buyVolumePct = 100 - sellVolumePct;
 
     const latestRange = Math.max(1e-12, latest.high - latest.low);
     const lowerWickRatio = (Math.min(latest.open, latest.close) - latest.low) / latestRange;
+    const upperWickRatio = (latest.high - Math.max(latest.open, latest.close)) / latestRange;
     const prevCandle = candles[candles.length - 2] ?? latest;
-    const bounceConfirmed =
-      touchedOrNear0618 &&
-      ((latest.close > latest.open && priceUsd >= fib618 * 0.992) ||
-        (lowerWickRatio >= 0.35 && priceUsd >= prevCandle.close * 0.995));
-    const massiveSellWarning =
-      touchedOrNear0618 && volumeSurgeRatio >= 1.45 && sellVolumePct >= 62;
+
+    const bounceConfirmed = isShort
+      ? touchedOrNear0618 &&
+        ((latest.close < latest.open && priceUsd <= fib618 * 1.008) ||
+          (upperWickRatio >= 0.35 && priceUsd <= prevCandle.close * 1.005))
+      : touchedOrNear0618 &&
+        ((latest.close > latest.open && priceUsd >= fib618 * 0.992) ||
+          (lowerWickRatio >= 0.35 && priceUsd >= prevCandle.close * 0.995));
+
+    const massiveSellWarning = isShort
+      ? touchedOrNear0618 && volumeSurgeRatio >= 1.45 && buyVolumePct >= 62
+      : touchedOrNear0618 && volumeSurgeRatio >= 1.45 && sellVolumePct >= 62;
 
     const goldenPocketDetected = touchedOrNear0618 && volumeSurgeRatio >= 1.3;
     const gpStatus: 'GOLDEN_POCKET_REVERSAL' | 'FAKEOUT_OR_BREAKDOWN_WATCH' | 'NONE' = !goldenPocketDetected
@@ -23155,6 +23350,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
     const goldenPocketSignal = {
       detected: goldenPocketDetected,
+      direction,
       status: gpStatus,
       distanceTo0618Pct,
       volumeSurgeRatio,
@@ -23163,64 +23359,116 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       massiveSellWarning,
       headline:
         gpStatus === 'GOLDEN_POCKET_REVERSAL'
-          ? `Golden Pocket Reversal · Fib 0.618 + Vol ${volumeSurgeRatio.toFixed(1)}x`
+          ? isShort
+            ? `Short Golden Pocket Rejection · Fib 0.618 + Vol ${volumeSurgeRatio.toFixed(1)}x`
+            : `Golden Pocket Reversal · Fib 0.618 + Vol ${volumeSurgeRatio.toFixed(1)}x`
           : gpStatus === 'FAKEOUT_OR_BREAKDOWN_WATCH'
-          ? `Testing Fib 0.618 (${volumeSurgeRatio.toFixed(1)}x Vol · Sell ${sellVolumePct}%) — Check AI`
+          ? isShort
+            ? `Testing Short Fib 0.618 (${volumeSurgeRatio.toFixed(1)}x Vol · Buy ${buyVolumePct}%) — Check AI`
+            : `Testing Fib 0.618 (${volumeSurgeRatio.toFixed(1)}x Vol · Sell ${sellVolumePct}%) — Check AI`
           : 'No Golden Pocket surge detected right now',
       reason:
         gpStatus === 'GOLDEN_POCKET_REVERSAL'
-          ? `Price bounced right off Fib 0.618 (${fib618.toFixed(
-              fib618 < 1 ? 4 : 2
-            )}) accompanied by a ${volumeSurgeRatio.toFixed(1)}x average volume surge.`
+          ? isShort
+            ? `Price rejected right off Short Fib 0.618 (${fib618.toFixed(
+                fib618 < 1 ? 4 : 2
+              )}) accompanied by a ${volumeSurgeRatio.toFixed(1)}x average volume surge.`
+            : `Price bounced right off Fib 0.618 (${fib618.toFixed(
+                fib618 < 1 ? 4 : 2
+              )}) accompanied by a ${volumeSurgeRatio.toFixed(1)}x average volume surge.`
           : gpStatus === 'FAKEOUT_OR_BREAKDOWN_WATCH'
-          ? `Price tapped Fib 0.618 with a ${volumeSurgeRatio.toFixed(
-              1
-            )}x volume surge (${sellVolumePct}% sell pressure). Run 1D → 1m AI analysis to distinguish a Fakeout from a Trend Breakdown.`
+          ? isShort
+            ? `Price tapped Short Fib 0.618 resistance with ${volumeSurgeRatio.toFixed(
+                1
+              )}x volume (${buyVolumePct}% buy pressure). Run 1D → 1m AI analysis to separate a Short rejection from a bullish breakout squeeze.`
+            : `Price tapped Fib 0.618 with a ${volumeSurgeRatio.toFixed(
+                1
+              )}x volume surge (${sellVolumePct}% sell pressure). Run 1D → 1m AI analysis to distinguish a Fakeout from a Trend Breakdown.`
           : 'Price has not tapped the 0.618 area with a volume surge.',
     };
 
-    const isPullingBack = pullbackFromHighPct <= -2.0;
+    const isPullingBack = isShort ? bounceFromLowPct >= 2.0 : pullbackFromHighPct <= -2.0;
 
-    // Score prioritizes: Pulling back + Trend Intact + Fib Safe + Stoch Oversold + Golden Pocket Bounce
+    // Score prioritizes: Retracement + Trend Intact + Fib Safe + Stoch Extreme + Golden Pocket Reaction
     let score = 35;
     if (isPullingBack) score += 15;
     if (trendIntact) score += 20;
     if (fibSafe) score += 16;
-    if (stochasticK <= 25 || stochasticD <= 25) score += 18;
-    if (crossedUpInOversold) score += 8;
+    if (isShort ? stochasticK >= 75 || stochasticD >= 75 : stochasticK <= 25 || stochasticD <= 25) {
+      score += 18;
+    }
+    if (isShort ? crossedDownInOverbought : crossedUpInOversold) score += 8;
     if (gpStatus === 'GOLDEN_POCKET_REVERSAL') score += 10;
-    if (priceUsd >= fib618 * 0.99 && priceUsd <= fib382 * 1.01) score += 8;
+    if (
+      isShort
+        ? priceUsd <= fib618 * 1.01 && priceUsd >= fib382 * 0.99
+        : priceUsd >= fib618 * 0.99 && priceUsd <= fib382 * 1.01
+    ) {
+      score += 8;
+    }
     if (!trendIntact) score -= 22;
-    if (stochasticK >= 75) score -= 12;
+    if (isShort ? stochasticK <= 25 : stochasticK >= 75) score -= 12;
     const swingScore = Math.round(Math.min(99, Math.max(5, score)));
 
-    const entryReadiness: 'Ready to Enter (Pullback + Fib + Stoch OS)' | 'Watch Zone' | 'Not Safe Yet' =
-      trendIntact && fibSafe && isStochOversold && isPullingBack
-        ? 'Ready to Enter (Pullback + Fib + Stoch OS)'
-        : (trendIntact && fibSafe) || (trendIntact && isStochOversold)
+    const entryReadiness:
+      | 'Ready to Enter (Pullback + Fib + Stoch OS)'
+      | 'Ready to Short (Bounce + Fib + Stoch OB)'
+      | 'Watch Zone'
+      | 'Not Safe Yet' = isShort
+      ? trendIntact && fibSafe && isStochOverbought && isPullingBack
+        ? 'Ready to Short (Bounce + Fib + Stoch OB)'
+        : (trendIntact && fibSafe) || (trendIntact && isStochOverbought)
         ? 'Watch Zone'
-        : 'Not Safe Yet';
+        : 'Not Safe Yet'
+      : trendIntact && fibSafe && isStochOversold && isPullingBack
+      ? 'Ready to Enter (Pullback + Fib + Stoch OS)'
+      : (trendIntact && fibSafe) || (trendIntact && isStochOversold)
+      ? 'Watch Zone'
+      : 'Not Safe Yet';
 
     const reasons: string[] = [];
-    reasons.push(
-      isPullingBack
-        ? `Pulling back ${pullbackFromHighPct.toFixed(1)}% from Swing High (${swingHigh.toFixed(
-            swingHigh < 1 ? 4 : 2
-          )}).`
-        : `Price is near Swing High (${pullbackFromHighPct.toFixed(1)}%), wait for a deeper retracement.`
-    );
-    reasons.push(
-      trendIntact
-        ? `${trendStatus}: price holds above the Fib 0.786 safety threshold (${fib786.toFixed(
-            fib786 < 1 ? 4 : 2
-          )}).`
-        : `Caution: price is approaching or breaking below Fib 0.786 invalidation & EMA200.`
-    );
-    reasons.push(
-      isStochOversold || isRsiOversold
-        ? `Oscillator Oversold: RSI(14) ${rsi14.toFixed(1)} · Stochastic ${stochasticStatus} (%K ${stochasticK.toFixed(1)} / %D ${stochasticD.toFixed(1)}).`
-        : `RSI(14) ${rsi14.toFixed(1)} · Stochastic ${stochasticStatus} (%K ${stochasticK.toFixed(1)} / %D ${stochasticD.toFixed(1)}).`
-    );
+    reasons.push(trendDetectionReason);
+    if (isShort) {
+      reasons.push(
+        isPullingBack
+          ? `Relief bounce +${bounceFromLowPct.toFixed(1)}% from Swing Low (${swingLow.toFixed(
+              swingLow < 1 ? 4 : 2
+            )}) toward High → Low Fib resistance.`
+          : `Price is near Swing Low (+${bounceFromLowPct.toFixed(1)}%), wait for a relief bounce toward Fib 0.618.`
+      );
+      reasons.push(
+        trendIntact
+          ? `${trendStatus}: price remains capped below the Fib 0.786 safety ceiling (${fib786.toFixed(
+              fib786 < 1 ? 4 : 2
+            )}).`
+          : `Caution: price is challenging or breaking above Fib 0.786 Short invalidation & EMA200.`
+      );
+      reasons.push(
+        isStochOverbought || isRsiOverbought
+          ? `Oscillator Overbought (Short Ready): RSI(14) ${rsi14.toFixed(1)} · Stochastic ${stochasticStatus} (%K ${stochasticK.toFixed(1)} / %D ${stochasticD.toFixed(1)}).`
+          : `RSI(14) ${rsi14.toFixed(1)} · Stochastic ${stochasticStatus} (%K ${stochasticK.toFixed(1)} / %D ${stochasticD.toFixed(1)}).`
+      );
+    } else {
+      reasons.push(
+        isPullingBack
+          ? `Pulling back ${pullbackFromHighPct.toFixed(1)}% from Swing High (${swingHigh.toFixed(
+              swingHigh < 1 ? 4 : 2
+            )}).`
+          : `Price is near Swing High (${pullbackFromHighPct.toFixed(1)}%), wait for a deeper retracement.`
+      );
+      reasons.push(
+        trendIntact
+          ? `${trendStatus}: price holds above the Fib 0.786 safety threshold (${fib786.toFixed(
+              fib786 < 1 ? 4 : 2
+            )}).`
+          : `Caution: price is approaching or breaking below Fib 0.786 invalidation & EMA200.`
+      );
+      reasons.push(
+        isStochOversold || isRsiOversold
+          ? `Oscillator Oversold: RSI(14) ${rsi14.toFixed(1)} · Stochastic ${stochasticStatus} (%K ${stochasticK.toFixed(1)} / %D ${stochasticD.toFixed(1)}).`
+          : `RSI(14) ${rsi14.toFixed(1)} · Stochastic ${stochasticStatus} (%K ${stochasticK.toFixed(1)} / %D ${stochasticD.toFixed(1)}).`
+      );
+    }
     if (goldenPocketDetected) {
       reasons.push(goldenPocketSignal.reason);
     }
@@ -23240,10 +23488,15 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       dexUrl: spec.dexUrl,
       liquidityUsd: spec.liquidityUsd,
       timeframe,
+      direction,
+      fibAnchorMode,
+      trendBiasDetected,
+      trendDetectionReason,
       priceUsd,
       priceChange24h,
       volume24hUsd,
       pullbackFromHighPct,
+      bounceFromLowPct,
       ema20,
       ema50,
       ema200,
@@ -23251,13 +23504,19 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       trendIntact,
       rsi14,
       isRsiOversold,
+      isRsiOverbought,
       stochasticK,
       stochasticD,
       stochasticStatus,
       isStochOversold,
+      isStochOverbought,
       isOversoldAny,
+      isOverboughtAny,
+      isOscillatorConfirmed,
       qualifiesSafeFibOversoldEntry,
       fib: {
+        direction,
+        fibAnchorMode,
         swingHigh,
         swingLow,
         fib236,
@@ -23294,37 +23553,67 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
   function computeFibLevelsFromCandles(
     candles: Array<{ high: number; low: number; close: number }>,
     currentPrice: number,
-    lookbackBars: number
+    lookbackBars: number,
+    directionOverride: 'auto' | 'long' | 'short' = 'auto'
   ) {
     if (candles.length < 15) return null;
     const windowBars = candles.slice(-Math.min(candles.length, lookbackBars));
-    let swingHigh = -Infinity;
-    let swingLow = Infinity;
-    for (const bar of windowBars) {
-      if (bar.high > swingHigh) swingHigh = bar.high;
-      if (bar.low < swingLow) swingLow = bar.low;
-    }
+    const closes = candles.map((c) => c.close);
+    const ema20Arr = computeEmaSeries(closes, Math.min(20, Math.max(8, closes.length - 1)));
+    const ema50Arr = computeEmaSeries(closes, Math.min(50, Math.max(12, closes.length - 1)));
+    const ema200Arr = computeEmaSeries(closes, Math.min(200, Math.max(16, closes.length - 1)));
+    const ema20 = ema20Arr[ema20Arr.length - 1] ?? currentPrice;
+    const ema50 = ema50Arr[ema50Arr.length - 1] ?? currentPrice;
+    const ema200 = ema200Arr[ema200Arr.length - 1] ?? currentPrice;
+
+    const trendInfo = detectSwingWindowTrend(
+      windowBars,
+      currentPrice,
+      ema20,
+      ema50,
+      ema200,
+      directionOverride
+    );
+    const { swingHigh, swingLow, direction, fibAnchorMode } = trendInfo;
     if (!Number.isFinite(swingHigh) || !Number.isFinite(swingLow) || swingHigh <= swingLow) {
       return null;
     }
+    const isShort = direction === 'SHORT';
     const range = Math.max(1e-12, swingHigh - swingLow);
-    const fib236 = swingHigh - range * 0.236;
-    const fib382 = swingHigh - range * 0.382;
-    const fib500 = swingHigh - range * 0.5;
-    const fib618 = swingHigh - range * 0.618;
-    const fib786 = swingHigh - range * 0.786;
-    const ext1272 = swingHigh + range * 0.272;
-    const ext1618 = swingHigh + range * 0.618;
-    const retracementPct = Number((((swingHigh - currentPrice) / range) * 100).toFixed(1));
-    let currentFibZone = 'Above 0.236';
-    if (currentPrice < swingLow) currentFibZone = 'Break Swing Low (<1.0)';
-    else if (currentPrice <= fib786) currentFibZone = 'Deep Discount (0.786–1.0)';
-    else if (currentPrice <= fib618) currentFibZone = 'Golden Deep (0.618–0.786)';
-    else if (currentPrice <= fib500) currentFibZone = 'Golden Pocket (0.500–0.618)';
-    else if (currentPrice <= fib382) currentFibZone = 'Healthy Pullback (0.382–0.500)';
-    else if (currentPrice <= fib236) currentFibZone = 'Shallow Pullback (0.236–0.382)';
+    const fib236 = isShort ? swingLow + range * 0.236 : swingHigh - range * 0.236;
+    const fib382 = isShort ? swingLow + range * 0.382 : swingHigh - range * 0.382;
+    const fib500 = isShort ? swingLow + range * 0.5 : swingHigh - range * 0.5;
+    const fib618 = isShort ? swingLow + range * 0.618 : swingHigh - range * 0.618;
+    const fib786 = isShort ? swingLow + range * 0.786 : swingHigh - range * 0.786;
+    const ext1272 = isShort ? Math.max(1e-12, swingLow - range * 0.272) : swingHigh + range * 0.272;
+    const ext1618 = isShort ? Math.max(1e-12, swingLow - range * 0.618) : swingHigh + range * 0.618;
+    const retracementPct = Number(
+      (isShort
+        ? ((currentPrice - swingLow) / range) * 100
+        : ((swingHigh - currentPrice) / range) * 100
+      ).toFixed(1)
+    );
+
+    let currentFibZone = isShort ? 'Below 0.236 (Near Low)' : 'Above 0.236';
+    if (isShort) {
+      if (currentPrice > swingHigh) currentFibZone = 'Break Swing High (>1.0)';
+      else if (currentPrice >= fib786) currentFibZone = 'Deep Bounce Zone (0.786–1.0)';
+      else if (currentPrice >= fib618) currentFibZone = 'Golden Short Zone (0.618–0.786)';
+      else if (currentPrice >= fib500) currentFibZone = 'Golden Pocket (0.500–0.618)';
+      else if (currentPrice >= fib382) currentFibZone = 'Healthy Relief Bounce (0.382–0.500)';
+      else if (currentPrice >= fib236) currentFibZone = 'Shallow Bounce (0.236–0.382)';
+    } else {
+      if (currentPrice < swingLow) currentFibZone = 'Break Swing Low (<1.0)';
+      else if (currentPrice <= fib786) currentFibZone = 'Deep Discount (0.786–1.0)';
+      else if (currentPrice <= fib618) currentFibZone = 'Golden Deep (0.618–0.786)';
+      else if (currentPrice <= fib500) currentFibZone = 'Golden Pocket (0.500–0.618)';
+      else if (currentPrice <= fib382) currentFibZone = 'Healthy Pullback (0.382–0.500)';
+      else if (currentPrice <= fib236) currentFibZone = 'Shallow Pullback (0.236–0.382)';
+    }
 
     return {
+      direction,
+      fibAnchorMode,
       swingHigh,
       swingLow,
       fib236,
@@ -23336,8 +23625,12 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       ext1618,
       retracementPct,
       currentFibZone,
-      fibSafe: currentPrice >= fib786 * 0.985 && currentPrice <= fib236 * 1.03,
-      inFib618To786: currentPrice >= fib786 && currentPrice <= fib618,
+      fibSafe: isShort
+        ? currentPrice <= fib786 * 1.015 && currentPrice >= fib236 * 0.97
+        : currentPrice >= fib786 * 0.985 && currentPrice <= fib236 * 1.03,
+      inFib618To786: isShort
+        ? currentPrice >= fib618 && currentPrice <= fib786
+        : currentPrice >= fib786 && currentPrice <= fib618,
     };
   }
 
@@ -23348,9 +23641,13 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     try {
       const symbolRaw = typeof req.query.symbol === 'string' ? req.query.symbol.trim().toUpperCase() : 'HYPE';
       const symbol = symbolRaw.replace(/[^A-Z0-9]/g, '') || 'HYPE';
+      const dirRaw = typeof req.query.direction === 'string' ? req.query.direction.trim().toLowerCase() : 'auto';
+      const directionOverride: 'auto' | 'long' | 'short' =
+        dirRaw === 'long' || dirRaw === 'short' ? dirRaw : 'auto';
       const forceRefresh = req.query.refresh === '1';
 
-      const cached = swingMtfFibCache.get(symbol);
+      const cacheKey = `${symbol}::${directionOverride}`;
+      const cached = swingMtfFibCache.get(cacheKey);
       if (!forceRefresh && cached && Date.now() - cached.timestamp < 60_000) {
         return res.json({ ...(cached.payload as Record<string, unknown>), cached: true });
       }
@@ -23377,9 +23674,11 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         return res.status(404).json({ error: `Multi-timeframe candle data for ${symbol} is unavailable.` });
       }
 
-      const fib4h = computeFibLevelsFromCandles(res4h.candles, priceUsd, 96);
-      const fib1d = computeFibLevelsFromCandles(res1d.candles, priceUsd, 90);
-      const fib1w = computeFibLevelsFromCandles(res1w.candles, priceUsd, 72);
+      const fib4h = computeFibLevelsFromCandles(res4h.candles, priceUsd, 96, directionOverride);
+      const fib1d = computeFibLevelsFromCandles(res1d.candles, priceUsd, 90, directionOverride);
+      const fib1w = computeFibLevelsFromCandles(res1w.candles, priceUsd, 72, directionOverride);
+      const dominantDirection =
+        fib4h?.direction ?? fib1d?.direction ?? fib1w?.direction ?? 'LONG';
 
       // Compute multi-timeframe Fibonacci confluence clusters (within 1.5% spread across 4H/1D/1W)
       const levelPoints: Array<{ tf: string; ratio: string; price: number }> = [];
@@ -23437,6 +23736,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       const payload = {
         symbol,
         priceUsd,
+        dominantDirection,
         fibs: {
           h4: fib4h,
           d1: fib1d,
@@ -23451,7 +23751,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         updatedAt: new Date().toISOString(),
       };
 
-      swingMtfFibCache.set(symbol, { timestamp: Date.now(), payload });
+      swingMtfFibCache.set(cacheKey, { timestamp: Date.now(), payload });
       return res.json(payload);
     } catch (err) {
       return res.status(500).json({
@@ -23462,16 +23762,21 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
   const swingGoldenPocketAiCache = new Map<string, { timestamp: number; payload: unknown }>();
 
-  // Top-Down Multi-Timeframe AI Chart Analysis (1D -> 4H -> 30m -> 15m -> 5m -> 1m) for Golden Pocket vs Fakeout vs Breakdown
+  // Top-Down Multi-Timeframe AI Chart Analysis (1D -> 4H -> 30m -> 15m -> 5m -> 1m) for Golden Pocket Long/Short vs Fakeout vs Breakdown
   app.post('/api/swing-trade/golden-pocket-ai', async (req, res) => {
     try {
-      const { symbol: rawSym, forceRefresh } = (req.body ?? {}) as {
+      const { symbol: rawSym, forceRefresh, direction: dirParam } = (req.body ?? {}) as {
         symbol?: string;
         forceRefresh?: boolean;
+        direction?: string;
       };
       const symbol = (rawSym ?? 'HYPE').trim().toUpperCase().replace(/[^A-Z0-9]/g, '') || 'HYPE';
+      const dirClean = typeof dirParam === 'string' ? dirParam.trim().toLowerCase() : 'auto';
+      const directionOverride: 'auto' | 'long' | 'short' =
+        dirClean === 'long' || dirClean === 'short' ? dirClean : 'auto';
 
-      const cached = swingGoldenPocketAiCache.get(symbol);
+      const aiCacheKey = `${symbol}::${directionOverride}`;
+      const cached = swingGoldenPocketAiCache.get(aiCacheKey);
       if (!forceRefresh && cached && Date.now() - cached.timestamp < 45_000) {
         return res.json({ ...(cached.payload as Record<string, unknown>), cached: true });
       }
@@ -23507,7 +23812,12 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         const rsi14 = computeRsi14(closes, 14);
         const stoch = computeStochasticOscillator(candles, 14, 3, 3);
         const latestStoch = stoch[stoch.length - 1] ?? { k: 50, d: 50 };
-        const fib = computeFibLevelsFromCandles(candles, price, tf === '1d' ? 90 : tf === '4h' ? 96 : 80);
+        const fib = computeFibLevelsFromCandles(
+          candles,
+          price,
+          tf === '1d' ? 90 : tf === '4h' ? 96 : 80,
+          directionOverride
+        );
 
         const prevVolBars = candles.slice(-21, -1);
         const avgVol =
@@ -23539,6 +23849,8 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
           rsi14,
           stochK: latestStoch.k,
           stochD: latestStoch.d,
+          fibDir: fib?.direction ?? 'LONG',
+          fibAnchor: fib?.fibAnchorMode ?? 'LOW_TO_HIGH',
           fib618: fib?.fib618 ?? 0,
           fib786: fib?.fib786 ?? 0,
           fibZone: fib?.currentFibZone ?? 'N/A',
@@ -23554,10 +23866,21 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         return res.status(404).json({ error: `Multi-timeframe OHLCV data for ${symbol} is unavailable.` });
       }
 
+      const d1Fib = computeFibLevelsFromCandles(tfResults[0]?.candles ?? [], currentPriceUsd, 90, directionOverride);
+      const h4Fib = computeFibLevelsFromCandles(tfResults[1]?.candles ?? [], currentPriceUsd, 96, directionOverride);
+      const detectedDir: 'LONG' | 'SHORT' =
+        directionOverride === 'short'
+          ? 'SHORT'
+          : directionOverride === 'long'
+          ? 'LONG'
+          : h4Fib?.direction ?? d1Fib?.direction ?? 'LONG';
+      const detectedAnchor: 'LOW_TO_HIGH' | 'HIGH_TO_LOW' =
+        detectedDir === 'SHORT' ? 'HIGH_TO_LOW' : 'LOW_TO_HIGH';
+
       const dataPromptBlock = tfSummaries
         .map(
           (t) =>
-            `[${t.tf.toUpperCase()}] Price: $${t.price} | EMA20: $${t.ema20.toFixed(
+            `[${t.tf.toUpperCase()} · ${t.fibDir} (${t.fibAnchor})] Price: $${t.price} | EMA20: $${t.ema20.toFixed(
               4
             )} vs EMA50: $${t.ema50.toFixed(4)} | RSI14: ${t.rsi14} | Stoch %K/%D: ${t.stochK}/${t.stochD} | Fib0.618: $${t.fib618.toFixed(
               4
@@ -23582,8 +23905,8 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         reclaimTriggerPrice: number;
       }>({
         systemInstruction:
-          'You are a professional top-down multi-timeframe crypto technical analyst. You MUST analyze the chart sequentially from the highest to the lowest timeframe: 1D -> 4H -> 30m -> 15m -> 5m -> 1m. Your primary focus is distinguishing whether a drop toward Fibonacci 0.618 with a volume spike is a valid Golden Pocket Reversal, a Fakeout (liquidity sweep / bear trap), or a Trend Breakdown caused by massive sell volume. Respond in crisp, objective English grounded in OHLCV metrics.',
-        prompt: `Analyze the ${symbol} chart top-down sequentially from 1D -> 4H -> 30m -> 15m -> 5m -> 1m based on the following real-time OHLCV data:\n\n${dataPromptBlock}\n\nEvaluate whether sell volume pressure near the 0.618 Golden Pocket indicates a trend breakdown, a fakeout before bouncing, or confirmed buyer absorption reversal. Return JSON matching the schema with timeframeSequence strictly ordered: 1d, 4h, 30m, 15m, 5m, 1m.`,
+          'You are a professional top-down multi-timeframe crypto technical analyst supporting BOTH Bullish Long setups (Fibonacci anchored Low -> High) and Bearish Short setups (Fibonacci anchored High -> Low). You MUST analyze the chart sequentially from 1D -> 4H -> 30m -> 15m -> 5m -> 1m. For LONG setups: GOLDEN_POCKET_REVERSAL_VALID means valid bullish support bounce at 0.618; FAKEOUT_POTENTIAL_RECLAIM means wait for bullish reclaim above 0.618; BREAKDOWN_MASSIVE_SELL means bearish trend break. For SHORT setups: GOLDEN_POCKET_REVERSAL_VALID means valid bearish rejection from High->Low 0.618 resistance; FAKEOUT_POTENTIAL_RECLAIM means wait for bearish rejection back below 0.618; BREAKDOWN_MASSIVE_SELL means short thesis invalidated by strong upside squeeze/breakout above 0.786. Respond in crisp, objective English grounded in OHLCV metrics.',
+        prompt: `Analyze the ${symbol} chart top-down sequentially from 1D -> 4H -> 30m -> 15m -> 5m -> 1m for detected Swing Direction: ${detectedDir} (Fibonacci ${detectedAnchor}). Real-time OHLCV data:\n\n${dataPromptBlock}\n\nReturn JSON matching the schema with timeframeSequence strictly ordered: 1d, 4h, 30m, 15m, 5m, 1m.`,
         responseSchema: {
           type: Type.OBJECT,
           properties: {
@@ -23646,14 +23969,16 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         (a, b) => (orderMap.get(a.timeframe) ?? 99) - (orderMap.get(b.timeframe) ?? 99)
       );
 
-      const d1Fib = computeFibLevelsFromCandles(tfResults[0]?.candles ?? [], currentPriceUsd, 90);
-      const h4Fib = computeFibLevelsFromCandles(tfResults[1]?.candles ?? [], currentPriceUsd, 96);
-      const refFib786 = h4Fib?.fib786 ?? d1Fib?.fib786 ?? currentPriceUsd * 0.94;
-      const refFib618 = h4Fib?.fib618 ?? d1Fib?.fib618 ?? currentPriceUsd * 1.01;
+      const refFib786 =
+        h4Fib?.fib786 ?? d1Fib?.fib786 ?? (detectedDir === 'SHORT' ? currentPriceUsd * 1.06 : currentPriceUsd * 0.94);
+      const refFib618 =
+        h4Fib?.fib618 ?? d1Fib?.fib618 ?? (detectedDir === 'SHORT' ? currentPriceUsd * 0.99 : currentPriceUsd * 1.01);
 
       const payload = {
         symbol,
         currentPriceUsd,
+        direction: detectedDir,
+        fibAnchorMode: detectedAnchor,
         verdict: aiResult.verdict,
         confidencePct: Math.round(Math.min(99, Math.max(10, aiResult.confidencePct || 70))),
         summary: aiResult.summary,
@@ -23663,6 +23988,8 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         invalidationPrice:
           Number.isFinite(aiResult.invalidationPrice) && aiResult.invalidationPrice > 0
             ? aiResult.invalidationPrice
+            : detectedDir === 'SHORT'
+            ? refFib786 * 1.015
             : refFib786 * 0.985,
         reclaimTriggerPrice:
           Number.isFinite(aiResult.reclaimTriggerPrice) && aiResult.reclaimTriggerPrice > 0
@@ -23672,7 +23999,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         analyzedAt: new Date().toISOString(),
       };
 
-      swingGoldenPocketAiCache.set(symbol, { timestamp: Date.now(), payload });
+      swingGoldenPocketAiCache.set(aiCacheKey, { timestamp: Date.now(), payload });
       return res.json(payload);
     } catch (err) {
       return res.status(502).json({
@@ -23689,6 +24016,9 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       const symbolRaw = typeof req.query.symbol === 'string' ? req.query.symbol.trim() : '';
       const tfRaw = typeof req.query.timeframe === 'string' ? req.query.timeframe.trim().toLowerCase() : '4h';
       const timeframe: '1h' | '4h' | '1d' = tfRaw === '1h' || tfRaw === '1d' ? tfRaw : '4h';
+      const dirRaw = typeof req.query.direction === 'string' ? req.query.direction.trim().toLowerCase() : 'auto';
+      const directionMode: 'auto' | 'long' | 'short' =
+        dirRaw === 'long' || dirRaw === 'short' ? dirRaw : 'auto';
       const forceRefresh = req.query.refresh === '1';
 
       const cleanedUpper = symbolRaw.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -23696,7 +24026,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         return res.status(400).json({ error: 'Coin symbol is required.' });
       }
 
-      const cacheKey = `${cleanedUpper}::${timeframe}`;
+      const cacheKey = `${cleanedUpper}::${timeframe}::${directionMode}`;
       const cached = swingLiveCoinCache.get(cacheKey);
       if (!forceRefresh && cached && Date.now() - cached.timestamp < 3_500) {
         return res.json({ ...(cached.payload as Record<string, unknown>), cached: true });
@@ -23732,7 +24062,8 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         timeframe,
         sourceExchange,
         candles,
-        hlMap.get(spec.symbol)
+        hlMap.get(spec.symbol),
+        directionMode
       );
 
       if (!candidate) {
@@ -23754,11 +24085,14 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     try {
       const tfRaw = typeof req.query.timeframe === 'string' ? req.query.timeframe.trim().toLowerCase() : '4h';
       const timeframe: '1h' | '4h' | '1d' = tfRaw === '1h' || tfRaw === '1d' ? tfRaw : '4h';
+      const dirRaw = typeof req.query.direction === 'string' ? req.query.direction.trim().toLowerCase() : 'auto';
+      const directionMode: 'auto' | 'long' | 'short' =
+        dirRaw === 'long' || dirRaw === 'short' ? dirRaw : 'auto';
       const customSymbolRaw = typeof req.query.symbol === 'string' ? req.query.symbol.trim().toUpperCase() : '';
       const customSymbol = customSymbolRaw.replace(/[^A-Z0-9]/g, '');
       const forceRefresh = req.query.refresh === '1';
 
-      const cacheKey = `${timeframe}::${customSymbol || 'universe'}`;
+      const cacheKey = `${timeframe}::${directionMode}::${customSymbol || 'universe'}`;
       const cached = swingScannerCache.get(cacheKey);
       if (!forceRefresh && cached && Date.now() - cached.timestamp < 15_000) {
         return res.json({ ...(cached.payload as Record<string, unknown>), cached: true });
@@ -23792,7 +24126,14 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         const settled = await Promise.allSettled(
           batch.map(async (spec) => {
             const { sourceExchange, candles } = await fetchSwingCandlesResilient(spec, timeframe, forceRefresh);
-            return buildSwingTradeAnalysis(spec, timeframe, sourceExchange, candles, hlMap.get(spec.symbol));
+            return buildSwingTradeAnalysis(
+              spec,
+              timeframe,
+              sourceExchange,
+              candles,
+              hlMap.get(spec.symbol),
+              directionMode
+            );
           })
         );
         for (const r of settled) {
@@ -23810,18 +24151,30 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
           if (customSymbol && a.symbol === customSymbol && b.symbol !== customSymbol) return -1;
           if (customSymbol && b.symbol === customSymbol && a.symbol !== customSymbol) return 1;
           if (b.swingScore !== a.swingScore) return b.swingScore - a.swingScore;
-          return (b.isStochOversold ? 1 : 0) - (a.isStochOversold ? 1 : 0);
+          return (b.isOscillatorConfirmed ? 1 : 0) - (a.isOscillatorConfirmed ? 1 : 0);
         });
 
       const payload = {
         timeframe,
         candidates,
         verifiedUniverseCount: targetSpecs.length,
-        readyCount: candidates.filter((c) => c.entryReadiness === 'Ready to Enter (Pullback + Fib + Stoch OS)').length,
+        readyCount: candidates.filter(
+          (c) =>
+            c.entryReadiness === 'Ready to Enter (Pullback + Fib + Stoch OS)' ||
+            c.entryReadiness === 'Ready to Short (Bounce + Fib + Stoch OB)'
+        ).length,
+        longCount: candidates.filter((c) => c.direction !== 'SHORT').length,
+        shortCount: candidates.filter((c) => c.direction === 'SHORT').length,
         fib618To786OversoldCount: candidates.filter((c) => c.qualifiesSafeFibOversoldEntry).length,
         goldenPocketDetectedCount: candidates.filter((c) => Boolean(c.goldenPocketSignal?.detected)).length,
-        pullbackIntactCount: candidates.filter((c) => c.trendIntact && c.pullbackFromHighPct <= -2).length,
-        oversoldCount: candidates.filter((c) => c.isOversoldAny).length,
+        pullbackIntactCount: candidates.filter(
+          (c) =>
+            c.trendIntact &&
+            (c.direction === 'SHORT'
+              ? (c.bounceFromLowPct ?? 0) >= 2
+              : c.pullbackFromHighPct <= -2)
+        ).length,
+        oversoldCount: candidates.filter((c) => Boolean(c.isOscillatorConfirmed ?? c.isOversoldAny)).length,
         updatedAt: new Date().toISOString(),
       };
 
@@ -25830,6 +26183,7 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
       const body = (req.body ?? {}) as Partial<{
         symbol: string;
         timeframe: string;
+        directionMode: string;
         fibEntryLow: number;
         fibEntryHigh: number;
         stochOversoldMax: number;
@@ -25847,6 +26201,8 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
         return res.status(400).json({ error: 'Invalid coin symbol for backtest.' });
       }
       const timeframe: '1h' | '4h' = body.timeframe === '1h' ? '1h' : '4h';
+      const directionMode: 'auto' | 'long' | 'short' =
+        body.directionMode === 'long' || body.directionMode === 'short' ? body.directionMode : 'auto';
       const fibEntryLow =
         typeof body.fibEntryLow === 'number' && Number.isFinite(body.fibEntryLow)
           ? Math.min(0.75, Math.max(0.236, body.fibEntryLow))
@@ -25896,6 +26252,9 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
       stochFull.forEach((pt, idx) => stochByTs.set(pt.timestamp, { k: pt.k, d: pt.d, idx }));
 
       const closes = candles.map((c) => c.close);
+      const ema20All = computeEmaSeries(closes, 20);
+      const ema50All = computeEmaSeries(closes, 50);
+      const ema200All = computeEmaSeries(closes, Math.min(200, Math.max(20, closes.length - 1)));
       const startIndex = Math.max(
         lookbackBars,
         candles.findIndex((c) => c.timestamp >= cutoff30dMs)
@@ -25909,6 +26268,7 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
 
       interface SimTrade {
         id: number;
+        direction: 'LONG' | 'SHORT';
         entryTimestamp: number;
         exitTimestamp: number;
         entryPrice: number;
@@ -25941,50 +26301,88 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
 
         // Rolling Fib window strictly up to bar i (zero look-ahead)
         const winStart = Math.max(0, i - lookbackBars + 1);
-        let swingHigh = -Infinity;
-        let swingLow = Infinity;
-        for (let k = winStart; k <= i; k++) {
-          if (candles[k].high > swingHigh) swingHigh = candles[k].high;
-          if (candles[k].low < swingLow) swingLow = candles[k].low;
-        }
+        const rollingWin = candles.slice(winStart, i + 1);
+        const trendAtBar = detectSwingWindowTrend(
+          rollingWin,
+          c.close,
+          ema20All[i] ?? c.close,
+          ema50All[i] ?? c.close,
+          ema200All[i] ?? c.close,
+          directionMode
+        );
+        const { swingHigh, swingLow, direction: barDir } = trendAtBar;
+        const isShortBar = barDir === 'SHORT';
         const range = swingHigh - swingLow;
         if (!Number.isFinite(range) || range <= 0) {
           i++;
           continue;
         }
 
-        const fib382 = swingHigh - range * 0.382;
-        const fibLowPrice = swingHigh - range * fibEntryLow; // e.g. 0.618
-        const fibHighPrice = swingHigh - range * fibEntryHigh; // e.g. 0.786
-        const fib786Std = swingHigh - range * 0.786;
-
-        // Check if candle i touches or closes inside the Fib entry zone [fibHighPrice, fibLowPrice]
-        const priceInFibZone =
-          c.low <= fibLowPrice && c.high >= fibHighPrice && c.close >= fibHighPrice * 0.985;
-        const stochCrossedUp =
-          st.k <= stochOversoldMax + 6 && st.k > st.d && prevSt.k <= prevSt.d + 1.5;
-        const stochOversoldHit = st.k <= stochOversoldMax || st.d <= stochOversoldMax || stochCrossedUp;
-
         const rsiAtBar = computeRsi14(closes.slice(Math.max(0, i - 60), i + 1), 14);
-        const rsiPass = !useRsiFilter || rsiAtBar <= rsiOversoldMax;
+        const fib382 = isShortBar ? swingLow + range * 0.382 : swingHigh - range * 0.382;
+        const fibLowPrice = isShortBar
+          ? swingLow + range * fibEntryLow
+          : swingHigh - range * fibEntryLow; // 0.618
+        const fibHighPrice = isShortBar
+          ? swingLow + range * fibEntryHigh
+          : swingHigh - range * fibEntryHigh; // 0.786
+        const fib786Std = isShortBar ? swingLow + range * 0.786 : swingHigh - range * 0.786;
 
-        if (!priceInFibZone || !stochOversoldHit || !rsiPass) {
+        let entrySignalHit = false;
+        if (isShortBar) {
+          const stochObMin = Math.max(55, 100 - stochOversoldMax);
+          const rsiObMin = Math.max(50, 100 - rsiOversoldMax);
+          const priceInFibZone =
+            c.high >= fibLowPrice && c.low <= fibHighPrice && c.close <= fibHighPrice * 1.015;
+          const stochCrossedDown =
+            st.k >= stochObMin - 6 && st.k < st.d && prevSt.k >= prevSt.d - 1.5;
+          const stochOverboughtHit =
+            st.k >= stochObMin || st.d >= stochObMin || stochCrossedDown;
+          const rsiPass = !useRsiFilter || rsiAtBar >= rsiObMin;
+          entrySignalHit = priceInFibZone && stochOverboughtHit && rsiPass;
+        } else {
+          const priceInFibZone =
+            c.low <= fibLowPrice && c.high >= fibHighPrice && c.close >= fibHighPrice * 0.985;
+          const stochCrossedUp =
+            st.k <= stochOversoldMax + 6 && st.k > st.d && prevSt.k <= prevSt.d + 1.5;
+          const stochOversoldHit =
+            st.k <= stochOversoldMax || st.d <= stochOversoldMax || stochCrossedUp;
+          const rsiPass = !useRsiFilter || rsiAtBar <= rsiOversoldMax;
+          entrySignalHit = priceInFibZone && stochOversoldHit && rsiPass;
+        }
+
+        if (!entrySignalHit) {
           i++;
           continue;
         }
 
-        const entryPrice = Math.min(fibLowPrice, Math.max(fibHighPrice, c.close));
-        const retracementAtEntry = Number((((swingHigh - entryPrice) / range) * 100).toFixed(1));
-        const stopLossPrice =
-          slMode === 'fixed_pct'
-            ? entryPrice * (1 - fixedSlPct / 100)
-            : Math.min(entryPrice * 0.96, fib786Std * 0.975);
-        const targetPrice =
-          tpMode === 'swing_high'
-            ? Math.max(swingHigh, entryPrice * 1.06)
+        const entryPrice = isShortBar
+          ? Math.max(fibLowPrice, Math.min(fibHighPrice, c.close))
+          : Math.min(fibLowPrice, Math.max(fibHighPrice, c.close));
+        const retracementAtEntry = Number(
+          (isShortBar
+            ? ((entryPrice - swingLow) / range) * 100
+            : ((swingHigh - entryPrice) / range) * 100
+          ).toFixed(1)
+        );
+        const stopLossPrice = isShortBar
+          ? slMode === 'fixed_pct'
+            ? entryPrice * (1 + fixedSlPct / 100)
+            : Math.max(entryPrice * 1.04, fib786Std * 1.025)
+          : slMode === 'fixed_pct'
+          ? entryPrice * (1 - fixedSlPct / 100)
+          : Math.min(entryPrice * 0.96, fib786Std * 0.975);
+        const targetPrice = isShortBar
+          ? tpMode === 'swing_high'
+            ? Math.min(swingLow, entryPrice * 0.94)
             : tpMode === 'fixed_pct'
-            ? entryPrice * (1 + fixedTpPct / 100)
-            : Math.max(fib382, entryPrice * 1.04);
+            ? Math.max(1e-12, entryPrice * (1 - fixedTpPct / 100))
+            : Math.min(fib382, entryPrice * 0.96)
+          : tpMode === 'swing_high'
+          ? Math.max(swingHigh, entryPrice * 1.06)
+          : tpMode === 'fixed_pct'
+          ? entryPrice * (1 + fixedTpPct / 100)
+          : Math.max(fib382, entryPrice * 1.04);
 
         let outcome: 'WIN' | 'LOSS' | 'OPEN' = 'OPEN';
         let exitIdx = candles.length - 1;
@@ -25994,19 +26392,23 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
 
         for (let j = i + 1; j < candles.length; j++) {
           const bar = candles[j];
-          const favPct = ((bar.high - entryPrice) / entryPrice) * 100;
-          const advPct = ((bar.low - entryPrice) / entryPrice) * 100;
+          const favPct = isShortBar
+            ? ((entryPrice - bar.low) / entryPrice) * 100
+            : ((bar.high - entryPrice) / entryPrice) * 100;
+          const advPct = isShortBar
+            ? ((entryPrice - bar.high) / entryPrice) * 100
+            : ((bar.low - entryPrice) / entryPrice) * 100;
           if (favPct > maxFav) maxFav = favPct;
           if (advPct < maxAdv) maxAdv = advPct;
 
           // Conservative ordering: check Stop Loss first if both SL and TP touched in same bar
-          if (bar.low <= stopLossPrice) {
+          if (isShortBar ? bar.high >= stopLossPrice : bar.low <= stopLossPrice) {
             outcome = 'LOSS';
             exitIdx = j;
             exitPrice = stopLossPrice;
             break;
           }
-          if (bar.high >= targetPrice) {
+          if (isShortBar ? bar.low <= targetPrice : bar.high >= targetPrice) {
             outcome = 'WIN';
             exitIdx = j;
             exitPrice = targetPrice;
@@ -26014,13 +26416,19 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
           }
         }
 
-        const pnlPct = Number((((exitPrice - entryPrice) / entryPrice) * 100).toFixed(2));
+        const pnlPct = Number(
+          (isShortBar
+            ? ((entryPrice - exitPrice) / entryPrice) * 100
+            : ((exitPrice - entryPrice) / entryPrice) * 100
+          ).toFixed(2)
+        );
         const holdHours = Number(
           Math.max(1, (candles[exitIdx].timestamp - c.timestamp) / 3_600_000).toFixed(1)
         );
 
         trades.push({
           id: trades.length + 1,
+          direction: barDir,
           entryTimestamp: c.timestamp,
           exitTimestamp: candles[exitIdx].timestamp,
           entryPrice,

@@ -1622,8 +1622,13 @@ export interface MarketHeatResponse {
 }
 
 export type SwingTradeTimeframe = '1h' | '4h' | '1d';
+export type SwingTradeDirection = 'LONG' | 'SHORT';
+export type SwingDirectionFilter = 'auto' | 'long' | 'short';
+export type SwingFibAnchorMode = 'LOW_TO_HIGH' | 'HIGH_TO_LOW';
 
 export interface SwingFibonacciLevels {
+  direction?: SwingTradeDirection;
+  fibAnchorMode?: SwingFibAnchorMode;
   swingHigh: number;
   swingLow: number;
   fib236: number;
@@ -1647,6 +1652,7 @@ export interface SwingStochasticPoint {
 
 export interface GoldenPocketReversalSignal {
   detected: boolean;
+  direction?: SwingTradeDirection;
   status: 'GOLDEN_POCKET_REVERSAL' | 'FAKEOUT_OR_BREAKDOWN_WATCH' | 'NONE';
   distanceTo0618Pct: number;
   volumeSurgeRatio: number;
@@ -1667,6 +1673,7 @@ export interface SwingMtfConfluenceZone {
 export interface SwingMtfFibResponse {
   symbol: string;
   priceUsd: number;
+  dominantDirection?: SwingTradeDirection;
   fibs: {
     h4: SwingFibonacciLevels | null;
     d1: SwingFibonacciLevels | null;
@@ -1695,6 +1702,8 @@ export interface GoldenPocketTimeframeStep {
 export interface SwingGoldenPocketAiResponse {
   symbol: string;
   currentPriceUsd: number;
+  direction?: SwingTradeDirection;
+  fibAnchorMode?: SwingFibAnchorMode;
   verdict: 'GOLDEN_POCKET_REVERSAL_VALID' | 'FAKEOUT_POTENTIAL_RECLAIM' | 'BREAKDOWN_MASSIVE_SELL';
   confidencePct: number;
   summary: string;
@@ -1721,22 +1730,41 @@ export interface SwingTradeCandidate {
   dexUrl?: string;
   liquidityUsd?: number;
   timeframe: SwingTradeTimeframe;
+  direction?: SwingTradeDirection;
+  fibAnchorMode?: SwingFibAnchorMode;
+  trendBiasDetected?: 'BULLISH' | 'BEARISH';
+  trendDetectionReason?: string;
   priceUsd: number;
   priceChange24h: number;
   volume24hUsd: number;
   pullbackFromHighPct: number;
+  bounceFromLowPct?: number;
   ema20: number;
   ema50: number;
   ema200: number;
-  trendStatus: 'Intact Uptrend (Healthy Pullback)' | 'Support Consolidation' | 'Broken Trend / Caution';
+  trendStatus:
+    | 'Intact Uptrend (Healthy Pullback)'
+    | 'Intact Downtrend (Relief Bounce)'
+    | 'Support Consolidation'
+    | 'Resistance Consolidation'
+    | 'Broken Trend / Caution';
   trendIntact: boolean;
   rsi14: number;
   isRsiOversold: boolean;
+  isRsiOverbought?: boolean;
   stochasticK: number;
   stochasticD: number;
-  stochasticStatus: 'Bullish Cross Oversold' | 'Oversold' | 'Neutral' | 'Overbought';
+  stochasticStatus:
+    | 'Bullish Cross Oversold'
+    | 'Bearish Cross Overbought'
+    | 'Oversold'
+    | 'Overbought'
+    | 'Neutral';
   isStochOversold: boolean;
+  isStochOverbought?: boolean;
   isOversoldAny: boolean;
+  isOverboughtAny?: boolean;
+  isOscillatorConfirmed?: boolean;
   qualifiesSafeFibOversoldEntry: boolean;
   fib: SwingFibonacciLevels;
   goldenPocketSignal?: GoldenPocketReversalSignal;
@@ -1744,7 +1772,9 @@ export interface SwingTradeCandidate {
   entryActionStatus?:
     | 'ENTRY_NOW'
     | 'SET_LIMIT_BUY'
+    | 'SET_LIMIT_SHORT'
     | 'WAIT_PULLBACK'
+    | 'WAIT_BOUNCE'
     | 'INVALIDATION_WARNING';
   entryActionLabel?: string;
   safeEntryZoneLow: number;
@@ -1754,7 +1784,11 @@ export interface SwingTradeCandidate {
   target2Price: number;
   riskRewardRatio: number;
   swingScore: number;
-  entryReadiness: 'Ready to Enter (Pullback + Fib + Stoch OS)' | 'Watch Zone' | 'Not Safe Yet';
+  entryReadiness:
+    | 'Ready to Enter (Pullback + Fib + Stoch OS)'
+    | 'Ready to Short (Bounce + Fib + Stoch OB)'
+    | 'Watch Zone'
+    | 'Not Safe Yet';
   candles: OhlcvCandle[];
   stochasticSeries: SwingStochasticPoint[];
   reasons: string[];
@@ -1766,6 +1800,8 @@ export interface SwingTradeScannerResponse {
   candidates: SwingTradeCandidate[];
   verifiedUniverseCount?: number;
   readyCount: number;
+  longCount?: number;
+  shortCount?: number;
   fib618To786OversoldCount: number;
   goldenPocketDetectedCount?: number;
   pullbackIntactCount: number;
@@ -1835,6 +1871,7 @@ export type SwingBacktestSlMode = 'below_fib_786' | 'fixed_pct';
 export interface SwingBacktestParams {
   symbol: string;
   timeframe: '1h' | '4h';
+  directionMode?: SwingDirectionFilter;
   fibEntryLow: number;
   fibEntryHigh: number;
   stochOversoldMax: number;
@@ -1849,6 +1886,7 @@ export interface SwingBacktestParams {
 
 export interface SwingBacktestTrade {
   id: number;
+  direction?: SwingTradeDirection;
   entryTimestamp: number;
   exitTimestamp: number;
   entryPrice: number;
