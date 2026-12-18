@@ -3484,66 +3484,118 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                     </div>
                   ) : gpAiData ? (
                     <div className="space-y-4">
-                      {/* Verdict & Sell Volume Diagnosis */}
-                      <div className="rounded-lg border border-slate-800 bg-[#090D16] p-3.5 space-y-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span
-                            className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 font-mono text-xs font-semibold ${
-                              gpAiData.verdict === 'GOLDEN_POCKET_REVERSAL_VALID'
-                                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                      {/* Step 1: Overall Verdict & Beginner Summary */}
+                      <div className="rounded-lg border border-slate-800 bg-[#090D16] p-4 space-y-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-800/80 pb-2.5">
+                          <div className="space-y-1">
+                            <span
+                              className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 font-mono text-xs font-semibold ${
+                                gpAiData.verdict === 'GOLDEN_POCKET_REVERSAL_VALID'
+                                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                                  : gpAiData.verdict === 'FAKEOUT_POTENTIAL_RECLAIM'
+                                  ? 'border-amber-500/50 bg-amber-500/15 text-amber-200'
+                                  : 'border-red-500/50 bg-red-500/15 text-red-300'
+                              }`}
+                            >
+                              {gpAiData.verdict === 'GOLDEN_POCKET_REVERSAL_VALID'
+                                ? 'VALID GOLDEN POCKET REVERSAL'
                                 : gpAiData.verdict === 'FAKEOUT_POTENTIAL_RECLAIM'
-                                ? 'border-amber-500/50 bg-amber-500/15 text-amber-200'
-                                : 'border-red-500/50 bg-red-500/15 text-red-300'
-                            }`}
-                          >
-                            {gpAiData.verdict === 'GOLDEN_POCKET_REVERSAL_VALID'
-                              ? 'VALID GOLDEN POCKET REVERSAL'
-                              : gpAiData.verdict === 'FAKEOUT_POTENTIAL_RECLAIM'
-                              ? 'FAKEOUT WATCH / WAIT FOR RECLAIM'
-                              : 'BROKEN TREND / MASSIVE SELL VOLUME'}
-                          </span>
+                                ? 'FAKEOUT WATCH / WAIT FOR RECLAIM'
+                                : 'BROKEN TREND / MASSIVE SELL VOLUME'}
+                            </span>
+                            <p className="text-[11px] text-slate-300">
+                              {gpAiData.verdict === 'GOLDEN_POCKET_REVERSAL_VALID'
+                                ? 'Buyers are defending the key 0.618 support zone cleanly.'
+                                : gpAiData.verdict === 'FAKEOUT_POTENTIAL_RECLAIM'
+                                ? 'Wait for price to climb back above the confirmation price before entering.'
+                                : 'Heavy selling broke support — avoid buying until structure stabilizes.'}
+                            </p>
+                          </div>
                           <span className="font-mono text-xs text-slate-300 tabular-nums">
-                            AI Confidence: <strong className="text-cyan-300">{gpAiData.confidencePct}%</strong> · {gpAiData.model}
+                            AI Confidence:{' '}
+                            <strong translate="no" className="notranslate text-cyan-300">
+                              {gpAiData.confidencePct}%
+                            </strong>{' '}
+                            <span translate="no" className="notranslate text-slate-400">
+                              · {gpAiData.model}
+                            </span>
                           </span>
                         </div>
-                        <p className="text-xs text-slate-200 leading-relaxed">{gpAiData.summary}</p>
-                        <p className="text-xs text-amber-200 leading-relaxed">
-                          <strong>Sell Volume Diagnosis:</strong> {gpAiData.sellVolumeDiagnosis}
-                        </p>
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 pt-1 font-mono text-[11px] tabular-nums">
-                          <div className="rounded border border-slate-800 bg-[#0F1623] px-2.5 py-1.5">
-                            <span className="text-slate-400 block text-[10px]">Entry Plan</span>
-                            <span className="text-slate-100">{gpAiData.entryPlan}</span>
+
+                        <div className="space-y-2 text-xs">
+                          <div>
+                            <span className="block text-[11px] font-semibold text-slate-300 mb-0.5">
+                              1. Overall Market Read
+                            </span>
+                            <p className="text-slate-100 leading-relaxed">{gpAiData.summary}</p>
                           </div>
-                          <div className="rounded border border-emerald-500/25 bg-[#0F1623] px-2.5 py-1.5">
-                            <span className="text-emerald-400 block text-[10px]">Reclaim Trigger</span>
-                            <span className="text-emerald-300 font-semibold">
-                              {formatSwingPrice(gpAiData.reclaimTriggerPrice)}
+
+                          <div className="rounded-lg border border-amber-500/20 bg-amber-500/[0.05] px-3 py-2">
+                            <span className="block text-[11px] font-semibold text-amber-300 mb-0.5">
+                              2. Sell Pressure Check
+                            </span>
+                            <p className="text-amber-100 leading-relaxed">{gpAiData.sellVolumeDiagnosis}</p>
+                          </div>
+                        </div>
+
+                        {/* Step 2: Key Entry & Safety Levels */}
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 pt-1">
+                          <div className="rounded-lg border border-slate-800 bg-[#0F1623] px-3 py-2 space-y-0.5">
+                            <span className="text-slate-400 block text-[10px] uppercase tracking-wider">
+                              Suggested Entry Plan
+                            </span>
+                            <span className="text-xs text-slate-100 leading-snug block">
+                              {gpAiData.entryPlan}
                             </span>
                           </div>
-                          <div className="rounded border border-red-500/25 bg-[#0F1623] px-2.5 py-1.5">
-                            <span className="text-red-400 block text-[10px]">Invalidation Price (Break)</span>
-                            <span className="text-red-300 font-semibold">
+                          <div className="rounded-lg border border-emerald-500/25 bg-[#0F1623] px-3 py-2 space-y-0.5">
+                            <span className="text-emerald-400 block text-[10px] uppercase tracking-wider">
+                              Confirmation Price (Reclaim)
+                            </span>
+                            <span translate="no" className="notranslate font-mono text-xs text-emerald-300 font-semibold tabular-nums block">
+                              {formatSwingPrice(gpAiData.reclaimTriggerPrice)}
+                            </span>
+                            <span className="text-[10px] text-slate-400 block">
+                              Safer to buy once candles hold above this price
+                            </span>
+                          </div>
+                          <div className="rounded-lg border border-red-500/25 bg-[#0F1623] px-3 py-2 space-y-0.5">
+                            <span className="text-red-400 block text-[10px] uppercase tracking-wider">
+                              Safety Exit (Invalidation)
+                            </span>
+                            <span translate="no" className="notranslate font-mono text-xs text-red-300 font-semibold tabular-nums block">
                               {formatSwingPrice(gpAiData.invalidationPrice)}
+                            </span>
+                            <span className="text-[10px] text-slate-400 block">
+                              Setup fails if candles break below this floor
                             </span>
                           </div>
                         </div>
                       </div>
 
                       {/* Ordered Top-Down Sequence Cards: 1D -> 4H -> 30m -> 15m -> 5m -> 1m */}
-                      <div className="space-y-2">
-                        <p className="font-mono text-[11px] uppercase text-slate-400">
-                          Multi-Timeframe Analysis Sequence (1D → 4H → 30m → 15m → 5m → 1m)
-                        </p>
+                      <div className="space-y-2.5">
+                        <div>
+                          <p className="text-xs font-semibold text-slate-200">
+                            3. Step-by-Step Timeframe Check (
+                            <span translate="no" className="notranslate font-mono text-[11px] text-cyan-300">
+                              1D → 4H → 30m → 15m → 5m → 1m
+                            </span>
+                            )
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            Big timeframes show the main trend direction; small timeframes show exact entry timing.
+                          </p>
+                        </div>
                         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                           {gpAiData.timeframeSequence.map((step, idx) => (
                             <div
                               key={step.timeframe}
                               className="rounded-lg border border-slate-800 bg-[#090D16] p-3 space-y-1.5"
                             >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-mono text-xs font-bold text-slate-100">
-                                  #{idx + 1} · {step.timeframe.toUpperCase()}
+                              <div className="flex items-center justify-between gap-2 border-b border-slate-800/70 pb-1.5">
+                                <span translate="no" className="notranslate font-mono text-xs font-bold text-slate-100">
+                                  Step {idx + 1} · {step.timeframe.toUpperCase()}
                                 </span>
                                 <span
                                   className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
@@ -3557,13 +3609,15 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                                   {step.trendBias}
                                 </span>
                               </div>
-                              <p className="font-mono text-[10px] text-cyan-300">
+                              <p className="text-[11px] text-cyan-300">
+                                <span className="text-slate-400">0.618 Zone: </span>
                                 {step.fib0618Relation}
                               </p>
-                              <p className="font-mono text-[10px] text-slate-400">
-                                Vol: {step.volumeSignal}
+                              <p className="text-[11px] text-slate-300">
+                                <span className="text-slate-400">Volume: </span>
+                                {step.volumeSignal}
                               </p>
-                              <p className="text-[11px] text-slate-300 leading-relaxed">
+                              <p className="text-xs text-slate-200 leading-relaxed pt-0.5">
                                 {step.priceActionNote}
                               </p>
                             </div>

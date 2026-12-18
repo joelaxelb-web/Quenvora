@@ -4,6 +4,8 @@ import {
   AlertTriangle,
   Bell,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   Eye,
   EyeOff,
@@ -235,6 +237,7 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
   const [aiError, setAiError] = useState<string | null>(null);
   const [retestSaving, setRetestSaving] = useState(false);
   const [retestFeedback, setRetestFeedback] = useState<string | null>(null);
+  const [showMathDetails, setShowMathDetails] = useState(false);
 
   const fetchedKeyRef = useRef<string | null>(null);
   const inFlightRef = useRef(false);
@@ -581,29 +584,39 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
       amountSol: effectiveSol,
     });
 
+  const beginnerActionSummary =
+    smartPlan.entryAction === 'ENTER NOW (NEAR DEMAND)'
+      ? 'Price is sitting inside or near a buyer demand floor — favorable risk/reward to enter carefully.'
+      : smartPlan.entryAction === 'WAIT FOR DEMAND RETEST'
+      ? 'Price is currently above ideal support — patience pays off; wait for a pullback into the Buy Zone.'
+      : 'Price looks stretched (overbought) — focus on securing profits rather than buying high.';
+
   return (
     <section
       aria-label={`Smart Entry Assistant AI & ATR for ${symbol}`}
-      className="rounded-xl border border-slate-800 bg-[#090D16] p-4 space-y-4"
+      className="rounded-xl border border-slate-800 bg-[#090D16] p-4 sm:p-5 space-y-4"
     >
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800/80 pb-3">
-        <div className="space-y-1">
+      {/* Header & Controls */}
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800/80 pb-3.5">
+        <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Sparkles className="h-4 w-4 text-sky-400 shrink-0" />
-            <h4 className="font-display text-xs font-bold uppercase tracking-wider text-slate-100">
-              Smart Entry Assistant · AI Demand, Support &amp; ATR Volatility ({symbol})
+            <h4 className="font-display text-sm font-bold text-slate-100">
+              AI Smart Entry Plan ·{' '}
+              <span translate="no" className="notranslate">
+                {symbol}
+              </span>
             </h4>
-            <span className="rounded border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 font-mono text-[10px] text-sky-300">
-              {smartPlan.engine === 'gemini-ai' ? 'Gemini AI + ATR(14)' : 'Demand Engine + ATR(14)'}
+            <span className="text-[11px] text-slate-400">
+              · {smartPlan.engine === 'gemini-ai' ? 'Gemini AI + ATR(14)' : 'Demand Engine + ATR(14)'}
             </span>
           </div>
-          <p className="text-[11px] text-slate-400">
-            Automated AI Demand &amp; Support zone detection, dynamic Stop-Loss calibrated to market volatility{' '}
-            <strong className="font-mono text-slate-200">
-              ATR(14) = {formatPrice(smartPlan.atr)} ({smartPlan.atrPct.toFixed(1)}% · Vol {smartPlan.volatilityRegime})
-            </strong>
-            , with measured profit targets of <strong className="font-mono text-emerald-300">25% – 50%</strong>.
+          <p className="text-xs text-slate-400">
+            Finds safer buy zones, automatic safety stop-loss based on price swings (
+            <span translate="no" className="notranslate font-mono text-slate-200">
+              ATR {smartPlan.atrPct.toFixed(1)}% · {smartPlan.volatilityRegime} Vol
+            </span>
+            ), and <span className="font-medium text-emerald-300">25%–50%</span> profit targets.
           </p>
         </div>
 
@@ -613,7 +626,7 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
               htmlFor={`strategy-preset-${mint}`}
               className="text-[11px] font-medium text-slate-400"
             >
-              Strategy Presets:
+              Preset:
             </label>
             <select
               id={`strategy-preset-${mint}`}
@@ -630,33 +643,6 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
               <option value="oversold_rebound">Oversold Rebound (RSI &lt; 30 · Demand)</option>
             </select>
           </div>
-          <span
-            className={`rounded border px-2.5 py-1 font-mono text-[11px] font-semibold ${actionToneClasses}`}
-          >
-            {smartPlan.entryAction}
-          </span>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-800 bg-[#0F1623] px-2.5 py-1.5 font-mono text-[11px] tabular-nums">
-            <span className="text-sky-300">
-              Entry Price:{' '}
-              <strong translate="no" className="notranslate text-slate-50">
-                {formatPrice(smartPlan.entryRef)}
-              </strong>
-            </span>
-            <span className="text-slate-600" aria-hidden="true">|</span>
-            <span className="text-emerald-300">
-              TP +25%:{' '}
-              <strong translate="no" className="notranslate text-emerald-200">
-                {formatPrice(smartPlan.entryRef * 1.25)}
-              </strong>
-            </span>
-            <span className="text-slate-600" aria-hidden="true">|</span>
-            <span className="text-emerald-400">
-              TP +50%:{' '}
-              <strong translate="no" className="notranslate text-emerald-200">
-                {formatPrice(smartPlan.entryRef * 1.5)}
-              </strong>
-            </span>
-          </div>
           <button
             type="button"
             onClick={onToggleShowOnChart}
@@ -666,8 +652,8 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
                 : 'border-slate-700 bg-[#0F1623] text-slate-400 hover:text-slate-200'
             }`}
           >
-            {showOnChart ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-            <span>AI Chart Lines: {showOnChart ? 'ON' : 'OFF'}</span>
+            {showOnChart ? <Eye className="h-3.5 w-3.5 shrink-0" /> : <EyeOff className="h-3.5 w-3.5 shrink-0" />}
+            <span>Chart Lines: {showOnChart ? 'ON' : 'OFF'}</span>
           </button>
           <button
             type="button"
@@ -675,260 +661,365 @@ export const SmartEntryAssistantCard: React.FC<SmartEntryAssistantCardProps> = (
             disabled={aiLoading || candles.length < 4}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0F1623] px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:border-sky-500/40 hover:text-sky-300 disabled:opacity-50 transition-colors"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${aiLoading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${aiLoading ? 'animate-spin' : ''}`} />
             <span>{aiLoading ? 'Scanning AI...' : 'Scan AI Demand'}</span>
           </button>
         </div>
       </div>
 
-      {/* AI Demand Read & Checklist Strip */}
-      <div className="rounded-lg border border-slate-800 bg-[#0F1623] p-3 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-sky-300">
-            <Target className="h-3.5 w-3.5 shrink-0" />
-            <span>{smartPlan.demandRead}</span>
+      {/* Step 1: Clear AI Verdict & Beginner Explanation */}
+      <div className="rounded-xl border border-slate-800 bg-[#0F1623] p-3.5 space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-2.5">
+          <div className="space-y-1 min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded border px-2.5 py-0.5 font-mono text-[11px] font-semibold ${actionToneClasses}`}
+              >
+                {smartPlan.entryAction}
+              </span>
+              <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                AI Confidence:{' '}
+                <strong translate="no" className="notranslate text-slate-100">
+                  {smartPlan.demandConfidencePct}%
+                </strong>
+              </span>
+            </div>
+            <p className="text-xs font-medium text-slate-100 leading-relaxed">
+              {beginnerActionSummary}
+            </p>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              <span className="text-sky-300 font-medium">{smartPlan.demandRead}:</span>{' '}
+              {smartPlan.entryTriggerNote}
+            </p>
           </div>
-          <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-            Historical Support: <strong className="text-cyan-300">{formatPrice(smartPlan.keySupportPrice)}</strong> · Resistance:{' '}
-            <strong className="text-emerald-300">{formatPrice(smartPlan.keyResistancePrice)}</strong> · AI Confidence:{' '}
-            <strong className="text-slate-100">{smartPlan.demandConfidencePct}%</strong>
-          </span>
-        </div>
 
-        <p className="text-xs text-slate-300 leading-relaxed">{smartPlan.entryTriggerNote}</p>
-
-        <div className="grid grid-cols-2 gap-2 border-t border-slate-800/80 pt-2 sm:grid-cols-4 text-[11px] font-mono">
-          <div className="flex items-center gap-1.5">
-            <Activity className="h-3.5 w-3.5 text-sky-400 shrink-0" />
-            <span className="text-slate-300 tabular-nums">
-              ATR(14): <strong className="text-slate-100">{smartPlan.atrPct.toFixed(1)}%</strong>
-              {smartPlan.isEstimatedAtr ? ' (Est)' : ''}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-800 bg-[#090D16] px-3 py-2 font-mono text-[11px] tabular-nums">
+            <span className="text-cyan-300">
+              Support:{' '}
+              <strong translate="no" className="notranslate">
+                {formatPrice(smartPlan.keySupportPrice)}
+              </strong>
+            </span>
+            <span className="text-slate-600" aria-hidden="true">·</span>
+            <span className="text-emerald-300">
+              Resistance:{' '}
+              <strong translate="no" className="notranslate">
+                {formatPrice(smartPlan.keyResistancePrice)}
+              </strong>
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
+        </div>
+
+        {/* 4 Beginner Market Health Checkpoints */}
+        <div className="grid grid-cols-1 gap-2 border-t border-slate-800/80 pt-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+          <div className="flex items-start gap-2 rounded-lg border border-slate-800/80 bg-[#090D16] px-3 py-2">
             {smartPlan.isNearDemand || smartPlan.touchedSupport ? (
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
             ) : (
-              <AlertTriangle className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+              <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
             )}
-            <span
-              className={
-                smartPlan.isNearDemand || smartPlan.touchedSupport
-                  ? 'text-emerald-300'
-                  : 'text-amber-300'
-              }
-            >
-              {smartPlan.isNearDemand || smartPlan.touchedSupport
-                ? `At Support/Demand (<=2%) ✓`
-                : `Support Distance: +${smartPlan.distanceToSupportPct.toFixed(1)}%`}
-            </span>
+            <div className="min-w-0">
+              <span className="block text-[11px] text-slate-400">Price vs Support</span>
+              <span
+                className={`font-mono text-xs font-semibold tabular-nums ${
+                  smartPlan.isNearDemand || smartPlan.touchedSupport
+                    ? 'text-emerald-300'
+                    : 'text-amber-300'
+                }`}
+              >
+                {smartPlan.isNearDemand || smartPlan.touchedSupport
+                  ? 'Near Buy Zone (<=2%)'
+                  : `+${smartPlan.distanceToSupportPct.toFixed(1)}% above support`}
+              </span>
+            </div>
           </div>
-          <div className="flex items-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
-            <span
-              className={`tabular-nums ${
-                smartPlan.isOversold
-                  ? 'text-emerald-300'
+
+          <div className="flex items-start gap-2 rounded-lg border border-slate-800/80 bg-[#090D16] px-3 py-2">
+            <ShieldCheck className="h-4 w-4 text-cyan-400 shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <span className="block text-[11px] text-slate-400">Momentum (RSI 14)</span>
+              <span
+                className={`font-mono text-xs font-semibold tabular-nums ${
+                  smartPlan.isOversold
+                    ? 'text-emerald-300'
+                    : smartPlan.isOverbought
+                    ? 'text-red-300'
+                    : 'text-slate-200'
+                }`}
+              >
+                <span translate="no" className="notranslate">
+                  {smartPlan.rsi14 !== null ? smartPlan.rsi14.toFixed(1) : '--'}
+                </span>{' '}
+                ·{' '}
+                {smartPlan.isOversold
+                  ? 'Oversold (Dip Zone)'
                   : smartPlan.isOverbought
-                  ? 'text-red-300'
-                  : 'text-slate-300'
-              }`}
-            >
-              RSI(14):{' '}
-              <strong>
-                {smartPlan.rsi14 !== null ? smartPlan.rsi14.toFixed(1) : '--'}
-              </strong>{' '}
-              {smartPlan.isOversold
-                ? '(Oversold <30 ✓)'
-                : smartPlan.isOverbought
-                ? '(Overbought >70)'
-                : '(Neutral)'}
-            </span>
+                  ? 'Overbought (High)'
+                  : 'Balanced'}
+              </span>
+            </div>
           </div>
-          <div className="flex items-center gap-1.5">
-            <Target className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-            <span className="text-emerald-300 tabular-nums">
-              R:R TP2: <strong>1:{smartPlan.rrTp2.toFixed(1)}</strong> · Buy {buyPressurePct.toFixed(0)}%
-            </span>
+
+          <div className="flex items-start gap-2 rounded-lg border border-slate-800/80 bg-[#090D16] px-3 py-2">
+            <Activity className="h-4 w-4 text-sky-400 shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <span className="block text-[11px] text-slate-400">Price Swing Size (ATR)</span>
+              <span translate="no" className="notranslate font-mono text-xs font-semibold text-slate-100 tabular-nums">
+                {smartPlan.atrPct.toFixed(1)}% ({smartPlan.volatilityRegime})
+                {smartPlan.isEstimatedAtr ? ' · Est' : ''}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-2 rounded-lg border border-slate-800/80 bg-[#090D16] px-3 py-2">
+            <Target className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <span className="block text-[11px] text-slate-400">Reward vs Risk (TP2)</span>
+              <span translate="no" className="notranslate font-mono text-xs font-semibold text-emerald-300 tabular-nums">
+                1:{smartPlan.rrTp2.toFixed(1)} · Buy {buyPressurePct.toFixed(0)}%
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* Non-Whale Technical Entry Qualification Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-800/80 bg-[#090D16] px-2.5 py-2 text-[11px]">
+        {/* Technical Qualification Verdict */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-[#090D16] px-3 py-2 text-xs">
           <span className="text-slate-300">
-            Smart Entry Criteria (Technical + Demand, Not Just Whales):{' '}
-            <strong
-              className={
+            <strong className="text-slate-200">Entry Checklist: </strong>
+            <span
+              className={`font-semibold ${
                 smartPlan.isOverbought
                   ? 'text-amber-300'
                   : smartPlan.meetsTechnicalSyarat
                   ? 'text-emerald-300'
                   : 'text-slate-300'
-              }
+              }`}
             >
               {smartPlan.isOverbought
-                ? 'OVERBOUGHT (RSI > 70) — TAKE-PROFIT ZONE, AVOID CHASING HIGH'
+                ? 'Overbought (RSI > 70) — Take-profit zone, avoid chasing high.'
                 : smartPlan.meetsTechnicalSyarat
-                ? `${
-                    smartPlan.isOversold && (smartPlan.isNearDemand || smartPlan.touchedSupport)
-                      ? 'MET (Oversold <30 + At Support/Demand <=2%)'
-                      : smartPlan.isOversold
-                      ? 'MET (Oversold RSI <30)'
-                      : 'MET (At Support/Demand <=2%)'
-                  }`
-                : 'NOT OVERSOLD (<30) / AT SUPPORT (<=2%) — SET RE-TEST ALERT'}
-            </strong>
+                ? smartPlan.isOversold && (smartPlan.isNearDemand || smartPlan.touchedSupport)
+                  ? 'Ready — Oversold (<30) and near Support/Demand (<=2%).'
+                  : smartPlan.isOversold
+                  ? 'Ready — Oversold signal (RSI < 30).'
+                  : 'Ready — Price is at Support/Demand (<=2%).'
+                : 'Waiting — Not oversold or at support yet. Set a Re-test Alert below.'}
+            </span>
           </span>
           {savedAlert?.isRetestSupport && savedAlert.retestSupportPrice && (
-            <span className="font-mono text-[10px] text-cyan-300 tabular-nums">
-              Active Support Re-test: {formatPrice(savedAlert.retestSupportPrice)}
+            <span translate="no" className="notranslate font-mono text-[11px] text-cyan-300 tabular-nums">
+              Active Re-test Alert: {formatPrice(savedAlert.retestSupportPrice)}
             </span>
           )}
         </div>
 
         {aiError && (
           <p className="text-[11px] text-amber-300">
-            AI Note: {aiError} (using Demand Engine + ATR baseline).
+            Note: {aiError} (using Quantitative Demand + ATR baseline).
           </p>
         )}
       </div>
 
-      {/* 5 Metric Cards: Demand Zone, Support Kunci, ATR Stop-Loss, TP1 (25%-32%), TP2 (40%-50%) */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 text-xs">
-        <div className="min-w-0 rounded-lg border border-sky-500/35 bg-[#0F1623] p-3 space-y-1">
-          <span className="block font-mono text-[10px] uppercase tracking-wider text-sky-400">
-            1. AI Demand Zone
+      {/* Step 2: 5 Clear Price Levels (Where to Buy, Protect, and Take Profit) */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+          <span className="font-semibold text-slate-200">
+            Suggested Price Plan (Step-by-Step Levels)
           </span>
-          <p translate="no" className="notranslate font-mono text-xs font-bold text-slate-50 tabular-nums break-words">
-            {formatPrice(smartPlan.demandZoneLow)} – {formatPrice(smartPlan.demandZoneHigh)}
-          </p>
-          <p className="font-mono text-[11px] text-sky-300 tabular-nums">
-            Ideal entry:{' '}
-            <span translate="no" className="notranslate">
-              {formatPrice(smartPlan.entryRef)}
+          <span>Follow left to right: Buy Zone → Safety Stop-Loss → Sell Targets</span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 text-xs">
+          <div className="min-w-0 rounded-lg border border-sky-500/35 bg-[#0F1623] p-3 space-y-1">
+            <span className="block font-medium text-[11px] text-sky-400">
+              1. Buy Zone (Demand)
             </span>
-          </p>
-        </div>
+            <p translate="no" className="notranslate font-mono text-xs font-bold text-slate-50 tabular-nums break-words">
+              {formatPrice(smartPlan.demandZoneLow)} – {formatPrice(smartPlan.demandZoneHigh)}
+            </p>
+            <p className="font-mono text-[11px] text-sky-300 tabular-nums">
+              Ideal entry:{' '}
+              <span translate="no" className="notranslate font-semibold">
+                {formatPrice(smartPlan.entryRef)}
+              </span>
+            </p>
+          </div>
 
-        <div className="min-w-0 rounded-lg border border-cyan-500/30 bg-[#0F1623] p-3 space-y-1">
-          <span className="block font-mono text-[10px] uppercase tracking-wider text-cyan-400">
-            2. AI Key Support
-          </span>
-          <p translate="no" className="notranslate font-mono text-sm font-bold text-cyan-200 tabular-nums">
-            {formatPrice(smartPlan.keySupportPrice)}
-          </p>
-          <p className="text-[11px] text-slate-400 tabular-nums">
-            Live spot:{' '}
-            <span translate="no" className="notranslate">
-              {formatPrice(smartPlan.price)}
+          <div className="min-w-0 rounded-lg border border-cyan-500/30 bg-[#0F1623] p-3 space-y-1">
+            <span className="block font-medium text-[11px] text-cyan-400">
+              2. Safety Floor (Support)
             </span>
-          </p>
-        </div>
+            <p translate="no" className="notranslate font-mono text-sm font-bold text-cyan-200 tabular-nums">
+              {formatPrice(smartPlan.keySupportPrice)}
+            </p>
+            <p className="text-[11px] text-slate-400 tabular-nums">
+              Live price:{' '}
+              <span translate="no" className="notranslate">
+                {formatPrice(smartPlan.price)}
+              </span>
+            </p>
+          </div>
 
-        <div className="min-w-0 rounded-lg border border-red-500/35 bg-[#0F1623] p-3 space-y-1">
-          <span className="block font-mono text-[10px] uppercase tracking-wider text-red-400">
-            3. Stop-Loss (ATR)
-          </span>
-          <p translate="no" className="notranslate font-mono text-sm font-bold text-red-300 tabular-nums">
-            {formatPrice(smartPlan.stopLoss)}
-          </p>
-          <p translate="no" className="notranslate font-mono text-[11px] text-red-400 tabular-nums">
-            -{smartPlan.riskPct.toFixed(1)}% · {smartPlan.actualSlAtrMultiple.toFixed(1)}x ATR
-          </p>
-        </div>
+          <div className="min-w-0 rounded-lg border border-red-500/35 bg-[#0F1623] p-3 space-y-1">
+            <span className="block font-medium text-[11px] text-red-400">
+              3. Stop-Loss (Max Risk)
+            </span>
+            <p translate="no" className="notranslate font-mono text-sm font-bold text-red-300 tabular-nums">
+              {formatPrice(smartPlan.stopLoss)}
+            </p>
+            <p translate="no" className="notranslate font-mono text-[11px] text-red-400 tabular-nums">
+              -{smartPlan.riskPct.toFixed(1)}% · {smartPlan.actualSlAtrMultiple.toFixed(1)}x ATR
+            </p>
+          </div>
 
-        <div className="min-w-0 rounded-lg border border-emerald-500/30 bg-[#0F1623] p-3 space-y-1">
-          <span className="block font-mono text-[10px] uppercase tracking-wider text-emerald-400">
-            4. TP1 (Sell 50%)
-          </span>
-          <p translate="no" className="notranslate font-mono text-sm font-bold text-emerald-300 tabular-nums">
-            {formatPrice(smartPlan.tp1)}
-          </p>
-          <p translate="no" className="notranslate font-mono text-[11px] text-emerald-400 tabular-nums">
-            +{smartPlan.tp1Pct.toFixed(1)}% · +{smartPlan.tp1AtrMultiple.toFixed(1)}x ATR · 1:{smartPlan.rrTp1.toFixed(1)}
-          </p>
-        </div>
+          <div className="min-w-0 rounded-lg border border-emerald-500/30 bg-[#0F1623] p-3 space-y-1">
+            <span className="block font-medium text-[11px] text-emerald-400">
+              4. Target 1 (Sell Half)
+            </span>
+            <p translate="no" className="notranslate font-mono text-sm font-bold text-emerald-300 tabular-nums">
+              {formatPrice(smartPlan.tp1)}
+            </p>
+            <p translate="no" className="notranslate font-mono text-[11px] text-emerald-400 tabular-nums">
+              +{smartPlan.tp1Pct.toFixed(1)}% · R:R 1:{smartPlan.rrTp1.toFixed(1)}
+            </p>
+          </div>
 
-        <div className="min-w-0 sm:col-span-2 lg:col-span-1 rounded-lg border border-emerald-500/40 bg-[#0F1623] p-3 space-y-1">
-          <span className="block font-mono text-[10px] uppercase tracking-wider text-emerald-300">
-            5. TP2 (Max Target 50%)
-          </span>
-          <p translate="no" className="notranslate font-mono text-sm font-bold text-emerald-200 tabular-nums">
-            {formatPrice(smartPlan.tp2)}
-          </p>
-          <p translate="no" className="notranslate font-mono text-[11px] text-emerald-300 tabular-nums">
-            +{smartPlan.tp2Pct.toFixed(1)}% · +{smartPlan.tp2AtrMultiple.toFixed(1)}x ATR · 1:{smartPlan.rrTp2.toFixed(1)}
-          </p>
+          <div className="min-w-0 sm:col-span-2 lg:col-span-1 rounded-lg border border-emerald-500/40 bg-[#0F1623] p-3 space-y-1">
+            <span className="block font-medium text-[11px] text-emerald-300">
+              5. Target 2 (Full Exit)
+            </span>
+            <p translate="no" className="notranslate font-mono text-sm font-bold text-emerald-200 tabular-nums">
+              {formatPrice(smartPlan.tp2)}
+            </p>
+            <p translate="no" className="notranslate font-mono text-[11px] text-emerald-300 tabular-nums">
+              +{smartPlan.tp2Pct.toFixed(1)}% · R:R 1:{smartPlan.rrTp2.toFixed(1)}
+            </p>
+          </div>
         </div>
       </div>
 
-      {/* Expectancy Formula E = (Pw × W) − (Pl × L) − C Strip */}
-      <div className="rounded-lg border border-cyan-500/30 bg-[#0F1623] px-3.5 py-2.5 space-y-1 font-mono text-[11px] tabular-nums">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-slate-300">
-            Expectancy{' '}
-            <span translate="no" className="notranslate">
-              <strong className="text-cyan-300">E = (Pw × W) − (Pl × L) − C</strong> = ({(smartPlan.expectancy.pw * 100).toFixed(1)}% × +
-              {smartPlan.expectancy.wPct}%) − ({(smartPlan.expectancy.pl * 100).toFixed(1)}% × {smartPlan.expectancy.lPct}%) −{' '}
-              {smartPlan.expectancy.cPct}%
+      {/* Step 3: Clean Simulation Summary + Optional Formula & Rationale */}
+      <div className="rounded-lg border border-slate-800 bg-[#0F1623] px-3.5 py-2.5 space-y-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-300">
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
+              <span>
+                Position Sim (<strong translate="no" className="notranslate font-mono text-slate-100">{effectiveSol} SOL</strong>):
+              </span>
             </span>
-          </span>
-          <span
-            translate="no"
-            className={`notranslate font-semibold ${
-              smartPlan.expectancy.expectedPct >= 10
-                ? 'text-emerald-400'
-                : smartPlan.expectancy.expectedPct > 0
-                ? 'text-amber-300'
-                : 'text-red-400'
-            }`}
+            <span>
+              Max Loss:{' '}
+              <strong translate="no" className="notranslate font-mono text-red-400">
+                -{smartPlan.riskSol.toFixed(4)} SOL
+              </strong>
+            </span>
+            <span>
+              Est. Profit (50/50):{' '}
+              <strong translate="no" className="notranslate font-mono text-emerald-400">
+                +{smartPlan.blendedRewardSol.toFixed(4)} SOL (+{smartPlan.blendedRewardPct.toFixed(1)}%)
+              </strong>
+            </span>
+            <span className="text-slate-400">
+              Setup Quality:{' '}
+              <strong
+                className={
+                  smartPlan.expectancy.expectedPct >= 10
+                    ? 'text-emerald-300'
+                    : smartPlan.expectancy.expectedPct > 0
+                    ? 'text-amber-300'
+                    : 'text-red-300'
+                }
+              >
+                {smartPlan.expectancy.evGrade} (E{' '}
+                <span translate="no" className="notranslate font-mono">
+                  {smartPlan.expectancy.expectedPct >= 0 ? '+' : ''}
+                  {smartPlan.expectancy.expectedPct.toFixed(1)}%
+                </span>
+                )
+              </strong>
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowMathDetails((v) => !v)}
+            className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#090D16] px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-cyan-500/40 hover:text-cyan-200 transition-colors shrink-0"
           >
-            E = {smartPlan.expectancy.expectedPct >= 0 ? '+' : ''}
-            {smartPlan.expectancy.expectedPct.toFixed(2)}% ({smartPlan.expectancy.expectedPct >= 0 ? '+' : ''}
-            {((effectiveSol * smartPlan.expectancy.expectedPct) / 100).toFixed(4)} SOL/tx)
-          </span>
+            <span>{showMathDetails ? 'Hide Formula & Notes' : 'Show Formula & Notes'}</span>
+            {showMathDetails ? (
+              <ChevronUp className="h-3 w-3 shrink-0" />
+            ) : (
+              <ChevronDown className="h-3 w-3 shrink-0" />
+            )}
+          </button>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
-          <span>
-            {smartPlan.expectancy.evGrade} · Profit Factor {smartPlan.expectancy.profitFactor.toFixed(2)}x
-          </span>
-          <span className="text-cyan-300">
-            {smartPlan.expectancy.tradesForDaily25
-              ? `Target ≥+25%/day: ~${smartPlan.expectancy.tradesForDaily25} EV+ trades`
-              : 'Negative EV — wait for a deeper demand retest'}
-          </span>
-        </div>
+
+        {showMathDetails && (
+          <div className="space-y-2.5 border-t border-slate-800/80 pt-2.5">
+            <div className="rounded-lg border border-cyan-500/25 bg-[#090D16] px-3 py-2 space-y-1 font-mono text-[11px] tabular-nums">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-slate-300">
+                  Expectancy{' '}
+                  <span translate="no" className="notranslate">
+                    <strong className="text-cyan-300">E = (Pw × W) − (Pl × L) − C</strong> = ({(smartPlan.expectancy.pw * 100).toFixed(1)}% × +
+                    {smartPlan.expectancy.wPct}%) − ({(smartPlan.expectancy.pl * 100).toFixed(1)}% × {smartPlan.expectancy.lPct}%) −{' '}
+                    {smartPlan.expectancy.cPct}%
+                  </span>
+                </span>
+                <span
+                  translate="no"
+                  className={`notranslate font-semibold ${
+                    smartPlan.expectancy.expectedPct >= 10
+                      ? 'text-emerald-400'
+                      : smartPlan.expectancy.expectedPct > 0
+                      ? 'text-amber-300'
+                      : 'text-red-400'
+                  }`}
+                >
+                  E = {smartPlan.expectancy.expectedPct >= 0 ? '+' : ''}
+                  {smartPlan.expectancy.expectedPct.toFixed(2)}% ({smartPlan.expectancy.expectedPct >= 0 ? '+' : ''}
+                  {((effectiveSol * smartPlan.expectancy.expectedPct) / 100).toFixed(4)} SOL/tx)
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
+                <span>
+                  Profit Factor{' '}
+                  <span translate="no" className="notranslate">
+                    {smartPlan.expectancy.profitFactor.toFixed(2)}x
+                  </span>
+                </span>
+                <span className="text-cyan-300">
+                  {smartPlan.expectancy.tradesForDaily25
+                    ? `Target >=+25%/day: ~${smartPlan.expectancy.tradesForDaily25} EV+ trades`
+                    : 'Negative EV — wait for a deeper demand retest'}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2 text-[11px]">
+              <div className="rounded-lg border border-slate-800 bg-[#090D16] px-3 py-2 text-slate-300 leading-relaxed">
+                <span className="font-semibold text-red-300 block mb-0.5">
+                  How Stop-Loss Is Calculated (ATR)
+                </span>
+                {smartPlan.atrStopRationale}
+              </div>
+              <div className="rounded-lg border border-slate-800 bg-[#090D16] px-3 py-2 text-slate-300 leading-relaxed">
+                <span className="font-semibold text-emerald-300 block mb-0.5">
+                  How Profit Targets Are Set (25% – 50%)
+                </span>
+                {smartPlan.tpRangeRationale}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* ATR & TP Rationale + Actions */}
-      <div className="grid grid-cols-1 gap-2 md:grid-cols-2 text-[11px]">
-        <div className="rounded-lg border border-slate-800 bg-[#0F1623] px-3 py-2 text-slate-300">
-          <span className="font-mono text-[10px] uppercase tracking-wider text-red-400 block mb-0.5">
-            ATR Stop-Loss Calibration
-          </span>
-          {smartPlan.atrStopRationale}
-        </div>
-        <div className="rounded-lg border border-slate-800 bg-[#0F1623] px-3 py-2 text-slate-300">
-          <span className="font-mono text-[10px] uppercase tracking-wider text-emerald-400 block mb-0.5">
-            Profit Targets 25% – 50%
-          </span>
-          {smartPlan.tpRangeRationale}
-        </div>
-      </div>
-
-      {/* Bottom Simulation & Execution Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-[#0F1623] px-3.5 py-2.5 text-[11px]">
-        <div className="flex items-center gap-2 text-slate-300">
-          <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
-          <span>
-            Simulation <strong className="font-mono text-slate-100">{effectiveSol} SOL</strong>: SL Risk{' '}
-            <strong className="font-mono text-red-400">-{smartPlan.riskSol.toFixed(4)} SOL</strong> vs
-            Est. 50/50 TP1–TP2 Profit{' '}
-            <strong className="font-mono text-emerald-400">
-              +{smartPlan.blendedRewardSol.toFixed(4)} SOL (+{smartPlan.blendedRewardPct.toFixed(1)}%)
-            </strong>
-          </span>
-        </div>
+      {/* Action Buttons Row */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 text-[11px]">
+        <span className="text-slate-400">
+          Set an automatic alert or execute manually on DEX:
+        </span>
 
         <div className="flex flex-wrap items-center gap-2">
           {onSaveRetestAlert && (

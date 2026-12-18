@@ -2516,84 +2516,146 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
       )}
 
       {/* Decisive Market Structure Verdict & Anti-Bias Guard (Bullish vs Bearish + Correction vs Reversal) */}
-      {showTrendStructure && trendAnalysis && (
-        <div
-          className={`rounded-lg border px-3.5 py-2.5 space-y-1.5 ${
-            trendAnalysis.verdict === 'BULLISH'
-              ? 'border-emerald-500/40 bg-emerald-500/10'
-              : 'border-rose-500/40 bg-rose-500/10'
-          }`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span
-                className={`inline-flex items-center gap-1.5 font-display text-sm font-bold tracking-tight ${
-                  trendAnalysis.verdict === 'BULLISH' ? 'text-emerald-300' : 'text-rose-300'
-                }`}
-              >
-                {trendAnalysis.verdict === 'BULLISH' ? (
-                  <TrendingUp className="h-4 w-4 shrink-0" />
-                ) : (
-                  <TrendingDown className="h-4 w-4 shrink-0" />
-                )}
-                <span>MAIN TREND: {trendAnalysis.verdict}</span>
-              </span>
-              <span className="text-slate-500" aria-hidden="true">·</span>
-              <span
-                className={`font-semibold ${
-                  trendAnalysis.phase === 'PULLBACK_CORRECTION'
-                    ? 'text-amber-300'
-                    : trendAnalysis.phase === 'REVERSAL_CONFIRMED'
-                    ? 'text-cyan-300'
-                    : trendAnalysis.phase === 'CRITICAL_TEST'
-                    ? 'text-orange-300'
-                    : trendAnalysis.verdict === 'BULLISH'
-                    ? 'text-emerald-200'
-                    : 'text-rose-200'
-                }`}
-              >
-                {trendAnalysis.phaseLabel}
-              </span>
-              <span className="text-slate-500" aria-hidden="true">·</span>
-              <span className="font-mono text-[11px] text-slate-300 tabular-nums">
-                Confidence {trendAnalysis.confidencePct}%
-              </span>
-            </div>
+      {showTrendStructure && trendAnalysis && (() => {
+        const isBullish = trendAnalysis.verdict === 'BULLISH';
+        const beginnerDirectionLabel = isBullish ? 'Uptrend (Bullish)' : 'Downtrend (Bearish)';
+        const beginnerPhaseHint =
+          trendAnalysis.phase === 'PULLBACK_CORRECTION'
+            ? isBullish
+              ? 'Temporary dip inside an uptrend — structure is still healthy.'
+              : 'Temporary bounce inside a downtrend — trend is still bearish.'
+            : trendAnalysis.phase === 'REVERSAL_CONFIRMED'
+            ? isBullish
+              ? 'Trend direction just shifted upward on a closed candle.'
+              : 'Trend direction just shifted downward on a closed candle.'
+            : trendAnalysis.phase === 'CRITICAL_TEST'
+            ? 'Price is testing the key safety guard level — wait for candle close.'
+            : isBullish
+            ? 'Uptrend is moving cleanly above key support and moving averages.'
+            : 'Downtrend remains active below resistance and moving averages.';
 
-            <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums">
-              {trendAnalysis.invalidationPrice !== null && (
-                <span className="text-amber-200">
-                  {trendAnalysis.invalidationLabel}:{' '}
-                  <strong>{formatPrice(trendAnalysis.invalidationPrice)}</strong>
-                  {trendAnalysis.invalidationDistancePct !== null && (
-                    <span className="text-slate-400">
-                      {' '}
-                      ({trendAnalysis.invalidationDistancePct >= 0 ? '+' : ''}
-                      {trendAnalysis.invalidationDistancePct.toFixed(1)}%)
+        return (
+          <div
+            className={`rounded-xl border px-4 py-3.5 space-y-3 ${
+              isBullish
+                ? 'border-emerald-500/35 bg-emerald-500/[0.06]'
+                : 'border-rose-500/35 bg-rose-500/[0.06]'
+            }`}
+          >
+            {/* Top Verdict Header */}
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1 min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                  <span
+                    className={`inline-flex items-center gap-1.5 font-display text-sm font-bold tracking-tight ${
+                      isBullish ? 'text-emerald-300' : 'text-rose-300'
+                    }`}
+                  >
+                    {isBullish ? (
+                      <TrendingUp className="h-4 w-4 shrink-0" />
+                    ) : (
+                      <TrendingDown className="h-4 w-4 shrink-0" />
+                    )}
+                    <span translate="no" className="notranslate">
+                      {trendAnalysis.verdict}
                     </span>
-                  )}
-                </span>
-              )}
+                    <span className="font-sans text-xs font-medium text-slate-300">
+                      · {beginnerDirectionLabel}
+                    </span>
+                  </span>
+                  <span className="text-slate-600" aria-hidden="true">·</span>
+                  <span
+                    className={`font-semibold ${
+                      trendAnalysis.phase === 'PULLBACK_CORRECTION'
+                        ? 'text-amber-300'
+                        : trendAnalysis.phase === 'REVERSAL_CONFIRMED'
+                        ? 'text-cyan-300'
+                        : trendAnalysis.phase === 'CRITICAL_TEST'
+                        ? 'text-orange-300'
+                        : isBullish
+                        ? 'text-emerald-200'
+                        : 'text-rose-200'
+                    }`}
+                  >
+                    {trendAnalysis.phaseLabel}
+                  </span>
+                  <span className="text-slate-600" aria-hidden="true">·</span>
+                  <span className="font-mono text-[11px] text-slate-300 tabular-nums">
+                    Confidence{' '}
+                    <strong translate="no" className="notranslate text-slate-100">
+                      {trendAnalysis.confidencePct}%
+                    </strong>
+                  </span>
+                </div>
+                <p className="text-xs text-slate-300">{beginnerPhaseHint}</p>
+              </div>
+
               <button
                 type="button"
                 onClick={() => setShowTrendProofDetails((v) => !v)}
-                className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#0B0E17] px-2 py-0.5 text-[11px] font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0B0E17] px-3 py-1.5 text-[11px] font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors shrink-0"
               >
-                <span>{showTrendProofDetails ? 'Hide Proof' : 'View 5 Proofs'}</span>
+                <span>{showTrendProofDetails ? 'Hide 5 Checkpoints' : 'Explain 5 Checkpoints'}</span>
                 {showTrendProofDetails ? (
-                  <ChevronUp className="h-3 w-3" />
+                  <ChevronUp className="h-3.5 w-3.5 shrink-0" />
                 ) : (
-                  <ChevronDown className="h-3 w-3" />
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0" />
                 )}
               </button>
             </div>
-          </div>
 
-          <p className="text-xs text-slate-200 leading-relaxed">
-            {trendAnalysis.antiBiasDirective}
-          </p>
-        </div>
-      )}
+            {/* Key Guard & Target Levels (Beginner Scannable Strip) */}
+            {(trendAnalysis.invalidationPrice !== null ||
+              (trendAnalysis.continuationPrice !== null && trendAnalysis.continuationPrice > 0)) && (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 border-t border-white/[0.08] pt-2.5">
+                {trendAnalysis.invalidationPrice !== null && (
+                  <div className="rounded-lg border border-white/[0.07] bg-[#0B0E17]/80 px-3 py-2 space-y-0.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="font-medium text-amber-300">
+                        Safety Guard ({trendAnalysis.invalidationLabel})
+                      </span>
+                      <span translate="no" className="notranslate font-mono font-bold text-slate-100 tabular-nums">
+                        {formatPrice(trendAnalysis.invalidationPrice)}
+                        {trendAnalysis.invalidationDistancePct !== null && (
+                          <span className="ml-1.5 font-normal text-slate-400">
+                            ({trendAnalysis.invalidationDistancePct >= 0 ? '+' : ''}
+                            {trendAnalysis.invalidationDistancePct.toFixed(1)}%)
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400">
+                      Trend stays valid unless a candle closes past this safety level.
+                    </p>
+                  </div>
+                )}
+
+                {trendAnalysis.continuationPrice !== null && trendAnalysis.continuationPrice > 0 && (
+                  <div className="rounded-lg border border-white/[0.07] bg-[#0B0E17]/80 px-3 py-2 space-y-0.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="font-medium text-cyan-300">
+                        Confirmation Level ({trendAnalysis.continuationLabel})
+                      </span>
+                      <span translate="no" className="notranslate font-mono font-bold text-slate-100 tabular-nums">
+                        {formatPrice(trendAnalysis.continuationPrice)}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400">
+                      Next key breakout or continuation level on this chart.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Plain-English Summary Directive */}
+            <div className="border-t border-white/[0.08] pt-2 text-xs leading-relaxed text-slate-200">
+              <span className="font-semibold text-slate-100">Summary: </span>
+              {trendAnalysis.antiBiasDirective}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* TradingView Chart Canvas Viewport */}
       {error && candles.length === 0 ? (
@@ -2623,44 +2685,75 @@ export const LightweightTokenChart: React.FC<LightweightTokenChartProps> = ({
 
       {/* Detailed On-Chart Proof Breakdown (Swing HH/HL/LH/LL, BOS/CHoCH, EMA, Volume, RSI/MACD, Fib) */}
       {showTrendStructure && trendAnalysis && showTrendProofDetails && (
-        <div className="rounded-lg border border-[#2A2E39] bg-[#0B0E17] p-3 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
-            <span className="text-xs font-semibold text-slate-100">
-              Live On-Chart Analysis Proof ({symbol} · TF {timeframe})
-            </span>
-            <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+        <div className="rounded-xl border border-[#2A2E39] bg-[#0B0E17] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5">
+            <div>
+              <h4 className="text-xs font-semibold text-slate-100">
+                5 Technical Checkpoints Explained (
+                <span translate="no" className="notranslate">
+                  {symbol} · {timeframe}
+                </span>
+                )
+              </h4>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                How the automatic engine verified this trend from closed candles:
+              </p>
+            </div>
+            <span translate="no" className="notranslate font-mono text-[11px] text-slate-400 tabular-nums">
               {trendAnalysis.chartProofSummary}
             </span>
           </div>
 
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-            {trendAnalysis.evidences.map((ev) => (
-              <div
-                key={ev.id}
-                className="rounded-md border border-slate-800/90 bg-[#111726] p-2.5 space-y-1"
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="text-[11px] font-semibold text-slate-200 truncate">
-                    {ev.title}
-                  </span>
-                  <span
-                    className={`font-mono text-[10px] font-bold shrink-0 ${
-                      ev.signal === 'BULLISH'
-                        ? 'text-emerald-400'
-                        : ev.signal === 'BEARISH'
-                        ? 'text-rose-400'
-                        : 'text-amber-300'
-                    }`}
-                  >
-                    {ev.signal}
-                  </span>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {trendAnalysis.evidences.map((ev, idx) => {
+              const topicLabel =
+                ev.id === 'structure'
+                  ? 'Price Swings & Breakouts'
+                  : ev.id === 'ema'
+                  ? 'Moving Averages (EMA / MA50)'
+                  : ev.id === 'volume'
+                  ? 'Trading Volume Check'
+                  : ev.id === 'momentum'
+                  ? 'Momentum (RSI & MACD)'
+                  : 'Pullback Depth (Fibonacci)';
+              const statusText =
+                ev.signal === 'BULLISH'
+                  ? 'Bullish Support'
+                  : ev.signal === 'BEARISH'
+                  ? 'Bearish Pressure'
+                  : 'Healthy Pullback';
+
+              return (
+                <div
+                  key={ev.id}
+                  className="min-w-0 rounded-lg border border-slate-800/90 bg-[#111726] p-3 space-y-1.5"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-xs font-semibold text-slate-100">
+                        0{idx + 1}. {topicLabel}
+                      </span>
+                      <p className="text-[11px] text-slate-400 break-words">{ev.title}</p>
+                    </div>
+                    <span
+                      className={`font-mono text-[11px] font-semibold shrink-0 ${
+                        ev.signal === 'BULLISH'
+                          ? 'text-emerald-400'
+                          : ev.signal === 'BEARISH'
+                          ? 'text-rose-400'
+                          : 'text-amber-300'
+                      }`}
+                    >
+                      {statusText}
+                    </span>
+                  </div>
+                  <p translate="no" className="notranslate font-mono text-xs font-semibold text-cyan-200 tabular-nums">
+                    {ev.metricText}
+                  </p>
+                  <p className="text-xs text-slate-300 leading-relaxed">{ev.explanation}</p>
                 </div>
-                <p className="font-mono text-[11px] font-semibold text-cyan-200 tabular-nums">
-                  {ev.metricText}
-                </p>
-                <p className="text-[11px] text-slate-400 leading-snug">{ev.explanation}</p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
