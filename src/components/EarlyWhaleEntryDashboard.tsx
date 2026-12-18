@@ -201,6 +201,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
 
   const inFlightRef = useRef(false);
   const lastPayloadSigRef = useRef<string>('');
+  const lastChainRef = useRef<PumpFunChainId>(selectedChain);
   const seenFollowedKeysRef = useRef<Set<string>>(new Set());
   const hasInitializedSeenRef = useRef(false);
   const onEarlyWhaleDetectedRef = useRef(onEarlyWhaleDetected);
@@ -234,19 +235,40 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
           throw new Error(err.error || 'Failed to load Early Whale Entry list.');
         }
         const json = (await res.json()) as EarlyWhaleEntryResponse;
+        const isSameChain = lastChainRef.current === selectedChain;
+        lastChainRef.current = selectedChain;
 
-        const sig = `${json.updatedAt}|${(json.followedEntries ?? [])
-          .map((e) => `${e.mint}:${e.priceUsd}:${e.expectancy?.expectedPct ?? 0}`)
-          .join(',')}|${(json.suggestedEntries ?? [])
-          .map((e) => `${e.mint}:${e.priceUsd}:${e.expectancy?.expectedPct ?? 0}`)
-          .join(',')}|${(json.newlyReleasedEntries ?? [])
-          .map((e) => `${e.mint}:${e.priceUsd}:${e.expectancy?.expectedPct ?? 0}`)
-          .join(',')}`;
+        setData((prev) => {
+          // Guard against transient empty silent polls while server retains valid newly released setups
+          const prevUpdatedMs = prev?.updatedAt ? new Date(prev.updatedAt).getTime() : 0;
+          const prevWithinGrace = prevUpdatedMs > 0 && Date.now() - prevUpdatedMs <= 90_000;
+          const mergedJson: EarlyWhaleEntryResponse =
+            !forceRefresh &&
+            isSameChain &&
+            prevWithinGrace &&
+            (prev?.newlyReleasedEntries?.length ?? 0) > 0 &&
+            (json.newlyReleasedEntries?.length ?? 0) === 0
+              ? {
+                  ...json,
+                  newlyReleasedEntries: prev?.newlyReleasedEntries,
+                  newlyReleasedStrictCount: prev?.newlyReleasedStrictCount,
+                }
+              : json;
 
-        if (sig !== lastPayloadSigRef.current) {
+          const sig = `${mergedJson.updatedAt}|${(mergedJson.followedEntries ?? [])
+            .map((e) => `${e.mint}:${e.priceUsd}:${e.expectancy?.expectedPct ?? 0}`)
+            .join(',')}|${(mergedJson.suggestedEntries ?? [])
+            .map((e) => `${e.mint}:${e.priceUsd}:${e.expectancy?.expectedPct ?? 0}`)
+            .join(',')}|${(mergedJson.newlyReleasedEntries ?? [])
+            .map((e) => `${e.mint}:${e.priceUsd}:${e.expectancy?.expectedPct ?? 0}`)
+            .join(',')}`;
+
+          if (sig === lastPayloadSigRef.current && prev) {
+            return prev;
+          }
           lastPayloadSigRef.current = sig;
-          setData(json);
-        }
+          return mergedJson;
+        });
         setError(null);
         setTimerResetNonce((n) => n + 1);
 
@@ -311,7 +333,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
   }, []);
 
   const handleAutoRefreshTickDue = useCallback(() => {
-    void fetchEntries(true, { silent: true });
+    void fetchEntries(false, { silent: true });
   }, [fetchEntries]);
 
   const getCoinMetrics = useCallback((item: EarlyWhaleEntryCoin) => {
@@ -329,8 +351,11 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
         freezeAuthorityDisabled: item.freezeAuthorityDisabled,
         devDumpDetected: item.devDumpDetected,
         top10HoldersPct: item.top10HoldersPct,
+        priceChange5m: item.priceChange5m,
         priceChange1h: item.priceChange1h,
         priceChange24h: item.priceChange24h,
+        pairAgeHours: item.pairAgeHours,
+        buyRatio5m: item.buyRatio5m,
         whaleWinRatePct: whaleWinRate,
       });
     const computedTrust = calculateWhaleTrustScore({
@@ -598,28 +623,42 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
           </div>
         </div>
 
-        {/* Price + Volume + Anti-Rug Verification Metadata */}
+        {/* Price + Live Rising Momentum + Jupiter Execution Metadata */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 border-t border-slate-800/80 pt-2.5 font-mono text-xs tabular-nums">
           <div>
-            <p className="font-sans text-[11px] text-slate-400">Price</p>
-            <p className="font-semibold text-slate-100">{formatPrice(coin.priceUsd)}</p>
-          </div>
-          <div>
-            <p className="font-sans text-[11px] text-slate-400">1h / 24h Change</p>
-            <p className="font-semibold">
-              <span className={coin.priceChange1h >= 0 ? 'text-emerald-400' : 'text-red-400'}>
-                {formatSignedPct(coin.priceChange1h)}
-              </span>{' '}
-              <span className="text-slate-500">/</span>{' '}
-              <span className={coin.priceChange24h >= 0 ? 'text-emerald-400' : 'text-red-400'}>
-                {formatSignedPct(coin.priceChange24h)}
+            <p className="font-sans text-[11px] text-slate-400">Price / 5m Vol</p>
+            <p className="font-semibold text-slate-100">
+              {formatPrice(coin.priceUsd)}{' '}
+              <span className="text-[11px] font-normal text-slate-400">
+                · {formatCompactUsd(coin.volume5m)}
               </span>
             </p>
           </div>
           <div>
-            <p className="font-sans text-[11px] text-slate-400">1h Vol / DEX</p>
-            <p className="font-semibold text-slate-200">
-              {formatCompactUsd(coin.volume1h)} · {coin.dexId}
+            <p className="font-sans text-[11px] text-slate-400">5m / 1h Momentum</p>
+            <p className="font-semibold">
+              <span className={coin.priceChange5m >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+                {formatSignedPct(coin.priceChange5m)}
+              </span>{' '}
+              <span className="text-slate-500">/</span>{' '}
+              <span className={coin.priceChange1h >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+                {formatSignedPct(coin.priceChange1h)}
+              </span>
+            </p>
+          </div>
+          <div>
+            <p className="font-sans text-[11px] text-slate-400">
+              {coin.jupiterVerified ? '1h Vol · Jup Impact' : '1h Vol / DEX'}
+            </p>
+            <p className="font-semibold text-slate-200 truncate">
+              {formatCompactUsd(coin.volume1h)} ·{' '}
+              {coin.jupiterVerified && typeof coin.jupiterPriceImpactPct === 'number' ? (
+                <span className="text-cyan-300">
+                  {coin.jupiterPriceImpactPct.toFixed(2)}%
+                </span>
+              ) : (
+                coin.dexId
+              )}
             </p>
           </div>
         </div>
@@ -1134,7 +1173,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                     Newly Released Tokens · +25%–50% Upside Potential (Strict Selection)
                   </h3>
                   <p className="text-[11px] text-slate-400">
-                    Real-time multi-chain pool scan (Solana, Ethereum, Base, BSC, Arbitrum, Polygon, Elysium, HyperEVM, Sui, TON, Arc, Ink) (&le;72h, Cap &le;$5M) passing on-chain Anti-Rug ≥72, Whale WR ≥70%, Profit Factor ≥1.5x, &amp; EV ≥+10%
+                    Real-time multi-chain pool scan (&le;72h, Liq &ge;$8K, Cap &le;$3.5M) filtering active 5m/1h rising momentum, live Jupiter route &amp; slippage C%, Anti-Rug &ge;72, Whale WR &ge;70%, PF &ge;1.5x, &amp; EV &ge;+10%
                   </p>
                 </div>
                 <span className="font-mono text-xs text-emerald-300 tabular-nums shrink-0">
@@ -1148,7 +1187,7 @@ export const EarlyWhaleEntryDashboard: React.FC<EarlyWhaleEntryDashboardProps> =
                 </div>
               ) : (
                 <div className="rounded-lg border border-slate-800 bg-[#090D16] px-4 py-3 text-xs text-slate-400">
-                  No newly released tokens (&le;72h) currently meet all strict selection rules (Whale WR ≥70%, Accumulation ≥$1K, PF ≥1.5x, EV ≥+10%, Anti-Rug ≥72). Automatic scan runs every {effectiveRefreshIntervalSec} seconds.
+                  No newly released tokens (&le;72h) currently meet all strict rising-momentum &amp; Jupiter execution rules (5m &ge;+0.5%, Liq &ge;$8K, Jupiter impact &le;4%, Whale WR &ge;70%, PF &ge;1.5x, EV &ge;+10%, Anti-Rug &ge;72). Automatic scan runs every {effectiveRefreshIntervalSec} seconds.
                 </div>
               )}
             </div>

@@ -1380,6 +1380,15 @@ export interface EarlyWhaleEntryCoin {
     safetyAccumContribution: number;
   };
   expectancy?: TradeExpectancyMetrics;
+  buyRatio5m?: number;
+  buyRatio1h?: number;
+  txns5mBuys?: number;
+  txns5mSells?: number;
+  volumeSpikeRatio?: number;
+  jupiterVerified?: boolean;
+  jupiterPriceImpactPct?: number;
+  jupiterRouteLabel?: string;
+  stickyRetained?: boolean;
   accumulatedByWhale: {
     walletAddress: string;
     walletLabel: string;

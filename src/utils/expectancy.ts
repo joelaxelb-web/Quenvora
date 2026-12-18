@@ -52,7 +52,7 @@ export function calculateTradeExpectancy(
     clamp(
       input.cPct ?? estimateSolanaRoundTripCostPct(input.liquidityUsd ?? 25_000),
       0.4,
-      6.0
+      8.0
     ).toFixed(2)
   );
 
@@ -64,7 +64,7 @@ export function calculateTradeExpectancy(
   const tradesForDaily25 = expectedPct > 0 ? Math.max(1, Math.ceil(25 / expectedPct)) : null;
   const projectedDaily2TradesPct = Number((expectedPct * 2).toFixed(2));
   const meetsDaily25Rule =
-    expectedPct >= 10.0 && pw >= 0.52 && cPct <= 3.5;
+    expectedPct >= 10.0 && pw >= 0.52 && cPct <= 6.5;
 
   const evGrade: TradeExpectancyMetrics['evGrade'] = meetsDaily25Rule
     ? 'Strong EV (+25%/Day Ready)'
@@ -105,8 +105,11 @@ export interface CoinExpectancyInput {
   freezeAuthorityDisabled?: boolean;
   devDumpDetected?: boolean;
   top10HoldersPct?: number | null;
+  priceChange5m?: number;
   priceChange1h?: number;
   priceChange24h?: number;
+  pairAgeHours?: number | null;
+  buyRatio5m?: number;
   volume1h?: number;
   whaleWinRatePct?: number;
   whaleTrackScore?: number;
@@ -114,14 +117,17 @@ export interface CoinExpectancyInput {
   slPctOverride?: number;
   tp1PctOverride?: number;
   tp2PctOverride?: number;
+  cPctOverride?: number;
 }
 
 export function evaluateCoinExpectancyProfile(
   coin: CoinExpectancyInput
 ): TradeExpectancyMetrics {
   const buyPct = coin.buyPressurePct ?? 50;
+  const buy5m = coin.buyRatio5m ?? buyPct;
   const safety = coin.rugSafetyScore ?? 60;
   const mcap = coin.marketCap ?? 0;
+  const chg5m = coin.priceChange5m ?? 0;
   const chg1h = coin.priceChange1h ?? 0;
   const chg24h = coin.priceChange24h ?? 0;
 
@@ -161,17 +167,21 @@ export function evaluateCoinExpectancyProfile(
     pw -= 0.07;
   }
 
-  // Penalize chasing already-overextended vertical pumps
-  if (chg24h > 220 || chg1h > 95) pw -= 0.10;
-  else if (chg1h >= 5 && chg1h <= 45) pw += 0.03;
+  // Favor fresh 5m/1h rising momentum; penalize falling knives or overextended blow-off tops
+  if (chg5m >= 0.5 && chg5m <= 25 && buy5m >= 54) pw += 0.03;
+  else if (chg5m <= -2.0) pw -= 0.06;
 
-  // Calibrate W strictly within [25%, 50%] (blended TP1=25%..32% and TP2=38%..50%)
+  const isOver24h = coin.pairAgeHours === undefined || coin.pairAgeHours === null || coin.pairAgeHours > 24;
+  if (chg1h > 75 || (isOver24h && chg24h > 250)) pw -= 0.10;
+  else if (chg1h >= 1.5 && chg1h <= 45) pw += 0.03;
+
+  // Calibrate W strictly within [25%, 50%] (blended TP1=25%..32% and TP2=36%..50%)
   const tp1 = clamp(coin.tp1PctOverride ?? 25, 25, 35);
   let tp2 = coin.tp2PctOverride;
   if (tp2 === undefined) {
-    if (mcap > 0 && mcap <= 2_500_000 && buyPct >= 58 && !coin.devDumpDetected) {
+    if (mcap > 0 && mcap <= 1_500_000 && buyPct >= 58 && chg1h <= 35 && !coin.devDumpDetected) {
       tp2 = 48;
-    } else if (mcap > 0 && mcap <= 10_000_000 && buyPct >= 54) {
+    } else if (mcap > 0 && mcap <= 5_000_000 && buyPct >= 54 && chg1h <= 55) {
       tp2 = 42;
     } else {
       tp2 = 35;
@@ -187,7 +197,10 @@ export function evaluateCoinExpectancyProfile(
     coin.slPctOverride ??
     (coin.liquidityUsd >= 30_000 ? 8.5 : coin.liquidityUsd >= 12_000 ? 9.5 : 11.0);
 
-  const cPct = estimateSolanaRoundTripCostPct(coin.liquidityUsd);
+  const cPct =
+    coin.cPctOverride !== undefined
+      ? clamp(coin.cPctOverride, 0.4, 8.0)
+      : estimateSolanaRoundTripCostPct(coin.liquidityUsd);
 
   return calculateTradeExpectancy({
     priceUsd: coin.priceUsd,
