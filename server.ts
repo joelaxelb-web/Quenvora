@@ -22934,7 +22934,14 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
   }
 
   function detectSwingWindowTrend(
-    swingWindow: Array<{ high: number; low: number; close: number }>,
+    swingWindow: Array<{
+      timestamp?: number;
+      open?: number;
+      high: number;
+      low: number;
+      close: number;
+      volume?: number;
+    }>,
     priceUsd: number,
     ema20: number,
     ema50: number,
@@ -22961,10 +22968,11 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       swingLow = closes.length > 0 ? Math.min(...closes) : priceUsd * 0.9;
     }
 
-    const halfPoint = Math.floor(swingWindow.length / 2);
+    const n = swingWindow.length;
+    const halfPoint = Math.floor(n / 2);
     const firstHalf = swingWindow.slice(0, Math.max(1, halfPoint));
     const recentQuarter = swingWindow.slice(
-      Math.max(0, swingWindow.length - Math.max(6, Math.floor(swingWindow.length / 4)))
+      Math.max(0, n - Math.max(6, Math.floor(n / 4)))
     );
 
     const firstHalfLow = Math.min(...firstHalf.map((c) => c.low));
@@ -22972,21 +22980,229 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     const firstHalfHigh = Math.max(...firstHalf.map((c) => c.high));
     const recentQuarterHigh = Math.max(...recentQuarter.map((c) => c.high));
 
+    // Extract fractal swing pivots (left=2, right=2) to evaluate CHoCH / BOS & LH / HL structure
+    const pivotHighs: Array<{ idx: number; price: number; timestamp?: number }> = [];
+    const pivotLows: Array<{ idx: number; price: number; timestamp?: number }> = [];
+    for (let i = 2; i < n - 2; i++) {
+      const curH = swingWindow[i].high;
+      const curL = swingWindow[i].low;
+      if (
+        curH >= swingWindow[i - 1].high &&
+        curH >= swingWindow[i - 2].high &&
+        curH >= swingWindow[i + 1].high &&
+        curH >= swingWindow[i + 2].high
+      ) {
+        pivotHighs.push({ idx: i, price: curH, timestamp: swingWindow[i].timestamp });
+      }
+      if (
+        curL <= swingWindow[i - 1].low &&
+        curL <= swingWindow[i - 2].low &&
+        curL <= swingWindow[i + 1].low &&
+        curL <= swingWindow[i + 2].low
+      ) {
+        pivotLows.push({ idx: i, price: curL, timestamp: swingWindow[i].timestamp });
+      }
+    }
+
+    // Mathematical Trend & Indicator Validation (OLS Slope, Kaufman Efficiency Ratio, EMA20 Slope, Volume, RSI, Stoch)
+    const windowCloses = swingWindow.map((c) => c.close);
+    const regLen = Math.min(24, Math.max(4, n));
+    const regCloses = windowCloses.slice(-regLen);
+    let sumX = 0;
+    let sumY = 0;
+    let sumXY = 0;
+    let sumXX = 0;
+    for (let idx = 0; idx < regCloses.length; idx++) {
+      sumX += idx;
+      sumY += regCloses[idx];
+      sumXY += idx * regCloses[idx];
+      sumXX += idx * idx;
+    }
+    const meanY = sumY / Math.max(1, regCloses.length);
+    const denom = regCloses.length * sumXX - sumX * sumX;
+    const rawSlope = denom > 0 ? (regCloses.length * sumXY - sumX * sumY) / denom : 0;
+    const regressionSlopePct =
+      meanY > 0 ? Number(((rawSlope / meanY) * 100).toFixed(3)) : 0;
+
+    let pathSum = 0;
+    for (let idx = 1; idx < regCloses.length; idx++) {
+      pathSum += Math.abs(regCloses[idx] - regCloses[idx - 1]);
+    }
+    const netChange =
+      regCloses.length >= 2
+        ? Math.abs(regCloses[regCloses.length - 1] - regCloses[0])
+        : 0;
+    const efficiencyRatio =
+      pathSum > 1e-12 ? Number(Math.min(1, netChange / pathSum).toFixed(3)) : 0;
+
+    const ema20Series = computeEmaSeries(windowCloses, Math.min(20, Math.max(6, n - 1)));
+    const emaNow = ema20Series[ema20Series.length - 1] ?? ema20;
+    const emaPrev5 = ema20Series[Math.max(0, ema20Series.length - 6)] ?? emaNow;
+    const emaSlopePct =
+      emaPrev5 > 0 ? Number((((emaNow - emaPrev5) / emaPrev5) * 100).toFixed(2)) : 0;
+
+    const windowRsi = computeRsi14(windowCloses, Math.min(14, Math.max(6, n - 2)));
+    const stochArr = computeStochasticOscillator(
+      swingWindow.map((c, idx) => ({
+        timestamp: c.timestamp ?? idx,
+        open: c.open ?? c.close,
+        high: c.high,
+        low: c.low,
+        close: c.close,
+        volume: c.volume ?? 0,
+      })),
+      n >= 22 ? 14 : Math.max(6, n - 5),
+      3,
+      3
+    );
+    const windowStochK = Number((stochArr[stochArr.length - 1]?.k ?? 50).toFixed(1));
+
+    const volLeg = swingWindow.slice(-Math.min(12, n));
+    let upVol = 0;
+    let downVol = 0;
+    for (const bar of volLeg) {
+      const v = typeof bar.volume === 'number' && bar.volume > 0 ? bar.volume : 0;
+      const barOpen = typeof bar.open === 'number' ? bar.open : bar.close;
+      if (bar.close >= barOpen) upVol += v;
+      else downVol += v;
+    }
+    const totDirVol = upVol + downVol;
+    const bullVolPct = totDirVol > 0 ? Math.round((upVol / totDirVol) * 100) : 50;
+    const bearVolPct = 100 - bullVolPct;
+
     const lowerHigh = recentQuarterHigh < firstHalfHigh * 0.988;
     const lowerLow = recentQuarterLow < firstHalfLow * 0.988;
+    const higherLow = recentQuarterLow > firstHalfLow * 1.012;
+    const higherHigh = recentQuarterHigh > firstHalfHigh * 1.012;
     const higherLowIntact = recentQuarterLow >= firstHalfLow * 0.985 || swingLowIdx < swingHighIdx;
 
-    // Bearish trend detected when impulse is High -> Low (swingHigh came before swingLow)
-    // confirmed by EMA pressure or lower highs/lows, OR strong macro bearish EMA alignment
+    // 1. Objective Early/Prior Phase Classification (based on first-half mathematical slope & EMA50/200)
     const highBeforeLow = swingHighIdx < swingLowIdx;
-    const bearishStructure =
-      highBeforeLow && (priceUsd < ema200 * 1.02 || ema20 < ema50 || lowerHigh);
-    const bearishMacro =
-      priceUsd < ema200 * 0.99 &&
+    const firstHalfAvgClose =
+      firstHalf.reduce((s, c) => s + c.close, 0) / Math.max(1, firstHalf.length);
+    const earlySlopePct =
+      firstHalf.length >= 2 && firstHalf[0].close > 0
+        ? ((firstHalf[firstHalf.length - 1].close - firstHalf[0].close) / firstHalf[0].close) * 100
+        : 0;
+    const earlyPriorBearish =
+      (ema50 < ema200 * 0.992 && earlySlopePct <= 0.5) ||
+      (earlySlopePct <= -1.2 && firstHalfAvgClose < ema200);
+    const earlyPriorBullish =
+      (ema50 > ema200 * 1.008 && earlySlopePct >= -0.5) ||
+      (earlySlopePct >= 1.2 && firstHalfAvgClose > ema200);
+    const priorTrend: 'BULLISH' | 'BEARISH' =
+      earlyPriorBearish && !earlyPriorBullish
+        ? 'BEARISH'
+        : earlyPriorBullish && !earlyPriorBearish
+        ? 'BULLISH'
+        : earlySlopePct >= 0
+        ? 'BULLISH'
+        : 'BEARISH';
+
+    // 2. Candle-Close CHoCH & 4-Factor Mathematical Reversal Checks (Anti-Wick / Anti-Bias)
+    const recent3Bars = swingWindow.slice(-Math.min(3, n));
+    const latestClose = windowCloses[n - 1] ?? priceUsd;
+    const closesBelow = (level: number) =>
+      recent3Bars.filter((b) => b.close < level * 0.998).length;
+    const closesAbove = (level: number) =>
+      recent3Bars.filter((b) => b.close > level * 1.002).length;
+
+    const supportPivotsBeforePeak = pivotLows.filter(
+      (p) => p.idx >= Math.max(0, swingHighIdx - 14) && p.idx <= Math.min(n - 2, swingHighIdx + 12)
+    );
+    const bullishChochRef =
+      supportPivotsBeforePeak.length > 0
+        ? supportPivotsBeforePeak[supportPivotsBeforePeak.length - 1].price
+        : Math.max(firstHalfLow, swingLow + (swingHigh - swingLow) * 0.236);
+    const bearishChochBreak =
+      (latestClose < bullishChochRef * 0.998 || closesBelow(bullishChochRef) >= 2) &&
+      (highBeforeLow || lowerLow);
+
+    const latestPivotHigh = pivotHighs[pivotHighs.length - 1];
+    const bearishPivotShift =
+      (latestPivotHigh
+        ? latestPivotHigh.price < swingHigh * 0.993 && latestPivotHigh.idx > swingHighIdx
+        : false) ||
+      (lowerHigh && swingHighIdx < n - 4);
+    const bearishEmaShift =
+      ema20 < ema50 && emaSlopePct <= 0 && latestClose <= ema50 * 1.01;
+    const bearishMomentumConfirm =
+      regressionSlopePct < -0.015 &&
+      (windowRsi <= 54 || bearVolPct >= 50) &&
+      latestClose <= ema20 * 1.005;
+
+    const bearishCriteriaCount =
+      (bearishChochBreak ? 1 : 0) +
+      (bearishPivotShift ? 1 : 0) +
+      (bearishEmaShift ? 1 : 0) +
+      (bearishMomentumConfirm ? 1 : 0);
+
+    const resistPivotsAfterPeak = pivotHighs.filter(
+      (p) => p.idx >= Math.max(0, swingLowIdx - 14) && p.idx <= Math.min(n - 2, swingLowIdx + 12)
+    );
+    const bearishChochRef =
+      resistPivotsAfterPeak.length > 0
+        ? resistPivotsAfterPeak[resistPivotsAfterPeak.length - 1].price
+        : Math.min(firstHalfHigh, swingHigh - (swingHigh - swingLow) * 0.236);
+    const bullishChochBreak =
+      (latestClose > bearishChochRef * 1.002 || closesAbove(bearishChochRef) >= 2) &&
+      (!highBeforeLow || higherHigh);
+
+    const latestPivotLow = pivotLows[pivotLows.length - 1];
+    const bullishPivotShift =
+      (latestPivotLow
+        ? latestPivotLow.price > swingLow * 1.007 && latestPivotLow.idx > swingLowIdx
+        : false) ||
+      (higherLow && swingLowIdx < n - 4);
+    const bullishEmaShift =
+      ema20 > ema50 && emaSlopePct >= 0 && latestClose >= ema50 * 0.99;
+    const bullishMomentumConfirm =
+      regressionSlopePct > 0.015 &&
+      (windowRsi >= 46 || bullVolPct >= 50) &&
+      latestClose >= ema20 * 0.995;
+
+    const bullishCriteriaCount =
+      (bullishChochBreak ? 1 : 0) +
+      (bullishPivotShift ? 1 : 0) +
+      (bullishEmaShift ? 1 : 0) +
+      (bullishMomentumConfirm ? 1 : 0);
+
+    // 3. Strict Reversal Gate: CHoCH candle-close break MUST occur alongside >=3/4 math checks
+    const confirmedFlipToBearish =
+      bearishChochBreak && bearishCriteriaCount >= 3 && (emaSlopePct < 0 || regressionSlopePct < 0);
+    const confirmedFlipToBullish =
+      bullishChochBreak && bullishCriteriaCount >= 3 && (emaSlopePct > 0 || regressionSlopePct > 0);
+
+    const bearishMacroDominant =
+      latestClose < ema200 * 0.99 &&
       ema20 < ema50 &&
-      (ema50 < ema200 || lowerLow || lowerHigh);
-    const trendBiasDetected: 'BULLISH' | 'BEARISH' =
-      bearishStructure || bearishMacro ? 'BEARISH' : 'BULLISH';
+      ema50 < ema200 &&
+      regressionSlopePct < 0 &&
+      !confirmedFlipToBullish;
+    const bullishMacroDominant =
+      latestClose > ema200 * 1.01 &&
+      ema20 > ema50 &&
+      ema50 > ema200 &&
+      regressionSlopePct > 0 &&
+      !confirmedFlipToBearish;
+
+    let trendBiasDetected: 'BULLISH' | 'BEARISH';
+    if (confirmedFlipToBearish && !confirmedFlipToBullish) {
+      trendBiasDetected = 'BEARISH';
+    } else if (confirmedFlipToBullish && !confirmedFlipToBearish) {
+      trendBiasDetected = 'BULLISH';
+    } else if (bearishMacroDominant) {
+      trendBiasDetected = 'BEARISH';
+    } else if (bullishMacroDominant) {
+      trendBiasDetected = 'BULLISH';
+    } else if (bearishCriteriaCount > bullishCriteriaCount && bearishCriteriaCount >= 3) {
+      trendBiasDetected = 'BEARISH';
+    } else if (bullishCriteriaCount > bearishCriteriaCount && bullishCriteriaCount >= 3) {
+      trendBiasDetected = 'BULLISH';
+    } else {
+      // Hold established trend when mathematical reversal is not genuinely proven
+      trendBiasDetected = priorTrend;
+    }
 
     const direction: 'LONG' | 'SHORT' =
       directionOverride === 'long'
@@ -23000,14 +23216,233 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     const fibAnchorMode: 'LOW_TO_HIGH' | 'HIGH_TO_LOW' =
       direction === 'SHORT' ? 'HIGH_TO_LOW' : 'LOW_TO_HIGH';
 
+    // 4. Mathematical Trend Authenticity (Real Bullish / Real Bearish vs Fake or Choppy)
+    const isBearTarget = direction === 'SHORT';
+    const bullishMathScore =
+      (ema20 > ema50 && emaSlopePct > 0 ? 1 : 0) +
+      (regressionSlopePct > 0.015 ? 1 : 0) +
+      (efficiencyRatio >= 0.15 ? 1 : 0) +
+      (windowRsi >= 46 && latestClose >= ema50 * 0.99 ? 1 : 0) +
+      (bullVolPct >= 48 ? 1 : 0);
+    const bearishMathScore =
+      (ema20 < ema50 && emaSlopePct < 0 ? 1 : 0) +
+      (regressionSlopePct < -0.015 ? 1 : 0) +
+      (efficiencyRatio >= 0.15 ? 1 : 0) +
+      (windowRsi <= 54 && latestClose <= ema50 * 1.01 ? 1 : 0) +
+      (bearVolPct >= 48 ? 1 : 0);
+
+    let trendAuthenticity: 'REAL_BULLISH' | 'REAL_BEARISH' | 'FAKE_OR_CHOPPY';
+    let trendAuthenticityLabel: string;
+    if (!isBearTarget) {
+      if (bullishMathScore >= 4 || (bullishMathScore >= 3 && bullishChochBreak && efficiencyRatio >= 0.15)) {
+        trendAuthenticity = 'REAL_BULLISH';
+        trendAuthenticityLabel = `Real Bullish (${bullishMathScore}/5 Math Verified)`;
+      } else {
+        trendAuthenticity = 'FAKE_OR_CHOPPY';
+        trendAuthenticityLabel =
+          regressionSlopePct <= 0 || bullVolPct < 44
+            ? `Fake Bullish / Trap Risk (${bullishMathScore}/5 Math)`
+            : `Choppy / Weak Bullish (${bullishMathScore}/5 Math)`;
+      }
+    } else {
+      if (bearishMathScore >= 4 || (bearishMathScore >= 3 && bearishChochBreak && efficiencyRatio >= 0.15)) {
+        trendAuthenticity = 'REAL_BEARISH';
+        trendAuthenticityLabel = `Real Bearish (${bearishMathScore}/5 Math Verified)`;
+      } else {
+        trendAuthenticity = 'FAKE_OR_CHOPPY';
+        trendAuthenticityLabel =
+          regressionSlopePct >= 0 || bearVolPct < 44
+            ? `Fake Bearish / Trap Risk (${bearishMathScore}/5 Math)`
+            : `Choppy / Weak Bearish (${bearishMathScore}/5 Math)`;
+      }
+    }
+
+    const fmtP = (v: number) => (v >= 100 ? v.toFixed(2) : v >= 1 ? v.toFixed(3) : v.toFixed(5));
+    const activeCriteriaCount = isBearTarget ? bearishCriteriaCount : bullishCriteriaCount;
+    const strengthPct = Math.min(
+      98,
+      Math.max(
+        20,
+        activeCriteriaCount * 20 +
+          (isBearTarget ? bearishMathScore * 3 : bullishMathScore * 3) +
+          (efficiencyRatio >= 0.25 ? 6 : 0)
+      )
+    );
+
+    let phase:
+      | 'BULLISH_TO_BEARISH_CONFIRMED'
+      | 'BEARISH_TO_BULLISH_CONFIRMED'
+      | 'EARLY_BEARISH_SHIFT'
+      | 'EARLY_BULLISH_SHIFT'
+      | 'UPTREND_CONTINUATION'
+      | 'DOWNTREND_CONTINUATION';
+    let isReversalConfirmed = false;
+    let reversalStatusLabel = '';
+    let summary = '';
+
+    if (isBearTarget) {
+      if (confirmedFlipToBearish && priorTrend === 'BULLISH') {
+        phase = 'BULLISH_TO_BEARISH_CONFIRMED';
+        isReversalConfirmed = true;
+        reversalStatusLabel = 'Bullish → Bearish Reversal Confirmed';
+        summary = `Reversal tervalidasi secara matematis (${bearishCriteriaCount}/4 · ER ${efficiencyRatio.toFixed(2)} · Slope ${regressionSlopePct.toFixed(2)}%/bar): candle close tembus support CHoCH $${fmtP(bullishChochRef)}, Lower High terbentuk & EMA20 di bawah EMA50.`;
+      } else if (bearishCriteriaCount >= 2 && !confirmedFlipToBearish && priorTrend === 'BULLISH') {
+        phase = 'EARLY_BEARISH_SHIFT';
+        isReversalConfirmed = false;
+        reversalStatusLabel = 'Early Bearish Shift (Awaiting CHoCH Close)';
+        summary = `Sinyal awal pelemahan (${bearishCriteriaCount}/4), belum sah berbalik arah. Tunggu candle close bersih di bawah CHoCH $${fmtP(bullishChochRef)} & slope EMA20 negatif.`;
+      } else {
+        phase = 'DOWNTREND_CONTINUATION';
+        isReversalConfirmed = trendAuthenticity === 'REAL_BEARISH';
+        reversalStatusLabel =
+          trendAuthenticity === 'REAL_BEARISH'
+            ? 'Downtrend Intact · Real Bearish'
+            : 'Downtrend / Sideways · Fake Bounce Filter';
+        summary = `Struktur masih berada di fase bearish di bawah resistance CHoCH $${fmtP(bearishChochRef)} (ER ${efficiencyRatio.toFixed(2)}, Bear Vol ${bearVolPct}%). Belum ada validasi reversal bullish.`;
+      }
+    } else {
+      if (confirmedFlipToBullish && priorTrend === 'BEARISH') {
+        phase = 'BEARISH_TO_BULLISH_CONFIRMED';
+        isReversalConfirmed = true;
+        reversalStatusLabel = 'Bearish → Bullish Reversal Confirmed';
+        summary = `Reversal tervalidasi secara matematis (${bullishCriteriaCount}/4 · ER ${efficiencyRatio.toFixed(2)} · Slope +${regressionSlopePct.toFixed(2)}%/bar): candle close breakout di atas CHoCH $${fmtP(bearishChochRef)}, Higher Low terjaga & EMA20 di atas EMA50.`;
+      } else if (bullishCriteriaCount >= 2 && !confirmedFlipToBullish && priorTrend === 'BEARISH') {
+        phase = 'EARLY_BULLISH_SHIFT';
+        isReversalConfirmed = false;
+        reversalStatusLabel = 'Early Bullish Shift (Awaiting CHoCH Close)';
+        summary = `Pantulan awal (${bullishCriteriaCount}/4), belum sah berbalik arah. Tunggu candle close breakout di atas CHoCH $${fmtP(bearishChochRef)} agar tidak terjebak bull trap.`;
+      } else {
+        phase = 'UPTREND_CONTINUATION';
+        isReversalConfirmed = trendAuthenticity === 'REAL_BULLISH';
+        reversalStatusLabel =
+          trendAuthenticity === 'REAL_BULLISH'
+            ? 'Uptrend Intact · Real Bullish'
+            : 'Uptrend Warning · Weak / Choppy Trend';
+        summary = `Struktur utama bullish di atas support CHoCH $${fmtP(bullishChochRef)} (ER ${efficiencyRatio.toFixed(2)}, Bull Vol ${bullVolPct}%). Belum ada reversal bearish yang valid.`;
+      }
+    }
+
+    if (directionOverride === 'short' && trendBiasDetected === 'BULLISH' && bearishCriteriaCount < 3) {
+      phase = bearishCriteriaCount >= 2 ? 'EARLY_BEARISH_SHIFT' : 'UPTREND_CONTINUATION';
+      isReversalConfirmed = false;
+      reversalStatusLabel = `Manual Short · Reversal Belum Valid (${bearishCriteriaCount}/4)`;
+      summary = `Mode Short manual aktif, tetapi validasi math menunjukkan tren masih Bullish (${bearishCriteriaCount}/4 syarat reversal). Tunggu candle close di bawah $${fmtP(bullishChochRef)}.`;
+    } else if (directionOverride === 'long' && trendBiasDetected === 'BEARISH' && bullishCriteriaCount < 3) {
+      phase = bullishCriteriaCount >= 2 ? 'EARLY_BULLISH_SHIFT' : 'DOWNTREND_CONTINUATION';
+      isReversalConfirmed = false;
+      reversalStatusLabel = `Manual Long · Reversal Belum Valid (${bullishCriteriaCount}/4)`;
+      summary = `Mode Long manual aktif, tetapi validasi math menunjukkan tren masih Bearish (${bullishCriteriaCount}/4 syarat reversal). Tunggu breakout di atas $${fmtP(bearishChochRef)}.`;
+    }
+
+    const chochLevelPrice = isBearTarget ? bullishChochRef : bearishChochRef;
+    const reversalPivotPrice = isBearTarget
+      ? latestPivotHigh?.price ?? recentQuarterHigh
+      : latestPivotLow?.price ?? recentQuarterLow;
+    const reversalPivotTimestamp = isBearTarget
+      ? latestPivotHigh?.timestamp ?? swingWindow[Math.max(0, n - 4)]?.timestamp
+      : latestPivotLow?.timestamp ?? swingWindow[Math.max(0, n - 4)]?.timestamp;
+    const previousPivotPrice = isBearTarget ? swingHigh : swingLow;
+    const invalidationPrice = isBearTarget ? swingHigh : swingLow;
+
+    const criteria = isBearTarget
+      ? [
+          {
+            key: 'structure_break' as const,
+            label: 'CHoCH Close Break',
+            passed: bearishChochBreak,
+            detail: `Close < $${fmtP(bullishChochRef)}`,
+          },
+          {
+            key: 'pivot_shift' as const,
+            label: 'Lower High Pivot',
+            passed: bearishPivotShift,
+            detail: `LH $${fmtP(latestPivotHigh?.price ?? recentQuarterHigh)} < High $${fmtP(swingHigh)}`,
+          },
+          {
+            key: 'ema_alignment' as const,
+            label: 'EMA20 < EMA50 & Slope',
+            passed: bearishEmaShift,
+            detail: `Slope ${emaSlopePct >= 0 ? '+' : ''}${emaSlopePct.toFixed(2)}%`,
+          },
+          {
+            key: 'momentum_confirm' as const,
+            label: 'Math Momentum & Vol',
+            passed: bearishMomentumConfirm,
+            detail: `RSI ${windowRsi.toFixed(0)} · BearVol ${bearVolPct}%`,
+          },
+        ]
+      : [
+          {
+            key: 'structure_break' as const,
+            label: 'CHoCH Close Break',
+            passed: bullishChochBreak,
+            detail: `Close > $${fmtP(bearishChochRef)}`,
+          },
+          {
+            key: 'pivot_shift' as const,
+            label: 'Higher Low Pivot',
+            passed: bullishPivotShift,
+            detail: `HL $${fmtP(latestPivotLow?.price ?? recentQuarterLow)} > Low $${fmtP(swingLow)}`,
+          },
+          {
+            key: 'ema_alignment' as const,
+            label: 'EMA20 > EMA50 & Slope',
+            passed: bullishEmaShift,
+            detail: `Slope ${emaSlopePct >= 0 ? '+' : ''}${emaSlopePct.toFixed(2)}%`,
+          },
+          {
+            key: 'momentum_confirm' as const,
+            label: 'Math Momentum & Vol',
+            passed: bullishMomentumConfirm,
+            detail: `RSI ${windowRsi.toFixed(0)} · BullVol ${bullVolPct}%`,
+          },
+        ];
+
+    const revFromTrend: 'BULLISH' | 'BEARISH' =
+      phase === 'BULLISH_TO_BEARISH_CONFIRMED' ||
+      phase === 'EARLY_BEARISH_SHIFT' ||
+      phase === 'UPTREND_CONTINUATION'
+        ? 'BULLISH'
+        : 'BEARISH';
+    const revToTrend: 'BULLISH' | 'BEARISH' =
+      phase === 'BEARISH_TO_BULLISH_CONFIRMED' ||
+      phase === 'EARLY_BULLISH_SHIFT' ||
+      phase === 'UPTREND_CONTINUATION'
+        ? 'BULLISH'
+        : 'BEARISH';
+
+    const reversalAnalysis = {
+      phase,
+      fromTrend: revFromTrend,
+      toTrend: revToTrend,
+      isReversalConfirmed,
+      trendAuthenticity,
+      trendAuthenticityLabel,
+      mathMetrics: {
+        efficiencyRatio,
+        regressionSlopePct,
+        emaSlopePct,
+        rsi14: Number(windowRsi.toFixed(1)),
+        stochK: windowStochK,
+        directionalVolumePct: isBearTarget ? bearVolPct : bullVolPct,
+      },
+      reversalStatusLabel,
+      reversalStrengthPct: strengthPct,
+      passedCriteriaCount: activeCriteriaCount,
+      totalCriteriaCount: 4,
+      chochLevelPrice,
+      reversalPivotPrice,
+      reversalPivotTimestamp,
+      previousPivotPrice,
+      invalidationPrice,
+      summary,
+      criteria,
+    };
+
     const trendDetectionReason =
       direction === 'SHORT'
-        ? directionOverride === 'short'
-          ? `Short mode active (${trendBiasDetected === 'BEARISH' ? 'Bearish trend confirmed' : 'Manual Short override'}) · Fib anchored High → Low.`
-          : `Bearish trend auto-detected (${highBeforeLow ? 'High → Low impulse' : 'Lower Highs'} & below macro EMA) · Fib auto-anchored High → Low for Short.`
-        : directionOverride === 'long'
-        ? `Long mode active (${trendBiasDetected === 'BULLISH' ? 'Bullish trend confirmed' : 'Manual Long override'}) · Fib anchored Low → High.`
-        : `Bullish trend auto-detected (${swingLowIdx < swingHighIdx ? 'Low → High impulse' : 'Higher Lows'} & support intact) · Fib auto-anchored Low → High for Long.`;
+        ? `${trendAuthenticityLabel} · ${reversalStatusLabel} (${bearishCriteriaCount}/4) · Fib High → Low.`
+        : `${trendAuthenticityLabel} · ${reversalStatusLabel} (${bullishCriteriaCount}/4) · Fib Low → High.`;
 
     return {
       swingHigh,
@@ -23024,6 +23459,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       direction,
       fibAnchorMode,
       trendDetectionReason,
+      reversalAnalysis,
     };
   }
 
@@ -23082,7 +23518,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     const ema50 = ema50Arr[ema50Arr.length - 1] ?? priceUsd;
     const ema200 = ema200Arr[ema200Arr.length - 1] ?? priceUsd;
 
-    // Swing High & Swing Low window + Automatic Trend Detection (Long Low->High vs Short High->Low)
+    // Swing High & Swing Low window + Automatic Trend Detection & Reversal Validation
     const lookbackBars = Math.min(candles.length, timeframe === '1d' ? 90 : timeframe === '4h' ? 96 : 120);
     const swingWindow = candles.slice(-lookbackBars);
     const trendInfo = detectSwingWindowTrend(
@@ -23094,7 +23530,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       directionOverride
     );
 
-    const { swingHigh, swingLow, higherLowIntact, lowerHighIntact, trendBiasDetected, direction, fibAnchorMode, trendDetectionReason } =
+    const { swingHigh, swingLow, higherLowIntact, lowerHighIntact, trendBiasDetected, direction, fibAnchorMode, trendDetectionReason, reversalAnalysis } =
       trendInfo;
     const isShort = direction === 'SHORT';
     const range = Math.max(1e-12, swingHigh - swingLow);
@@ -23407,6 +23843,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       score += 8;
     }
     if (!trendIntact) score -= 22;
+    if (reversalAnalysis.trendAuthenticity === 'FAKE_OR_CHOPPY') score -= 14;
     if (isShort ? stochasticK <= 25 : stochasticK >= 75) score -= 12;
     const swingScore = Math.round(Math.min(99, Math.max(5, score)));
 
@@ -23492,6 +23929,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       fibAnchorMode,
       trendBiasDetected,
       trendDetectionReason,
+      reversalAnalysis,
       priceUsd,
       priceChange24h,
       volume24hUsd,

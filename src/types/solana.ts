@@ -1626,6 +1626,53 @@ export type SwingTradeDirection = 'LONG' | 'SHORT';
 export type SwingDirectionFilter = 'auto' | 'long' | 'short';
 export type SwingFibAnchorMode = 'LOW_TO_HIGH' | 'HIGH_TO_LOW';
 
+export type SwingReversalPhase =
+  | 'BULLISH_TO_BEARISH_CONFIRMED'
+  | 'BEARISH_TO_BULLISH_CONFIRMED'
+  | 'EARLY_BEARISH_SHIFT'
+  | 'EARLY_BULLISH_SHIFT'
+  | 'UPTREND_CONTINUATION'
+  | 'DOWNTREND_CONTINUATION';
+
+export type SwingTrendAuthenticity = 'REAL_BULLISH' | 'REAL_BEARISH' | 'FAKE_OR_CHOPPY';
+
+export interface SwingReversalCriterion {
+  key: 'structure_break' | 'pivot_shift' | 'ema_alignment' | 'momentum_confirm';
+  label: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface SwingReversalMathMetrics {
+  efficiencyRatio: number;
+  regressionSlopePct: number;
+  emaSlopePct: number;
+  rsi14: number;
+  stochK: number;
+  directionalVolumePct: number;
+}
+
+export interface SwingReversalAnalysis {
+  phase: SwingReversalPhase;
+  fromTrend: 'BULLISH' | 'BEARISH';
+  toTrend: 'BULLISH' | 'BEARISH';
+  isReversalConfirmed: boolean;
+  trendAuthenticity?: SwingTrendAuthenticity;
+  trendAuthenticityLabel?: string;
+  mathMetrics?: SwingReversalMathMetrics;
+  reversalStatusLabel: string;
+  reversalStrengthPct: number;
+  passedCriteriaCount: number;
+  totalCriteriaCount: number;
+  chochLevelPrice: number;
+  reversalPivotPrice: number;
+  reversalPivotTimestamp?: number;
+  previousPivotPrice: number;
+  invalidationPrice: number;
+  summary: string;
+  criteria: SwingReversalCriterion[];
+}
+
 export interface SwingFibonacciLevels {
   direction?: SwingTradeDirection;
   fibAnchorMode?: SwingFibAnchorMode;
@@ -1734,6 +1781,7 @@ export interface SwingTradeCandidate {
   fibAnchorMode?: SwingFibAnchorMode;
   trendBiasDetected?: 'BULLISH' | 'BEARISH';
   trendDetectionReason?: string;
+  reversalAnalysis?: SwingReversalAnalysis;
   priceUsd: number;
   priceChange24h: number;
   volume24hUsd: number;

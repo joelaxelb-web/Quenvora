@@ -732,6 +732,89 @@ html[data-holiday-theme='moonlit_night'] .qv-moon-cap::after {
   filter: drop-shadow(0 0 4px rgba(253, 230, 138, 0.75));
 }
 
+/* Swing Trade Fibonacci 0.618 & 0.786 Retracement Glowing Pulse & Entry/Exit Transitions */
+@keyframes qv-fib-glow-gold {
+  0%, 100% {
+    opacity: 0.78;
+    box-shadow:
+      0 0 6px rgba(234, 179, 8, 0.55),
+      0 0 14px rgba(250, 204, 21, 0.28);
+  }
+  50% {
+    opacity: 1;
+    box-shadow:
+      0 0 10px rgba(250, 204, 21, 0.92),
+      0 0 22px rgba(234, 179, 8, 0.52);
+  }
+}
+
+@keyframes qv-fib-glow-orange {
+  0%, 100% {
+    opacity: 0.75;
+    box-shadow:
+      0 0 6px rgba(249, 115, 22, 0.5),
+      0 0 14px rgba(251, 146, 60, 0.26);
+  }
+  50% {
+    opacity: 1;
+    box-shadow:
+      0 0 10px rgba(251, 146, 60, 0.9),
+      0 0 20px rgba(249, 115, 22, 0.5);
+  }
+}
+
+@keyframes qv-fib-band-breathe {
+  0%, 100% {
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.qv-fib-line-618 {
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    rgba(250, 204, 21, 0.2) 0%,
+    rgba(250, 204, 21, 0.98) 18%,
+    rgba(254, 240, 138, 1) 50%,
+    rgba(250, 204, 21, 0.98) 82%,
+    rgba(250, 204, 21, 0.25) 100%
+  );
+  transform-origin: center;
+  transition:
+    opacity 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 360ms cubic-bezier(0.16, 1, 0.3, 1),
+    top 200ms ease-out;
+  animation: qv-fib-glow-gold 2.4s ease-in-out infinite;
+}
+
+.qv-fib-line-786 {
+  height: 2px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(251, 146, 60, 0.96) 0px,
+    rgba(251, 146, 60, 0.96) 10px,
+    rgba(251, 146, 60, 0.12) 10px,
+    rgba(251, 146, 60, 0.12) 16px
+  );
+  transform-origin: center;
+  transition:
+    opacity 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 360ms cubic-bezier(0.16, 1, 0.3, 1),
+    top 200ms ease-out;
+  animation: qv-fib-glow-orange 2.8s ease-in-out infinite;
+}
+
+.qv-fib-zone-pulse {
+  transition:
+    opacity 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    top 200ms ease-out,
+    height 200ms ease-out;
+  animation: qv-fib-band-breathe 3s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -759,7 +842,10 @@ html[data-holiday-theme='moonlit_night'] .qv-moon-cap::after {
   .qv-moon-fly i,
   .qv-moon-shooting-star,
   .qv-moon-halo-pulse,
-  .qv-moon-mote {
+  .qv-moon-mote,
+  .qv-fib-line-618,
+  .qv-fib-line-786,
+  .qv-fib-zone-pulse {
     animation: none !important;
   }
 }

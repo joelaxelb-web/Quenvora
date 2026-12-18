@@ -338,6 +338,26 @@ function computeAbcWavePoints(
       });
     }
 
+    const revShort = candidate.reversalAnalysis;
+    if (revShort?.reversalPivotTimestamp) {
+      const revSec = Math.floor(revShort.reversalPivotTimestamp / 1000);
+      const matchingCandle = normalizedCandles.reduce((best, cur) =>
+        Math.abs(Number(cur.time) - revSec) < Math.abs(Number(best.time) - revSec) ? cur : best
+      );
+      const revTime = matchingCandle.time;
+      const collides = candleMarkers.some((m) => Number(m.time) === Number(revTime));
+      if (!collides && revShort.isReversalConfirmed && revShort.phase === 'BULLISH_TO_BEARISH_CONFIRMED') {
+        candleMarkers.push({
+          time: revTime,
+          position: 'aboveBar',
+          color: '#f472b6',
+          shape: 'arrowDown',
+          text: `REV↓ LH ${formatSwingPrice(revShort.reversalPivotPrice)}`,
+        });
+      }
+    }
+    candleMarkers.sort((a, b) => Number(a.time) - Number(b.time));
+
     return { wavePoints, candleMarkers, waveMarkers, entryPrice };
   }
 
@@ -453,6 +473,30 @@ function computeAbcWavePoints(
     });
   }
 
+  // Optional Reversal Pivot Marker (strictly sorted & non-colliding with A/B candle markers)
+  const rev = candidate.reversalAnalysis;
+  if (rev?.reversalPivotTimestamp) {
+    const revSec = Math.floor(rev.reversalPivotTimestamp / 1000);
+    const matchingCandle = normalizedCandles.reduce((best, cur) =>
+      Math.abs(Number(cur.time) - revSec) < Math.abs(Number(best.time) - revSec) ? cur : best
+    );
+    const revTime = matchingCandle.time;
+    const collides = candleMarkers.some((m) => Number(m.time) === Number(revTime));
+    if (!collides && rev.isReversalConfirmed && (rev.phase === 'BEARISH_TO_BULLISH_CONFIRMED' || rev.phase === 'BULLISH_TO_BEARISH_CONFIRMED')) {
+      candleMarkers.push({
+        time: revTime,
+        position: rev.phase === 'BEARISH_TO_BULLISH_CONFIRMED' ? 'belowBar' : 'aboveBar',
+        color: rev.phase === 'BEARISH_TO_BULLISH_CONFIRMED' ? '#38bdf8' : '#f472b6',
+        shape: rev.phase === 'BEARISH_TO_BULLISH_CONFIRMED' ? 'arrowUp' : 'arrowDown',
+        text:
+          rev.phase === 'BEARISH_TO_BULLISH_CONFIRMED'
+            ? `REV↑ HL ${formatSwingPrice(rev.reversalPivotPrice)}`
+            : `REV↓ LH ${formatSwingPrice(rev.reversalPivotPrice)}`,
+      });
+    }
+  }
+  candleMarkers.sort((a, b) => Number(a.time) - Number(b.time));
+
   return { wavePoints, candleMarkers, waveMarkers, entryPrice };
 }
 
@@ -493,7 +537,15 @@ const SwingFibStochChart: React.FC<{
     targetBox: OverlayZoneBox | null;
     entryBox: OverlayZoneBox | null;
     entryLineTopPx: number | null;
-  }>({ targetBox: null, entryBox: null, entryLineTopPx: null });
+    fib618TopPx: number | null;
+    fib786TopPx: number | null;
+  }>({
+    targetBox: null,
+    entryBox: null,
+    entryLineTopPx: null,
+    fib618TopPx: null,
+    fib786TopPx: null,
+  });
 
   const latestCandidateRef = useRef<SwingTradeCandidate>(candidate);
   latestCandidateRef.current = candidate;
@@ -519,6 +571,8 @@ const SwingFibStochChart: React.FC<{
     const entryTopY = cs.priceToCoordinate(entryBandHigh);
     const entryBotY = cs.priceToCoordinate(entryBandLow);
     const entryExactY = cs.priceToCoordinate(entryPrice);
+    const fib618Y = cs.priceToCoordinate(c.fib.fib618);
+    const fib786Y = cs.priceToCoordinate(c.fib.fib786);
 
     const targetBox =
       tpTopY !== null && tpBotY !== null
@@ -540,6 +594,8 @@ const SwingFibStochChart: React.FC<{
       targetBox,
       entryBox,
       entryLineTopPx: entryExactY !== null ? Number(entryExactY) : null,
+      fib618TopPx: fib618Y !== null ? Number(fib618Y) : null,
+      fib786TopPx: fib786Y !== null ? Number(fib786Y) : null,
     });
   }, []);
 
@@ -1002,6 +1058,18 @@ const SwingFibStochChart: React.FC<{
         lineWidth: 1,
         priority: 38,
       },
+      ...(candidate.reversalAnalysis && Number.isFinite(candidate.reversalAnalysis.chochLevelPrice) && candidate.reversalAnalysis.chochLevelPrice > 0
+        ? [
+            {
+              price: candidate.reversalAnalysis.chochLevelPrice,
+              title: 'CHoCH',
+              color: isShortChart ? '#f472b6' : '#38bdf8',
+              style: LineStyle.SparseDotted,
+              lineWidth: 1 as const,
+              priority: 74,
+            },
+          ]
+        : []),
     ];
 
     for (const overlay of mtfOverlays) {
@@ -1259,10 +1327,12 @@ const SwingFibStochChart: React.FC<{
           {zoneBoxes.entryBox && (
             <div
               aria-hidden="true"
-              className={`pointer-events-none absolute left-0 right-[92px] border-y ${
+              className={`qv-fib-zone-pulse pointer-events-none absolute left-0 right-[92px] border-y ${
                 isShort
                   ? 'border-rose-400/35 bg-rose-500/10'
                   : 'border-emerald-400/35 bg-emerald-500/10'
+              } ${
+                fibVisibility.f618 || fibVisibility.f786 ? 'opacity-100' : 'opacity-0'
               }`}
               style={{
                 top: `${Math.max(4, zoneBoxes.entryBox.topPx)}px`,
@@ -1270,6 +1340,32 @@ const SwingFibStochChart: React.FC<{
               }}
             />
           )}
+
+          {/* Animated Glowing Pulse & Smooth Entry/Exit Overlay for Fib 0.618 */}
+          {zoneBoxes.fib618TopPx !== null &&
+            zoneBoxes.fib618TopPx >= 4 &&
+            zoneBoxes.fib618TopPx <= height - 118 && (
+              <div
+                aria-hidden="true"
+                className={`qv-fib-line-618 pointer-events-none absolute left-0 right-[92px] z-[2] ${
+                  fibVisibility.f618 ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-90'
+                }`}
+                style={{ top: `${Math.round(zoneBoxes.fib618TopPx) - 1}px` }}
+              />
+            )}
+
+          {/* Animated Glowing Pulse & Smooth Entry/Exit Overlay for Fib 0.786 */}
+          {zoneBoxes.fib786TopPx !== null &&
+            zoneBoxes.fib786TopPx >= 4 &&
+            zoneBoxes.fib786TopPx <= height - 118 && (
+              <div
+                aria-hidden="true"
+                className={`qv-fib-line-786 pointer-events-none absolute left-0 right-[92px] z-[2] ${
+                  fibVisibility.f786 ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-90'
+                }`}
+                style={{ top: `${Math.round(zoneBoxes.fib786TopPx) - 1}px` }}
+              />
+            )}
         </div>
 
         {/* Dedicated Non-Overlapping Fibonacci & Price Retracement Grid */}
@@ -1361,6 +1457,11 @@ const SwingFibStochChart: React.FC<{
               - - TL Low ({swingTrendSummary.support.bias})
             </span>
           )}
+          {candidate.reversalAnalysis && (
+            <span className={isShort ? 'text-pink-300' : 'text-sky-300'}>
+              ┈ CHoCH ({formatSwingPrice(candidate.reversalAnalysis.chochLevelPrice)})
+            </span>
+          )}
           {mtfOverlays.map((ov) => (
             <span key={ov.tfKey} style={{ color: ov.color }}>
               ┈ [{ov.label}]
@@ -1371,6 +1472,142 @@ const SwingFibStochChart: React.FC<{
           {candidate.fib.currentFibZone}
         </span>
       </div>
+
+      {/* Row 4: Clean Trend Reversal Validation & Structure Analysis Card */}
+      {candidate.reversalAnalysis && (() => {
+        const rev = candidate.reversalAnalysis;
+        const isBullConfirm = rev.phase === 'BEARISH_TO_BULLISH_CONFIRMED';
+        const isBearConfirm = rev.phase === 'BULLISH_TO_BEARISH_CONFIRMED';
+        const isEarlyShift =
+          rev.phase === 'EARLY_BEARISH_SHIFT' || rev.phase === 'EARLY_BULLISH_SHIFT';
+        const containerTone = isBullConfirm
+          ? 'border-emerald-500/35 bg-[#0C1520]'
+          : isBearConfirm
+          ? 'border-rose-500/35 bg-[#160F1A]'
+          : isEarlyShift
+          ? 'border-amber-500/35 bg-[#15130E]'
+          : 'border-slate-800/90 bg-[#0F1623]';
+        const badgeTone = isBullConfirm
+          ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300'
+          : isBearConfirm
+          ? 'border-rose-500/45 bg-rose-500/15 text-rose-300'
+          : isEarlyShift
+          ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
+          : isShort
+          ? 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+          : 'border-cyan-500/30 bg-cyan-500/10 text-cyan-200';
+
+        return (
+          <div className={`rounded-lg border p-3 space-y-2.5 ${containerTone}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[11px] font-semibold ${badgeTone}`}
+                >
+                  {rev.toTrend === 'BEARISH' ? (
+                    <TrendingDown className="h-3.5 w-3.5 shrink-0" />
+                  ) : (
+                    <TrendingUp className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span>{rev.reversalStatusLabel}</span>
+                </span>
+                {rev.trendAuthenticityLabel && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                      rev.trendAuthenticity === 'REAL_BULLISH'
+                        ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300'
+                        : rev.trendAuthenticity === 'REAL_BEARISH'
+                        ? 'border-rose-500/45 bg-rose-500/15 text-rose-300'
+                        : 'border-amber-500/45 bg-amber-500/15 text-amber-200'
+                    }`}
+                  >
+                    {rev.trendAuthenticityLabel}
+                  </span>
+                )}
+                <span className="font-mono text-[11px] text-slate-400">
+                  {rev.fromTrend} → {rev.toTrend}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums">
+                <span className="rounded border border-slate-700/80 bg-[#090D16] px-2 py-0.5 text-slate-200">
+                  Validasi: <strong>{rev.passedCriteriaCount}/{rev.totalCriteriaCount}</strong> ({rev.reversalStrengthPct}%)
+                </span>
+                <span className="rounded border border-slate-700/80 bg-[#090D16] px-2 py-0.5 text-sky-300">
+                  CHoCH: {formatSwingPrice(rev.chochLevelPrice)}
+                </span>
+              </div>
+            </div>
+
+            {rev.mathMetrics && (
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] tabular-nums text-slate-300">
+                <span className="rounded border border-slate-800 bg-[#090D16] px-2 py-0.5">
+                  Eff. Ratio: <strong className={rev.mathMetrics.efficiencyRatio >= 0.15 ? 'text-cyan-300' : 'text-amber-300'}>{rev.mathMetrics.efficiencyRatio.toFixed(2)}</strong>
+                </span>
+                <span className="rounded border border-slate-800 bg-[#090D16] px-2 py-0.5">
+                  OLS Slope: <strong className={rev.mathMetrics.regressionSlopePct >= 0 ? 'text-emerald-300' : 'text-rose-300'}>{rev.mathMetrics.regressionSlopePct >= 0 ? '+' : ''}{rev.mathMetrics.regressionSlopePct.toFixed(2)}%/bar</strong>
+                </span>
+                <span className="rounded border border-slate-800 bg-[#090D16] px-2 py-0.5">
+                  EMA20 Slope: <strong className={rev.mathMetrics.emaSlopePct >= 0 ? 'text-emerald-300' : 'text-rose-300'}>{rev.mathMetrics.emaSlopePct >= 0 ? '+' : ''}{rev.mathMetrics.emaSlopePct.toFixed(2)}%</strong>
+                </span>
+                <span className="rounded border border-slate-800 bg-[#090D16] px-2 py-0.5">
+                  Dir Vol: <strong className={rev.mathMetrics.directionalVolumePct >= 48 ? 'text-cyan-300' : 'text-amber-300'}>{rev.mathMetrics.directionalVolumePct}%</strong>
+                </span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {rev.criteria.map((cr) => (
+                <div
+                  key={cr.key}
+                  className={`rounded-md border px-2.5 py-1.5 min-w-0 ${
+                    cr.passed
+                      ? isShort
+                        ? 'border-rose-500/35 bg-rose-500/10'
+                        : 'border-emerald-500/35 bg-emerald-500/10'
+                      : 'border-slate-800 bg-[#090D16]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span
+                      className={`text-[11px] font-semibold truncate ${
+                        cr.passed
+                          ? isShort
+                            ? 'text-rose-200'
+                            : 'text-emerald-200'
+                          : 'text-slate-400'
+                      }`}
+                    >
+                      {cr.label}
+                    </span>
+                    <span
+                      className={`font-mono text-[10px] font-bold shrink-0 ${
+                        cr.passed
+                          ? isShort
+                            ? 'text-rose-300'
+                            : 'text-emerald-300'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      {cr.passed ? 'OK' : 'WAIT'}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 font-mono text-[10px] text-slate-400 truncate tabular-nums">
+                    {cr.detail}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <p className="text-xs leading-relaxed text-slate-300">
+              {rev.summary}{' '}
+              <span className="font-mono text-[11px] text-slate-400">
+                (Invalidation: {formatSwingPrice(rev.invalidationPrice)})
+              </span>
+            </p>
+          </div>
+        );
+      })()}
     </div>
   );
 };
@@ -2117,6 +2354,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
   const [filterMode, setFilterMode] = useState<SwingFilterMode>('all');
   const [platformFilter, setPlatformFilter] = useState<SwingPlatformFilter>('all');
   const [sortMode, setSortMode] = useState<SwingSortMode>('score');
+  const [minVolumeFilter, setMinVolumeFilter] = useState<'all' | '100k' | '500k' | '1m' | '10m'>('all');
   const [searchInput, setSearchInput] = useState('');
   const [activeCustomSymbol, setActiveCustomSymbol] = useState('');
 
@@ -2442,6 +2680,20 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
         }
       }
 
+      if (minVolumeFilter !== 'all') {
+        const minUsd =
+          minVolumeFilter === '100k'
+            ? 100_000
+            : minVolumeFilter === '500k'
+            ? 500_000
+            : minVolumeFilter === '1m'
+            ? 1_000_000
+            : 10_000_000;
+        if (!Number.isFinite(c.volume24hUsd) || c.volume24hUsd < minUsd) {
+          return false;
+        }
+      }
+
       const isOscOk = Boolean(
         c.isOscillatorConfirmed ??
           (c.direction === 'SHORT'
@@ -2483,7 +2735,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
       }
       return b.swingScore - a.swingScore;
     });
-  }, [candidates, filterMode, platformFilter, searchInput, sortMode]);
+  }, [candidates, filterMode, minVolumeFilter, platformFilter, searchInput, sortMode]);
 
   const selectedCandidate = useMemo(() => {
     if (liveCandidate && liveCandidate.symbol === selectedSymbol && liveCandidate.timeframe === timeframe) {
@@ -3164,6 +3416,30 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
+                  <label htmlFor="swing-volume-filter" className="text-[11px] text-slate-400">
+                    24h Vol:
+                  </label>
+                  <select
+                    id="swing-volume-filter"
+                    value={minVolumeFilter}
+                    onChange={(e) =>
+                      setMinVolumeFilter(
+                        e.target.value as 'all' | '100k' | '500k' | '1m' | '10m'
+                      )
+                    }
+                    className={`w-full sm:w-auto max-w-full min-w-0 rounded border px-2 py-1 text-[11px] font-medium focus:border-cyan-500/50 focus:outline-none ${
+                      minVolumeFilter !== 'all'
+                        ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200'
+                        : 'border-slate-700 bg-[#0F1623] text-slate-200'
+                    }`}
+                  >
+                    <option value="all">All 24h Volumes</option>
+                    <option value="100k">&gt; $100K 24h Vol</option>
+                    <option value="500k">&gt; $500K 24h Vol</option>
+                    <option value="1m">&gt; $1M 24h Vol</option>
+                    <option value="10m">&gt; $10M 24h Vol</option>
+                  </select>
+
                   <label htmlFor="swing-sort-mode" className="text-[11px] text-slate-400">
                     Sort:
                   </label>
@@ -3351,6 +3627,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   onClick={() => {
                     setFilterMode('all');
                     setPlatformFilter('all');
+                    setMinVolumeFilter('all');
                     setSearchInput('');
                   }}
                   className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/25"
@@ -3402,6 +3679,19 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                             >
                               {isShortItem ? 'SHORT' : 'LONG'}
                             </span>
+                            {(item.reversalAnalysis?.phase === 'BULLISH_TO_BEARISH_CONFIRMED' ||
+                              item.reversalAnalysis?.phase === 'BEARISH_TO_BULLISH_CONFIRMED') && (
+                              <span
+                                className={`rounded border px-1 py-0.5 font-mono text-[9px] font-bold uppercase ${
+                                  item.reversalAnalysis.phase === 'BULLISH_TO_BEARISH_CONFIRMED'
+                                    ? 'border-pink-500/45 bg-pink-500/15 text-pink-300'
+                                    : 'border-sky-500/45 bg-sky-500/15 text-sky-300'
+                                }`}
+                                title={item.reversalAnalysis.reversalStatusLabel}
+                              >
+                                {item.reversalAnalysis.phase === 'BULLISH_TO_BEARISH_CONFIRMED' ? 'REV↓' : 'REV↑'}
+                              </span>
+                            )}
                             {item.qualifiesSafeFibOversoldEntry && (
                               <CheckCircle2
                                 className={`h-3.5 w-3.5 shrink-0 ${
