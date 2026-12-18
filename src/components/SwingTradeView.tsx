@@ -198,6 +198,15 @@ interface OverlayZoneBox {
   heightPx: number;
 }
 
+function normalizeCoinIdentifier(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.length >= 24 && /^[A-Za-z0-9]+$/.test(trimmed)) {
+    return trimmed;
+  }
+  return trimmed.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
 function getSwingEntryPrice(candidate: SwingTradeCandidate): number {
   if (
     typeof candidate.recommendedEntryPrice === 'number' &&
@@ -224,197 +233,260 @@ function computeAbcWavePoints(
     return { wavePoints: [], candleMarkers: [], waveMarkers: [], entryPrice };
   }
 
-  const lastTime = Number(normalizedCandles[normalizedCandles.length - 1].time);
-  const prevTime = Number(normalizedCandles[Math.max(0, normalizedCandles.length - 2)].time);
+  const lastIdx = normalizedCandles.length - 1;
+  const lastCandle = normalizedCandles[lastIdx];
+  const lastTime = Number(lastCandle.time);
+  const prevTime = Number(normalizedCandles[Math.max(0, lastIdx - 1)].time);
   const stepSec = Math.max(60, lastTime - prevTime || 14400);
+  const spotPrice = candidate.priceUsd > 0 ? candidate.priceUsd : lastCandle.close;
+
+  // Anchor High and Low to candles matching candidate's swing High & Low
+  let highIdx = 0;
+  let maxHigh = -Infinity;
+  let lowIdx = 0;
+  let minLow = Infinity;
+  for (let i = 0; i < normalizedCandles.length; i++) {
+    if (normalizedCandles[i].high > maxHigh) {
+      maxHigh = normalizedCandles[i].high;
+      highIdx = i;
+    }
+    if (normalizedCandles[i].low < minLow) {
+      minLow = normalizedCandles[i].low;
+      lowIdx = i;
+    }
+  }
+  const highPrice = normalizedCandles[highIdx].high;
+  const lowPrice = normalizedCandles[lowIdx].low;
+  const swingSpan = Math.max(1e-12, highPrice - lowPrice);
+
+  const nearEntry = Math.abs(spotPrice - entryPrice) / Math.max(1e-12, entryPrice) <= 0.015;
+  const isEntryAtSpot =
+    candidate.entryActionStatus === 'ENTRY_NOW' || candidate.fib.inFib618To786 || nearEntry;
+
+  const rawPoints: Array<{ time: Time; value: number }> = [];
+  const candleMarkers: SeriesMarker<Time>[] = [];
+  const waveMarkers: SeriesMarker<Time>[] = [];
 
   if (isShort) {
-    let aIdx = 0;
-    let aLow = Infinity;
-    for (let i = 0; i < normalizedCandles.length; i++) {
-      if (normalizedCandles[i].low < aLow) {
-        aLow = normalizedCandles[i].low;
-        aIdx = i;
-      }
-    }
-
-    // Origin high before Swing Low A (or earliest local high if A is near start)
-    let originIdx = 0;
-    let originHigh = -Infinity;
-    const originEnd = Math.max(2, aIdx);
-    for (let i = 0; i < originEnd; i++) {
-      if (normalizedCandles[i].high > originHigh) {
-        originHigh = normalizedCandles[i].high;
-        originIdx = i;
-      }
-    }
-
-    // Wave B relief bounce pivot after A
-    let bIdx = normalizedCandles.length - 1;
-    let bHigh = -Infinity;
-    if (aIdx < normalizedCandles.length - 2) {
-      for (let i = aIdx + 1; i < normalizedCandles.length; i++) {
-        if (normalizedCandles[i].high > bHigh) {
-          bHigh = normalizedCandles[i].high;
-          bIdx = i;
+    // Check if there was a meaningful drop AFTER global highIdx when lowIdx came earlier in the window
+    let postHighLowIdx = -1;
+    let postHighMinLow = Infinity;
+    if (lowIdx < highIdx && highIdx < lastIdx - 2) {
+      for (let i = highIdx + 1; i < lastIdx; i++) {
+        if (normalizedCandles[i].low < postHighMinLow) {
+          postHighMinLow = normalizedCandles[i].low;
+          postHighLowIdx = i;
         }
       }
-    } else {
-      bHigh = normalizedCandles[bIdx].high;
     }
+    const hasPostHighImpulse =
+      postHighLowIdx > highIdx && highPrice - postHighMinLow >= swingSpan * 0.35;
 
-    const waitingBounce = candidate.priceUsd < candidate.fib.fib618 * 0.985;
-    const bTime = waitingBounce
-      ? ((lastTime + stepSec * 3) as Time)
-      : normalizedCandles[bIdx].time;
-    const bPrice = waitingBounce ? entryPrice : Math.max(candidate.priceUsd, entryPrice);
-    const cTime = ((Number(bTime) + stepSec * 8) as Time);
-
-    const rawPoints: Array<{ time: Time; value: number }> = [];
-    if (Number(normalizedCandles[originIdx].time) < Number(normalizedCandles[aIdx].time)) {
-      rawPoints.push({ time: normalizedCandles[originIdx].time, value: originHigh });
-    }
-    rawPoints.push({ time: normalizedCandles[aIdx].time, value: aLow });
-    if (Number(bTime) > Number(normalizedCandles[aIdx].time)) {
-      rawPoints.push({ time: bTime, value: bPrice });
-    }
-    rawPoints.push({ time: cTime, value: candidate.target1Price });
-
-    const wavePoints: Array<{ time: Time; value: number }> = [];
-    let prevTs = -1;
-    for (const pt of rawPoints) {
-      const ts = Number(pt.time);
-      const safeTs = ts <= prevTs ? prevTs + stepSec : ts;
-      prevTs = safeTs;
-      wavePoints.push({ time: safeTs as Time, value: pt.value });
-    }
-
-    const candleMarkers: SeriesMarker<Time>[] = [
-      {
-        time: normalizedCandles[aIdx].time,
+    if (highIdx <= lowIdx) {
+      // Standard High -> Low bearish impulse
+      if (highIdx < lowIdx) {
+        rawPoints.push({ time: normalizedCandles[highIdx].time, value: highPrice });
+        candleMarkers.push({
+          time: normalizedCandles[highIdx].time,
+          position: 'aboveBar',
+          color: '#94a3b8',
+          shape: 'circle',
+          text: `High ${formatSwingPrice(highPrice)}`,
+        });
+      }
+      rawPoints.push({ time: normalizedCandles[lowIdx].time, value: lowPrice });
+      candleMarkers.push({
+        time: normalizedCandles[lowIdx].time,
         position: 'belowBar',
         color: '#e2e8f0',
         shape: 'arrowUp',
-        text: `A · Low ${formatSwingPrice(aLow)}`,
-      },
-    ];
-    if (!waitingBounce) {
+        text: `A · Low ${formatSwingPrice(lowPrice)}`,
+      });
+    } else if (hasPostHighImpulse) {
+      // Low came early in window, followed by peak at highIdx, then sell-off to postHighLowIdx
+      rawPoints.push({ time: normalizedCandles[highIdx].time, value: highPrice });
       candleMarkers.push({
-        time: normalizedCandles[bIdx].time,
+        time: normalizedCandles[highIdx].time,
         position: 'aboveBar',
-        color: '#fb7185',
-        shape: 'arrowDown',
-        text: `B · SHORT ${formatSwingPrice(entryPrice)}`,
+        color: '#94a3b8',
+        shape: 'circle',
+        text: `High ${formatSwingPrice(highPrice)}`,
+      });
+      rawPoints.push({ time: normalizedCandles[postHighLowIdx].time, value: postHighMinLow });
+      candleMarkers.push({
+        time: normalizedCandles[postHighLowIdx].time,
+        position: 'belowBar',
+        color: '#e2e8f0',
+        shape: 'arrowUp',
+        text: `A · Low ${formatSwingPrice(postHighMinLow)}`,
       });
     } else {
+      // Manual Short during ascending leg: Low -> High first
+      rawPoints.push({ time: normalizedCandles[lowIdx].time, value: lowPrice });
       candleMarkers.push({
-        time: normalizedCandles[normalizedCandles.length - 1].time,
+        time: normalizedCandles[lowIdx].time,
+        position: 'belowBar',
+        color: '#94a3b8',
+        shape: 'circle',
+        text: `Low ${formatSwingPrice(lowPrice)}`,
+      });
+      rawPoints.push({ time: normalizedCandles[highIdx].time, value: highPrice });
+      candleMarkers.push({
+        time: normalizedCandles[highIdx].time,
+        position: 'aboveBar',
+        color: '#e2e8f0',
+        shape: 'arrowDown',
+        text: `A · High ${formatSwingPrice(highPrice)}`,
+      });
+    }
+
+    const lastPivotIdx = hasPostHighImpulse ? postHighLowIdx : Math.max(highIdx, lowIdx);
+    if (isEntryAtSpot) {
+      rawPoints.push({ time: lastCandle.time, value: entryPrice });
+      if (lastPivotIdx !== lastIdx) {
+        candleMarkers.push({
+          time: lastCandle.time,
+          position: 'aboveBar',
+          color: '#fb7185',
+          shape: 'arrowDown',
+          text: `B · SHORT ${formatSwingPrice(entryPrice)}`,
+        });
+      }
+    } else {
+      if (lastPivotIdx < lastIdx) {
+        rawPoints.push({ time: lastCandle.time, value: spotPrice });
+      }
+      const bTimeProj = (lastTime + stepSec * 4) as Time;
+      rawPoints.push({ time: bTimeProj, value: entryPrice });
+      candleMarkers.push({
+        time: lastCandle.time,
         position: 'aboveBar',
         color: '#facc15',
         shape: 'circle',
         text: `Queue Short ${formatSwingPrice(entryPrice)}`,
       });
-    }
-
-    const lastWavePt = wavePoints[wavePoints.length - 1];
-    const bWavePt = wavePoints.length >= 3 ? wavePoints[wavePoints.length - 2] : null;
-    const waveMarkers: SeriesMarker<Time>[] = [];
-    if (waitingBounce && bWavePt) {
       waveMarkers.push({
-        time: bWavePt.time,
+        time: bTimeProj,
         position: 'aboveBar',
         color: '#fb7185',
         shape: 'arrowDown',
         text: `B · LIMIT SHORT ${formatSwingPrice(entryPrice)}`,
       });
     }
-    if (lastWavePt) {
-      waveMarkers.push({
-        time: lastWavePt.time,
+  } else {
+    // LONG (Low -> High retracement): check if a recovery impulse happened AFTER lowIdx when highIdx came early
+    let postLowHighIdx = -1;
+    let postLowMaxHigh = -Infinity;
+    if (highIdx < lowIdx && lowIdx < lastIdx - 2) {
+      for (let i = lowIdx + 1; i < lastIdx; i++) {
+        if (normalizedCandles[i].high > postLowMaxHigh) {
+          postLowMaxHigh = normalizedCandles[i].high;
+          postLowHighIdx = i;
+        }
+      }
+    }
+    const hasPostLowImpulse =
+      postLowHighIdx > lowIdx && postLowMaxHigh - lowPrice >= swingSpan * 0.35;
+
+    if (lowIdx <= highIdx) {
+      // Standard Low -> High bullish impulse
+      if (lowIdx < highIdx) {
+        rawPoints.push({ time: normalizedCandles[lowIdx].time, value: lowPrice });
+        candleMarkers.push({
+          time: normalizedCandles[lowIdx].time,
+          position: 'belowBar',
+          color: '#94a3b8',
+          shape: 'circle',
+          text: `Low ${formatSwingPrice(lowPrice)}`,
+        });
+      }
+      rawPoints.push({ time: normalizedCandles[highIdx].time, value: highPrice });
+      candleMarkers.push({
+        time: normalizedCandles[highIdx].time,
+        position: 'aboveBar',
+        color: '#e2e8f0',
+        shape: 'arrowDown',
+        text: `A · High ${formatSwingPrice(highPrice)}`,
+      });
+    } else if (hasPostLowImpulse) {
+      // High came early in window (e.g. HYPE 4h), bottomed at lowIdx, rallied to postLowHighIdx, now pulling back
+      rawPoints.push({ time: normalizedCandles[lowIdx].time, value: lowPrice });
+      candleMarkers.push({
+        time: normalizedCandles[lowIdx].time,
         position: 'belowBar',
-        color: '#c084fc',
+        color: '#94a3b8',
         shape: 'circle',
-        text: `C · TP ${formatSwingPrice(candidate.target1Price)}`,
+        text: `Low ${formatSwingPrice(lowPrice)}`,
+      });
+      rawPoints.push({ time: normalizedCandles[postLowHighIdx].time, value: postLowMaxHigh });
+      candleMarkers.push({
+        time: normalizedCandles[postLowHighIdx].time,
+        position: 'aboveBar',
+        color: '#e2e8f0',
+        shape: 'arrowDown',
+        text: `A · Peak ${formatSwingPrice(postLowMaxHigh)}`,
+      });
+    } else {
+      // Descending leg (still near swingLow): trace High -> Low cleanly
+      rawPoints.push({ time: normalizedCandles[highIdx].time, value: highPrice });
+      candleMarkers.push({
+        time: normalizedCandles[highIdx].time,
+        position: 'aboveBar',
+        color: '#94a3b8',
+        shape: 'circle',
+        text: `High ${formatSwingPrice(highPrice)}`,
+      });
+      rawPoints.push({ time: normalizedCandles[lowIdx].time, value: lowPrice });
+      candleMarkers.push({
+        time: normalizedCandles[lowIdx].time,
+        position: 'belowBar',
+        color: '#e2e8f0',
+        shape: 'arrowUp',
+        text: `A · Low ${formatSwingPrice(lowPrice)}`,
       });
     }
 
-    const revShort = candidate.reversalAnalysis;
-    if (revShort?.reversalPivotTimestamp) {
-      const revSec = Math.floor(revShort.reversalPivotTimestamp / 1000);
-      const matchingCandle = normalizedCandles.reduce((best, cur) =>
-        Math.abs(Number(cur.time) - revSec) < Math.abs(Number(best.time) - revSec) ? cur : best
-      );
-      const revTime = matchingCandle.time;
-      const collides = candleMarkers.some((m) => Number(m.time) === Number(revTime));
-      if (!collides && revShort.isReversalConfirmed && revShort.phase === 'BULLISH_TO_BEARISH_CONFIRMED') {
+    const lastPivotIdx = hasPostLowImpulse ? postLowHighIdx : Math.max(highIdx, lowIdx);
+    if (isEntryAtSpot) {
+      rawPoints.push({ time: lastCandle.time, value: entryPrice });
+      if (lastPivotIdx !== lastIdx) {
         candleMarkers.push({
-          time: revTime,
-          position: 'aboveBar',
-          color: '#f472b6',
-          shape: 'arrowDown',
-          text: `REV↓ LH ${formatSwingPrice(revShort.reversalPivotPrice)}`,
+          time: lastCandle.time,
+          position: 'belowBar',
+          color: '#10b981',
+          shape: 'arrowUp',
+          text: `B · ENTRY ${formatSwingPrice(entryPrice)}`,
         });
       }
-    }
-    candleMarkers.sort((a, b) => Number(a.time) - Number(b.time));
-
-    return { wavePoints, candleMarkers, waveMarkers, entryPrice };
-  }
-
-  let aIdx = 0;
-  let aHigh = -Infinity;
-  for (let i = 0; i < normalizedCandles.length; i++) {
-    if (normalizedCandles[i].high > aHigh) {
-      aHigh = normalizedCandles[i].high;
-      aIdx = i;
-    }
-  }
-
-  // Origin low before Swing High A (or earliest local low if A is near the start)
-  let originIdx = 0;
-  let originLow = Infinity;
-  const originEnd = Math.max(2, aIdx);
-  for (let i = 0; i < originEnd; i++) {
-    if (normalizedCandles[i].low < originLow) {
-      originLow = normalizedCandles[i].low;
-      originIdx = i;
-    }
-  }
-
-  // Wave B correction pivot after A (prefer recent pullback low near entry / latest candle)
-  let bIdx = normalizedCandles.length - 1;
-  let bLow = Infinity;
-  if (aIdx < normalizedCandles.length - 2) {
-    for (let i = aIdx + 1; i < normalizedCandles.length; i++) {
-      if (normalizedCandles[i].low < bLow) {
-        bLow = normalizedCandles[i].low;
-        bIdx = i;
+    } else {
+      if (lastPivotIdx < lastIdx) {
+        rawPoints.push({ time: lastCandle.time, value: spotPrice });
       }
+      const bTimeProj = (lastTime + stepSec * 4) as Time;
+      rawPoints.push({ time: bTimeProj, value: entryPrice });
+      candleMarkers.push({
+        time: lastCandle.time,
+        position: 'belowBar',
+        color: '#facc15',
+        shape: 'circle',
+        text: `Queue Entry ${formatSwingPrice(entryPrice)}`,
+      });
+      waveMarkers.push({
+        time: bTimeProj,
+        position: 'belowBar',
+        color: '#10b981',
+        shape: 'arrowUp',
+        text: `B · LIMIT BUY ${formatSwingPrice(entryPrice)}`,
+      });
     }
-  } else {
-    bLow = normalizedCandles[bIdx].low;
   }
 
-  // If price is still above Fib 0.618 waiting for pullback, project B slightly ahead on Fib 0.618;
-  // otherwise anchor B at current pullback low / spot entry pivot.
-  const waitingPullback = candidate.priceUsd > candidate.fib.fib618 * 1.015;
-  const bTime = waitingPullback
-    ? ((lastTime + stepSec * 3) as Time)
-    : normalizedCandles[bIdx].time;
-  const bPrice = waitingPullback ? entryPrice : Math.min(candidate.priceUsd, entryPrice);
-  const cTime = ((Number(bTime) + stepSec * 8) as Time);
-
-  const rawPoints: Array<{ time: Time; value: number }> = [];
-  if (Number(normalizedCandles[originIdx].time) < Number(normalizedCandles[aIdx].time)) {
-    rawPoints.push({ time: normalizedCandles[originIdx].time, value: originLow });
-  }
-  rawPoints.push({ time: normalizedCandles[aIdx].time, value: aHigh });
-  if (Number(bTime) > Number(normalizedCandles[aIdx].time)) {
-    rawPoints.push({ time: bTime, value: bPrice });
-  }
+  // Project C target smoothly ahead of B
+  const lastRawTime = Number(rawPoints[rawPoints.length - 1]?.time ?? lastTime);
+  const cTime = (Math.max(lastTime + stepSec * 8, lastRawTime + stepSec * 6)) as Time;
   rawPoints.push({ time: cTime, value: candidate.target1Price });
 
-  // Ensure strictly increasing timestamps for Lightweight Charts LineSeries
+  // Deduplicate / enforce strictly increasing timestamps for Lightweight Charts LineSeries
   const wavePoints: Array<{ time: Time; value: number }> = [];
   let prevTs = -1;
   for (const pt of rawPoints) {
@@ -424,49 +496,11 @@ function computeAbcWavePoints(
     wavePoints.push({ time: safeTs as Time, value: pt.value });
   }
 
-  const candleMarkers: SeriesMarker<Time>[] = [
-    {
-      time: normalizedCandles[aIdx].time,
-      position: 'aboveBar',
-      color: '#e2e8f0',
-      shape: 'arrowDown',
-      text: `A · High ${formatSwingPrice(aHigh)}`,
-    },
-  ];
-  if (!waitingPullback) {
-    candleMarkers.push({
-      time: normalizedCandles[bIdx].time,
-      position: 'belowBar',
-      color: '#10b981',
-      shape: 'arrowUp',
-      text: `B · ENTRY ${formatSwingPrice(entryPrice)}`,
-    });
-  } else {
-    candleMarkers.push({
-      time: normalizedCandles[normalizedCandles.length - 1].time,
-      position: 'belowBar',
-      color: '#facc15',
-      shape: 'circle',
-      text: `Queue Entry ${formatSwingPrice(entryPrice)}`,
-    });
-  }
-
-  const lastWavePt = wavePoints[wavePoints.length - 1];
-  const bWavePt = wavePoints.length >= 3 ? wavePoints[wavePoints.length - 2] : null;
-  const waveMarkers: SeriesMarker<Time>[] = [];
-  if (waitingPullback && bWavePt) {
+  const finalWavePt = wavePoints[wavePoints.length - 1];
+  if (finalWavePt) {
     waveMarkers.push({
-      time: bWavePt.time,
-      position: 'belowBar',
-      color: '#10b981',
-      shape: 'arrowUp',
-      text: `B · LIMIT BUY ${formatSwingPrice(entryPrice)}`,
-    });
-  }
-  if (lastWavePt) {
-    waveMarkers.push({
-      time: lastWavePt.time,
-      position: 'aboveBar',
+      time: finalWavePt.time,
+      position: isShort ? 'belowBar' : 'aboveBar',
       color: '#c084fc',
       shape: 'circle',
       text: `C · TP ${formatSwingPrice(candidate.target1Price)}`,
@@ -482,7 +516,11 @@ function computeAbcWavePoints(
     );
     const revTime = matchingCandle.time;
     const collides = candleMarkers.some((m) => Number(m.time) === Number(revTime));
-    if (!collides && rev.isReversalConfirmed && (rev.phase === 'BEARISH_TO_BULLISH_CONFIRMED' || rev.phase === 'BULLISH_TO_BEARISH_CONFIRMED')) {
+    if (
+      !collides &&
+      rev.isReversalConfirmed &&
+      (rev.phase === 'BEARISH_TO_BULLISH_CONFIRMED' || rev.phase === 'BULLISH_TO_BEARISH_CONFIRMED')
+    ) {
       candleMarkers.push({
         time: revTime,
         position: rev.phase === 'BEARISH_TO_BULLISH_CONFIRMED' ? 'belowBar' : 'aboveBar',
@@ -557,17 +595,22 @@ const SwingFibStochChart: React.FC<{
 
     const isShort = c.direction === 'SHORT';
     const entryPrice = getSwingEntryPrice(c);
-    const tpTopPrice = isShort
-      ? Math.max(c.target1Price * 1.012, Math.min(c.fib.fib236, c.target1Price * 1.035))
-      : Math.max(c.target1Price * 1.015, c.fib.swingHigh * 1.008);
-    const tpBottomPrice = isShort
-      ? Math.min(c.target1Price * 0.985, c.fib.swingLow * 0.992)
-      : Math.min(c.target1Price * 0.988, Math.max(c.fib.fib236, c.target1Price * 0.965));
+    const rangeSpan = Math.max(1e-12, c.fib.swingHigh - c.fib.swingLow);
+    const tpHalfBand = Math.max(c.target1Price * 0.012, rangeSpan * 0.055);
+    const entryBandHigh = Math.max(c.fib.fib618, c.fib.fib786);
+    const entryBandLow = Math.min(c.fib.fib618, c.fib.fib786);
+    let tpTopPrice = c.target1Price + tpHalfBand;
+    let tpBottomPrice = Math.max(1e-12, c.target1Price - tpHalfBand);
+    if (isShort && c.target1Price < entryBandLow) {
+      tpTopPrice = Math.min(tpTopPrice, entryBandLow * 0.994);
+      tpBottomPrice = Math.min(tpBottomPrice, tpTopPrice * 0.99);
+    } else if (!isShort && c.target1Price > entryBandHigh) {
+      tpBottomPrice = Math.max(tpBottomPrice, entryBandHigh * 1.006);
+      tpTopPrice = Math.max(tpTopPrice, tpBottomPrice * 1.01);
+    }
 
     const tpTopY = cs.priceToCoordinate(tpTopPrice);
     const tpBotY = cs.priceToCoordinate(tpBottomPrice);
-    const entryBandHigh = Math.max(c.fib.fib618, c.fib.fib786);
-    const entryBandLow = Math.min(c.fib.fib618, c.fib.fib786);
     const entryTopY = cs.priceToCoordinate(entryBandHigh);
     const entryBotY = cs.priceToCoordinate(entryBandLow);
     const entryExactY = cs.priceToCoordinate(entryPrice);
@@ -855,8 +898,20 @@ const SwingFibStochChart: React.FC<{
       }))
       .sort((a, b) => Number(a.time) - Number(b.time));
 
+    const dedupedCandles: typeof normalizedCandles = [];
+    let lastCandleSec = -1;
+    for (const c of normalizedCandles) {
+      const sec = Number(c.time);
+      if (sec <= lastCandleSec && dedupedCandles.length > 0) {
+        dedupedCandles[dedupedCandles.length - 1] = c;
+      } else {
+        dedupedCandles.push(c);
+        lastCandleSec = sec;
+      }
+    }
+
     candleSeries.setData(
-      normalizedCandles.map((c) => ({
+      dedupedCandles.map((c) => ({
         time: c.time,
         open: c.open,
         high: c.high,
@@ -866,20 +921,64 @@ const SwingFibStochChart: React.FC<{
     );
 
     volumeSeries.setData(
-      normalizedCandles.map((c) => ({
+      dedupedCandles.map((c) => ({
         time: c.time,
         value: Math.max(0, c.volume || 0),
         color: c.close >= c.open ? 'rgba(16, 185, 129, 0.52)' : 'rgba(239, 68, 68, 0.52)',
       }))
     );
 
-    const closes = normalizedCandles.map((c) => c.close);
-    const ema50Vals = computeEmaValues(closes, 50);
-    const ema200Vals = computeEmaValues(closes, Math.min(200, Math.max(60, closes.length - 1)));
-    ema50Series.setData(normalizedCandles.map((c, idx) => ({ time: c.time, value: ema50Vals[idx] })));
-    ema200Series.setData(normalizedCandles.map((c, idx) => ({ time: c.time, value: ema200Vals[idx] })));
+    const closes = dedupedCandles.map((c) => c.close);
+    const dedupeSeriesPts = (pts: Array<{ time: Time; value: number }>) => {
+      const sorted = [...pts].sort((a, b) => Number(a.time) - Number(b.time));
+      const out: Array<{ time: Time; value: number }> = [];
+      let prev = -1;
+      for (const pt of sorted) {
+        const t = Number(pt.time);
+        if (!Number.isFinite(pt.value)) continue;
+        if (t <= prev && out.length > 0) {
+          out[out.length - 1] = pt;
+        } else {
+          out.push(pt);
+          prev = t;
+        }
+      }
+      return out;
+    };
 
-    // RSI(14) Overlay on Main Price Chart
+    const hasServerEma50 =
+      Array.isArray(candidate.ema50Series) && candidate.ema50Series.length >= 2;
+    const hasServerEma200 =
+      Array.isArray(candidate.ema200Series) && candidate.ema200Series.length >= 2;
+
+    const ema50Pts = hasServerEma50
+      ? dedupeSeriesPts(
+          candidate.ema50Series!.map((pt) => ({
+            time: Math.floor(pt.timestamp / 1000) as Time,
+            value: pt.value,
+          }))
+        )
+      : computeEmaValues(closes, Math.min(50, Math.max(8, closes.length - 1))).map((v, idx) => ({
+          time: dedupedCandles[idx].time,
+          value: v,
+        }));
+
+    const ema200Pts = hasServerEma200
+      ? dedupeSeriesPts(
+          candidate.ema200Series!.map((pt) => ({
+            time: Math.floor(pt.timestamp / 1000) as Time,
+            value: pt.value,
+          }))
+        )
+      : computeEmaValues(closes, Math.min(200, Math.max(16, closes.length - 1))).map((v, idx) => ({
+          time: dedupedCandles[idx].time,
+          value: v,
+        }));
+
+    ema50Series.setData(ema50Pts);
+    ema200Series.setData(ema200Pts);
+
+    // RSI(14) Overlay on Main Price Chart (synced with backend RSI series when present)
     const rsiOverlaySeries = rsiOverlaySeriesRef.current;
     if (rsiOverlaySeries) {
       rsiOverlaySeries.applyOptions({
@@ -887,36 +986,47 @@ const SwingFibStochChart: React.FC<{
         lastValueVisible: showRsiOverlay,
       });
       if (showRsiOverlay) {
-        const rsiVals = computeRsiValues(closes, 14);
-        rsiOverlaySeries.setData(
-          normalizedCandles
-            .map((c, idx) =>
-              rsiVals[idx] !== null ? { time: c.time, value: rsiVals[idx] as number } : null
+        if (Array.isArray(candidate.rsiSeries) && candidate.rsiSeries.length >= 2) {
+          rsiOverlaySeries.setData(
+            dedupeSeriesPts(
+              candidate.rsiSeries.map((pt) => ({
+                time: Math.floor(pt.timestamp / 1000) as Time,
+                value: pt.value,
+              }))
             )
-            .filter((pt): pt is { time: Time; value: number } => pt !== null)
-        );
+          );
+        } else {
+          const rsiVals = computeRsiValues(closes, Math.min(14, Math.max(6, closes.length - 2)));
+          rsiOverlaySeries.setData(
+            dedupedCandles
+              .map((c, idx) =>
+                rsiVals[idx] !== null ? { time: c.time, value: rsiVals[idx] as number } : null
+              )
+              .filter((pt): pt is { time: Time; value: number } => pt !== null)
+          );
+        }
       } else {
         rsiOverlaySeries.setData([]);
       }
     }
 
-    // Automatic Short-Term High/Low Trendlines
+    // Automatic Short-Term High/Low Trendlines (no right-axis label clutter)
     const trendHighSeries = trendHighSeriesRef.current;
     const trendLowSeries = trendLowSeriesRef.current;
     if (trendHighSeries && trendLowSeries) {
       trendHighSeries.applyOptions({
         visible: showAutoTrendlines,
-        lastValueVisible: showAutoTrendlines,
+        lastValueVisible: false,
         priceFormat: { type: 'price', precision, minMove },
       });
       trendLowSeries.applyOptions({
         visible: showAutoTrendlines,
-        lastValueVisible: showAutoTrendlines,
+        lastValueVisible: false,
         priceFormat: { type: 'price', precision, minMove },
       });
       if (showAutoTrendlines) {
         const computedTrends = computeShortTermTrendlines(
-          normalizedCandles.map((c) => ({
+          dedupedCandles.map((c) => ({
             timeSec: Number(c.time),
             open: c.open,
             high: c.high,
@@ -944,7 +1054,7 @@ const SwingFibStochChart: React.FC<{
     }
 
     const { wavePoints, candleMarkers, waveMarkers, entryPrice } = computeAbcWavePoints(
-      normalizedCandles,
+      dedupedCandles,
       candidate
     );
     waveSeries.setData(wavePoints);
@@ -1291,9 +1401,19 @@ const SwingFibStochChart: React.FC<{
           )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {showRsiOverlay && (
-            <span className="text-purple-300">RSI(14) ({candidate.rsi14.toFixed(1)})</span>
-          )}
+          <span
+            className={
+              candidate.rsi14 <= 38
+                ? 'text-emerald-300 font-semibold'
+                : candidate.rsi14 >= 62
+                ? 'text-rose-300 font-semibold'
+                : showRsiOverlay
+                ? 'text-purple-300'
+                : 'text-slate-300'
+            }
+          >
+            RSI(14) ({candidate.rsi14.toFixed(1)})
+          </span>
           <span className="text-cyan-300">Stoch %K ({candidate.stochasticK.toFixed(1)})</span>
           <span className="text-amber-300">%D ({candidate.stochasticD.toFixed(1)})</span>
         </div>
@@ -1446,6 +1566,7 @@ const SwingFibStochChart: React.FC<{
           <span className="text-purple-300">■ Target C Zone</span>
           <span className="text-red-400">─ Red SL</span>
           <span className="text-sky-400">─ EMA50</span>
+          <span className="text-purple-400">─ EMA200</span>
           {showRsiOverlay && <span className="text-purple-300">─ Overlay RSI(14)</span>}
           {showAutoTrendlines && swingTrendSummary.resistance && (
             <span className="text-rose-300">
@@ -2355,6 +2476,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
   const [platformFilter, setPlatformFilter] = useState<SwingPlatformFilter>('all');
   const [sortMode, setSortMode] = useState<SwingSortMode>('score');
   const [minVolumeFilter, setMinVolumeFilter] = useState<'all' | '100k' | '500k' | '1m' | '10m'>('all');
+  const [rsiFilterMode, setRsiFilterMode] = useState<'all' | 'oversold' | 'overbought' | 'extreme'>('all');
   const [searchInput, setSearchInput] = useState('');
   const [activeCustomSymbol, setActiveCustomSymbol] = useState('');
 
@@ -2449,10 +2571,12 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
 
   useEffect(() => {
     if (requestedSymbol) {
-      const cleaned = requestedSymbol.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const cleaned = normalizeCoinIdentifier(requestedSymbol);
       if (cleaned) {
         userSelectedSymbolRef.current = true;
+        selectedSymbolRef.current = cleaned;
         setSelectedSymbol(cleaned);
+        setLiveCandidate(null);
         setBtParams((prev) => ({ ...prev, symbol: cleaned }));
         setBtCustomSymbolInput(cleaned);
       }
@@ -2485,7 +2609,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
       forceRefresh = false,
       dir: SwingDirectionFilter = directionMode
     ) => {
-      const cleaned = symbol.trim();
+      const cleaned = normalizeCoinIdentifier(symbol);
       if (!cleaned) return;
       const reqId = ++liveReqIdRef.current;
       setLiveCoinLoading(true);
@@ -2500,7 +2624,12 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
         if (!res.ok) return;
         const freshCoin = (await res.json()) as SwingTradeCandidate;
         if (reqId !== liveReqIdRef.current) return;
-        if (freshCoin.symbol !== selectedSymbolRef.current && selectedSymbolRef.current.length < 24) {
+        const curSel = selectedSymbolRef.current;
+        if (
+          freshCoin.symbol !== curSel &&
+          freshCoin.mintAddress?.toLowerCase() !== curSel.toLowerCase() &&
+          curSel.length < 24
+        ) {
           return;
         }
         setLiveCandidate(freshCoin);
@@ -2528,18 +2657,23 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
   // Unified selector handler: locks selectedSymbol to clicked coin & keeps it synchronized everywhere
   const handleSelectCoin = useCallback(
     (rawSym: string, clearHidingFilters = true) => {
-      const cleaned = rawSym.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const cleaned = normalizeCoinIdentifier(rawSym);
       if (!cleaned) return;
       userSelectedSymbolRef.current = true;
       selectedSymbolRef.current = cleaned;
       setSelectedSymbol(cleaned);
+      setLiveCandidate(null);
       setBtParams((prev) => ({ ...prev, symbol: cleaned }));
       setBtCustomSymbolInput(cleaned);
       setError(null);
 
       if (clearHidingFilters) {
         const currentList = scannerDataRef.current?.candidates ?? [];
-        const exists = currentList.find((c) => c.symbol === cleaned);
+        const exists = currentList.find(
+          (c) =>
+            c.symbol === cleaned ||
+            c.mintAddress?.toLowerCase() === cleaned.toLowerCase()
+        );
         if (exists) {
           const isOscOk = Boolean(
             exists.isOscillatorConfirmed ??
@@ -2561,7 +2695,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
         }
       }
 
-      void fetchLiveCoin(cleaned, timeframe, true, directionMode);
+      void fetchLiveCoin(cleaned, timeframe, false, directionMode);
     },
     [fetchLiveCoin, filterMode, timeframe, directionMode]
   );
@@ -2596,6 +2730,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
           );
           if (matchedCustom) {
             userSelectedSymbolRef.current = true;
+            selectedSymbolRef.current = matchedCustom.symbol;
             setSelectedSymbol(matchedCustom.symbol);
           }
         } else if (!userSelectedSymbolRef.current) {
@@ -2626,14 +2761,24 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
     return () => window.clearInterval(id);
   }, [fetchScanner, refreshRateSec, isAutoRefreshPaused]);
 
-  // Dedicated Real-Time Selected Coin Chart Poller (4s-5s live candles + price ticks)
+  // Dedicated Real-Time Selected Coin Chart Poller (shares 20s closed-candle cache unless user clicks Refresh)
   useEffect(() => {
     if (!selectedSymbol) return;
-    void fetchLiveCoin(selectedSymbol, timeframe, true, directionMode);
+    setLiveCandidate((prev) =>
+      prev &&
+      (prev.symbol === selectedSymbol ||
+        prev.mintAddress?.toLowerCase() === selectedSymbol.toLowerCase()) &&
+      prev.timeframe === timeframe &&
+      (directionMode === 'auto' ||
+        prev.direction === (directionMode === 'short' ? 'SHORT' : 'LONG'))
+        ? prev
+        : null
+    );
+    void fetchLiveCoin(selectedSymbol, timeframe, false, directionMode);
     if (isAutoRefreshPaused) return;
     const livePollMs = Math.max(4_000, refreshRateSec * 1000);
     const id = window.setInterval(() => {
-      void fetchLiveCoin(selectedSymbol, timeframe, true, directionMode);
+      void fetchLiveCoin(selectedSymbol, timeframe, false, directionMode);
     }, livePollMs);
     return () => window.clearInterval(id);
   }, [selectedSymbol, timeframe, directionMode, refreshRateSec, isAutoRefreshPaused, fetchLiveCoin]);
@@ -2694,6 +2839,14 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
         }
       }
 
+      if (rsiFilterMode !== 'all') {
+        const isRsiOs = Boolean(c.isRsiOversold || c.rsi14 <= 38);
+        const isRsiOb = Boolean(c.isRsiOverbought || c.rsi14 >= 62);
+        if (rsiFilterMode === 'oversold' && !isRsiOs) return false;
+        if (rsiFilterMode === 'overbought' && !isRsiOb) return false;
+        if (rsiFilterMode === 'extreme' && !isRsiOs && !isRsiOb) return false;
+      }
+
       const isOscOk = Boolean(
         c.isOscillatorConfirmed ??
           (c.direction === 'SHORT'
@@ -2735,19 +2888,43 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
       }
       return b.swingScore - a.swingScore;
     });
-  }, [candidates, filterMode, minVolumeFilter, platformFilter, searchInput, sortMode]);
+  }, [candidates, filterMode, minVolumeFilter, platformFilter, rsiFilterMode, searchInput, sortMode]);
+
+  const rsiFilterCounts = useMemo(() => {
+    let oversold = 0;
+    let overbought = 0;
+    for (const c of candidates) {
+      if (c.isRsiOversold || c.rsi14 <= 38) oversold += 1;
+      if (c.isRsiOverbought || c.rsi14 >= 62) overbought += 1;
+    }
+    return { oversold, overbought, extreme: oversold + overbought };
+  }, [candidates]);
 
   const selectedCandidate = useMemo(() => {
-    if (liveCandidate && liveCandidate.symbol === selectedSymbol && liveCandidate.timeframe === timeframe) {
+    const dirMatches = (c: SwingTradeCandidate) =>
+      directionMode === 'auto' ||
+      c.direction === (directionMode === 'short' ? 'SHORT' : 'LONG');
+    const symMatches = (c: SwingTradeCandidate) =>
+      c.symbol === selectedSymbol ||
+      c.mintAddress?.toLowerCase() === selectedSymbol.toLowerCase();
+
+    if (
+      liveCandidate &&
+      symMatches(liveCandidate) &&
+      liveCandidate.timeframe === timeframe &&
+      dirMatches(liveCandidate)
+    ) {
       return liveCandidate;
     }
-    const exactMatch = candidates.find((c) => c.symbol === selectedSymbol);
+    const exactMatch = candidates.find((c) => symMatches(c) && dirMatches(c));
     if (exactMatch) return exactMatch;
     if (userSelectedSymbolRef.current && liveCoinLoading) {
       return null;
     }
+    const anyDirMatch = candidates.find((c) => symMatches(c));
+    if (anyDirMatch) return anyDirMatch;
     return filteredCandidates[0] ?? candidates[0] ?? null;
-  }, [liveCandidate, candidates, filteredCandidates, selectedSymbol, timeframe, liveCoinLoading]);
+  }, [liveCandidate, candidates, filteredCandidates, selectedSymbol, timeframe, directionMode, liveCoinLoading]);
 
   const supportAndOversoldCoins = useMemo(
     () =>
@@ -2872,7 +3049,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
 
   const runGoldenPocketAiAnalysis = useCallback(
     async (symbol: string) => {
-      const cleaned = symbol.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const cleaned = normalizeCoinIdentifier(symbol);
       if (!cleaned) return;
       setGpAiLoading(true);
       setGpAiError(null);
@@ -2905,12 +3082,11 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
     const rawTrimmed = searchInput.trim();
     if (!rawTrimmed) return;
     const isAddressLike = rawTrimmed.length >= 24 && /^[A-Za-z0-9]+$/.test(rawTrimmed);
-    const cleaned = isAddressLike
-      ? rawTrimmed
-      : rawTrimmed.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const cleaned = normalizeCoinIdentifier(rawTrimmed);
     if (!cleaned) return;
     userSelectedSymbolRef.current = true;
     setActiveCustomSymbol(cleaned);
+    setLiveCandidate(null);
     if (!isAddressLike) {
       selectedSymbolRef.current = cleaned;
       setSelectedSymbol(cleaned);
@@ -2924,7 +3100,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
         ...btParams,
         ...overrideParams,
       };
-      const cleanedSym = merged.symbol.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const cleanedSym = normalizeCoinIdentifier(merged.symbol);
       if (!cleanedSym) {
         setBtError('Enter a valid coin symbol (e.g. HYPE, SUI, SOL, BTC, ONDO).');
         return;
@@ -3180,7 +3356,12 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => void fetchScanner(true)}
+                  onClick={() => {
+                    void fetchScanner(true);
+                    if (selectedSymbol) {
+                      void fetchLiveCoin(selectedSymbol, timeframe, true, directionMode);
+                    }
+                  }}
                   disabled={loading}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090D16] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-500/40 hover:text-cyan-200 disabled:opacity-50 whitespace-nowrap shrink-0"
                 >
@@ -3456,6 +3637,63 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                   </select>
                 </div>
               </div>
+
+              {/* Dedicated RSI(14) Oversold / Overbought Toggle Strip */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-purple-500/25 bg-[#090D16] px-3 py-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-medium text-purple-300 mr-1">
+                    RSI(14) Filter Toggle:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRsiFilterMode((prev) => (prev === 'extreme' ? 'all' : 'extreme'))
+                    }
+                    className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      rsiFilterMode === 'extreme'
+                        ? 'border-purple-400/60 bg-purple-500/20 text-purple-200'
+                        : 'border-slate-800 bg-[#0F1623] text-slate-300 hover:border-purple-500/40'
+                    }`}
+                  >
+                    <span>RSI OS &amp; OB ({rsiFilterCounts.extreme})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRsiFilterMode((prev) => (prev === 'oversold' ? 'all' : 'oversold'))
+                    }
+                    className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      rsiFilterMode === 'oversold'
+                        ? 'border-emerald-500/60 bg-emerald-500/20 text-emerald-200'
+                        : 'border-slate-800 bg-[#0F1623] text-slate-400 hover:text-emerald-200'
+                    }`}
+                  >
+                    <span>RSI Oversold ≤38 ({rsiFilterCounts.oversold})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRsiFilterMode((prev) => (prev === 'overbought' ? 'all' : 'overbought'))
+                    }
+                    className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      rsiFilterMode === 'overbought'
+                        ? 'border-rose-500/60 bg-rose-500/20 text-rose-200'
+                        : 'border-slate-800 bg-[#0F1623] text-slate-400 hover:text-rose-200'
+                    }`}
+                  >
+                    <span>RSI Overbought ≥62 ({rsiFilterCounts.overbought})</span>
+                  </button>
+                </div>
+                {rsiFilterMode !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => setRsiFilterMode('all')}
+                    className="rounded border border-slate-700 bg-[#0F1623] px-2 py-0.5 font-mono text-[10px] text-slate-300 hover:text-white"
+                  >
+                    Clear RSI Filter
+                  </button>
+                )}
+              </div>
             </div>
 
             {error && (
@@ -3628,6 +3866,7 @@ export const SwingTradeView: React.FC<SwingTradeViewProps> = ({
                     setFilterMode('all');
                     setPlatformFilter('all');
                     setMinVolumeFilter('all');
+                    setRsiFilterMode('all');
                     setSearchInput('');
                   }}
                   className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/25"

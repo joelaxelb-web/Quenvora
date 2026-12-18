@@ -22477,12 +22477,22 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     const specHint = typeof rawSymbolOrSpec === 'string' ? null : rawSymbolOrSpec;
     const symbolRaw = typeof rawSymbolOrSpec === 'string' ? rawSymbolOrSpec : rawSymbolOrSpec.symbol;
     const symbol = symbolRaw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const cacheKey = `${symbol}:${timeframe}`;
+    const cacheKey = `${specHint?.pairAddress ? `${symbol}:${specHint.pairAddress.slice(0, 10)}` : symbol}:${timeframe}`;
     const existing = swingCandlesCache.get(cacheKey);
     const ttlMs = timeframe === '1m' || timeframe === '5m' ? 8_000 : 20_000;
-    if (!forceRefresh && existing && Date.now() - existing.timestamp < ttlMs && existing.candles.length >= 25) {
+    if (!forceRefresh && existing && Date.now() - existing.timestamp < ttlMs && existing.candles.length >= 18) {
       return { sourceExchange: existing.sourceExchange, candles: existing.candles };
     }
+
+    const cexMatchesExpectedPrice = (candles: Array<{ close: number }>): boolean => {
+      if (!specHint?.pairAddress || !specHint.priceUsd || specHint.priceUsd <= 0) return true;
+      const majorVenues = new Set(['Hyperliquid', 'Binance', 'OKX']);
+      if (specHint.verifiedPlatforms.some((p) => majorVenues.has(p))) return true;
+      const lastClose = candles[candles.length - 1]?.close ?? 0;
+      if (lastClose <= 0) return false;
+      const ratio = Math.abs(lastClose - specHint.priceUsd) / specHint.priceUsd;
+      return ratio <= 0.22;
+    };
 
     const barCountMap: Record<ExtendedCandleTimeframe, number> = {
       '1m': 100,
@@ -22541,7 +22551,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
             }))
             .filter((c) => c.timestamp > 0 && c.close > 0)
             .sort((a, b) => a.timestamp - b.timestamp);
-          if (candles.length >= 25) {
+          if (candles.length >= 25 && cexMatchesExpectedPrice(candles)) {
             swingCandlesCache.set(cacheKey, {
               timestamp: Date.now(),
               sourceExchange: 'Hyperliquid Spot/Perp',
@@ -22589,7 +22599,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
             }))
             .filter((c) => c.timestamp > 0 && c.close > 0)
             .sort((a, b) => a.timestamp - b.timestamp);
-          if (candles.length >= 25) {
+          if (candles.length >= 25 && cexMatchesExpectedPrice(candles)) {
             swingCandlesCache.set(cacheKey, {
               timestamp: Date.now(),
               sourceExchange: 'OKX Spot',
@@ -22625,7 +22635,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
             }))
             .filter((c) => c.timestamp > 0 && c.close > 0)
             .sort((a, b) => a.timestamp - b.timestamp);
-          if (candles.length >= 25) {
+          if (candles.length >= 25 && cexMatchesExpectedPrice(candles)) {
             swingCandlesCache.set(cacheKey, {
               timestamp: Date.now(),
               sourceExchange: 'Binance Spot',
@@ -22672,7 +22682,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
             }))
             .filter((c) => c.timestamp > 0 && c.close > 0)
             .sort((a, b) => a.timestamp - b.timestamp);
-          if (candles.length >= 20) {
+          if (candles.length >= 20 && cexMatchesExpectedPrice(candles)) {
             swingCandlesCache.set(cacheKey, {
               timestamp: Date.now(),
               sourceExchange: 'Gate.io Spot',
@@ -22709,7 +22719,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
               }))
               .filter((c) => c.timestamp > 0 && c.close > 0)
               .sort((a, b) => a.timestamp - b.timestamp);
-            if (candles.length >= 20) {
+            if (candles.length >= 20 && cexMatchesExpectedPrice(candles)) {
               swingCandlesCache.set(cacheKey, {
                 timestamp: Date.now(),
                 sourceExchange: 'MEXC Spot',
@@ -22933,6 +22943,34 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     return Number((100 - 100 / (1 + rs)).toFixed(2));
   }
 
+  function computeRsiSeries(closes: number[], period = 14): number[] {
+    if (closes.length === 0) return [];
+    const safePeriod = Math.max(2, Math.min(period, closes.length - 1));
+    if (closes.length < safePeriod + 1) {
+      return closes.map(() => 50);
+    }
+    const out: number[] = new Array(closes.length).fill(50);
+    let avgGain = 0;
+    let avgLoss = 0;
+    for (let i = 1; i <= safePeriod; i++) {
+      const diff = closes[i] - closes[i - 1];
+      if (diff >= 0) avgGain += diff;
+      else avgLoss += Math.abs(diff);
+    }
+    avgGain /= safePeriod;
+    avgLoss /= safePeriod;
+    out[safePeriod] = avgLoss === 0 ? 100 : Number((100 - 100 / (1 + avgGain / avgLoss)).toFixed(2));
+    for (let i = safePeriod + 1; i < closes.length; i++) {
+      const diff = closes[i] - closes[i - 1];
+      const gain = diff >= 0 ? diff : 0;
+      const loss = diff < 0 ? Math.abs(diff) : 0;
+      avgGain = (avgGain * (safePeriod - 1) + gain) / safePeriod;
+      avgLoss = (avgLoss * (safePeriod - 1) + loss) / safePeriod;
+      out[i] = avgLoss === 0 ? 100 : Number((100 - 100 / (1 + avgGain / avgLoss)).toFixed(2));
+    }
+    return out;
+  }
+
   function detectSwingWindowTrend(
     swingWindow: Array<{
       timestamp?: number;
@@ -22968,10 +23006,12 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       swingLow = closes.length > 0 ? Math.min(...closes) : priceUsd * 0.9;
     }
 
-    const n = swingWindow.length;
+    // Evaluate structural trend, pivots & CHoCH strictly on CLOSED candles so intra-bar live price ticks NEVER flip Bullish <-> Bearish
+    const structBars = swingWindow.length > 16 ? swingWindow.slice(0, -1) : swingWindow;
+    const n = structBars.length;
     const halfPoint = Math.floor(n / 2);
-    const firstHalf = swingWindow.slice(0, Math.max(1, halfPoint));
-    const recentQuarter = swingWindow.slice(
+    const firstHalf = structBars.slice(0, Math.max(1, halfPoint));
+    const recentQuarter = structBars.slice(
       Math.max(0, n - Math.max(6, Math.floor(n / 4)))
     );
 
@@ -22980,32 +23020,32 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     const firstHalfHigh = Math.max(...firstHalf.map((c) => c.high));
     const recentQuarterHigh = Math.max(...recentQuarter.map((c) => c.high));
 
-    // Extract fractal swing pivots (left=2, right=2) to evaluate CHoCH / BOS & LH / HL structure
+    // Extract fractal swing pivots (left=2, right=2) on closed candles to evaluate CHoCH / BOS & LH / HL structure
     const pivotHighs: Array<{ idx: number; price: number; timestamp?: number }> = [];
     const pivotLows: Array<{ idx: number; price: number; timestamp?: number }> = [];
     for (let i = 2; i < n - 2; i++) {
-      const curH = swingWindow[i].high;
-      const curL = swingWindow[i].low;
+      const curH = structBars[i].high;
+      const curL = structBars[i].low;
       if (
-        curH >= swingWindow[i - 1].high &&
-        curH >= swingWindow[i - 2].high &&
-        curH >= swingWindow[i + 1].high &&
-        curH >= swingWindow[i + 2].high
+        curH >= structBars[i - 1].high &&
+        curH >= structBars[i - 2].high &&
+        curH >= structBars[i + 1].high &&
+        curH >= structBars[i + 2].high
       ) {
-        pivotHighs.push({ idx: i, price: curH, timestamp: swingWindow[i].timestamp });
+        pivotHighs.push({ idx: i, price: curH, timestamp: structBars[i].timestamp });
       }
       if (
-        curL <= swingWindow[i - 1].low &&
-        curL <= swingWindow[i - 2].low &&
-        curL <= swingWindow[i + 1].low &&
-        curL <= swingWindow[i + 2].low
+        curL <= structBars[i - 1].low &&
+        curL <= structBars[i - 2].low &&
+        curL <= structBars[i + 1].low &&
+        curL <= structBars[i + 2].low
       ) {
-        pivotLows.push({ idx: i, price: curL, timestamp: swingWindow[i].timestamp });
+        pivotLows.push({ idx: i, price: curL, timestamp: structBars[i].timestamp });
       }
     }
 
-    // Mathematical Trend & Indicator Validation (OLS Slope, Kaufman Efficiency Ratio, EMA20 Slope, Volume, RSI, Stoch)
-    const windowCloses = swingWindow.map((c) => c.close);
+    // Mathematical Trend & Indicator Validation on closed candles
+    const windowCloses = structBars.map((c) => c.close);
     const regLen = Math.min(24, Math.max(4, n));
     const regCloses = windowCloses.slice(-regLen);
     let sumX = 0;
@@ -23043,7 +23083,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
 
     const windowRsi = computeRsi14(windowCloses, Math.min(14, Math.max(6, n - 2)));
     const stochArr = computeStochasticOscillator(
-      swingWindow.map((c, idx) => ({
+      structBars.map((c, idx) => ({
         timestamp: c.timestamp ?? idx,
         open: c.open ?? c.close,
         high: c.high,
@@ -23051,13 +23091,13 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         close: c.close,
         volume: c.volume ?? 0,
       })),
-      n >= 22 ? 14 : Math.max(6, n - 5),
+      n >= 22 ? 14 : Math.max(5, n - 6),
       3,
       3
     );
     const windowStochK = Number((stochArr[stochArr.length - 1]?.k ?? 50).toFixed(1));
 
-    const volLeg = swingWindow.slice(-Math.min(12, n));
+    const volLeg = structBars.slice(-Math.min(12, n));
     let upVol = 0;
     let downVol = 0;
     for (const bar of volLeg) {
@@ -23076,60 +23116,111 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     const higherHigh = recentQuarterHigh > firstHalfHigh * 1.012;
     const higherLowIntact = recentQuarterLow >= firstHalfLow * 0.985 || swingLowIdx < swingHighIdx;
 
-    // 1. Objective Early/Prior Phase Classification (based on first-half mathematical slope & EMA50/200)
-    const highBeforeLow = swingHighIdx < swingLowIdx;
+    // 1. Objective Prior/Established Structure Classification (closed candles + EMA alignment + post-pivot break persistence)
+    const structHighIdx = Math.min(n - 1, swingHighIdx);
+    const structLowIdx = Math.min(n - 1, swingLowIdx);
+    const highBeforeLow = structHighIdx < structLowIdx;
     const firstHalfAvgClose =
       firstHalf.reduce((s, c) => s + c.close, 0) / Math.max(1, firstHalf.length);
     const earlySlopePct =
       firstHalf.length >= 2 && firstHalf[0].close > 0
         ? ((firstHalf[firstHalf.length - 1].close - firstHalf[0].close) / firstHalf[0].close) * 100
         : 0;
-    const earlyPriorBearish =
-      (ema50 < ema200 * 0.992 && earlySlopePct <= 0.5) ||
-      (earlySlopePct <= -1.2 && firstHalfAvgClose < ema200);
-    const earlyPriorBullish =
-      (ema50 > ema200 * 1.008 && earlySlopePct >= -0.5) ||
-      (earlySlopePct >= 1.2 && firstHalfAvgClose > ema200);
-    const priorTrend: 'BULLISH' | 'BEARISH' =
-      earlyPriorBearish && !earlyPriorBullish
-        ? 'BEARISH'
-        : earlyPriorBullish && !earlyPriorBearish
-        ? 'BULLISH'
-        : earlySlopePct >= 0
-        ? 'BULLISH'
-        : 'BEARISH';
 
-    // 2. Candle-Close CHoCH & 4-Factor Mathematical Reversal Checks (Anti-Wick / Anti-Bias)
-    const recent3Bars = swingWindow.slice(-Math.min(3, n));
-    const latestClose = windowCloses[n - 1] ?? priceUsd;
+    const lastClosed = windowCloses[n - 1] ?? priceUsd;
+    const recent3Bars = structBars.slice(-Math.min(3, n));
     const closesBelow = (level: number) =>
       recent3Bars.filter((b) => b.close < level * 0.998).length;
     const closesAbove = (level: number) =>
       recent3Bars.filter((b) => b.close > level * 1.002).length;
 
-    const supportPivotsBeforePeak = pivotLows.filter(
-      (p) => p.idx >= Math.max(0, swingHighIdx - 14) && p.idx <= Math.min(n - 2, swingHighIdx + 12)
+    const supportPivotsAroundPeak = pivotLows.filter(
+      (p) => p.idx >= Math.max(0, structHighIdx - 14) && p.idx <= Math.min(n - 2, structHighIdx + 14)
     );
+    const recentBullSupportPivots = pivotLows.filter((p) => p.idx >= Math.max(0, n - 24));
     const bullishChochRef =
-      supportPivotsBeforePeak.length > 0
-        ? supportPivotsBeforePeak[supportPivotsBeforePeak.length - 1].price
+      recentBullSupportPivots.length > 0 && structLowIdx < structHighIdx
+        ? recentBullSupportPivots[recentBullSupportPivots.length - 1].price
+        : supportPivotsAroundPeak.length > 0
+        ? supportPivotsAroundPeak[supportPivotsAroundPeak.length - 1].price
         : Math.max(firstHalfLow, swingLow + (swingHigh - swingLow) * 0.236);
+
+    const resistPivotsAroundBottom = pivotHighs.filter(
+      (p) => p.idx >= Math.max(0, structLowIdx - 14) && p.idx <= Math.min(n - 2, structLowIdx + 14)
+    );
+    const recentBearResistPivots = pivotHighs.filter((p) => p.idx >= Math.max(0, n - 24));
+    const bearishChochRef =
+      recentBearResistPivots.length > 0 && structHighIdx < structLowIdx
+        ? recentBearResistPivots[recentBearResistPivots.length - 1].price
+        : resistPivotsAroundBottom.length > 0
+        ? resistPivotsAroundBottom[resistPivotsAroundBottom.length - 1].price
+        : Math.min(firstHalfHigh, swingHigh - (swingHigh - swingLow) * 0.236);
+
+    // Detect if a bullish reversal ALREADY occurred after swingLow (e.g., HYPE 4h / ETH 1h) so pullbacks don't falsely revert to Bearish
+    const postLowBars = structBars.slice(structLowIdx);
+    const maxCloseAfterLow = postLowBars.length > 0 ? Math.max(...postLowBars.map((b) => b.close)) : lastClosed;
+    const hasHlAfterLow = pivotLows.some((p) => p.idx > structLowIdx && p.price > swingLow * 1.007);
+    const alreadyEstablishedBullish =
+      (ema20 > ema50 && ema50 > ema200 && lastClosed >= ema200 * 0.995) ||
+      (structLowIdx < n - 6 &&
+        maxCloseAfterLow > bearishChochRef * 1.005 &&
+        hasHlAfterLow &&
+        ema20 > ema50 &&
+        lastClosed >= ema50 * 0.985 &&
+        lastClosed > bullishChochRef * 0.995);
+
+    const postHighBars = structBars.slice(structHighIdx);
+    const minCloseAfterHigh = postHighBars.length > 0 ? Math.min(...postHighBars.map((b) => b.close)) : lastClosed;
+    const hasLhAfterHigh = pivotHighs.some((p) => p.idx > structHighIdx && p.price < swingHigh * 0.993);
+    const alreadyEstablishedBearish =
+      (ema20 < ema50 && ema50 < ema200 && lastClosed <= ema200 * 1.005) ||
+      (structHighIdx < n - 6 &&
+        minCloseAfterHigh < bullishChochRef * 0.995 &&
+        hasLhAfterHigh &&
+        ema20 < ema50 &&
+        lastClosed <= ema50 * 1.015 &&
+        lastClosed < bearishChochRef * 1.005);
+
+    const earlyPriorBearish =
+      alreadyEstablishedBearish ||
+      (!alreadyEstablishedBullish &&
+        ((ema50 < ema200 * 0.992 && earlySlopePct <= 0.5) ||
+          (earlySlopePct <= -1.2 && firstHalfAvgClose < ema200)));
+    const earlyPriorBullish =
+      alreadyEstablishedBullish ||
+      (!alreadyEstablishedBearish &&
+        ((ema50 > ema200 * 1.008 && earlySlopePct >= -0.5) ||
+          (earlySlopePct >= 1.2 && firstHalfAvgClose > ema200)));
+    const priorTrend: 'BULLISH' | 'BEARISH' =
+      earlyPriorBearish && !earlyPriorBullish
+        ? 'BEARISH'
+        : earlyPriorBullish && !earlyPriorBearish
+        ? 'BULLISH'
+        : ema20 > ema50 && lastClosed >= ema200
+        ? 'BULLISH'
+        : ema20 < ema50 && lastClosed <= ema200
+        ? 'BEARISH'
+        : earlySlopePct >= 0
+        ? 'BULLISH'
+        : 'BEARISH';
+
+    // 2. Closed-Candle CHoCH & 4-Factor Mathematical Reversal Checks (Anti-Wick / Anti-Bias)
     const bearishChochBreak =
-      (latestClose < bullishChochRef * 0.998 || closesBelow(bullishChochRef) >= 2) &&
+      (lastClosed < bullishChochRef * 0.998 || closesBelow(bullishChochRef) >= 2) &&
       (highBeforeLow || lowerLow);
 
     const latestPivotHigh = pivotHighs[pivotHighs.length - 1];
     const bearishPivotShift =
       (latestPivotHigh
-        ? latestPivotHigh.price < swingHigh * 0.993 && latestPivotHigh.idx > swingHighIdx
+        ? latestPivotHigh.price < swingHigh * 0.993 && latestPivotHigh.idx > structHighIdx
         : false) ||
-      (lowerHigh && swingHighIdx < n - 4);
+      (lowerHigh && structHighIdx < n - 4);
     const bearishEmaShift =
-      ema20 < ema50 && emaSlopePct <= 0 && latestClose <= ema50 * 1.01;
+      ema20 < ema50 && emaSlopePct <= 0 && lastClosed <= ema50 * 1.01;
     const bearishMomentumConfirm =
       regressionSlopePct < -0.015 &&
       (windowRsi <= 54 || bearVolPct >= 50) &&
-      latestClose <= ema20 * 1.005;
+      lastClosed <= ema20 * 1.005;
 
     const bearishCriteriaCount =
       (bearishChochBreak ? 1 : 0) +
@@ -23137,29 +23228,22 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       (bearishEmaShift ? 1 : 0) +
       (bearishMomentumConfirm ? 1 : 0);
 
-    const resistPivotsAfterPeak = pivotHighs.filter(
-      (p) => p.idx >= Math.max(0, swingLowIdx - 14) && p.idx <= Math.min(n - 2, swingLowIdx + 12)
-    );
-    const bearishChochRef =
-      resistPivotsAfterPeak.length > 0
-        ? resistPivotsAfterPeak[resistPivotsAfterPeak.length - 1].price
-        : Math.min(firstHalfHigh, swingHigh - (swingHigh - swingLow) * 0.236);
     const bullishChochBreak =
-      (latestClose > bearishChochRef * 1.002 || closesAbove(bearishChochRef) >= 2) &&
-      (!highBeforeLow || higherHigh);
+      (lastClosed > bearishChochRef * 1.002 || closesAbove(bearishChochRef) >= 2) &&
+      (!highBeforeLow || higherHigh || maxCloseAfterLow > bearishChochRef * 1.004);
 
     const latestPivotLow = pivotLows[pivotLows.length - 1];
     const bullishPivotShift =
       (latestPivotLow
-        ? latestPivotLow.price > swingLow * 1.007 && latestPivotLow.idx > swingLowIdx
+        ? latestPivotLow.price > swingLow * 1.007 && latestPivotLow.idx > structLowIdx
         : false) ||
-      (higherLow && swingLowIdx < n - 4);
+      (higherLow && structLowIdx < n - 4);
     const bullishEmaShift =
-      ema20 > ema50 && emaSlopePct >= 0 && latestClose >= ema50 * 0.99;
+      ema20 > ema50 && emaSlopePct >= 0 && lastClosed >= ema50 * 0.99;
     const bullishMomentumConfirm =
       regressionSlopePct > 0.015 &&
       (windowRsi >= 46 || bullVolPct >= 50) &&
-      latestClose >= ema20 * 0.995;
+      lastClosed >= ema20 * 0.995;
 
     const bullishCriteriaCount =
       (bullishChochBreak ? 1 : 0) +
@@ -23174,16 +23258,15 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       bullishChochBreak && bullishCriteriaCount >= 3 && (emaSlopePct > 0 || regressionSlopePct > 0);
 
     const bearishMacroDominant =
-      latestClose < ema200 * 0.99 &&
+      lastClosed < ema200 * 0.99 &&
       ema20 < ema50 &&
       ema50 < ema200 &&
       regressionSlopePct < 0 &&
       !confirmedFlipToBullish;
     const bullishMacroDominant =
-      latestClose > ema200 * 1.01 &&
+      lastClosed > ema200 * 1.002 &&
       ema20 > ema50 &&
-      ema50 > ema200 &&
-      regressionSlopePct > 0 &&
+      ema50 >= ema200 * 0.998 &&
       !confirmedFlipToBearish;
 
     let trendBiasDetected: 'BULLISH' | 'BEARISH';
@@ -23195,9 +23278,13 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       trendBiasDetected = 'BEARISH';
     } else if (bullishMacroDominant) {
       trendBiasDetected = 'BULLISH';
-    } else if (bearishCriteriaCount > bullishCriteriaCount && bearishCriteriaCount >= 3) {
+    } else if (priorTrend === 'BEARISH' && bearishCriteriaCount >= 2 && !confirmedFlipToBullish) {
       trendBiasDetected = 'BEARISH';
-    } else if (bullishCriteriaCount > bearishCriteriaCount && bullishCriteriaCount >= 3) {
+    } else if (priorTrend === 'BULLISH' && bullishCriteriaCount >= 2 && !confirmedFlipToBearish) {
+      trendBiasDetected = 'BULLISH';
+    } else if (bearishCriteriaCount >= 3 && bearishCriteriaCount > bullishCriteriaCount) {
+      trendBiasDetected = 'BEARISH';
+    } else if (bullishCriteriaCount >= 3 && bullishCriteriaCount > bearishCriteriaCount) {
       trendBiasDetected = 'BULLISH';
     } else {
       // Hold established trend when mathematical reversal is not genuinely proven
@@ -23219,16 +23306,16 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     // 4. Mathematical Trend Authenticity (Real Bullish / Real Bearish vs Fake or Choppy)
     const isBearTarget = direction === 'SHORT';
     const bullishMathScore =
-      (ema20 > ema50 && emaSlopePct > 0 ? 1 : 0) +
+      (ema20 > ema50 && emaSlopePct >= 0 ? 1 : 0) +
       (regressionSlopePct > 0.015 ? 1 : 0) +
       (efficiencyRatio >= 0.15 ? 1 : 0) +
-      (windowRsi >= 46 && latestClose >= ema50 * 0.99 ? 1 : 0) +
+      (windowRsi >= 46 && lastClosed >= ema50 * 0.99 ? 1 : 0) +
       (bullVolPct >= 48 ? 1 : 0);
     const bearishMathScore =
-      (ema20 < ema50 && emaSlopePct < 0 ? 1 : 0) +
+      (ema20 < ema50 && emaSlopePct <= 0 ? 1 : 0) +
       (regressionSlopePct < -0.015 ? 1 : 0) +
       (efficiencyRatio >= 0.15 ? 1 : 0) +
-      (windowRsi <= 54 && latestClose <= ema50 * 1.01 ? 1 : 0) +
+      (windowRsi <= 54 && lastClosed <= ema50 * 1.01 ? 1 : 0) +
       (bearVolPct >= 48 ? 1 : 0);
 
     let trendAuthenticity: 'REAL_BULLISH' | 'REAL_BEARISH' | 'FAKE_OR_CHOPPY';
@@ -23279,68 +23366,101 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
     let isReversalConfirmed = false;
     let reversalStatusLabel = '';
     let summary = '';
+    let chochLevelPrice = isBearTarget ? bullishChochRef : bearishChochRef;
 
     if (isBearTarget) {
       if (confirmedFlipToBearish && priorTrend === 'BULLISH') {
         phase = 'BULLISH_TO_BEARISH_CONFIRMED';
         isReversalConfirmed = true;
+        chochLevelPrice = bullishChochRef;
         reversalStatusLabel = 'Bullish → Bearish Reversal Confirmed';
         summary = `Reversal tervalidasi secara matematis (${bearishCriteriaCount}/4 · ER ${efficiencyRatio.toFixed(2)} · Slope ${regressionSlopePct.toFixed(2)}%/bar): candle close tembus support CHoCH $${fmtP(bullishChochRef)}, Lower High terbentuk & EMA20 di bawah EMA50.`;
       } else if (bearishCriteriaCount >= 2 && !confirmedFlipToBearish && priorTrend === 'BULLISH') {
         phase = 'EARLY_BEARISH_SHIFT';
         isReversalConfirmed = false;
+        chochLevelPrice = bullishChochRef;
         reversalStatusLabel = 'Early Bearish Shift (Awaiting CHoCH Close)';
         summary = `Sinyal awal pelemahan (${bearishCriteriaCount}/4), belum sah berbalik arah. Tunggu candle close bersih di bawah CHoCH $${fmtP(bullishChochRef)} & slope EMA20 negatif.`;
+      } else if (bearishMathScore >= 3) {
+        phase = 'DOWNTREND_CONTINUATION';
+        isReversalConfirmed = true;
+        chochLevelPrice = bearishChochRef;
+        reversalStatusLabel = 'Downtrend Intact · Real Bearish';
+        summary = `Struktur masih berada di fase bearish di bawah resistance CHoCH $${fmtP(bearishChochRef)} (ER ${efficiencyRatio.toFixed(2)}, Bear Vol ${bearVolPct}%). Belum ada validasi reversal bullish.`;
+      } else if (bullishCriteriaCount >= 2 || (bullishMathScore >= 3 && regressionSlopePct > 0.015)) {
+        phase = 'EARLY_BULLISH_SHIFT';
+        isReversalConfirmed = false;
+        chochLevelPrice = bearishChochRef;
+        trendAuthenticity = 'FAKE_OR_CHOPPY';
+        trendAuthenticityLabel = `Relief Bounce / Shift Watch (${bullishMathScore}/5 Bull vs Macro Bear)`;
+        reversalStatusLabel = `Relief Bounce in Downtrend (Watch CHoCH $${fmtP(bearishChochRef)})`;
+        summary = `Harga sedang memantul naik di dalam tren turun menuju Fib resistance (Slope +${regressionSlopePct.toFixed(2)}%/bar, Bull Vol ${bullVolPct}%). Short valid jika reject di bawah CHoCH $${fmtP(bearishChochRef)}; jika close tembus di atasnya, tren berbalik Bullish.`;
       } else {
         phase = 'DOWNTREND_CONTINUATION';
-        isReversalConfirmed = trendAuthenticity === 'REAL_BEARISH';
-        reversalStatusLabel =
-          trendAuthenticity === 'REAL_BEARISH'
-            ? 'Downtrend Intact · Real Bearish'
-            : 'Downtrend / Sideways · Fake Bounce Filter';
-        summary = `Struktur masih berada di fase bearish di bawah resistance CHoCH $${fmtP(bearishChochRef)} (ER ${efficiencyRatio.toFixed(2)}, Bear Vol ${bearVolPct}%). Belum ada validasi reversal bullish.`;
+        isReversalConfirmed = false;
+        chochLevelPrice = bearishChochRef;
+        reversalStatusLabel = 'Downtrend Consolidating · Mixed Momentum';
+        summary = `Struktur makro masih di bawah resistance CHoCH $${fmtP(bearishChochRef)} namun momentum jangka pendek bercampur (ER ${efficiencyRatio.toFixed(2)}, Bear Vol ${bearVolPct}%).`;
       }
     } else {
-      if (confirmedFlipToBullish && priorTrend === 'BEARISH') {
+      if (confirmedFlipToBullish && !alreadyEstablishedBullish && priorTrend === 'BEARISH') {
         phase = 'BEARISH_TO_BULLISH_CONFIRMED';
         isReversalConfirmed = true;
+        chochLevelPrice = bearishChochRef;
         reversalStatusLabel = 'Bearish → Bullish Reversal Confirmed';
         summary = `Reversal tervalidasi secara matematis (${bullishCriteriaCount}/4 · ER ${efficiencyRatio.toFixed(2)} · Slope +${regressionSlopePct.toFixed(2)}%/bar): candle close breakout di atas CHoCH $${fmtP(bearishChochRef)}, Higher Low terjaga & EMA20 di atas EMA50.`;
       } else if (bullishCriteriaCount >= 2 && !confirmedFlipToBullish && priorTrend === 'BEARISH') {
         phase = 'EARLY_BULLISH_SHIFT';
         isReversalConfirmed = false;
+        chochLevelPrice = bearishChochRef;
         reversalStatusLabel = 'Early Bullish Shift (Awaiting CHoCH Close)';
         summary = `Pantulan awal (${bullishCriteriaCount}/4), belum sah berbalik arah. Tunggu candle close breakout di atas CHoCH $${fmtP(bearishChochRef)} agar tidak terjebak bull trap.`;
+      } else if (bullishMathScore >= 3 || alreadyEstablishedBullish) {
+        phase = 'UPTREND_CONTINUATION';
+        isReversalConfirmed = true;
+        chochLevelPrice = bullishChochRef;
+        reversalStatusLabel =
+          bullishMathScore >= 3
+            ? 'Uptrend Intact · Real Bullish'
+            : 'Uptrend Pullback · Support Holding';
+        summary = `Struktur utama bullish di atas support CHoCH $${fmtP(bullishChochRef)} (ER ${efficiencyRatio.toFixed(2)}, Bull Vol ${bullVolPct}%). Belum ada reversal bearish yang valid.`;
+      } else if (bearishCriteriaCount >= 2 || (bearishMathScore >= 3 && regressionSlopePct < -0.015)) {
+        phase = 'EARLY_BEARISH_SHIFT';
+        isReversalConfirmed = false;
+        chochLevelPrice = bullishChochRef;
+        trendAuthenticity = 'FAKE_OR_CHOPPY';
+        trendAuthenticityLabel = `Pullback / Shift Watch (${bearishMathScore}/5 Bear vs Macro Bull)`;
+        reversalStatusLabel = `Pullback in Uptrend (Watch CHoCH $${fmtP(bullishChochRef)})`;
+        summary = `Harga sedang terkoreksi di dalam tren naik menuju Fib support (Slope ${regressionSlopePct.toFixed(2)}%/bar, Bear Vol ${bearVolPct}%). Long aman jika bertahan di atas CHoCH $${fmtP(bullishChochRef)}; jika close breakdown di bawahnya, tren berbalik Bearish.`;
       } else {
         phase = 'UPTREND_CONTINUATION';
-        isReversalConfirmed = trendAuthenticity === 'REAL_BULLISH';
-        reversalStatusLabel =
-          trendAuthenticity === 'REAL_BULLISH'
-            ? 'Uptrend Intact · Real Bullish'
-            : 'Uptrend Warning · Weak / Choppy Trend';
-        summary = `Struktur utama bullish di atas support CHoCH $${fmtP(bullishChochRef)} (ER ${efficiencyRatio.toFixed(2)}, Bull Vol ${bullVolPct}%). Belum ada reversal bearish yang valid.`;
+        isReversalConfirmed = false;
+        chochLevelPrice = bullishChochRef;
+        reversalStatusLabel = 'Uptrend Consolidating · Mixed Momentum';
+        summary = `Struktur makro masih di atas support CHoCH $${fmtP(bullishChochRef)} namun momentum jangka pendek bercampur (ER ${efficiencyRatio.toFixed(2)}, Bull Vol ${bullVolPct}%).`;
       }
     }
 
     if (directionOverride === 'short' && trendBiasDetected === 'BULLISH' && bearishCriteriaCount < 3) {
       phase = bearishCriteriaCount >= 2 ? 'EARLY_BEARISH_SHIFT' : 'UPTREND_CONTINUATION';
       isReversalConfirmed = false;
+      chochLevelPrice = bullishChochRef;
       reversalStatusLabel = `Manual Short · Reversal Belum Valid (${bearishCriteriaCount}/4)`;
       summary = `Mode Short manual aktif, tetapi validasi math menunjukkan tren masih Bullish (${bearishCriteriaCount}/4 syarat reversal). Tunggu candle close di bawah $${fmtP(bullishChochRef)}.`;
     } else if (directionOverride === 'long' && trendBiasDetected === 'BEARISH' && bullishCriteriaCount < 3) {
       phase = bullishCriteriaCount >= 2 ? 'EARLY_BULLISH_SHIFT' : 'DOWNTREND_CONTINUATION';
       isReversalConfirmed = false;
+      chochLevelPrice = bearishChochRef;
       reversalStatusLabel = `Manual Long · Reversal Belum Valid (${bullishCriteriaCount}/4)`;
       summary = `Mode Long manual aktif, tetapi validasi math menunjukkan tren masih Bearish (${bullishCriteriaCount}/4 syarat reversal). Tunggu breakout di atas $${fmtP(bearishChochRef)}.`;
     }
 
-    const chochLevelPrice = isBearTarget ? bullishChochRef : bearishChochRef;
     const reversalPivotPrice = isBearTarget
       ? latestPivotHigh?.price ?? recentQuarterHigh
       : latestPivotLow?.price ?? recentQuarterLow;
     const reversalPivotTimestamp = isBearTarget
-      ? latestPivotHigh?.timestamp ?? swingWindow[Math.max(0, n - 4)]?.timestamp
-      : latestPivotLow?.timestamp ?? swingWindow[Math.max(0, n - 4)]?.timestamp;
+      ? latestPivotHigh?.timestamp ?? structBars[Math.max(0, n - 4)]?.timestamp
+      : latestPivotLow?.timestamp ?? structBars[Math.max(0, n - 4)]?.timestamp;
     const previousPivotPrice = isBearTarget ? swingHigh : swingLow;
     const invalidationPrice = isBearTarget ? swingHigh : swingLow;
 
@@ -23510,23 +23630,34 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         ? spec.volume24hUsd
         : candleVol24;
 
-    const closes = candles.map((c) => c.close);
-    const ema20Arr = computeEmaSeries(closes, Math.min(20, Math.max(8, closes.length - 1)));
-    const ema50Arr = computeEmaSeries(closes, Math.min(50, Math.max(12, closes.length - 1)));
-    const ema200Arr = computeEmaSeries(closes, Math.min(200, Math.max(16, closes.length - 1)));
+    const closes = syncedCandles.map((c) => c.close);
+    const closedCloses = syncedCandles.length > 18 ? closes.slice(0, -1) : closes;
+    const ema20Period = Math.min(20, Math.max(8, closes.length - 1));
+    const ema50Period = Math.min(50, Math.max(12, closes.length - 1));
+    const ema200Period = Math.min(200, Math.max(16, closes.length - 1));
+    const ema20Arr = computeEmaSeries(closes, ema20Period);
+    const ema50Arr = computeEmaSeries(closes, ema50Period);
+    const ema200Arr = computeEmaSeries(closes, ema200Period);
     const ema20 = ema20Arr[ema20Arr.length - 1] ?? priceUsd;
     const ema50 = ema50Arr[ema50Arr.length - 1] ?? priceUsd;
     const ema200 = ema200Arr[ema200Arr.length - 1] ?? priceUsd;
 
-    // Swing High & Swing Low window + Automatic Trend Detection & Reversal Validation
-    const lookbackBars = Math.min(candles.length, timeframe === '1d' ? 90 : timeframe === '4h' ? 96 : 120);
-    const swingWindow = candles.slice(-lookbackBars);
+    const structEma20Arr = computeEmaSeries(closedCloses, Math.min(20, Math.max(8, closedCloses.length - 1)));
+    const structEma50Arr = computeEmaSeries(closedCloses, Math.min(50, Math.max(12, closedCloses.length - 1)));
+    const structEma200Arr = computeEmaSeries(closedCloses, Math.min(200, Math.max(16, closedCloses.length - 1)));
+    const structEma20 = structEma20Arr[structEma20Arr.length - 1] ?? ema20;
+    const structEma50 = structEma50Arr[structEma50Arr.length - 1] ?? ema50;
+    const structEma200 = structEma200Arr[structEma200Arr.length - 1] ?? ema200;
+
+    // Swing High & Swing Low window locked 1:1 to exact chart candle window
+    const lookbackBars = Math.min(syncedCandles.length, timeframe === '1d' ? 90 : timeframe === '4h' ? 96 : 110);
+    const swingWindow = syncedCandles.slice(-lookbackBars);
     const trendInfo = detectSwingWindowTrend(
       swingWindow,
       priceUsd,
-      ema20,
-      ema50,
-      ema200,
+      structEma20,
+      structEma50,
+      structEma200,
       directionOverride
     );
 
@@ -23603,11 +23734,13 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       : 'Broken Trend / Caution';
 
     // RSI (14) & Stochastic (adaptive for 18-24 bar DEX feeds, standard 14,3,3 otherwise)
-    const rsi14 = computeRsi14(closes, Math.min(14, Math.max(8, closes.length - 3)));
+    const rsiPeriodUsed = Math.min(14, Math.max(8, closes.length - 3));
+    const rsiSeriesValues = computeRsiSeries(closes, rsiPeriodUsed);
+    const rsi14 = rsiSeriesValues[rsiSeriesValues.length - 1] ?? computeRsi14(closes, rsiPeriodUsed);
     const isRsiOversold = rsi14 <= 35;
     const isRsiOverbought = rsi14 >= 65;
 
-    const stochKPeriod = candles.length >= 22 ? 14 : Math.max(7, candles.length - 6);
+    const stochKPeriod = candles.length >= 22 ? 14 : Math.max(5, candles.length - 6);
     const stochSeries = computeStochasticOscillator(candles, stochKPeriod, 3, 3);
     const latestStoch = stochSeries[stochSeries.length - 1] ?? { k: 50, d: 50 };
     const prevStoch = stochSeries[stochSeries.length - 2] ?? latestStoch;
@@ -23981,8 +24114,17 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
       riskRewardRatio,
       swingScore,
       entryReadiness,
-      candles: syncedCandles.slice(-110),
-      stochasticSeries: stochSeries.slice(-110),
+      candles: syncedCandles.slice(-lookbackBars),
+      stochasticSeries: stochSeries.slice(-lookbackBars),
+      ema50Series: syncedCandles
+        .map((c, idx) => ({ timestamp: c.timestamp, value: ema50Arr[idx] ?? priceUsd }))
+        .slice(-lookbackBars),
+      ema200Series: syncedCandles
+        .map((c, idx) => ({ timestamp: c.timestamp, value: ema200Arr[idx] ?? priceUsd }))
+        .slice(-lookbackBars),
+      rsiSeries: syncedCandles
+        .map((c, idx) => ({ timestamp: c.timestamp, value: rsiSeriesValues[idx] ?? 50 }))
+        .slice(-lookbackBars),
       reasons,
       updatedAt: new Date().toISOString(),
     };
@@ -24090,10 +24232,20 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         return res.json({ ...(cached.payload as Record<string, unknown>), cached: true });
       }
 
-      const [hlMap, resolvedSpec] = await Promise.all([
+      const [hlMap, catalogSpecs] = await Promise.all([
         getHyperliquidMarketMap(),
-        resolveVerifiedSwingSpec(symbol).catch(() => null),
+        getVerifiedSwingUniverseCatalog(false),
       ]);
+      const rawQuery = typeof req.query.symbol === 'string' ? req.query.symbol.trim() : '';
+      let resolvedSpec =
+        catalogSpecs.find(
+          (s) =>
+            s.symbol === symbol ||
+            (s.mintAddress && s.mintAddress.toLowerCase() === rawQuery.toLowerCase())
+        ) ?? null;
+      if (!resolvedSpec) {
+        resolvedSpec = await resolveVerifiedSwingSpec(rawQuery || symbol).catch(() => null);
+      }
       const specOrSym = resolvedSpec ?? symbol;
       const [res4h, res1d, res1w] = await Promise.all([
         fetchSwingCandlesResilient(specOrSym, '4h', forceRefresh),
@@ -24228,10 +24380,20 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         '1m',
       ];
 
-      const [hlMap, resolvedSpec] = await Promise.all([
+      const [hlMap, catalogSpecs] = await Promise.all([
         getHyperliquidMarketMap(),
-        resolveVerifiedSwingSpec(symbol).catch(() => null),
+        getVerifiedSwingUniverseCatalog(false),
       ]);
+      const rawSymTrimmed = (rawSym ?? 'HYPE').trim();
+      let resolvedSpec =
+        catalogSpecs.find(
+          (s) =>
+            s.symbol === symbol ||
+            (s.mintAddress && s.mintAddress.toLowerCase() === rawSymTrimmed.toLowerCase())
+        ) ?? null;
+      if (!resolvedSpec) {
+        resolvedSpec = await resolveVerifiedSwingSpec(rawSymTrimmed || symbol).catch(() => null);
+      }
       const specOrSym = resolvedSpec ?? symbol;
       const tfResults = await Promise.all(
         sequenceTfs.map((tf) => fetchSwingCandlesResilient(specOrSym, tf, Boolean(forceRefresh)))
@@ -24494,7 +24656,7 @@ Provide confidenceScore (0-100), short-term bias, concise shortTermOutlook (max 
         };
       }
 
-      const { sourceExchange, candles } = await fetchSwingCandlesResilient(spec, timeframe, true);
+      const { sourceExchange, candles } = await fetchSwingCandlesResilient(spec, timeframe, forceRefresh);
       const candidate = buildSwingTradeAnalysis(
         spec,
         timeframe,
@@ -26462,12 +26624,31 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
     sourceExchange: string;
     candles: Array<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number }>;
   }> {
-    const symbol = rawSymbol.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const cacheKey = `bt30d:${symbol}:${timeframe}`;
+    const rawTrimmed = rawSymbol.trim();
+    const symbol = rawTrimmed.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const cacheKey = `bt30d:${rawTrimmed.length >= 24 ? rawTrimmed : symbol}:${timeframe}`;
     const existing = swingBacktestCandlesCache.get(cacheKey);
     if (existing && Date.now() - existing.timestamp < 5 * 60_000 && existing.candles.length >= 60) {
       return { sourceExchange: existing.sourceExchange, candles: existing.candles };
     }
+
+    const catalogSpecs = await getVerifiedSwingUniverseCatalog(false).catch(() => [] as VerifiedSwingAssetSpec[]);
+    let resolvedSpec: VerifiedSwingAssetSpec | null =
+      catalogSpecs.find(
+        (s) =>
+          s.symbol === symbol ||
+          (s.mintAddress && s.mintAddress.toLowerCase() === rawTrimmed.toLowerCase())
+      ) ?? null;
+    if (!resolvedSpec) {
+      resolvedSpec = await resolveVerifiedSwingSpec(rawTrimmed).catch(() => null);
+    }
+    const targetSym = resolvedSpec?.symbol || symbol;
+    const isDexOnly = Boolean(
+      resolvedSpec?.pairAddress &&
+        !resolvedSpec.verifiedPlatforms.some((p) =>
+          ['Hyperliquid', 'Binance', 'OKX'].includes(p)
+        )
+    );
 
     // 30 days + warmup lookback (extra ~72 bars for rolling Fib & EMA/Stoch warmup)
     const targetDays = 30;
@@ -26477,6 +26658,13 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
     const endTime = Date.now();
     const startTime = endTime - totalNeededBars * stepMs;
 
+    const cexPriceOk = (candles: Array<{ close: number }>): boolean => {
+      if (!isDexOnly || !resolvedSpec?.priceUsd || resolvedSpec.priceUsd <= 0) return true;
+      const lastClose = candles[candles.length - 1]?.close ?? 0;
+      if (lastClose <= 0) return false;
+      return Math.abs(lastClose - resolvedSpec.priceUsd) / resolvedSpec.priceUsd <= 0.22;
+    };
+
     // 1. Hyperliquid full snapshot
     try {
       const resp = await fetch('https://api.hyperliquid.xyz/info', {
@@ -26484,7 +26672,7 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           type: 'candleSnapshot',
-          req: { coin: symbol, interval: timeframe, startTime, endTime },
+          req: { coin: targetSym, interval: timeframe, startTime, endTime },
         }),
         signal: AbortSignal.timeout(8500),
       });
@@ -26509,7 +26697,7 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
             }))
             .filter((c) => c.timestamp > 0 && c.close > 0)
             .sort((a, b) => a.timestamp - b.timestamp);
-          if (candles.length >= 80) {
+          if (candles.length >= 80 && cexPriceOk(candles)) {
             swingBacktestCandlesCache.set(cacheKey, {
               timestamp: Date.now(),
               sourceExchange: 'Hyperliquid Historical',
@@ -26528,7 +26716,7 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
       const limit = Math.min(1000, totalNeededBars);
       const resp = await fetch(
         `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(
-          `${symbol}USDT`
+          `${targetSym}USDT`
         )}&interval=${timeframe}&limit=${limit}`,
         { signal: AbortSignal.timeout(8500) }
       );
@@ -26546,7 +26734,7 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
             }))
             .filter((c) => c.timestamp > 0 && c.close > 0)
             .sort((a, b) => a.timestamp - b.timestamp);
-          if (candles.length >= 80) {
+          if (candles.length >= 80 && cexPriceOk(candles)) {
             swingBacktestCandlesCache.set(cacheKey, {
               timestamp: Date.now(),
               sourceExchange: 'Binance Historical',
@@ -26574,7 +26762,7 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
       let afterCursor: string | null = null;
       for (let page = 0; page < 3; page++) {
         const url = `https://www.okx.com/api/v5/market/candles?instId=${encodeURIComponent(
-          `${symbol}-USDT`
+          `${targetSym}-USDT`
         )}&bar=${okxBar}&limit=300${afterCursor ? `&after=${afterCursor}` : ''}`;
         const resp = await fetch(url, { signal: AbortSignal.timeout(7000) });
         if (!resp.ok) break;
@@ -26601,7 +26789,7 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
       const dedup = new Map<number, (typeof collected)[number]>();
       for (const c of collected) dedup.set(c.timestamp, c);
       const candles = Array.from(dedup.values()).sort((a, b) => a.timestamp - b.timestamp);
-      if (candles.length >= 80) {
+      if (candles.length >= 80 && cexPriceOk(candles)) {
         swingBacktestCandlesCache.set(cacheKey, {
           timestamp: Date.now(),
           sourceExchange: 'OKX Historical',
@@ -26613,7 +26801,40 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
       // fall through
     }
 
-    return fetchSwingCandlesResilient(symbol, timeframe, false);
+    const resSpecOrSym = resolvedSpec ?? targetSym;
+    const primaryRes = await fetchSwingCandlesResilient(resSpecOrSym, timeframe, false);
+    if (primaryRes.candles.length >= 60) {
+      return primaryRes;
+    }
+
+    // For DEX coins with < 60 4h bars, also check 1h pool history and aggregate into 4h bars if longer
+    if (timeframe === '4h' && resolvedSpec?.pairAddress) {
+      const h1Res = await fetchSwingCandlesResilient(resSpecOrSym, '1h', false);
+      if (h1Res.candles.length >= 24) {
+        const bucketMs = 14_400_000;
+        const aggMap = new Map<
+          number,
+          { timestamp: number; open: number; high: number; low: number; close: number; volume: number }
+        >();
+        for (const bar of h1Res.candles) {
+          const bTs = Math.floor(bar.timestamp / bucketMs) * bucketMs;
+          const prev = aggMap.get(bTs);
+          if (!prev) {
+            aggMap.set(bTs, { ...bar, timestamp: bTs });
+          } else {
+            prev.high = Math.max(prev.high, bar.high);
+            prev.low = Math.min(prev.low, bar.low);
+            prev.close = bar.close;
+            prev.volume += bar.volume;
+          }
+        }
+        const agg4h = Array.from(aggMap.values()).sort((a, b) => a.timestamp - b.timestamp);
+        if (agg4h.length > primaryRes.candles.length) {
+          return { sourceExchange: `${h1Res.sourceExchange} (1H→4H)`, candles: agg4h };
+        }
+      }
+    }
+    return primaryRes;
   }
 
   app.post('/api/swing-trade/backtest', async (req, res) => {
@@ -26634,8 +26855,12 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
         lookbackBars: number;
       }>;
 
-      const symbol = (body.symbol ?? 'HYPE').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-      if (!symbol || symbol.length < 2 || symbol.length > 12) {
+      const rawSymbolInput = (body.symbol ?? 'HYPE').trim();
+      const isAddressLike = rawSymbolInput.length >= 24 && /^[A-Za-z0-9]+$/.test(rawSymbolInput);
+      const symbol = isAddressLike
+        ? rawSymbolInput
+        : rawSymbolInput.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!symbol || symbol.length < 2) {
         return res.status(400).json({ error: 'Invalid coin symbol for backtest.' });
       }
       const timeframe: '1h' | '4h' = body.timeframe === '1h' ? '1h' : '4h';
@@ -26678,26 +26903,34 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
           : 72;
 
       const { sourceExchange, candles } = await fetchSwingHistoricalCandles30d(symbol, timeframe);
-      if (candles.length < 60) {
+      if (candles.length < 20) {
         return res.status(404).json({
-          error: `Insufficient 30-day historical data for ${symbol} (${timeframe.toUpperCase()}).`,
+          error: `Insufficient historical data for ${symbol} (${timeframe.toUpperCase()}).`,
         });
       }
 
+      const effectiveLookback = Math.min(
+        lookbackBars,
+        Math.max(12, Math.floor(candles.length * 0.55))
+      );
       const cutoff30dMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
-      const stochFull = computeStochasticOscillator(candles, 14, 3, 3);
+      const stochKPeriod = candles.length >= 22 ? 14 : Math.max(5, candles.length - 6);
+      const stochFull = computeStochasticOscillator(candles, stochKPeriod, 3, 3);
       const stochByTs = new Map<number, { k: number; d: number; idx: number }>();
       stochFull.forEach((pt, idx) => stochByTs.set(pt.timestamp, { k: pt.k, d: pt.d, idx }));
 
       const closes = candles.map((c) => c.close);
-      const ema20All = computeEmaSeries(closes, 20);
-      const ema50All = computeEmaSeries(closes, 50);
-      const ema200All = computeEmaSeries(closes, Math.min(200, Math.max(20, closes.length - 1)));
+      const ema20All = computeEmaSeries(closes, Math.min(20, Math.max(6, closes.length - 1)));
+      const ema50All = computeEmaSeries(closes, Math.min(50, Math.max(10, closes.length - 1)));
+      const ema200All = computeEmaSeries(closes, Math.min(200, Math.max(14, closes.length - 1)));
       const startIndex = Math.max(
-        lookbackBars,
+        effectiveLookback,
         candles.findIndex((c) => c.timestamp >= cutoff30dMs)
       );
-      const effectiveStart = Math.max(30, startIndex === -1 ? lookbackBars : startIndex);
+      const effectiveStart = Math.min(
+        Math.max(10, candles.length - 5),
+        Math.max(Math.min(30, effectiveLookback), startIndex === -1 ? effectiveLookback : startIndex)
+      );
       const testSlice = candles.slice(effectiveStart);
       const firstPrice = testSlice[0]?.close ?? candles[0].close;
       const lastPrice = candles[candles.length - 1].close;
@@ -26738,7 +26971,7 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
         const prevSt = st.idx > 0 ? stochFull[st.idx - 1] : st;
 
         // Rolling Fib window strictly up to bar i (zero look-ahead)
-        const winStart = Math.max(0, i - lookbackBars + 1);
+        const winStart = Math.max(0, i - effectiveLookback + 1);
         const rollingWin = candles.slice(winStart, i + 1);
         const trendAtBar = detectSwingWindowTrend(
           rollingWin,
@@ -26974,16 +27207,18 @@ Return ONLY VALID JSON inside a \`\`\`json ... \`\`\` block containing up to 8 t
             )
           : avgReturnPct;
 
+      const startTs = testSlice[0]?.timestamp ?? candles[effectiveStart].timestamp;
+      const endTs = candles[candles.length - 1].timestamp;
+      const actualDaysTested = Math.max(1, Math.min(30, Math.round((endTs - startTs) / 86_400_000) || 1));
+
       return res.json({
         symbol,
         timeframe,
         sourceExchange,
-        daysTested: 30,
+        daysTested: actualDaysTested,
         candlesTested: candles.length - effectiveStart,
-        dateRangeStart: new Date(
-          testSlice[0]?.timestamp ?? candles[effectiveStart].timestamp
-        ).toISOString(),
-        dateRangeEnd: new Date(candles[candles.length - 1].timestamp).toISOString(),
+        dateRangeStart: new Date(startTs).toISOString(),
+        dateRangeEnd: new Date(endTs).toISOString(),
         params: {
           symbol,
           timeframe,

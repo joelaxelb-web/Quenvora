@@ -221,7 +221,7 @@ export function computeShortTermTrendlines(
     }
   }
 
-  const resistance = buildCollinearTrendlineSegment(
+  let resistance = buildCollinearTrendlineSegment(
     slice,
     hIdx1,
     hIdx2,
@@ -229,7 +229,7 @@ export function computeShortTermTrendlines(
     windowFloor,
     windowCap
   );
-  const support = buildCollinearTrendlineSegment(
+  let support = buildCollinearTrendlineSegment(
     slice,
     lIdx1,
     lIdx2,
@@ -237,6 +237,68 @@ export function computeShortTermTrendlines(
     windowFloor,
     windowCap
   );
+
+  const lastBar = slice[n - 1];
+  // Prevent crossed trendlines or steep extrapolated support sitting above current price
+  if (
+    support &&
+    ((resistance && support.projectedLatestPrice >= resistance.projectedLatestPrice * 0.996) ||
+      support.projectedLatestPrice > lastBar.high * 1.03)
+  ) {
+    if (lowPivots.length >= 2) {
+      const altIdx1 = lowPivots[lowPivots.length - 2];
+      const altIdx2 = lowPivots[lowPivots.length - 1];
+      const altSupport = buildCollinearTrendlineSegment(
+        slice,
+        altIdx1,
+        altIdx2,
+        'low',
+        windowFloor,
+        windowCap
+      );
+      if (
+        altSupport &&
+        altSupport.projectedLatestPrice <= lastBar.high * 1.02 &&
+        (!resistance || altSupport.projectedLatestPrice < resistance.projectedLatestPrice * 0.995)
+      ) {
+        support = altSupport;
+      } else {
+        support = null;
+      }
+    } else {
+      support = null;
+    }
+  }
+
+  if (
+    resistance &&
+    ((support && resistance.projectedLatestPrice <= support.projectedLatestPrice * 1.004) ||
+      resistance.projectedLatestPrice < lastBar.low * 0.97)
+  ) {
+    if (highPivots.length >= 2) {
+      const altIdx1 = highPivots[highPivots.length - 2];
+      const altIdx2 = highPivots[highPivots.length - 1];
+      const altResistance = buildCollinearTrendlineSegment(
+        slice,
+        altIdx1,
+        altIdx2,
+        'high',
+        windowFloor,
+        windowCap
+      );
+      if (
+        altResistance &&
+        altResistance.projectedLatestPrice >= lastBar.low * 0.98 &&
+        (!support || altResistance.projectedLatestPrice > support.projectedLatestPrice * 1.005)
+      ) {
+        resistance = altResistance;
+      } else {
+        resistance = null;
+      }
+    } else {
+      resistance = null;
+    }
+  }
 
   return { resistance, support };
 }

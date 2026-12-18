@@ -1839,6 +1839,9 @@ export interface SwingTradeCandidate {
     | 'Not Safe Yet';
   candles: OhlcvCandle[];
   stochasticSeries: SwingStochasticPoint[];
+  ema50Series?: Array<{ timestamp: number; value: number }>;
+  ema200Series?: Array<{ timestamp: number; value: number }>;
+  rsiSeries?: Array<{ timestamp: number; value: number }>;
   reasons: string[];
   updatedAt: string;
 }
